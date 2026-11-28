@@ -40,7 +40,7 @@ async function discordGet(pathname) {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Discord API ${response.status} on GET ${pathname}: ${text.slice(0, 500)}`);
+    throw new Error('Discord announcement verification source unavailable.');
   }
   if (!text) return null;
   try { return JSON.parse(text); } catch { return text; }
@@ -138,27 +138,42 @@ function eventIdMarker(eventId) {
   return `🔗 **Event ID:** \`${eventId}\``;
 }
 
-async function findAnnouncement(eventId, botId) {
+// Exhaustive, bounded read: the first matching announcement is NOT proof of
+// exactly-once publication. Count all bot-authored matches across pages.
+// If channel history exceeds our inspection bound, fail closed rather than
+// certify a unique announcement when older duplicates may exist.
+async function findAnnouncements(eventId, botId) {
   const lookup = eventIdMarker(eventId);
+  const matches = [];
   let before = null;
 
   for (let page = 0; page < 10; page += 1) {
     const query = new URLSearchParams({ limit: '100' });
     if (before) query.set('before', before);
     const messages = await discordGet(`/channels/${ANNOUNCEMENT_CHANNEL_ID}/messages?${query.toString()}`);
-    if (!Array.isArray(messages) || messages.length === 0) return null;
-
-    const found = messages.find((message) =>
-      message.author?.id === botId &&
-      (message.content || '').includes(lookup) &&
-      (message.content || '').includes(PUBLIC_LABEL)
-    );
-    if (found) return found;
-    if (messages.length < 100) return null;
-    before = messages[messages.length - 1].id;
+    if (!Array.isArray(messages) || messages.length > 100) {
+      throw new Error('Announcement history pagination is unverified.');
+    }
+    if (!messages.length) return matches;
+    let prior = before;
+    for (const message of messages) {
+      const id = String(message?.id || '');
+      if (!/^\\d{17,22}$/.test(id) ||
+          (prior !== null && BigInt(id) >= BigInt(prior))) {
+        throw new Error('Announcement history is unsorted or overlapping.');
+      }
+      prior = id;
+      if (message.author?.id === botId &&
+          (message.content || '').includes(lookup) &&
+          (message.content || '').includes(PUBLIC_LABEL)) {
+        matches.push(message);
+      }
+    }
+    if (messages.length < 100) return matches;
+    before = prior;
   }
 
-  throw new Error('Announcement history limit reached; verification is inconclusive.');
+  throw new Error('Announcement history inspection bound reached; exactly-once status unverified.');
 }
 
 async function main() {
@@ -188,6 +203,7 @@ async function main() {
       secondsUntilMeeting: null,
       state: 'unknown',
       announcementFound: false,
+      announcementMatches: null,
       announcementMessageId: null,
       verified: false,
       reason: null
@@ -212,11 +228,21 @@ async function main() {
       result.windowOpensAt = new Date((meetingUnix - WINDOW_2H) * 1000).toISOString();
       result.secondsUntilMeeting = secondsUntilMeeting;
 
-      const announcement = await findAnnouncement(eventId, bot.id);
-      if (announcement) {
+      const announcements = await findAnnouncements(eventId, bot.id);
+      result.announcementMatches = announcements.length;
+      if (announcements.length > 0) {
         result.announcementFound = true;
-        result.announcementMessageId = announcement.id;
+        // No single authoritative message when duplicates exist.
+        result.announcementMessageId = announcements.length === 1 ? announcements[0].id : null;
       }
+      if (announcements.length > 1) {
+        result.state = 'duplicate';
+        result.verified = false;
+        result.reason = 'duplicate-announcements';
+        results.push(result);
+        continue;
+      }
+      const announcement = announcements[0] || null;
 
       if (secondsUntilMeeting <= 0) {
         result.state = 'past';
@@ -233,7 +259,7 @@ async function main() {
       }
     } catch (error) {
       result.state = 'error';
-      result.reason = String(error.message || error);
+      result.reason = 'source-unverified';
     }
 
     results.push(result);
@@ -246,6 +272,7 @@ async function main() {
     past: results.filter((item) => item.state === 'past').length,
     skipped: results.filter((item) => item.state === 'skipped').length,
     errors: results.filter((item) => item.state === 'error').length,
+    duplicates: results.filter((item) => item.state === 'duplicate').length,
     announcementsFound: results.filter((item) => item.announcementFound).length,
     verifiedInWindow: results.filter((item) => item.state === 'in-window' && item.verified).length,
     missingInWindow: results.filter((item) => item.state === 'in-window' && !item.verified).length
@@ -266,12 +293,10 @@ async function main() {
   writeReport(report);
 
   console.log(`Kings public convoy announcement verification: ${summary.entries} source entries.`);
-  for (const item of results) {
-    console.log(`- ${item.name} | Event ${item.eventId || 'none'} | ${item.state} | ${item.reason}${item.meetingAt ? ` | meeting ${item.meetingAt}` : ''}${item.windowOpensAt ? ` | window opens ${item.windowOpensAt}` : ''}${item.announcementMessageId ? ` | message ${item.announcementMessageId}` : ''}`);
-  }
-  console.log(`Verified in-window: ${summary.verifiedInWindow}. Missing in-window: ${summary.missingInWindow}. Errors: ${summary.errors}.`);
+  // Keep source thread names, Event IDs, message IDs and dates out of public CI logs.
+  console.log(`Verified in-window: ${summary.verifiedInWindow}. Missing in-window: ${summary.missingInWindow}. Duplicates: ${summary.duplicates}. Errors: ${summary.errors}.`);
 
-  if (summary.missingInWindow > 0 || summary.errors > 0) {
+  if (summary.missingInWindow > 0 || summary.duplicates > 0 || summary.errors > 0) {
     process.exitCode = 1;
   }
 }
@@ -284,6 +309,6 @@ main().catch((error) => {
     fatalError: String(error.message || error)
   };
   writeReport(report);
-  console.error('Kings public convoy announcement verification failed:', error.message);
+  console.error('Kings public convoy announcement verification failed: SOURCE_UNVERIFIED');
   process.exit(1);
 });
