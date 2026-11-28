@@ -313,6 +313,11 @@ function parseThreadDate(threadName, month) {
   const day = Number(match[1]);
   if (!Number.isInteger(day) || day < 1 || day > 31) return null;
 
+  // Reject impossible source-thread dates (e.g. November 31, February 30).
+  const date = new Date(Date.UTC(month.year, month.month - 1, day));
+  if (date.getUTCFullYear() !== month.year ||
+      date.getUTCMonth() !== month.month - 1 ||
+      date.getUTCDate() !== day) return null;
   return `${month.year}-${String(month.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
@@ -372,29 +377,61 @@ function eventName(event) {
   return clean(event?.name || event?.title);
 }
 
+// #29 imports may only be persisted after the complete original archive has
+// been retrieved. Missing pages must never silently become "zero convoys".
 async function forumThreads(channelId) {
   const byId = new Map();
-
-  const active = await discord(`/guilds/${GUILD_ID}/threads/active`);
-  for (const thread of active?.threads || []) {
-    if (String(thread.parent_id || '') === String(channelId)) byId.set(String(thread.id), thread);
+  const active = await discord('/guilds/' + GUILD_ID + '/threads/active');
+  if (!Array.isArray(active?.threads)) {
+    throw new Error('LEGACY_ACTIVE_SOURCE_INCOMPLETE');
+  }
+  for (const thread of active.threads) {
+    if (String(thread?.parent_id || '') === String(channelId)) {
+      if (!thread.id) throw new Error('LEGACY_ACTIVE_SOURCE_INCOMPLETE');
+      byId.set(String(thread.id), thread);
+    }
   }
 
   let before = null;
+  const archivedSeen = new Set();
   for (let page = 0; page < 20; page += 1) {
     const query = new URLSearchParams({ limit: '100' });
     if (before) query.set('before', before);
-
-    const result = await discord(`/channels/${channelId}/threads/archived/public?${query.toString()}`);
-    const batch = result?.threads || [];
-    for (const thread of batch) byId.set(String(thread.id), thread);
-
-    if (!result?.has_more || !batch.length) break;
-    before = batch[batch.length - 1]?.thread_metadata?.archive_timestamp || null;
-    if (!before) break;
+    const result = await discord('/channels/' + channelId +
+      '/threads/archived/public?' + query.toString());
+    if (!Array.isArray(result?.threads) ||
+        result.threads.length > 100 ||
+        typeof result.has_more !== 'boolean') {
+      throw new Error('LEGACY_ARCHIVE_PAGE_INCOMPLETE');
+    }
+    const batch = result.threads;
+    let preceding = before ? Date.parse(before) : null;
+    for (const thread of batch) {
+      const id = String(thread?.id || '');
+      const at = thread?.thread_metadata?.archive_timestamp;
+      const timestamp = Date.parse(at || '');
+      if (!/^\d+$/.test(id) || archivedSeen.has(id) ||
+          !Number.isFinite(timestamp) ||
+          (preceding !== null && timestamp > preceding)) {
+        throw new Error('LEGACY_ARCHIVE_PAGE_INCOMPLETE');
+      }
+      archivedSeen.add(id);
+      // Active and archived endpoints can legitimately overlap; the
+      // archived record is authoritative for its final archived flag.
+      byId.set(id, thread);
+      preceding = timestamp;
+    }
+    if (!result.has_more) return [...byId.values()];
+    if (!batch.length || page===19) {
+      throw new Error('LEGACY_ARCHIVE_PAGE_INCOMPLETE');
+    }
+    const cursor = batch[batch.length - 1].thread_metadata.archive_timestamp;
+    if (!cursor || (before && Date.parse(cursor) >= Date.parse(before))) {
+      throw new Error('LEGACY_ARCHIVE_PAGE_INCOMPLETE');
+    }
+    before = cursor;
   }
-
-  return [...byId.values()];
+  throw new Error('LEGACY_ARCHIVE_PAGE_INCOMPLETE');
 }
 
 function isCancelled(messages) {
