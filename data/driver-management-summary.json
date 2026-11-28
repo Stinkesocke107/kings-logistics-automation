@@ -1,7 +1,7 @@
 {
   "version": 3,
   "mode": "advisory-only",
-  "updatedAt": "2026-11-28T21:08:10.817Z",
+  "updatedAt": "2026-11-28T21:27:50.384Z",
   "currentDrivers": 111,
   "onlineNow": null,
   "onlineObservationStatus": "unavailable",
@@ -13,15 +13,15 @@
     "grace": 2,
     "active": 0,
     "approvedLeave": 0,
-    "info7Days": 11,
-    "attention14Days": 16,
+    "info7Days": 10,
+    "attention14Days": 17,
     "hrReview30Days": 82,
     "unknown": 0
   },
   "tenure": {
     "known": 111,
-    "under1Month": 6,
-    "oneToThreeMonths": 5,
+    "under1Month": 5,
+    "oneToThreeMonths": 6,
     "threeToSixMonths": 30,
     "sixToTwelveMonths": 35,
     "oneToTwoYears": 27,
