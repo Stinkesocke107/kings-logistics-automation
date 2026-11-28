@@ -136,7 +136,9 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.report == 'invitation-check'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    continue-on-error: true
+    # A deliberately requested #15 acceptance check MUST show a red workflow
+    # if original forum access/tags fail. Nonblocking only on code pushes.
+    continue-on-error: ${{ github.event_name == 'push' }}
     permissions:
       contents: read
     steps:

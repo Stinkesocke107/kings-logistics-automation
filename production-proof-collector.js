@@ -125,45 +125,75 @@ function collectMonthlyRecurring() {
   return {mode:'monthly-recurring',status:VERIFIED,reused:false,proof:result.proof};
 }
 
+
+function currentConvoyEvidence(report, nowMs=Date.now()) {
+  if (!report || report.version!==1 ||
+      report.mode!=='read-only-verification' ||
+      !Number.isSafeInteger(nowMs) || nowMs<=0 ||
+      !Array.isArray(report.entries) || !report.summary ||
+      typeof report.checkedAt!=='string') return false;
+  const age=nowMs-Date.parse(report.checkedAt);
+  if (!Number.isFinite(age) || age < -60*1000 || age > 20*60*1000 ||
+      report.summary.errors!==0 || report.summary.duplicates!==0 ||
+      report.summary.missingInWindow!==0 ||
+      !Number.isSafeInteger(report.summary.inWindow) ||
+      report.summary.inWindow<1) return false;
+  const inWindow=report.entries.filter(row=>row?.state==='in-window');
+  return inWindow.length===report.summary.inWindow &&
+    report.summary.verifiedInWindow===inWindow.length &&
+    inWindow.every(row=>
+      row.verified===true && row.announcementFound===true &&
+      row.announcementMatches===1 &&
+      /^\d{17,22}$/.test(String(row.announcementMessageId||'')));
+}
+
 function collectConvoy() {
   const proofFile = path.join(DATA, 'public-convoy-live-proof.json');
-  const existing = validExisting(proofFile, 'VERIFIED-LIVE-PUBLIC-CONVOY-35810');
-  if (existing) return { mode: 'convoy', status: existing.status, reused: true, proof: existing };
-
   const report = read(path.join(OUTPUT, 'kings-convoy-announcement-verification.json'));
   if (!report) throw new Error('kings-convoy-announcement-verification.json is missing.');
-  const entry = (report.entries || []).find((item) => String(item.eventId || '') === '35810');
-  const ready = Boolean(
-    entry &&
-    entry.announcementFound === true &&
-    entry.verified === true &&
-    ['in-window', 'past'].includes(entry.state) &&
-    entry.announcementMessageId &&
-    report.bot?.id &&
-    report.announcementChannel?.id
-  );
-  if (!ready) return {
-    mode: 'convoy',
-    status: 'PENDING-LIVE-PUBLIC-CONVOY-35810',
-    reason: entry?.reason || 'event-35810-not-yet-verifiable',
-    entry: entry || null
+  const currentLiveObservation=currentConvoyEvidence(report);
+  const existing = validExisting(proofFile, 'VERIFIED-LIVE-PUBLIC-CONVOY-35810');
+  // Preserve accepted historical evidence without claiming a new live event.
+  if (existing) return {
+    mode:'convoy',
+    status:currentLiveObservation
+      ?'CURRENT-RUN-UNIQUE-ANNOUNCEMENT-OBSERVED'
+      :'HISTORICAL-PROOF-ONLY',
+    reused:true, historicalStatus:existing.status,
+    currentLiveObservation, proof:existing
   };
 
-  const proof = {
-    version: 1,
-    status: 'VERIFIED-LIVE-PUBLIC-CONVOY-35810',
-    eventId: 35810,
-    name: entry.name,
-    meetingAt: entry.meetingAt,
-    windowOpensAt: entry.windowOpensAt,
-    verificationState: entry.state,
-    discordMessageId: String(entry.announcementMessageId),
-    discordChannelId: String(report.announcementChannel.id),
-    discordBotId: String(report.bot.id),
-    verifiedAt: new Date().toISOString()
+  const entry = (report.entries || []).find((item) => String(item.eventId || '') === '35810');
+  const ready = Boolean(
+    currentLiveObservation &&
+    entry && entry.announcementFound===true &&
+    entry.announcementMatches===1 && entry.verified===true &&
+    entry.state==='in-window' && entry.announcementMessageId &&
+    report.bot?.id && report.announcementChannel?.id
+  );
+  if (!ready) return {
+    mode:'convoy',
+    status:currentLiveObservation
+      ?'CURRENT-RUN-UNIQUE-ANNOUNCEMENT-OBSERVED'
+      :'PENDING-CURRENT-ANNOUNCEMENT-EVIDENCE',
+    currentLiveObservation,
+    reason:currentLiveObservation
+      ?'legacy-event-35810-proof-not-generated'
+      :'no-current-verifiable-in-window-event'
   };
-  write(proofFile, proof);
-  return { mode: 'convoy', status: proof.status, reused: false, proof };
+  const proof={
+    version:1,status:'VERIFIED-LIVE-PUBLIC-CONVOY-35810',
+    eventId:35810,name:entry.name,
+    meetingAt:entry.meetingAt,windowOpensAt:entry.windowOpensAt,
+    verificationState:entry.state,
+    discordMessageId:String(entry.announcementMessageId),
+    discordChannelId:String(report.announcementChannel.id),
+    discordBotId:String(report.bot.id),
+    verifiedAt:new Date().toISOString()
+  };
+  write(proofFile,proof);
+  return {mode:'convoy',status:'CURRENT-RUN-UNIQUE-ANNOUNCEMENT-OBSERVED',
+    currentLiveObservation:true,historicalStatus:proof.status,reused:false,proof};
 }
 
 function main() {
@@ -181,4 +211,10 @@ function main() {
   if (result.reason) console.log(`Reason: ${result.reason}`);
 }
 
-try { main(); } catch (error) { console.error(`Production proof collector failed: ${error.stack || error.message}`); process.exitCode = 1; }
+if (require.main === module) {
+  try { main(); } catch (error) {
+    console.error('Production proof collector failed: SOURCE_OR_PROOF_UNVERIFIED');
+    process.exitCode = 1;
+  }
+}
+module.exports={currentConvoyEvidence,collectConvoy};

@@ -92,7 +92,7 @@ jobs:
         run: |
           echo '## Kings Public Convoy Announcement Verification' >> "$GITHUB_STEP_SUMMARY"
           echo '- Discord writes: **none**' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Durable proof write: **only after Event 35810 has a verified real announcement**' >> "$GITHUB_STEP_SUMMARY"
+          echo '- Prior accepted Event 35810 proof remains historical; it is not a new live Event observation.' >> "$GITHUB_STEP_SUMMARY"
           if [ -f output/production-proof-convoy.json ]; then
-            node -e "const r=require('./output/production-proof-convoy.json'); console.log('- Event 35810 proof: **'+r.status+'**')" >> "$GITHUB_STEP_SUMMARY"
+            node -e "const r=require('./output/production-proof-convoy.json'); console.log('- Current source: **'+r.status+'**; current eligible Event observed: **'+(r.currentLiveObservation===true?'YES':'NO')+'**; historical record: **'+(r.historicalStatus||'none')+'**')" >> "$GITHUB_STEP_SUMMARY"
           fi
