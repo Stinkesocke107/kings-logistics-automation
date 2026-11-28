@@ -138,42 +138,48 @@ function eventIdMarker(eventId) {
   return `🔗 **Event ID:** \`${eventId}\``;
 }
 
-// Exhaustive, bounded read: the first matching announcement is NOT proof of
-// exactly-once publication. Count all bot-authored matches across pages.
-// If channel history exceeds our inspection bound, fail closed rather than
-// certify a unique announcement when older duplicates may exist.
+// One exhaustive, bounded GET-only history scan per run. Previously each
+// convoy requested the same Discord channel history independently, which can
+// create rate-limit pressure; reuse the exact same snapshot for every Event.
+// A history beyond the bound is not evidence of exactly-once publication.
+let announcementHistoryPromise = null;
+function loadAnnouncementHistory() {
+  if (announcementHistoryPromise) return announcementHistoryPromise;
+  announcementHistoryPromise = (async () => {
+    const history = [];
+    let before = null;
+    for (let page = 0; page < 10; page += 1) {
+      const query = new URLSearchParams({ limit: '100' });
+      if (before) query.set('before', before);
+      const messages = await discordGet(`/channels/${ANNOUNCEMENT_CHANNEL_ID}/messages?${query.toString()}`);
+      if (!Array.isArray(messages) || messages.length > 100) {
+        throw new Error('Announcement history pagination is unverified.');
+      }
+      if (!messages.length) return history;
+      let prior = before;
+      for (const message of messages) {
+        const id = String(message?.id || '');
+        if (!/^\\d{17,22}$/.test(id) ||
+            (prior !== null && BigInt(id) >= BigInt(prior))) {
+          throw new Error('Announcement history is unsorted or overlapping.');
+        }
+        prior = id;
+        history.push(message);
+      }
+      if (messages.length < 100) return history;
+      before = prior;
+    }
+    throw new Error('Announcement history inspection bound reached; exactly-once status unverified.');
+  })();
+  return announcementHistoryPromise;
+}
 async function findAnnouncements(eventId, botId) {
   const lookup = eventIdMarker(eventId);
-  const matches = [];
-  let before = null;
-
-  for (let page = 0; page < 10; page += 1) {
-    const query = new URLSearchParams({ limit: '100' });
-    if (before) query.set('before', before);
-    const messages = await discordGet(`/channels/${ANNOUNCEMENT_CHANNEL_ID}/messages?${query.toString()}`);
-    if (!Array.isArray(messages) || messages.length > 100) {
-      throw new Error('Announcement history pagination is unverified.');
-    }
-    if (!messages.length) return matches;
-    let prior = before;
-    for (const message of messages) {
-      const id = String(message?.id || '');
-      if (!/^\\d{17,22}$/.test(id) ||
-          (prior !== null && BigInt(id) >= BigInt(prior))) {
-        throw new Error('Announcement history is unsorted or overlapping.');
-      }
-      prior = id;
-      if (message.author?.id === botId &&
-          (message.content || '').includes(lookup) &&
-          (message.content || '').includes(PUBLIC_LABEL)) {
-        matches.push(message);
-      }
-    }
-    if (messages.length < 100) return matches;
-    before = prior;
-  }
-
-  throw new Error('Announcement history inspection bound reached; exactly-once status unverified.');
+  const history = await loadAnnouncementHistory();
+  return history.filter(message =>
+    message.author?.id === botId &&
+    (message.content || '').includes(lookup) &&
+    (message.content || '').includes(PUBLIC_LABEL));
 }
 
 async function main() {
@@ -306,7 +312,7 @@ main().catch((error) => {
     version: 1,
     checkedAt: nowISO(),
     mode: 'read-only-verification',
-    fatalError: String(error.message || error)
+    fatalError: 'SOURCE_UNVERIFIED'
   };
   writeReport(report);
   console.error('Kings public convoy announcement verification failed: SOURCE_UNVERIFIED');
