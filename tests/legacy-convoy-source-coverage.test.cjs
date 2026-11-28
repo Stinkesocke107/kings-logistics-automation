@@ -14,7 +14,7 @@ const thread=(id,day)=>({
 
 function fixture({active=[],pages=[]}={}){
   let request=0;
-  const s=sandbox('legacy-convoy-import.js',{fetch:async url=>{
+  const s=sandbox('legacy-convoy-import.js',{env:{LEGACY_PRIVATE_STATE_KEY:'x'.repeat(32)},fetch:async url=>{
     const route=new URL(url).pathname;
     if(route.endsWith('/guilds/'+GUILD+'/threads/active'))
       return json({threads:active});
@@ -82,7 +82,7 @@ test('twenty full archive pages with has_more true are explicitly inconclusive',
 });
 
 test('unavailable active source fails before importing possibly partial Legacy dates',async()=>{
- const s=sandbox('legacy-convoy-import.js',{fetch:async url=>{
+ const s=sandbox('legacy-convoy-import.js',{env:{LEGACY_PRIVATE_STATE_KEY:'x'.repeat(32)},fetch:async url=>{
    if(url.includes('/threads/active'))return json({threads:null});
    throw Error('unexpected request');
  }});
