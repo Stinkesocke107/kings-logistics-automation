@@ -159,7 +159,7 @@ function loadAnnouncementHistory() {
       let prior = before;
       for (const message of messages) {
         const id = String(message?.id || '');
-        if (!/^\\d{17,22}$/.test(id) ||
+        if (!/^\d{17,22}$/.test(id) ||
             (prior !== null && BigInt(id) >= BigInt(prior))) {
           throw new Error('Announcement history is unsorted or overlapping.');
         }
