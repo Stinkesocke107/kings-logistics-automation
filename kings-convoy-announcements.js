@@ -345,30 +345,44 @@ function eventMarker(marker, eventId) {
   return `${marker}\n${eventIdMarker(eventId)}`;
 }
 
+// Inspect the whole bounded Discord message history before a new post or
+// an existing edit. The old first-match lookup tolerated duplicate posts.
 async function findExistingMessage(channelId, eventId, botId, internal = false) {
   const lookup = eventIdMarker(eventId);
   const label = internal ? 'Kings Convoy Internal Announcement' : 'Kings Convoy Announcement';
+  const matches = [];
   let before = null;
-
   for (let page = 0; page < 10; page += 1) {
     const query = new URLSearchParams({ limit: '100' });
     if (before) query.set('before', before);
-
-    const messages = await discord(`/channels/${channelId}/messages?${query.toString()}`);
-    if (!Array.isArray(messages) || messages.length === 0) return null;
-
-    const found = messages.find((message) =>
-      message.author?.id === botId &&
-      (message.content || '').includes(lookup) &&
-      (message.content || '').includes(label)
-    );
-    if (found) return found;
-
-    if (messages.length < 100) return null;
-    before = messages[messages.length - 1].id;
+    const messages = await discord('/channels/' + channelId + '/messages?' + query.toString());
+    if (!Array.isArray(messages) || messages.length > 100) {
+      throw new Error('ANNOUNCEMENT_HISTORY_UNVERIFIED');
+    }
+    if (!messages.length) return matches[0] || null;
+    let lastId = before;
+    for (const message of messages) {
+      const id = String(message?.id || '');
+      if (!/^\d+$/.test(id) ||
+          (lastId !== null && BigInt(id) >= BigInt(lastId))) {
+        throw new Error('ANNOUNCEMENT_HISTORY_UNVERIFIED');
+      }
+      lastId = id;
+      if (message.author?.id === botId &&
+          (message.content || '').includes(lookup) &&
+          (message.content || '').includes(label)) {
+        matches.push(message);
+        if (matches.length > 1) {
+          throw new Error(internal
+            ? 'DUPLICATE_INTERNAL_ANNOUNCEMENT'
+            : 'DUPLICATE_PUBLIC_ANNOUNCEMENT');
+        }
+      }
+    }
+    if (messages.length < 100) return matches[0] || null;
+    before = lastId;
   }
-
-  throw new Error('Announcement history limit reached; duplicate protection is inconclusive.');
+  throw new Error('ANNOUNCEMENT_HISTORY_UNVERIFIED');
 }
 
 function buildPublicContent({ eventId, name, details, startingNow, hasRouteImage }) {
@@ -526,6 +540,16 @@ async function updateInternalAnnouncement(messageId, content) {
   });
 }
 
+function safeAnnouncementFailure(error) {
+  const codes = new Set([
+    'DUPLICATE_EVENT_SOURCE',
+    'DUPLICATE_PUBLIC_ANNOUNCEMENT',
+    'DUPLICATE_INTERNAL_ANNOUNCEMENT',
+    'ANNOUNCEMENT_HISTORY_UNVERIFIED'
+  ]);
+  return codes.has(error?.message) ? error.message : 'SOURCE_OR_DELIVERY_UNVERIFIED';
+}
+
 async function main() {
   const bot = await discord('/users/@me');
   const sourceForum = await discord(`/channels/${SOURCE_FORUM_ID}`);
@@ -543,6 +567,12 @@ async function main() {
   }
 
   const entries = await listSourceEntries(sourceForum);
+  // Preflight all original-source entries before ANY Discord write.
+  const sourceEventIdCounts = new Map();
+  for (const entry of entries) {
+    const id = entry.eventId || latestEventId(entry.messages || [], entry.name || '');
+    if (id) sourceEventIdCounts.set(String(id), (sourceEventIdCounts.get(String(id)) || 0) + 1);
+  }
   const nowUnix = Math.floor(Date.now() / 1000);
   let publicSent = 0;
   let internalSent = 0;
@@ -554,12 +584,16 @@ async function main() {
   console.log(`Kings convoy internal channel: ${internalChannel.name || INTERNAL_CHANNEL_ID} (${INTERNAL_CHANNEL_ID})`);
   console.log(`Kings convoy source entries found: ${entries.length}`);
 
-  for (const entry of entries) {
+  for (const [entryIndex, entry] of entries.entries()) {
+    const sourceLabel = 'source entry ' + (entryIndex + 1);
     try {
       const messages = entry.messages || [];
       const eventId = entry.eventId || latestEventId(messages, entry.name || '');
+      if (eventId && sourceEventIdCounts.get(String(eventId)) > 1) {
+        throw new Error('DUPLICATE_EVENT_SOURCE');
+      }
       if (!eventId) {
-        console.log(`- ${entry.name} | skipped: no TruckersMP Event ID/link found`);
+        console.log(`- ${sourceLabel} | skipped: no TruckersMP Event ID/link found`);
         skipped += 1;
         continue;
       }
@@ -567,7 +601,7 @@ async function main() {
       const event = await fetchTruckersMpEvent(eventId);
       const details = detailsFrom(event, messages);
       if (!details.meetingUnix) {
-        console.log(`- ${entry.name} | skipped: TruckersMP event has no valid meetup_at`);
+        console.log(`- ${sourceLabel} | skipped: TruckersMP event has no valid meetup_at`);
         skipped += 1;
         continue;
       }
@@ -586,7 +620,7 @@ async function main() {
       const startingNow = secondsUntilMeeting <= 0;
       const routeImage = findRouteImage(messages);
       if (!routeImage) {
-        console.log(`- ${entry.name} | no route image found; sending verified text-only announcement.`);
+        console.log(`- ${sourceLabel} | no route image found; sending verified text-only announcement.`);
       }
 
       const existingPublic = await findExistingMessage(ANNOUNCEMENT_CHANNEL_ID, eventId, bot.id, false);
@@ -599,14 +633,14 @@ async function main() {
           throw new Error('Public convoy announcement exceeds Discord message length.');
         }
         const sent = await sendPublicAnnouncement(publicContent, routeImage);
-        console.log(`- ${entry.name} | public announcement sent: ${sent?.id || 'unknown'}`);
+        console.log(`- ${sourceLabel} | public announcement sent: [Discord result]`);
         publicSent += 1;
       } else {
-        console.log(`- ${entry.name} | public announcement: already-sent (${existingPublic.id})`);
+        console.log(`- ${sourceLabel} | public announcement: already-sent ([stored message])`);
       }
 
       if (!details.kingsSlot) {
-        console.log(`- ${entry.name} | internal reminder deferred: Kings Slot is not available in the Kings source entry yet.`);
+        console.log(`- ${sourceLabel} | internal reminder deferred: Kings Slot is not available in the Kings source entry yet.`);
         skipped += 1;
         continue;
       }
@@ -618,20 +652,20 @@ async function main() {
 
       if (!existingInternal) {
         const sent = await sendInternalAnnouncement(internalContent);
-        console.log(`- ${entry.name} | internal reminder sent: ${sent?.id || 'unknown'} | Kings Slot: ${details.kingsSlot}`);
+        console.log(`- ${sourceLabel} | internal reminder sent: [Discord result]`);
         internalSent += 1;
       } else if (String(existingInternal.content || '').trim() !== require('./kings-branding').brandMessageContent(internalContent).trim()) {
         await updateInternalAnnouncement(existingInternal.id, internalContent);
-        console.log(`- ${entry.name} | internal reminder updated: ${existingInternal.id} | Kings Slot: ${details.kingsSlot}`);
+        console.log(`- ${sourceLabel} | internal reminder updated: [stored message]`);
       } else {
-        console.log(`- ${entry.name} | internal reminder: already-current (${existingInternal.id})`);
+        console.log(`- ${sourceLabel} | internal reminder: already-current ([stored message])`);
       }
 
       if (existingPublic && existingInternal) skipped += 1;
     } catch (error) {
       failed += 1;
       console.warn(
-        `- ${entry.name} | Kings convoy announcement failed safely: ${error.message}`
+        `- ${sourceLabel} | Kings convoy announcement failed safely: ${safeAnnouncementFailure(error)}`
       );
     }
   }
@@ -643,6 +677,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error('Kings Convoy Announcements failed:', error.message);
+  console.error('Kings Convoy Announcements failed: SOURCE_OR_DELIVERY_UNVERIFIED');
   process.exit(1);
 });
