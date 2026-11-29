@@ -1,20 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-11-29T12:42:45.759Z",
+  "updatedAt": "2026-11-29T16:11:39.772Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-11-28T14:07:06.481Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 46152943639,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
         {
           "at": "2026-11-28T16:53:13.249Z",
           "outcome": "verification-failed",
@@ -65,11 +55,22 @@
             "stale-data:data/live-tracker-snapshot.json",
             "stale-data:data/statistics.json"
           ]
+        },
+        {
+          "at": "2026-11-29T16:11:20.139Z",
+          "outcome": "verification-failed",
+          "action": "dispatched",
+          "runId": 46282511246,
+          "issueIds": [
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json",
+            "workflow-overdue:live-tracker.yml"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-11-29T12:42:45.759Z",
+      "lastAttemptAt": "2026-11-29T16:11:20.139Z",
       "lastSuccessAt": "2026-11-18T12:19:46.364Z",
-      "lastFailureAt": "2026-11-29T12:42:45.759Z"
+      "lastFailureAt": "2026-11-29T16:11:20.139Z"
     },
     "driver-updates": {
       "attempts": [
@@ -81,10 +82,19 @@
           "issueIds": [
             "workflow-overdue:driver-updates.yml"
           ]
+        },
+        {
+          "at": "2026-11-29T16:11:39.772Z",
+          "outcome": "recovered",
+          "action": "dispatched",
+          "runId": 46282585327,
+          "issueIds": [
+            "workflow-overdue:driver-updates.yml"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-11-29T07:07:09.873Z",
-      "lastSuccessAt": "2026-11-29T07:07:09.873Z",
+      "lastAttemptAt": "2026-11-29T16:11:39.772Z",
+      "lastSuccessAt": "2026-11-29T16:11:39.772Z",
       "lastFailureAt": null
     },
     "core-backup": {
