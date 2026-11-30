@@ -61,6 +61,8 @@ function describe(w){
     return type+' Convoy source claims exceed the 30/month planning limit: '+
       w.count+'/30 in '+w.period+'. Staff review required; no existing approval is displaced.';
   }
+  if(w.code==='total-day-threshold')return 'Combined Kings + Partner + External Convoy source claims: '+
+    w.count+'/3 on '+w.period+' (UTC). The daily planning threshold is reached; review any further request BEFORE approval. Source claims are not certified bookings.';
   if(w.code==='total-day-over-limit')return 'Combined Kings + Partner + External Convoy source claims: '+
     w.count+'/3 on '+w.period+' (UTC); Staff review required, no automatic refusal or reschedule.';
   if(w.code==='departure-under-two-hours')return 'Departure spacing review: '+w.first+' and '+w.second+
