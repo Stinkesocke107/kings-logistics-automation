@@ -213,3 +213,18 @@ test('undated-only source claims trigger a daily aggregate Staff warning and no 
   assert.match(describe(notice[0]),/2.*without a valid planning date/);
   assert.equal(sourceTriageNotices({...base,undatedSourceClaims:0},'2027-05-02T00:03:00Z').length,0);
 });
+
+
+test('3/3 combined daily source claims produce a private early warning exactly once',()=>{
+  const {describe,keyOf,pending}=require('../convoy-planning-alerts');
+  const hit={code:'total-day-threshold',period:'2027-05-10',count:3,limit:3};
+  const text=describe(hit);
+  assert.match(text,/3\/3/);
+  assert.match(text,/BEFORE approval/);
+  assert.match(text,/not certified bookings/);
+  const changed={...hit,count:4};
+  assert.equal(keyOf(hit),keyOf(changed),'threshold must not spam after count changes');
+  assert.equal(pending([changed],{sent:[keyOf(hit)]}).length,0);
+  const above={code:'total-day-over-limit',period:hit.period,count:4,limit:3};
+  assert.notEqual(keyOf(hit),keyOf(above),'true over-limit warning must remain separate');
+});
