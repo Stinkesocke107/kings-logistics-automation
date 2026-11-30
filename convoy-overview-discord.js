@@ -228,7 +228,11 @@ function buildMessage(overview) {
   const monthWarnings = capacitySourceChecked
     ? (planning.warnings || []).filter(w => String(w.period || '').slice(0, 7) === currentMonth)
     : [];
-  const dailyWarnings = monthWarnings.filter(w => w.code === 'total-day-over-limit');
+  // One affected UTC day counts once, whether 3/3 or an actual over-limit
+  // advisory exists. Both warning codes may be present for the same day.
+  const dailyWarnings = [...new Set(monthWarnings
+    .filter(w => w.code === 'total-day-threshold' || w.code === 'total-day-over-limit')
+    .map(w => w.period))];
   const todayClaims=planning.days?.[today]||{};
   // Remaining numbers are source arithmetic, NEVER certified approval capacity.
   // With unresolved current-month originals, withhold even provisional headroom.
@@ -243,6 +247,17 @@ function buildMessage(overview) {
   const departureWarnings = monthWarnings.filter(w => w.code === 'departure-under-two-hours');
   const unresolvedTypes = (planning.unknownTypes || []).filter(x => String(x.date || '').slice(0, 7) === currentMonth);
   const unknownDeparture = (planning.missingDepartures || []).filter(x => String(x.date || '').slice(0, 7) === currentMonth);
+  // Report the actual future manual-work backlog, not only current-month
+  // Unknown Types. Never expose original Forum, Event or organizer identities.
+  const reviewWindowEnd = new Date(Date.UTC(generatedAt.getUTCFullYear(),
+    generatedAt.getUTCMonth()+12,1)).toISOString().slice(0,10);
+  const futureUnclassified = Array.isArray(planning.unknownTypes)
+    ? planning.unknownTypes.filter(x => String(x.date||'') >= today &&
+        String(x.date||'') < reviewWindowEnd).length : null;
+  const historicUnclassified = Array.isArray(planning.unknownTypes)
+    ? planning.unknownTypes.filter(x => String(x.date||'') < today).length : null;
+  const undatedClaims=Number.isSafeInteger(planning.undatedSourceClaims) &&
+    planning.undatedSourceClaims>=0 ? planning.undatedSourceClaims : null;
 
 
   // Convoy Overview shows every planned convoy, even when some operational
@@ -284,9 +299,13 @@ function buildMessage(overview) {
       ? `📉 Source-only arithmetic headroom: Partner **${Math.max(0,30-(planning.months?.[currentMonth]?.partner||0))}** · External **${Math.max(0,30-(planning.months?.[currentMonth]?.external||0))}** · UTC Today **${Math.max(0,3-todayTotal)}** (NOT confirmed free places).`
       : '⚪ Remaining headroom UNVERIFIED — original Event records require Staff review.',
     capacitySourceChecked
-      ? `⚠️ Planning alerts **${monthWarnings.length}** · Daily combined cap reviews **${dailyWarnings.length}** · <120m spacing warnings **${departureWarnings.length}**`
+      ? `⚠️ Planning alerts **${monthWarnings.length}** · Daily combined cap reviews **${dailyWarnings.length}** (3/3 or over limit) · <120m spacing warnings **${departureWarnings.length}**`
       : null,
     `🔎 Unclassified: **${unresolvedTypes.length}** · Departure time missing: **${unknownDeparture.length}** · Read errors: **${overview.overall?.convoyReadErrors ?? 0}**`,
+    capacitySourceChecked && futureUnclassified!==null &&
+      historicUnclassified!==null && undatedClaims!==null
+      ? `📋 Manual Event-type reviews: **${futureUnclassified}** future (next 12 UTC months) · **${historicUnclassified}** older · **${undatedClaims}** undated originals. Check Convoy Center; no booking approval.`
+      : '⚪ Event-type review backlog UNVERIFIED — original Convoy Center source missing.',
     capacitySourceChecked && monthWarnings.length
       ? `⚠️ **Needs Staff review:** ${monthWarnings.slice(0, 2).map(w => w.code === 'departure-under-two-hours' ? 'Spacing <120m (warning)' : w.code === 'external-month-threshold' || w.code === 'partner-month-threshold' ? (w.code.startsWith('partner')?'Partner ':'External ')+w.threshold+'/30' : w.code.replace(/-/g, ' ')).join(' · ')}${monthWarnings.length > 2 ? ' · +' + (monthWarnings.length - 2) + ' more' : ''}`
       : 'ℹ️ Claims are not Staff approvals; no free capacity certified.',
