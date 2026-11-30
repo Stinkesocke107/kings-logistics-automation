@@ -230,6 +230,14 @@ function buildMessage(overview) {
     : [];
   const dailyWarnings = monthWarnings.filter(w => w.code === 'total-day-over-limit');
   const todayClaims=planning.days?.[today]||{};
+  // Remaining numbers are source arithmetic, NEVER certified approval capacity.
+  // With unresolved current-month originals, withhold even provisional headroom.
+  const headroomSourceChecked=capacitySourceChecked &&
+    planning.sourceUniquenessVerified===true &&
+    planning.undatedSourceClaims===0 &&
+    Array.isArray(planning.unknownTypes)&&Array.isArray(planning.missingDepartures)&&
+    !planning.unknownTypes.some(x=>String(x.date||'').slice(0,7)===currentMonth)&&
+    !planning.missingDepartures.some(x=>String(x.date||'').slice(0,7)===currentMonth);
   const todayTotal=Number.isSafeInteger(todayClaims.total)?todayClaims.total:
     (todayClaims.external||0)+(todayClaims.partner||0)+(todayClaims.kings||0);
   const departureWarnings = monthWarnings.filter(w => w.code === 'departure-under-two-hours');
@@ -272,6 +280,9 @@ function buildMessage(overview) {
     capacitySourceChecked
       ? `📅 UTC Today **${todayTotal}/3 total** (Kings ${todayClaims.kings||0} · Partner ${todayClaims.partner||0} · External ${todayClaims.external||0})`
       : null,
+    headroomSourceChecked
+      ? `📉 Source-only arithmetic headroom: Partner **${Math.max(0,30-(planning.months?.[currentMonth]?.partner||0))}** · External **${Math.max(0,30-(planning.months?.[currentMonth]?.external||0))}** · UTC Today **${Math.max(0,3-todayTotal)}** (NOT confirmed free places).`
+      : '⚪ Remaining headroom UNVERIFIED — original Event records require Staff review.',
     capacitySourceChecked
       ? `⚠️ Planning alerts **${monthWarnings.length}** · Daily combined cap reviews **${dailyWarnings.length}** · <120m spacing warnings **${departureWarnings.length}**`
       : null,
