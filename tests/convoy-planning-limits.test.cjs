@@ -280,3 +280,58 @@ test('undated original Event source claims remain visible to private Staff triag
   assert.ok(!JSON.stringify(notices).includes('9001'));
   assert.ok(!JSON.stringify(notices).includes('9002'));
 });
+
+
+test('third combined UTC convoy triggers pre-limit Staff warning, before a fourth exists',()=>{
+  const records=[
+    entry(1,'Kings Convoy','2027-05-10','2027-05-10T10:00:00Z'),
+    entry(2,'Partner Convoy','2027-05-10','2027-05-10T14:00:00Z'),
+    entry(3,'External Convoy','2027-05-10','2027-05-10T18:00:00Z')
+  ];
+  const p=evaluate(records);
+  assert.equal(p.days['2027-05-10'].total,3);
+  assert.ok(p.warnings.some(w=>w.code==='total-day-threshold'&&w.count===3&&w.limit===3));
+  assert.equal(p.warnings.some(w=>w.code==='total-day-over-limit'),false);
+  assert.equal(evaluate(records.slice(0,2)).warnings.some(w=>w.code==='total-day-threshold'),false);
+  const tooMany=evaluate([...records,entry(4,'Kings Convoy','2027-05-10','2027-05-10T22:00:00Z')]);
+  assert.ok(tooMany.warnings.some(w=>w.code==='total-day-over-limit'));
+  assert.ok(tooMany.warnings.some(w=>w.code==='total-day-threshold'));
+});
+
+test('pre-approval capacity preview includes candidate and never authorizes a booking',()=>{
+  const {reviewCandidate}=require('../convoy-planning-limits');
+  const records=[
+    entry(1,'Kings Convoy','2027-05-10','2027-05-10T10:00:00Z'),
+    entry(2,'Partner Convoy','2027-05-10','2027-05-10T14:00:00Z'),
+    entry(3,'External Convoy','2027-05-10','2027-05-10T18:00:00Z','Ready for Approval')
+  ];
+  const v=reviewCandidate(records,records[2]);
+  assert.equal(v.status,'STAFF_REVIEW_REQUIRED');
+  assert.equal(v.utcDay,'2027-05-10');
+  assert.equal(v.dailySourceClaims,3);
+  assert.equal(v.dailyClaimHeadroom,0);
+  assert.equal(v.monthlySourceClaims,1);
+  assert.equal(v.monthlyClaimHeadroom,29);
+  assert.ok(v.reasonCodes.includes('DAILY_LIMIT_REACHED'));
+  assert.equal(v.freeSlotsCertified,false);
+  assert.equal(v.approvalGranted,false);
+  assert.equal(reviewCandidate(records,{...records[2]}).status,'SOURCE_UNVERIFIED');
+  assert.equal(reviewCandidate(records,records[1]).status,'SOURCE_UNVERIFIED');
+});
+
+test('pre-approval preview warns about under-two-hour gaps and unknown source claims',()=>{
+  const {reviewCandidate}=require('../convoy-planning-limits');
+  const candidate=entry(11,'Partner Convoy','2027-08-01','2027-08-01T22:30:00Z','Ready for Approval');
+  const rows=[
+    entry(10,'Kings Convoy','2027-08-01','2027-08-01T23:30:00Z'),
+    candidate,
+    {...entry(12,'External Convoy','2027-08-01',null),eventType:'Unknown',
+      validation:{parsed:{eventType:'Unknown',eventDate:'2027-08-01'}}}
+  ];
+  const result=reviewCandidate(rows,candidate);
+  assert.equal(result.status,'STAFF_REVIEW_REQUIRED');
+  assert.ok(result.reasonCodes.includes('DEPARTURE_UNDER_120_MINUTES'));
+  assert.ok(result.reasonCodes.includes('SOURCE_REVIEW_REQUIRED'));
+  assert.equal(result.dailyClaimHeadroom,1);
+  assert.equal(result.freeSlotsCertified,false);
+});
