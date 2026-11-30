@@ -146,6 +146,14 @@ function evaluate(input) {
   for (const [day, counts] of Object.entries(days)) {
     const combined = counts.external + counts.partner + counts.kings;
     counts.total=combined;
+    // Warn at 3/3, before the next request would cross the combined limit.
+    // These are observed source claims, never approved/bookable capacity.
+    if (combined >= LIMITS.dailyTotal) {
+      warnings.push({
+        code:'total-day-threshold', period:day,
+        count:combined, limit:LIMITS.dailyTotal
+      });
+    }
     if (combined > LIMITS.dailyTotal) {
       warnings.push({
         code:'total-day-over-limit', period:day,
@@ -171,4 +179,53 @@ function evaluate(input) {
     counted:records.length, freeSlotsCertified:false,
     historicalApprovalsVerified:false, sourceClaimsOnly:true };
 }
-module.exports = { evaluate, typeOf, LIMITS };
+// Advisory pre-review for a new READY-for-approval item. It must already be
+// present in the finalized original source, not inserted as a fake booking.
+function reviewCandidate(input, candidate) {
+  const unavailable=Object.freeze({
+    status:'SOURCE_UNVERIFIED',sourceClaimsOnly:true,freeSlotsCertified:false,
+    approvalGranted:false,reasonCodes:['SOURCE_UNVERIFIED']
+  });
+  if(!Array.isArray(input)||!candidate||!input.includes(candidate)||
+     candidate.status!=='Ready for Approval'||candidate.ignored||candidate.error||
+     candidate.testThread)return unavailable;
+  const type=typeOf(candidate.validation?.parsed?.eventType||candidate.eventType);
+  const departure=departureMsFrom(candidate.departureAtUtc||candidate.validation?.parsed?.departureAtUtc);
+  if(!type||!Number.isFinite(departure))return unavailable;
+  const day=new Date(departure).toISOString().slice(0,10),month=day.slice(0,7);
+  const planning=evaluate(input);
+  const counts=planning.days[day],monthly=planning.months[month];
+  if(!counts||!monthly||!Number.isSafeInteger(counts.total)||!planning.sourceClaimsOnly||
+     planning.freeSlotsCertified!==false)return unavailable;
+  const field=type==='Kings Convoy'?'kings':type==='Partner Convoy'?'partner':'external';
+  const monthlyLimit=field==='kings'?null:field==='partner'?LIMITS.partnerMonthly:LIMITS.externalMonthly;
+  const eventId=String(candidate.eventId||'').trim();
+  const sourceId=String(candidate.threadId||candidate.legacyId||'').trim();
+  const key=eventId?'event:'+eventId:sourceId?'thread:'+sourceId:null;
+  if(!key||!Number.isSafeInteger(monthly[field]))return unavailable;
+  const spacingWarning=planning.warnings.some(w=>
+    w.code==='departure-under-two-hours'&&(w.first===key||w.second===key));
+  const uncertain=!planning.sourceUniquenessVerified||
+    planning.undatedSourceClaims>0||
+    planning.unknownTypes.some(w=>w.date===day)||
+    planning.missingDepartures.some(w=>w.date===day);
+  const reasonCodes=[
+    ...(counts.total>LIMITS.dailyTotal?['DAILY_OVER_LIMIT']:
+      counts.total===LIMITS.dailyTotal?['DAILY_LIMIT_REACHED']:[]),
+    ...(monthlyLimit!==null&&monthly[field]>monthlyLimit?['MONTHLY_OVER_LIMIT']:
+      monthlyLimit!==null&&monthly[field]===monthlyLimit?['MONTHLY_LIMIT_REACHED']:[]),
+    ...(spacingWarning?['DEPARTURE_UNDER_120_MINUTES']:[]),
+    ...(uncertain?['SOURCE_REVIEW_REQUIRED']:[])
+  ];
+  return Object.freeze({
+    status:reasonCodes.length?'STAFF_REVIEW_REQUIRED':'PLANNING_ADVISORY',
+    utcDay:day,utcMonth:month,eventType:type,
+    dailySourceClaims:counts.total,dailyLimit:LIMITS.dailyTotal,
+    dailyClaimHeadroom:Math.max(0,LIMITS.dailyTotal-counts.total),
+    monthlySourceClaims:monthly[field],monthlyLimit,
+    monthlyClaimHeadroom:monthlyLimit===null?null:Math.max(0,monthlyLimit-monthly[field]),
+    reasonCodes,sourceClaimsOnly:true,freeSlotsCertified:false,
+    approvalGranted:false
+  });
+}
+module.exports = { evaluate, typeOf, LIMITS, reviewCandidate };
