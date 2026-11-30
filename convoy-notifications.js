@@ -1,5 +1,6 @@
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
+const { reviewCandidate } = require('./convoy-planning-limits');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -112,10 +113,35 @@ function missingIssues(item) {
   ].map(friendlyIssueName);
 }
 
-async function sendReadyForApproval(thread, item, messages, botId) {
-  if (alreadyNotified(messages, botId, READY_NOTIFICATION_MARKER)) {
-    return { action: 'already-sent', type: 'ready-for-approval' };
-  }
+function capacityPreReviewLines(report,item) {
+  const review=report?.finalization?.finalizedAt &&
+    report?.forumId===FORUM_ID && Array.isArray(report.threads)
+    ? reviewCandidate(report.threads,item) : {status:'SOURCE_UNVERIFIED'};
+  if(review.status==='SOURCE_UNVERIFIED')return [
+    '⚠️ **Capacity pre-review:** Source or UTC departure not verified. Event Staff must inspect original records before approval.',
+    'No confirmed free capacity, booking or approval is asserted.'
+  ];
+  const lines=[
+    '📊 **Capacity pre-review (UTC+0; unapproved source claims only)**',
+    '**'+review.utcDay+':** '+review.dailySourceClaims+'/'+review.dailyLimit+
+      ' combined · '+review.dailyClaimHeadroom+' possible daily headroom by arithmetic only.',
+    review.monthlyLimit===null
+      ? '**'+review.utcMonth+' Kings:** '+review.monthlySourceClaims+' claims · no Kings monthly cap.'
+      : '**'+review.utcMonth+' '+(review.eventType==='Partner Convoy'?'Partner':'External')+
+        ':** '+review.monthlySourceClaims+'/'+review.monthlyLimit+
+        ' · '+review.monthlyClaimHeadroom+' possible monthly headroom by arithmetic only.'
+  ];
+  if(review.reasonCodes.length)lines.push(
+    '⚠️ **Staff review required:** '+review.reasonCodes.join(', ').replaceAll('_',' ').toLowerCase()+'.'
+  );
+  lines.push('No free slot is certified. Verify existing approvals, Legacy holds and original invitations before any decision.');
+  return lines;
+}
+
+async function sendReadyForApproval(thread, item, messages, botId, report) {
+  const current=botMessagesWithMarker(messages,botId,READY_NOTIFICATION_MARKER);
+  if(!Array.isArray(messages)||messages.length>=100||current.length>1)
+    return {action:'source-history-review-required',type:'ready-for-approval'};
 
   const roleMentions = APPROVAL_ROLE_IDS.map((roleId) => `<@&${roleId}>`).join(' ');
   const eventId = item.eventId || null;
@@ -129,9 +155,19 @@ async function sendReadyForApproval(thread, item, messages, botId) {
     `**Convoy:** ${thread.name}`,
     eventId ? `**TruckersMP Event ID:** ${eventId}` : null,
     '',
-    'Please review the convoy and post `Approved` if it is ready to be scheduled.',
-    'This notification is sent only once for this convoy.'
+    ...capacityPreReviewLines(report,item),
+    '',
+    'Please review original Event records before posting `Approved`.',
+    'This notice is updated without repeated role pings if its capacity review changes.'
   ].filter(Boolean).join('\n');
+
+  if(current.length===1){
+    if(current[0].content===content)return {action:'already-current',type:'ready-for-approval'};
+    await discord(`/channels/${thread.id}/messages/${current[0].id}`,{
+      method:'PATCH',body:{content,allowed_mentions:{parse:[]}}
+    });
+    return {action:'capacity-review-updated',type:'ready-for-approval'};
+  }
 
   const sent = await discord(`/channels/${thread.id}/messages`, {
     method: 'POST',
@@ -255,7 +291,7 @@ async function main() {
       let result = { action: 'not-needed', type: status || 'unknown' };
 
       if (status === 'Ready for Approval') {
-        result = await sendReadyForApproval(thread, item, currentMessages, bot.id);
+        result = await sendReadyForApproval(thread, item, currentMessages, bot.id, report);
       } else if (status === 'Needs Information') {
         result = await sendNeedsInformation(thread, item, currentMessages, bot.id);
       }
