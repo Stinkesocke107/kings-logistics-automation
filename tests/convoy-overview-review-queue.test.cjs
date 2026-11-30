@@ -35,28 +35,28 @@ function preview(overrides={}){
 
 test('Overview shows real future unclassified backlog and undated claims without private details',()=>{
   const message=preview();
-  assert.match(message,/Manual Event-type reviews: \\*\\*2\\*\\* future/);
-  assert.match(message,/\\*\\*1\\*\\* older/);
-  assert.match(message,/\\*\\*2\\*\\* undated originals/);
-  assert.match(message,/Remaining headroom UNVERIFIED/);
+  assert.ok(message.includes('Manual Event-type reviews: **2** future'));
+  assert.ok(message.includes('**1** older'));
+  assert.ok(message.includes('**2** undated originals'));
+  assert.ok(message.includes('Remaining headroom UNVERIFIED'));
   assert.doesNotMatch(message,/PRIVATE_FORUM_ID|PRIVATE_ORGANIZER|DO_NOT_ECHO_PRIVATE_MARKER/);
-  assert.match(message,/no booking approval/);
+  assert.ok(message.includes('no booking approval'));
   assert.ok(message.length<=1950);
 });
 
-test('Overview counts the same 3\/3 and 4\/3 warning day once',()=>{
+test('Overview counts the same 3/3 and 4/3 warning day once',()=>{
   const message=preview();
-  assert.match(message,/Daily combined cap reviews \\*\\*1\\*\\* \\(3\\/3 or over limit\\)/);
+  assert.ok(message.includes('Daily combined cap reviews **1** (3/3 or over limit)'));
   const withSecondDate=preview({warnings:[
     {code:'total-day-threshold',period:'2026-11-30',count:3,limit:3},
     {code:'total-day-over-limit',period:'2026-11-30',count:4,limit:3},
     {code:'total-day-threshold',period:'2026-11-17',count:3,limit:3}
   ]});
-  assert.match(withSecondDate,/Daily combined cap reviews \\*\\*2\\*\\*/);
+  assert.ok(withSecondDate.includes('Daily combined cap reviews **2**'));
 });
 
 test('Overview refuses to show a fabricated zero backlog if unknown source array is absent',()=>{
   const message=preview({unknownTypes:null,undatedSourceClaims:null});
-  assert.match(message,/Event-type review backlog UNVERIFIED/);
-  assert.doesNotMatch(message,/Manual Event-type reviews:/);
+  assert.ok(message.includes('Event-type review backlog UNVERIFIED'));
+  assert.ok(!message.includes('Manual Event-type reviews:'));
 });
