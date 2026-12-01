@@ -4,12 +4,12 @@
   "service": "ETS2Map area",
   "healthKey": "driver-management--ets2map-area",
   "status": "down",
-  "consecutiveFailures": 133,
+  "consecutiveFailures": 134,
   "lastSuccessAt": "2026-10-09T00:08:21.101Z",
   "recoveredAt": "2026-10-09T00:08:21.101Z",
   "lastError": "This operation was aborted",
-  "circuitOpenUntil": "2026-12-01T10:52:29.481Z",
-  "updatedAt": "2026-12-01T10:51:29.481Z",
-  "lastFailureAt": "2026-12-01T10:51:29.481Z",
+  "circuitOpenUntil": "2026-12-01T12:24:39.244Z",
+  "updatedAt": "2026-12-01T12:23:39.244Z",
+  "lastFailureAt": "2026-12-01T12:23:39.244Z",
   "lastErrorCode": "20"
 }
