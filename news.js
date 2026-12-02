@@ -132,7 +132,7 @@ function savePublicationEvidence(newsItem, discordMessage) {
     articlePublishedAt: newsItem.publishedAt ? new Date(newsItem.publishedAt).toISOString() : null,
     discordMessageId: String(discordMessage?.id || ''),
     discordChannelId: String(discordMessage?.channel_id || ''),
-    postedAt: new Date().toISOString()
+    postedAt: new Date(discordMessage.timestamp).toISOString()
   };
   validatePublicationState(evidence);
   fs.mkdirSync(path.dirname(PUBLICATION_STATE_FILE), { recursive: true });
@@ -171,9 +171,11 @@ function matchesNewsArticle(message,item){
   return Array.isArray(message?.embeds)&&message.embeds.some(e=>String(e?.url||'')===String(item.url));
 }
 function verifyNewsDelivery(message,item,target,id){
-  const embeds=(message?.embeds||[]).filter(e=>String(e?.url||'')===String(item.url));
+  const embeds=Array.isArray(message?.embeds)?message.embeds.filter(e=>String(e?.url||'')===String(item.url)):[];
+  const postedAt=Date.parse(message?.timestamp||'');
   if(!SNOWFLAKE.test(String(id||''))||String(message?.id||'')!==String(id)||
      String(message?.channel_id||'')!==target.channelId||String(message?.webhook_id||'')!==target.webhookId||
+     !Number.isFinite(postedAt)||postedAt>Date.now()+300000||
      embeds.length!==1||String(embeds[0].title||'')!==newsTitle(item.title))
     throw Error('News Discord stored article identity or title mismatch');
   return message;
