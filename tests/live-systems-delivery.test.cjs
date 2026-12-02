@@ -6,9 +6,10 @@ const recent=new Date(Date.now()-45000).toISOString();
 const labels=['Live Tracker','Advanced Statistics','Central Overview'];
 function fixture(files={}){
   return sandbox('live-outage-notice.js',{files:{
-    'data/live-tracker-snapshot.json':JSON.stringify({updatedAt:recent,members:110,online:2,
-      discordMessageId:'123456789012345678'}),
+    'data/live-tracker-snapshot.json':JSON.stringify({version:2,updatedAt:recent,members:110,online:2,ets2Online:2,atsOnline:0,
+      activeServers:[{game:'ETS2',name:'Simulation',online:2}],discordMessageId:'123456789012345678'}),
     'data/statistics.json':JSON.stringify({sourceSnapshotAt:recent,messageId:'123456789012345678'}),
+    'data/central-overview.json':JSON.stringify({sourceSnapshotAt:recent,messageId:'123456789012345678'}),
     ...files
   }});
 }
@@ -29,6 +30,7 @@ test('fully verified source is recorded only from matching fresh Tracker and Sta
 test('full-live proof cannot be recorded for stale, mismatched or malformed measurements',()=>{
   for(const files of [
     {'data/statistics.json':JSON.stringify({sourceSnapshotAt:'2026-01-01T00:00:00Z'})},
+    {'data/central-overview.json':JSON.stringify({sourceSnapshotAt:'2026-01-01T00:00:00Z'})},
     {'data/live-tracker-snapshot.json':JSON.stringify({updatedAt:'2026-01-01T00:00:00Z',members:110,online:2})},
     {'data/live-tracker-snapshot.json':JSON.stringify({updatedAt:recent,members:110,online:null})},
     {'data/live-tracker-snapshot.json':JSON.stringify({updatedAt:recent,members:-1,online:0})}

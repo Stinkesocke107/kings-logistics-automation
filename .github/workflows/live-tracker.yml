@@ -34,8 +34,8 @@ permissions:
 
 concurrency:
   group: kings-live-systems
-  # A delayed run must never build a stale queue behind the newest live data.
-  cancel-in-progress: true
+  # Preserve active publication and persistence; GitHub coalesces pending runs.
+  cancel-in-progress: false
 
 jobs:
   update-live-systems:
@@ -53,6 +53,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Setup Node.js
@@ -152,10 +153,5 @@ jobs:
           done
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Update Kings system and API state"
-          if ! bash scripts/git-safe-push.sh main; then
-            echo "::warning::Live system state changed concurrently. Keeping the newer remote state; Discord Live Tracker/Statistics updates already completed successfully."
-            git rebase --abort >/dev/null 2>&1 || true
-            git fetch origin main >/dev/null 2>&1 || true
-            git reset --hard origin/main >/dev/null 2>&1 || true
-            exit 0
-          fi
+          # No false success when publication happened but durable state was lost.
+          bash scripts/git-safe-push.sh main

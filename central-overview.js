@@ -824,7 +824,8 @@ function loadOverviewState() {
     recreateMessage:
       Boolean(
         state.recreateMessage
-      )
+      ),
+    sourceSnapshotAt: typeof state.sourceSnapshotAt==='string'?state.sourceSnapshotAt:null
   };
 }
 
@@ -1186,7 +1187,7 @@ async function start() {
   // Fail closed if live activity and accumulated Statistics refer to
   // different tracker generations. Missing markers are tolerated only for
   // backwards compatibility with stored pre-rollout statistics files.
-  if (statistics.sourceSnapshotAt && statistics.sourceSnapshotAt !== snapshot.updatedAt) {
+  if (statistics.sourceSnapshotAt !== snapshot.updatedAt) {
     throw new Error('Kings Statistics source does not match the current Live Tracker snapshot. Refusing mixed-time Overview.');
   }
 
@@ -1206,15 +1207,10 @@ async function start() {
       embed
     );
 
-  if (
-    newMessage ||
-    !fs.existsSync(
-      OVERVIEW_STATE_FILE
-    )
-  ) {
-    saveOverviewState(
-      state
-    );
+  if (newMessage || state.sourceSnapshotAt!==snapshot.updatedAt ||
+      !fs.existsSync(OVERVIEW_STATE_FILE)) {
+    state.sourceSnapshotAt=snapshot.updatedAt;
+    saveOverviewState(state);
   }
 
   console.log("");

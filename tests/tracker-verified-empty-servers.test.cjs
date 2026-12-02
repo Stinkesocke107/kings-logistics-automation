@@ -4,23 +4,23 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { sandbox } = require('./sandbox.cjs');
 
-test('Live Tracker skips only officially confirmed zero-player servers, never unknown', async () => {
+test('Live Tracker skips only officially confirmed zero-player servers and scans occupied servers', async () => {
   const s=sandbox('tracker.js');
   s.run([
     "getCities=async()=>[{name:'City',x:0,y:0}];",
     "getServers=async()=>[",
     "{name:'Empty',game:'ATS',mapId:1,reportedPlayers:0,isEvent:false},",
-    "{name:'Unknown',game:'ETS2',mapId:2,reportedPlayers:null,isEvent:false},",
-    "{name:'Busy',game:'ETS2',mapId:3,reportedPlayers:20,isEvent:false}",
+    "{name:'Other',game:'ETS2',mapId:2,reportedPlayers:1,isEvent:false},",
+    "{name:'Busy',game:'ETS2',mapId:3,reportedPlayers:1,isEvent:false}",
     "];",
     "var lookedUp=[];",
     "getPlayers=async(server)=>{lookedUp.push(server.name);return server.name==='Busy'?",
-    "[{VtcId:64284,MpId:1234567,Name:'Kings',X:0,Y:0}]:[];};"
+    "[{VtcId:64284,MpId:1234567,Name:'Kings',X:0,Y:0}]:[{VtcId:0,MpId:1234568,Name:'Other'}];};"
   ].join('\n'));
   const players=await s.run('getKingsOnline()');
   assert.equal(players.length,1);
   assert.equal(players[0].tmpId,1234567);
-  assert.equal(s.run('JSON.stringify(lookedUp)'),JSON.stringify(['Unknown','Busy']));
+  assert.equal(s.run('JSON.stringify(lookedUp)'),JSON.stringify(['Other','Busy']));
 });
 
 test('Live Tracker accepts all-zero official servers as verified empty observation', async () => {
@@ -77,4 +77,31 @@ test('Map failure retains aggregate snapshot; unknown maps never count as zero',
   assert.match(src,/server\.reportedPlayers === 0/);
   assert.match(src,/Number\.isSafeInteger\(server\.players\)/);
   assert.match(src,/Only after the Discord update succeeds do we save/);
+});
+
+test('occupied, unknown or duplicate map populations cannot produce false complete statistics',async()=>{
+  for(const [server,players] of [
+    [{reportedPlayers:5},[]],
+    [{reportedPlayers:2},[{MpId:1,VtcId:64284,Name:'Kings'}]],
+    [{reportedPlayers:null},[]],
+    [{reportedPlayers:1},[{MpId:1,Name:'Unknown'}]],
+    [{reportedPlayers:2},[{MpId:1,VtcId:0,Name:'A'},{MpId:1,VtcId:0,Name:'A'}]]
+  ]){
+    const s=sandbox('tracker.js');
+    s.run('getServers=async()=>'+JSON.stringify([{name:'Busy',mapId:1,game:'ETS2',...server}])+';getPlayers=async()=>'+JSON.stringify(players));
+    await assert.rejects(s.run('getKingsOnline()'),/Only 0\/1/);
+  }
+});
+test('invalid active server metadata cannot be silently removed from global coverage',async()=>{
+  for(const bad of [{online:true,name:'Unknown',mapid:0,game:'ATS'},{online:true,name:'Unknown',mapid:1,game:'Unknown'},{online:'true',name:'Unknown',mapid:1,game:'ETS2'}]){
+    const s=sandbox('tracker.js',{fetch:async()=>new Response(JSON.stringify({error:false,response:[bad]}))});
+    await assert.rejects(s.run('getServers()'));
+  }
+});
+test('live workflow preserves an active pass and refuses to conceal safe-push failure',()=>{
+  const yaml=fs.readFileSync(require('node:path').join(__dirname,'../.github/workflows/live-tracker.yml'),'utf8');
+  assert.match(yaml,/cancel-in-progress: false/);
+  assert.match(yaml,/ref: main/);
+  assert.doesNotMatch(yaml,/git reset --hard origin\/main/);
+  assert.match(yaml,/bash scripts\/git-safe-push.sh main/);
 });
