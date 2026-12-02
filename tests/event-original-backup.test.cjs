@@ -82,3 +82,20 @@ test('legacy v1 full archives remain readable',async()=>{
  for(const row of data.forums[0].threads)for(const f of row.files){delete f.declaredSize;delete f.originalSizeMatches;}
  assert.deepEqual(openBackup(sealBackup(data,SECRET),SECRET),data);
 });
+
+test('budgeted production capture preserves all original metadata and explicitly omits out-of-budget bytes',async()=>{
+ const {transport,calls}=fixture();const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport,retainPartial:true,byteBudget:4});
+ assert.equal(data.version,3);assert.equal(data.completeOriginalBytes,false);assert.equal(data.counts.omitted,1);assert.equal(data.counts.bytes,0);
+ const row=data.forums[0].threads[0];assert.equal(row.messages[0].content,'PRIVATE ORIGINAL MESSAGE');assert.equal(row.files[0].omittedReason,'BYTE_LIMIT');assert.equal(row.files[0].bytes,null);
+ assert.equal(calls.some(c=>c.url.startsWith('https://cdn.discordapp.com')),false);
+ assert.deepEqual(openBackup(sealBackup(data,SECRET),SECRET),data);
+ assert.throws(()=>sealBackup({...data,completeOriginalBytes:true},SECRET),/unverified/);
+ row.files[0].omittedReason=null;assert.throws(()=>sealBackup(data,SECRET),/unverified/);
+});
+test('partial backup keeps unavailable attachments distinct from real zero-byte files',async()=>{
+ const {transport}=fixture();const wrapped=async(url,opts)=>url.startsWith('https://cdn.discordapp.com')?new Response('private failure',{status:404}):transport(url,opts);
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true});
+ assert.equal(data.counts.omitted,1);assert.equal(data.forums[0].threads[0].files[0].omittedReason,'HTTP_404');
+ assert.deepEqual(openBackup(sealBackup(data,SECRET),SECRET),data);
+ const full=await captureBackup({token:'synthetic-test-bot-token-not-real',transport,retainPartial:true});assert.equal(full.completeOriginalBytes,true);assert.equal(full.counts.omitted,0);
+});
