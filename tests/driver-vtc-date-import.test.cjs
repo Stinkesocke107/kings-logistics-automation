@@ -44,8 +44,8 @@ test('private loader accepts manager batch but refuses duplicate and unauthorize
   const loaded=await loadRegister(discord,gid,roles,members,bot,{channelId:cid});
   assert.equal(loaded.records.size,2);
   assert.equal(loaded.platformIndex.truckersmp.get('1234567'),D1);
-  messages=[...messages,{id:'900000000000000002',author:{id:manager},
-    content:'id: '+D1+'\ndatum: 1.2.2020'}];
+  messages=[{id:'900000000000000002',author:{id:manager},
+    content:'id: '+D1+'\ndatum: 1.2.2020'},...messages];
   await assert.rejects(loadRegister(discord,gid,roles,members,bot,{channelId:cid}),/Duplicate Loyalty register entry/);
   messages=[{...messages[0],author:{id:'999000000000000099'}}];
   await assert.rejects(loadRegister(discord,gid,roles,members,bot,{channelId:cid}),/non-Management/);

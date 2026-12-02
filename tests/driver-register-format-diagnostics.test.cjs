@@ -49,7 +49,7 @@ function mockDiscord(unsafe=false){
         {id:DRIVER_ROLE,type:0,allow:'1024',deny:'0'}]:privateOverwrites
     }];
     if(route==='/guilds/'+GUILD)return {owner_id:OWNER};
-    if(route.startsWith('/channels/'+CHANNEL+'/messages?'))return messages;
+    if(route.startsWith('/channels/'+CHANNEL+'/messages?'))return [...messages].reverse();
     throw Error('Unexpected Discord route');
   };
 }
@@ -81,7 +81,7 @@ test('scanner enforces privacy and detects wrapped or unauthorized register mess
   const fake=async route=>{
     if(route==='/guilds/'+GUILD+'/channels')return [registerChannel];
     if(route==='/guilds/'+GUILD)return {owner_id:OWNER};
-    if(route.startsWith('/channels/'+CHANNEL+'/messages?'))return wrapped;
+    if(route.startsWith('/channels/'+CHANNEL+'/messages?'))return [...wrapped].reverse();
     throw Error('Unexpected route');
   };
   const result=await inspectRegisterMessages(fake,roles,members,BOT);
@@ -111,7 +111,7 @@ test('audit-preview reports private correction links without writing or exposing
     if(p.startsWith('/guilds/'+GUILD+'/members?'))return payload(members);
     if(p==='/users/@me')return payload({id:BOT});
     if(p==='/guilds/'+GUILD)return payload({owner_id:OWNER});
-    if(p.startsWith('/channels/'+CHANNEL+'/messages?'))return payload(messages);
+    if(p.startsWith('/channels/'+CHANNEL+'/messages?'))return payload([...messages].reverse());
     throw Error('Unexpected mock API request '+p);
   };
   const result=await review({token:'test-token',transport,mode:'audit-preview'});
