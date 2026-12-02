@@ -14,6 +14,8 @@ const DISCORD_API = 'https://discord.com/api/v10';
 const MANAGE_ROLES = 1n << 28n;
 const ADMINISTRATOR = 1n << 3n;
 const MAX_ROLE_REMOVALS_PER_RUN = 5;
+const BATCH_REQUESTED = process.env.DRIVER_LOYALTY_BATCH_APPROVAL === 'confirmed';
+const BATCH_PREFLIGHT = process.env.DRIVER_LOYALTY_BATCH_PREFLIGHT === 'confirmed';
 const UMBRELLA_LABEL = 'Driver Loyalty';
 // Verified against the currently authoritative Driver Updates production log.
 // Do not confuse the real 77-member role with the similar 7-member separator role.
@@ -180,11 +182,53 @@ function planDiscordLoyalty(members, managed, now = new Date(), register = {enab
   // A read-only diagnostic may record the blocked aggregate plan. All other
   // callers, including every live path, retain the original hard cap.
   const reviewRequired = stats.roleRemovals > MAX_ROLE_REMOVALS_PER_RUN;
-  if (reviewRequired && !(options.recordBlockedPreview === true && SYNC_MODE === 'dry-run')) {
+  if (reviewRequired && !(options.recordBlockedPreview === true && SYNC_MODE === 'dry-run') &&
+      !(options.collectAuthorizedBatch === true && BATCH_REQUESTED && SYNC_MODE === 'live')) {
     throw new Error('Unusually large Loyalty role-removal plan (' +
       stats.roleRemovals + ' > ' + MAX_ROLE_REMOVALS_PER_RUN + '); manual review required.');
   }
   return { changes, stats, reviewRequired };
+}
+// Select whole member changes; never split a tier transition across batches.
+function selectBoundedBatch(fullPlan, maxAdditions, maxRemovals) {
+  if (!Number.isSafeInteger(maxAdditions) || maxAdditions < 0 ||
+      !Number.isSafeInteger(maxRemovals) || maxRemovals < 0 ||
+      fullPlan.stats.roleAdditions > maxAdditions || fullPlan.stats.roleRemovals > maxRemovals) {
+    throw new Error('Current Loyalty plan exceeds explicitly approved aggregate totals; review required.');
+  }
+  const changes = [];
+  let additions = 0, removals = 0;
+  for (const change of fullPlan.changes) {
+    if (change.remove.length > MAX_ROLE_REMOVALS_PER_RUN)
+      throw new Error('Individual Loyalty change exceeds removal cap; private review required.');
+    if (removals + change.remove.length > MAX_ROLE_REMOVALS_PER_RUN) continue;
+    changes.push(change);
+    additions += change.add.length;
+    removals += change.remove.length;
+  }
+  return { changes, stats: {...fullPlan.stats, roleAdditions:additions, roleRemovals:removals},
+    reviewRequired:false, remainingRoleAdditions:fullPlan.stats.roleAdditions-additions,
+    remainingRoleRemovals:fullPlan.stats.roleRemovals-removals };
+}
+function managedRoleSet(member, managed) {
+  if (!Array.isArray(member?.roles)) throw new Error('Loyalty member role readback unavailable.');
+  return member.roles.map(String).filter(id=>managed.ids.includes(id)).sort().join(',');
+}
+async function applyVerifiedRolePlan(change, managed) {
+  const before = await getGuildMemberOrNull(change.userId);
+  if (!before || String(before.user?.id) !== String(change.userId) || before.user?.bot ||
+      before.roles?.map(String).includes(String(managed.driver.id)) !== change.isDriver ||
+      managedRoleSet(before, managed) !== managedRoleSet(change.member, managed))
+    throw new Error('Loyalty member state changed since plan; stopping for fresh review.');
+  const expected = new Set(before.roles.map(String).filter(id=>managed.ids.includes(id)));
+  for (const id of change.add) expected.add(id);
+  for (const id of change.remove) expected.delete(id);
+  await applyRolePlan(change);
+  const after = await getGuildMemberOrNull(change.userId);
+  if (!after || String(after.user?.id) !== String(change.userId) ||
+      after.roles?.map(String).includes(String(managed.driver.id)) !== change.isDriver ||
+      managedRoleSet(after, managed) !== [...expected].sort().join(','))
+    throw new Error('Loyalty role readback mismatch; stopping without claiming completion.');
 }
 // A manual live run must never fall back to Discord guild joined_at: it is
 // NOT the original Kings joining date. Destructive tier changes additionally
@@ -320,9 +364,14 @@ async function main() {
     channelId: process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_ID,
     channelName: process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_NAME
   });
-  const plan = planDiscordLoyalty(members, managed, new Date(), register, {
-    recordBlockedPreview: SYNC_MODE === 'dry-run'
+  const fullPlan = planDiscordLoyalty(members, managed, new Date(), register, {
+    recordBlockedPreview: SYNC_MODE === 'dry-run', collectAuthorizedBatch: BATCH_REQUESTED
   });
+  if ((BATCH_REQUESTED || BATCH_PREFLIGHT) && process.env.DRIVER_LOYALTY_ROLE_REMOVALS_CONFIRMATION !== 'confirmed')
+    throw new Error('Bounded batch requires separate removal confirmation.');
+  const plan = (BATCH_REQUESTED || BATCH_PREFLIGHT) ? selectBoundedBatch(fullPlan,
+    Number(process.env.DRIVER_LOYALTY_APPROVED_ADDITIONS || '-1'),
+    Number(process.env.DRIVER_LOYALTY_APPROVED_REMOVALS || '-1')) : fullPlan;
   // Independently reconcile the current Driver-role denominator and original
   // Kings joining-date registration counts through the shared source.
   const identityCoverage=verifyLoyaltyIdentityCoverage(
@@ -350,7 +399,7 @@ async function main() {
   console.log('Members missing joined_at: ' + plan.stats.missingJoinDate);
 
   if (SYNC_MODE === 'live') {
-    for (const change of plan.changes) await applyRolePlan(change);
+    for (const change of plan.changes) await applyVerifiedRolePlan(change, managed);
   } else {
     console.log('DRY RUN — No Discord roles changed.');
   }
@@ -358,7 +407,12 @@ async function main() {
   const summary = {
     version: 4,
     mode: SYNC_MODE,
-    planStatus: plan.reviewRequired ? 'MANAGEMENT_REVIEW_REQUIRED' : 'WITHIN_REMOVAL_LIMIT',
+    planStatus: plan.reviewRequired ? 'MANAGEMENT_REVIEW_REQUIRED' :
+      (plan.remainingRoleRemovals || plan.remainingRoleAdditions) ? 'BOUNDED_BATCH_REMAINDER' : 'WITHIN_REMOVAL_LIMIT',
+    remainingRoleAdditions: plan.remainingRoleAdditions ?? 0,
+    remainingRoleRemovals: plan.remainingRoleRemovals ?? 0,
+    verifiedAppliedRoleAdditions: SYNC_MODE === 'live' ? plan.stats.roleAdditions : 0,
+    verifiedAppliedRoleRemovals: SYNC_MODE === 'live' ? plan.stats.roleRemovals : 0,
     reviewRequired: plan.reviewRequired,
     source: register.enabled ? 'management-private-kings-date-register' : 'discord-guild-joined_at',
     registrationChannelActive: register.enabled,
@@ -405,7 +459,7 @@ async function main() {
       plan.stats.roleRemovals + ' > ' + MAX_ROLE_REMOVALS_PER_RUN + '); manual review required. No roles changed.');
   }
   console.log(SYNC_MODE === 'live'
-    ? 'LIVE SYNC COMPLETE — only managed Loyalty roles changed'
+    ? ((plan.remainingRoleRemovals || plan.remainingRoleAdditions) ? 'LIVE BATCH VERIFIED — remaining changes require another manual run' : 'LIVE SYNC COMPLETE — only managed Loyalty roles changed')
     : 'DRY RUN COMPLETE — no role changes');
 }
 main().catch((error) => {
