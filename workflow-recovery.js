@@ -11,7 +11,7 @@ const SAFE_WORKFLOWS = Object.freeze([
     file: 'central-scheduler.yml',
     label: 'Central Scheduler',
     recoverAfterMinutes: 15,
-    inputs: Object.freeze({ force_all: 'true' })
+    inputs: Object.freeze({ force_all: 'false' })
   }),
   Object.freeze({ file: 'driver-updates.yml', label: 'Driver Updates', recoverAfterMinutes: 20 }),
   Object.freeze({ file: 'live-tracker.yml', label: 'Live Tracker / Statistics', recoverAfterMinutes: 20 })
@@ -20,6 +20,9 @@ const SAFE_WORKFLOWS = Object.freeze([
 const DEFAULT_WAIT_MS = 90_000;
 const DEFAULT_POLL_MS = 5_000;
 const RECENT_ACTIVE_MINUTES = 15;
+const ACTIVE_STATUSES = new Set(['queued','in_progress','waiting','pending','requested']);
+const MAX_FUTURE_MS = 300_000;
+const MIN_RETRY_COOLDOWN_MS = 300_000;
 
 function ageMinutes(timestamp, nowMs = Date.now()) {
   const parsed = Date.parse(timestamp || '');
@@ -32,9 +35,11 @@ function needsRecovery(lastSuccessAt, recoverAfterMinutes, nowMs = Date.now()) {
 }
 
 function isRecentActiveRun(run, nowMs = Date.now()) {
-  if (!run || !['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(run.status)) return false;
-  const timestamp = run.run_started_at || run.created_at;
-  return ageMinutes(timestamp, nowMs) <= RECENT_ACTIVE_MINUTES;
+  if (!run || !ACTIVE_STATUSES.has(run.status)) return false;
+  const timestamp = run.created_at || run.run_started_at;
+  const parsed = Date.parse(timestamp || '');
+  return Number.isFinite(parsed) && parsed <= nowMs + MAX_FUTURE_MS &&
+    ageMinutes(timestamp, nowMs) <= RECENT_ACTIVE_MINUTES;
 }
 
 function sleep(ms) {
@@ -56,7 +61,8 @@ async function githubJson(repo, token, endpoint, options = {}) {
       'User-Agent': 'kings-logistics-workflow-recovery',
       ...(options.headers || {})
     },
-    body: options.body ? JSON.stringify(options.body) : undefined
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: AbortSignal.timeout(20_000), redirect: 'error'
   });
 
   if (response.status === 204) return null;
@@ -66,13 +72,12 @@ async function githubJson(repo, token, endpoint, options = {}) {
     try {
       payload = JSON.parse(text);
     } catch {
-      payload = { raw: text.slice(0, 500) };
+      throw new Error('Invalid GitHub recovery API JSON.');
     }
   }
 
   if (!response.ok) {
-    const message = payload?.message || `GitHub API returned HTTP ${response.status}`;
-    const error = new Error(message);
+    const error = new Error(`GitHub recovery API HTTP ${response.status}.`);
     error.status = response.status;
     throw error;
   }
@@ -83,14 +88,19 @@ async function githubJson(repo, token, endpoint, options = {}) {
 async function getRuns(repo, token, file) {
   const encoded = encodeURIComponent(file);
   const data = await githubJson(repo, token, `/actions/workflows/${encoded}/runs?branch=main&per_page=30`);
-  return Array.isArray(data?.workflow_runs) ? data.workflow_runs : [];
+  if (!Array.isArray(data?.workflow_runs)) throw new Error('Invalid GitHub run history; recovery blocked.');
+  return data.workflow_runs;
 }
 
 function latestSuccessfulRun(runs) {
-  return runs.find((run) => run.status === 'completed' && run.conclusion === 'success') || null;
+  return runs.filter(run => run.head_branch === 'main' &&
+    ['schedule','workflow_dispatch','workflow_run'].includes(run.event) &&
+    run.status === 'completed' && run.conclusion === 'success')
+    .sort((a,b)=>Date.parse(b.updated_at || '')-Date.parse(a.updated_at || ''))[0] || null;
 }
 
 async function dispatchWorkflow(repo, token, config) {
+  if (!SAFE_WORKFLOWS.includes(config)) throw new Error('Recovery workflow is not allowlisted.');
   const encoded = encodeURIComponent(config.file);
   const body = { ref: 'main' };
   if (config.inputs) body.inputs = { ...config.inputs };
@@ -101,95 +111,72 @@ async function dispatchWorkflow(repo, token, config) {
   });
 }
 
-async function waitForFreshSuccess(repo, token, file, notBeforeMs, waitMs, pollMs) {
-  const deadline = Date.now() + waitMs;
-
-  while (Date.now() < deadline) {
-    const runs = await getRuns(repo, token, file);
-    const freshSuccess = runs.find((run) => {
-      if (run.status !== 'completed' || run.conclusion !== 'success') return false;
-      const created = Date.parse(run.created_at || run.run_started_at || '');
-      return Number.isFinite(created) && created >= notBeforeMs - 10_000;
-    });
-
-    if (freshSuccess) return freshSuccess;
-
-    const freshFailure = runs.find((run) => {
-      // Cancelled runs are often superseded by newer scheduled runs.
-      // Do not fail recovery until a genuine failed run or the wait deadline.
-      if (run.status !== 'completed' || !['failure', 'timed_out', 'action_required'].includes(run.conclusion)) return false;
-      const created = Date.parse(run.created_at || run.run_started_at || '');
-      return Number.isFinite(created) && created >= notBeforeMs - 10_000;
-    });
-
-    if (freshFailure) {
-      throw new Error(`${file} recovery run completed with ${freshFailure.conclusion || 'unknown'}.`);
-    }
-
+// Existing active jobs always take precedence, even if stale or malformed.
+// A fresh CI/push success or unrelated scheduled run is not recovery proof.
+function recoveryPlan(runs,config,nowMs=Date.now()){
+  if(!Array.isArray(runs)||!Number.isFinite(nowMs))throw new Error('Invalid recovery planning source.');
+  const active=runs.filter(run=>ACTIVE_STATUSES.has(run?.status));
+  if(active.length){
+    const run=active[0];
+    if(active.length!==1||!isRecentActiveRun(run,nowMs)||
+       run.head_branch!=='main'||!Number.isSafeInteger(Number(run.id))||Number(run.id)<=0)
+      return {action:'operator-review',status:'blocked-active-run'};
+    return {action:'wait-existing',status:'pending',runId:run.id};
+  }
+  const managed=runs.filter(run=>run?.head_branch==='main'&&['schedule','workflow_dispatch','workflow_run'].includes(run.event)&&run.status==='completed');
+  if(managed.some(run=>{
+    const at=Date.parse(run.updated_at||'');
+    return !Number.isFinite(at)||at>nowMs+MAX_FUTURE_MS;
+  }))return {action:'operator-review',status:'blocked-run-metadata'};
+  const last=latestSuccessfulRun(managed);
+  const at=last?.updated_at||null;
+  if(!needsRecovery(at,config.recoverAfterMinutes,nowMs))return {action:'none',status:'fresh',lastSuccessAt:at};
+  if(managed.some(run=>nowMs-Date.parse(run.updated_at)<MIN_RETRY_COOLDOWN_MS))
+    return {action:'none',status:'cooldown',lastSuccessAt:at};
+  return {action:'dispatched',status:'pending',lastSuccessAt:at};
+}
+function recoveryEvidence(runs,{runId=null,notBeforeMs,existingIds=[]},nowMs=Date.now()){
+  const relevant=runs.filter(run=>{
+    if(run?.head_branch!=='main')return false;
+    if(runId!==null)return String(run.id)===String(runId);
+    const created=Date.parse(run.created_at||'');
+    return run.event==='workflow_dispatch'&&!existingIds.includes(String(run.id))&&
+      Number.isFinite(created)&&created>=Math.floor(notBeforeMs/1000)*1000&&created<=nowMs+MAX_FUTURE_MS;
+  });
+  // When the dispatch API does not return a run ID, competing candidate
+  // dispatches cannot certify which one this recovery requested.
+  if(relevant.length>1)return {status:'ambiguous-recovery',run:null};
+  const run=relevant[0];
+  if(!run||run.status!=='completed')return {status:'pending',run:null};
+  if(run.conclusion!=='success')return {status:'failed',run};
+  const completed=Date.parse(run.updated_at||'');
+  if(!Number.isFinite(completed)||completed<notBeforeMs-10_000||completed>nowMs+MAX_FUTURE_MS)
+    return {status:'invalid-completion',run:null};
+  return {status:runId===null?'observed-dispatch-success':'recovered',run};
+}
+async function waitForFreshSuccess(repo,token,file,criteria,waitMs,pollMs){
+  const deadline=Date.now()+waitMs;
+  while(Date.now()<deadline){
+    const evidence=recoveryEvidence(await getRuns(repo,token,file),criteria);
+    if(evidence.status!=='pending')return evidence;
     await sleep(pollMs);
   }
-
-  return null;
+  return {status:'pending-timeout',run:null};
 }
-
-async function recoverWorkflow(repo, token, config, waitMs, pollMs) {
-  const checkedAt = new Date().toISOString();
-  const initialRuns = await getRuns(repo, token, config.file);
-  const latestSuccess = latestSuccessfulRun(initialRuns);
-  const lastSuccessAt = latestSuccess?.updated_at || latestSuccess?.run_started_at || latestSuccess?.created_at || null;
-  const age = ageMinutes(lastSuccessAt);
-
-  if (!needsRecovery(lastSuccessAt, config.recoverAfterMinutes)) {
-    return {
-      file: config.file,
-      label: config.label,
-      checkedAt,
-      action: 'none',
-      status: 'fresh',
-      lastSuccessAt,
-      ageMinutes: Number.isFinite(age) ? Number(age.toFixed(2)) : null
-    };
+async function recoverWorkflow(repo,token,config,waitMs,pollMs){
+  const checkedAt=new Date().toISOString();
+  const initialRuns=await getRuns(repo,token,config.file);
+  const plan=recoveryPlan(initialRuns,config);
+  const result={file:config.file,label:config.label,checkedAt,...plan};
+  if(plan.status!=='pending')return result;
+  const criteria={runId:plan.runId??null,notBeforeMs:Date.now(),existingIds:initialRuns.map(r=>String(r.id))};
+  if(plan.action==='dispatched'){
+    await dispatchWorkflow(repo,token,config);
+    console.log('[RECOVERY] '+config.label+': dispatched bounded recovery.');
   }
-
-  const activeRun = initialRuns.find((run) => isRecentActiveRun(run));
-  let recoveryStartMs = activeRun
-    ? Date.parse(activeRun.created_at || activeRun.run_started_at || '') - 10_000
-    : Date.now();
-  let action = 'wait-existing';
-
-  if (!activeRun) {
-    recoveryStartMs = Date.now();
-    await dispatchWorkflow(repo, token, config);
-    action = 'dispatched';
-    console.log(`[RECOVERY] ${config.label}: dispatched safe workflow recovery.`);
-  } else {
-    console.log(`[RECOVERY] ${config.label}: a recent run is already ${activeRun.status}; waiting instead of dispatching a duplicate.`);
-  }
-
-  const recoveredRun = await waitForFreshSuccess(repo, token, config.file, recoveryStartMs, waitMs, pollMs);
-
-  if (!recoveredRun) {
-    return {
-      file: config.file,
-      label: config.label,
-      checkedAt,
-      action,
-      status: 'pending-timeout',
-      lastSuccessAt,
-      ageMinutes: Number.isFinite(age) ? Number(age.toFixed(2)) : null
-    };
-  }
-
-  return {
-    file: config.file,
-    label: config.label,
-    checkedAt,
-    action,
-    status: 'recovered',
-    lastSuccessAt: recoveredRun.updated_at || recoveredRun.run_started_at || recoveredRun.created_at || null,
-    runId: recoveredRun.id || null,
-    event: recoveredRun.event || null
-  };
+  const observed=await waitForFreshSuccess(repo,token,config.file,criteria,waitMs,pollMs);
+  return {...result,status:observed.status,runId:observed.run?.id||plan.runId||null,
+    event:observed.run?.event||null,lastSuccessAt:observed.run?.conclusion==='success'?observed.run.updated_at:plan.lastSuccessAt||null};
 }
 
 async function main() {
@@ -242,6 +229,9 @@ async function main() {
 
   for (const result of results) {
     console.log(`[RECOVERY] ${result.label}: ${result.status} (${result.action}).`);
+    if (!['fresh','recovered','observed-dispatch-success','cooldown'].includes(result.status)) {
+      console.warn('::warning::Technical recovery requires follow-up: '+result.label+' ('+result.status+').');
+    }
   }
 
   console.log('Safety: Monitoring may recover only the Central Scheduler, Driver Updates, and Live Tracker. Convoy live and personnel workflows are never dispatched directly by Monitoring.');
@@ -259,5 +249,7 @@ module.exports = {
   ageMinutes,
   needsRecovery,
   isRecentActiveRun,
-  parsePositiveInt
+  parsePositiveInt,
+  recoveryPlan,
+  recoveryEvidence
 };

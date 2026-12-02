@@ -225,3 +225,26 @@ test('healthy input produces no false positives and preserves technical-only sta
   assert.deepEqual(Object.keys(result.state.active), []);
   assert.deepEqual(Object.keys(result.state.pending), []);
 });
+
+test('invalid, missing or contradictory health cannot generate false recovery messages',()=>{
+  const existing=processHealth(health([issue('api-down','critical')]),emptyState()).state;
+  for(const bad of [{...health([]),issues:null},{...health([]),summary:{criticalIssues:1,warnings:0}},
+      {...health([]),checkedAt:'invalid'},health([issue('duplicate'),issue('duplicate')])]){
+    assert.throws(()=>processHealth(bad,existing),/monitoring|Monitoring/);
+    assert.ok(existing.active['api-down']);
+  }
+});
+test('replaying the same health snapshot cannot confirm a warning twice',()=>{
+  const observation=health([issue('slow-api')]);
+  const first=processHealth(observation,emptyState());
+  const repeated=processHealth(observation,first.state);
+  assert.equal(repeated.alerts.length,0);
+  assert.equal(repeated.state.pending['slow-api'].count,1);
+  const next=processHealth(health([issue('slow-api')],'2026-09-30T20:05:00Z'),repeated.state);
+  assert.equal(next.alerts.length,1);
+});
+test('malformed existing alert journals are not reset to an empty state',()=>{
+  for(const bad of [{},[],{...emptyState(),active:[]},{...emptyState(),pending:{x:{count:5}}}]){
+    assert.throws(()=>processHealth(health([]),bad),/System Alerts journal/);
+  }
+});
