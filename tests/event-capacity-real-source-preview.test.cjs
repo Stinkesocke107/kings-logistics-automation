@@ -91,7 +91,8 @@ test('manual capacity-check is GET-only and does not publish reports or save enc
   assert.match(workflow,/capacity_source_verify:\s*\n\s*if: .*inputs\.report == 'capacity-check'/);
   assert.ok(workflow.includes("inputs.report != 'capacity-check'"));
   const start=workflow.indexOf('  capacity_source_verify:');
-  const end=workflow.indexOf('\n  report:',start);
+  const end=start+workflow.slice(start+1).search(/\n  [a-z_]+:\s*\n/)+1;
+  assert.ok(end>start);
   const job=workflow.slice(start,end);
   assert.match(job,/permissions:\s*\n\s*contents: read/);
   assert.match(job,/DISCORD_WRITE_MODE: 'false'/);
