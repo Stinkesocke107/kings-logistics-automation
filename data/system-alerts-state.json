@@ -108,16 +108,6 @@
         "maxAgeMinutes": 2160
       },
       "firstAlertedAt": "2026-12-02T04:52:28.569Z"
-    },
-    "workflow-failed:event-operations-discord-review.yml": {
-      "severity": "warning",
-      "system": "Event Operations Discord Staff Review",
-      "message": "Event Operations Discord Staff Review latest completed run ended with failure.",
-      "details": {
-        "runId": 46815772644,
-        "completedAt": "2026-12-02T05:16:27Z"
-      },
-      "firstAlertedAt": "2026-12-02T05:22:24.969Z"
     }
   },
   "pending": {}
