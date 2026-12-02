@@ -411,12 +411,13 @@ const namedOperationalSystems=Object.freeze([
         'Live Discord permission audit completed 13 of 13 approved technical permission checks',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45910473380']),
       item('discord_get_readback_and_recovery',
-        'Stored monitor message content independently read back from Discord after a real alert and a later resolution'),
+        'Owner-confirmed fixed monitor message restored and independently read back; incident resolution processing completed in the same production run',VERIFIED,
+        [EVIDENCE_ROOT+'pull/295',EVIDENCE_ROOT+'actions/runs/46812709648',EVIDENCE_ROOT+'actions/runs/46815033902']),
       item('full_real_alert_lifecycle',
         'Operators confirm alert, dedupe, acknowledge, recovery and escalation under a real transient failure')
     ]),
     blockers:[
-      'A production Discord update log does not independently establish content GET readback or successful later resolution',
+      'Fixed-message restoration and independent GET readback are verified; a full real incident-to-resolution lifecycle remains separate',
       'Full real alert-to-recovery lifecycle and operator handover still require proof',
       'Four external map/freshness critical Core findings remain open; CEO final acceptance is not recorded'
     ]},
@@ -512,6 +513,9 @@ const namedOperationalSystems=Object.freeze([
       item('real_event_driven_and_public_audit',
         'Actual Discord source/content audit verified current report, changelog and technical-alert publications and did not falsely count untriggered Staff/milestone events',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45909350372',EVIDENCE_ROOT+'actions/runs/45917281944']),
+      item('current_non_event_publication_contracts',
+        'All six non-Event current publication contracts, all eight webhook destinations and latest Driver Update independently verified in Discord',VERIFIED,
+        [EVIDENCE_ROOT+'pull/301',EVIDENCE_ROOT+'actions/runs/46815033902']),
       item('historical_legacy_coverage',
         'Four historical no-longer-visible Legacy Leadership messages are resolved or explicitly retired with independently reviewed evidence'),
       item('future_cross_source_readback',
@@ -519,6 +523,7 @@ const namedOperationalSystems=Object.freeze([
     ]),
     blockers:[
       'Four original historical Legacy Leadership messages were NOT_VISIBLE in the production audit',
+      'Non-Event current publication checks passed; shared verification still fails on Convoy Overview, and administrator-role assignment verification remains advisory',
       'One successful cross-channel read-only audit does not prove future real changes and recovery',
       'Full Team and CEO final approval are missing'
     ]},
@@ -724,6 +729,9 @@ const namedOperationalSystems=Object.freeze([
       item('post_guard_isolated_real_backup',
         'After defensive recovery rollout, a real main-branch job built and restored the current entire source archive in a disposable sandbox, validated checksums and removed the sandbox',VERIFIED,
         [EVIDENCE_ROOT+'pull/233',EVIDENCE_ROOT+'actions/runs/45915470464']),
+      item('latest_scheduled_archive_and_roundtrip',
+        'December 1 scheduled backup verified 502 manifest files and checksums, 49 critical files, six encrypted states, isolated restore and uploaded artifact with 30-day retention',VERIFIED,
+        [EVIDENCE_ROOT+'actions/runs/46741782833']),
       item('updated_current_441_plus_retention',
         'Repeated current production backups after source evolution, integrity, retention and storage alerting independently verified'),
       item('backup_real_disaster_and_handover',
@@ -791,6 +799,9 @@ const namedOperationalSystems=Object.freeze([
       item('real_manual_live_write_guard',
         'Actual run explicitly selected dry-run and did not change any Discord roles; protected summary was safely persisted',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45881195938']),
+      item('blocked_preview_and_bounded_manual_path',
+        'Current read-only plan retained 74 registered active Drivers and 13 additions / seven removals without changing roles; bounded manual execution implemented and tested, not executed',VERIFIED,
+        [EVIDENCE_ROOT+'pull/297',EVIDENCE_ROOT+'actions/runs/46813256992',EVIDENCE_ROOT+'pull/300',EVIDENCE_ROOT+'actions/runs/46814032357']),
       item('achievement_award_lifecycle',
         'An actually eligible Driver meets validated achievement rules and any authorized one-time recognition is independently confirmed'),
       item('loyalty_live_authority',
