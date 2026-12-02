@@ -27,7 +27,7 @@ function sandbox(script, queue, failSend = false, overrides = {}) {
     writeFileSync: (p, value) => files.set(path.basename(p), value)
   };
   const ctx = vm.createContext({
-    require: name => name === 'fs' ? fakeFs : name === './kings-branding' ? { installDiscordBranding() {} } : name.startsWith('.') ? require(path.join(root, name)) : require(name),
+    require: name => name === 'fs' ? fakeFs : name === './kings-branding' ? { ...require('../kings-branding'),installDiscordBranding() {} } : name.startsWith('.') ? require(path.join(root, name)) : require(name),
     __dirname: root,
     console: { log() {}, error() {} },
     process: { env: {
@@ -57,9 +57,9 @@ function sandbox(script, queue, failSend = false, overrides = {}) {
       sent.push(body);
       const fail = failSend || (overrides.failAfterPost !== undefined &&
         sent.length > overrides.failAfterPost);
-      if (!fail) discordMessages.unshift({
+      if (!fail&&!overrides.dropDelivery) discordMessages.unshift({
         id:String(333333333333333333n+BigInt(discordMessages.length)),
-        webhook_id:WEBHOOK,content:body.content
+        webhook_id:WEBHOOK,channel_id:CHANNEL,content:overrides.tamperDelivery?'unverified message':require('../kings-branding').brandMessageContent(body.content)
       });
       return {ok:!fail,status:fail?500:204,text:async()=> 'simulated response'};
     }
@@ -291,4 +291,36 @@ test('Editor malformed confidential JSON is rejected without echoing its content
    assert.match(result.stderr,/invalid JSON/);
    assert.equal(result.stderr.includes('DO_NOT_EXPOSE_SECRET'),false);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('successful HTTP response without actual stored release preserves queue and numbering',async()=>{
+ const s=sandbox('changelog.js',JSON.stringify([existing]),false,{dropDelivery:true});
+ const before=[...s.files];
+ await assert.rejects(s.run('publishChangelog()'),/delivery readback unverified/);
+ assert.equal(s.sent.length,1);
+ assert.deepEqual([...s.files],before);
+});
+test('multi-part release with actual branding is verified before archive and recovered without repost',async()=>{
+ const queue=JSON.stringify([{category:'First',text:'x'.repeat(920)},{category:'Second',text:'y'.repeat(920)}]);
+ const s=sandbox('changelog.js',queue);
+ const before=[...s.files];
+ await s.run('publishChangelog()');
+ assert.ok(s.sent.length>=2);
+ const count=s.sent.length;
+ assert.equal(s.discordMessages.length,count);
+ assert.ok(s.discordMessages.every(m=>m.content.includes('<:Kings_Logistics_Logo:1545254529648431124>')));
+ for(const [k,v] of before)s.files.set(k,v);
+ await s.run('publishChangelog()');
+ assert.equal(s.sent.length,count);
+ assert.equal(JSON.parse(s.files.get('changelog-state.json')).nextNumber,7);
+});
+test('duplicate or foreign-channel history fails before any public send',async()=>{
+ const message={id:'333333333333333333',channel_id:'222222222222222222',webhook_id:'111111111111111111',content:'Other'};
+ for(const history of [[message,message],[{...message,channel_id:'999999999999999999'}]]){
+  const s=sandbox('changelog.js',JSON.stringify([existing]),false,{previousMessages:history});
+  const before=[...s.files];
+  await assert.rejects(s.run('publishChangelog()'),/cursor or channel invalid/);
+  assert.equal(s.sent.length,0);
+  assert.deepEqual([...s.files],before);
+ }
 });

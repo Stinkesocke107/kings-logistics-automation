@@ -1,4 +1,5 @@
-require('./kings-branding').installDiscordBranding();
+const {installDiscordBranding,brandMessageContent}=require('./kings-branding');
+installDiscordBranding();
 const fs = require("fs");
 const path = require("path");
 
@@ -464,8 +465,9 @@ function releaseMarker(changelogId, index, total) {
 
 function markedMessages(changelog, messages) {
   return messages.map((content, index) => {
-    const marked = content + '\n\n' +
-      releaseMarker(changelog.changelogId, index + 1, messages.length);
+    // Compare and send the actual branded representation, not the pre-brand text.
+    const marked = brandMessageContent(content + '\n\n' +
+      releaseMarker(changelog.changelogId, index + 1, messages.length));
     if (marked.length > MAX_DISCORD_LENGTH)
       throw Error('Changelog exceeds Discord message limit after release marker');
     return marked;
@@ -522,9 +524,13 @@ async function publishedReleaseState(changelog, messages) {
     });
     if(!Array.isArray(page)||page.length>100)
       throw Error('Changelog Discord history unverified');
+    let previous=before;
     for(const message of page){
-      if(!DISCORD_ID.test(String(message?.id||'')))
-        throw Error('Changelog Discord message cursor invalid');
+      const messageId=String(message?.id||'');
+      if(!DISCORD_ID.test(messageId)||String(message?.channel_id||'')!==channelId||
+         (previous&&BigInt(messageId)>=BigInt(previous)))
+        throw Error('Changelog Discord message cursor or channel invalid');
+      previous=messageId;
       if(String(message?.webhook_id||'')!==webhookId)continue;
       const content=String(message.content||'');
       if(content.includes(RELEASE_MARKER+' '+changelog.changelogId+' · '))
@@ -543,7 +549,8 @@ async function publishedReleaseState(changelog, messages) {
   if(found.length!==messages.length)
     throw Error('Changelog partially published; authorized operator recovery required');
   for(let i=0;i<messages.length;i++){
-    const matched=found.filter(content=>content.endsWith(expectedMarkers[i]));
+    const matched=found.filter(content=>content.split(/\r?\n/).some(line=>
+      line===expectedMarkers[i]||line===expectedMarkers[i]+' '+KINGS_HEART));
     if(matched.length!==1||
        stableReleaseContent(matched[0])!==stableReleaseContent(messages[i]))
       throw Error('Changelog published content conflicts; operator review required');
@@ -700,6 +707,11 @@ async function publishChangelog() {
       messages[i]
     );
   }
+
+  // Webhook success is not enough: verify every part actually exists in
+  // the authorized channel before clearing the queue or advancing numbering.
+  if(delivery==='NOT_POSTED'&&await publishedReleaseState(changelog,messages)!=='ALREADY_POSTED')
+    throw Error('Changelog delivery readback unverified; queue and numbering preserved');
 
   // ====================================================
   // ARCHIVE
