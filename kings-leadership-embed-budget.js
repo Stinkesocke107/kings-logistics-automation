@@ -19,7 +19,7 @@ const FALLBACKS=new Map([
   ['🧾 Event History — Decision Evidence Review',
     'Original 24-month Event decisions, cancellations and legacy holds remain unverified until Staff checks original records. No historic approvals or free slots certified.'],
   ['📊 Event Capacity — Advisory Review',
-    'Advisory source limits only: 3/day, 20 Partner/month, 20 External/month, under-2h spacing warning; CEO policy decision remains open. No booking or availability certification.'],
+    'Advisory UTC limits: 3 total/day, 30 Partner/month, 30 External/month, no Kings monthly cap. Under-2h spacing is a warning. No booking or availability certification.'],
   ['💬 Event Operations — Discord Staff Commands',
     'Use a fresh KR code from the private Review Codes field with the approved !kings-review command in the protected Event Operations channel. This records review progress only.'],
   ['🟣 Last Completed Week',

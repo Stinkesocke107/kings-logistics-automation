@@ -329,68 +329,57 @@ function buildStaff(data, now = Date.now()) {
 function buildEvent(data, now = Date.now()) {
   const state=data.eventReports||{};
   const observed=trustedEventObservation(state.eventSourceObservation,now);
-  const invitations=trustedInvitationObservation(state.invitationSourceObservation,now);
   const operations=observeOperations({eventSourceObservation:state.eventSourceObservation,
     invitationSourceObservation:state.invitationSourceObservation,nowMs:now});
   const w=latest(state.weeklyReports);
   const m=latest(state.monthlyReports);
+  const compactField=(name,value)=>({...field(name,value),inline:true});
   const refreshed=observed
     ? '<t:'+Math.floor(Date.parse(observed.observedAt)/1000)+':R>'
     : null;
   const sourceLine=observed
-    ? 'Reconciled **read-only source observation** '+refreshed+
-      ' · Tracked **'+observed.tracked+'** · Source Scheduled **'+
-      observed.scheduled+'** · Ready **'+observed.readyForApproval+
-      '** · Needs Info **'+observed.needsInformation+
-      '** · Completed **'+observed.completed+'**. Source status is not a Staff approval.'
-    : 'Unavailable — no recent reconciled Event source. Historical snapshots are not treated as live or as zero events.';
+    ? 'Reconciled '+refreshed+' · Tracked **'+observed.tracked+'**\n'+
+      'Scheduled **'+observed.scheduled+'** · Ready **'+observed.readyForApproval+
+      '** · Needs info **'+observed.needsInformation+'** · Completed **'+
+      observed.completed+'** (source status).'
+    : 'Unavailable — Event source missing or stale. Counts are not zero.';
   const calendarLine=observed
-    ? '12-month planning review: unclassified **'+observed.futureUnclassified+
-      '** · UTC days needing review **'+observed.futureDaysRequiringReview+
-      '** · over 3/day **'+observed.futureDaysOverDailyLimit+
-      '**.\n24-month history source claims: Center **'+
-      observed.historyCenterClaims+'**, Legacy **'+observed.historyLegacyClaims+
-      '** · months with claims **'+observed.historyMonthsWithClaims+
-      '/24** · without claims **'+observed.historyMonthsWithoutClaims+
-      '** · undated **'+observed.historyUndatedClaims+
-      '**. Historical coverage **not verified**. No available slots certified.'
+    ? 'Next 12 months: unclassified **'+observed.futureUnclassified+
+      '** · days to review **'+observed.futureDaysRequiringReview+'**.\n'+
+      'Past 24 months: months with claims **'+observed.historyMonthsWithClaims+
+      '/24** · no claims **'+observed.historyMonthsWithoutClaims+
+      '** · undated **'+observed.historyUndatedClaims+'**. Coverage unverified.'
     : 'Calendar and historical coverage unverified. No available slots certified.';
   const historyEvidenceLine=observed
-    ? '24-month source provenance: Center-only months **'+observed.historyMonthsCenterOnly+
-      '** · Legacy-only **'+observed.historyMonthsLegacyOnly+
-      '** · both **'+observed.historyMonthsBothSources+
-      '** · no source claims **'+observed.historyMonthsWithoutClaims+
-      '**.\nManual evidence review: past Center outcomes unclear **'+
-      observed.historyPastCenterOutcomeUnresolved+
+    ? 'past Center outcomes unclear **'+observed.historyPastCenterOutcomeUnresolved+
       '** · frozen Legacy claims requiring original Staff records **'+
-      observed.historyLegacyEvidencePending+
-      '** · future dated Legacy holds requiring review **'+
-      observed.historyFutureLegacyHoldReview+
+      observed.historyLegacyEvidencePending+'** · future dated Legacy holds requiring review **'+
+      observed.historyFutureLegacyHoldReview+'**.\n'+
+      'Source claims: Center **'+observed.historyCenterClaims+'** · Legacy **'+
+      observed.historyLegacyClaims+'** · read errors **'+observed.historyReadErrors+
       '**. Historical decisions NOT verified. No free slots certified.'
     : 'Unavailable — original Event History source is missing or stale; do not interpret absent records as no confirmed events.';
   const capacityLine=observed
-    ? 'UTC advisory policy: **3 total/day** (Kings + Partner + External), **30 Partner/month**, **30 External/month**, **Kings no monthly cap**.\n'+
-      'Calendar source review: days above 3 **'+observed.futureDaysOverDailyLimit+
+    ? 'UTC: **3 total/day** · **30 Partner/month** · **30 External/month** · Kings no monthly cap.\n'+
+      'Days above 3 **'+observed.futureDaysOverDailyLimit+
       '** · Partner months above 30 **'+observed.futurePartnerMonthsOver30+
       '** · External months above 30 **'+observed.futureExternalMonthsOver30+
       '** · UTC days with departures <2h apart **'+observed.futureDaysWithShortDepartureGap+
-      '**. Spacing is warning-only. No free slots certified, no automated decisions.'
+      '**. Warning only. No free slots certified. See Convoy Overview for monthly counts.'
     : 'Unavailable — no recent reconciled capacity source. Never infer an empty calendar or available bookings.';
   const invitationLine=renderInvitationDashboardSource(state.invitationSourceObservation,now);
   return fitEventEmbed({
     title: '📅 Kings Event Leadership Dashboard',
-    description: 'One fixed Event Operations dashboard. Verified convoy attendance/history remains a separate statistics dataset. Source review is advisory, not Staff approval. Private data stay encrypted.',
+    description: 'Internal event planning & Staff review. Source counts are not approvals, attendance or confirmed free slots.',
     color: KINGS_BLUE,
     fields: [
       field('🔵 Live Overview',sourceLine),
       // Put next human tasks and real review progress before diagnostic
       // details, while preserving every existing verified source check.
       field('🎯 Next Staff Step', observed
-        ? 'Source flags **'+observed.readyForApproval+'** for review and **'+
-          observed.needsInformation+'** needing information. Check the private '+
-          'Staff Review Progress and Review Order below. These are NOT approved Events.'
-        : 'Validate a recent reconciled Event source first. Never infer free slots, '+
-          'missing approvals or an empty calendar from unavailable data.'),
+        ? 'Review **'+observed.readyForApproval+'** ready entries; complete **'+
+          observed.needsInformation+'** missing-info entries. Follow Review Order and private codes below.'
+        : 'Validate the original Event source first. Unavailable data are not an empty calendar.'),
       field('📝 Event Operations — Manual Staff Progress',renderReviewSummary(state,now)),
       field('🔐 Event Operations — Private Review Codes',
         renderPrivateReviewTokens(state,String(DRIVER_STATE_KEY),now)),
@@ -399,15 +388,15 @@ function buildEvent(data, now = Date.now()) {
       field('⏱️ Event Operations — Review Order',
         'Source-data alerts, not Staff progress. A BLOCKED source can still be under manual review.\n'+
           renderOperationsWorklist(operations)),
-      field('🟣 Last Completed Week', w ? fmtKey(w.key)+' • Tracked **'+w.realConvoys+'** • Scheduled **'+w.scheduled+'** • Ready **'+w.ready+'** • Needs Info **'+w.needsInfo+'** • Changes **'+w.changes+'**' : 'No completed verified weekly report yet.'),
-      field('👑 Last Completed Month', m ? fmtKey(m.key)+' • Counted **'+m.counted+'** • Completed **'+m.completed+'** • Cancelled **'+m.cancelled+'** • Scheduled **'+m.scheduled+'** • Needs Info **'+m.needsInfo+'**' : 'No completed verified monthly report yet.'),
       field('🗓️ Calendar / History — Source Review',calendarLine),
       field('📊 Event Capacity — Advisory Review',capacityLine),
       field('🧾 Event History — Decision Evidence Review',historyEvidenceLine),
       field('🗂️ Event History — Priority Months',
         observed?renderReviewAgenda(observed.reviewAgenda):
           'Unavailable — a fresh reconciled Event source is required.'),
-      field('✉️ Invitation Tracker — Source Review',invitationLine)
+      field('✉️ Invitation Tracker — Source Review',invitationLine),
+      compactField('🟣 Last Completed Week', w ? fmtKey(w.key)+'\nTracked **'+w.realConvoys+'** · Scheduled **'+w.scheduled+'** · Ready **'+w.ready+'** · Needs info **'+w.needsInfo+'** · Changes **'+w.changes+'**' : 'No verified weekly report yet.'),
+      compactField('👑 Last Completed Month', m ? fmtKey(m.key)+'\nCounted **'+m.counted+'** · Completed **'+m.completed+'** · Cancelled **'+m.cancelled+'** · Scheduled **'+m.scheduled+'** · Needs info **'+m.needsInfo+'**' : 'No verified monthly report yet.')
     ],
     footer: { text: 'Kings Logistics • Event Leadership • Internal operations' },
     timestamp: nowISO()
