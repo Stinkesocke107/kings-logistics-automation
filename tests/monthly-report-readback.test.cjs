@@ -58,3 +58,14 @@ test('Monthly publication proof independently reads exact branded content and ta
   await assert.rejects(s.run("verifySentMonthlyReport(null,{},period,content)"),/identity unavailable/);
   assert.equal(s.calls.length,0);
 });
+
+test('closed-month incomplete or missing original statistics fail visibly before publication',async()=>{
+ for(const [days,code] of [[[],/MONTHLY_REPORT_SOURCE_UNAVAILABLE/],[[{date:'2026-11-01'}],/MONTHLY_REPORT_INCOMPLETE_UTC_COVERAGE/]]){
+  const s=setup([]);await assert.rejects(s.run("getPreviousMonth=()=>({start:new Date('2026-11-01T00:00:00Z'),end:new Date('2026-12-01T00:00:00Z'),key:'2026-11',label:'November 2026'});loadStatistics=()=>"+JSON.stringify(days)+";createMonthlyReport()"),code);
+  assert.equal(s.calls.length,0);
+ }
+});
+test('Monthly Report workflow never exposes raw private Convoy source pipeline in logs or summaries',()=>{
+ const w=fs.readFileSync(path.join(__dirname,'../.github/workflows/monthly-report.yml'),'utf8');
+ assert.match(w,/unset GITHUB_STEP_SUMMARY/);assert.match(w,/node "\$script" >\/dev\/null 2>&1/);assert.match(w,/MONTHLY_REPORT_CONVOY_SOURCE_UNAVAILABLE/);
+});

@@ -550,6 +550,7 @@ async function createMonthlyReport() {
   const monthDays = getMonthStatistics(history, period);
   if (!monthDays.length) {
     console.log(`No Statistics data exists for ${period.label}. No Monthly Report will be posted.`);
+    if (!PREVIEW_MODE) throw new Error('MONTHLY_REPORT_SOURCE_UNAVAILABLE');
     return;
   }
 
@@ -559,7 +560,7 @@ async function createMonthlyReport() {
     if (!coverage.complete) {
       console.log(`Missing dates: ${coverage.missingDates.join(', ') || 'unknown'}`);
       console.log('No Monthly Report will be posted.');
-      return;
+      throw new Error('MONTHLY_REPORT_INCOMPLETE_UTC_COVERAGE');
     }
   }
 
