@@ -6,12 +6,14 @@ const CENTER='1550619824005062697',FORUMS=[CENTER,INVITATION];
 const API='https://discord.com/api/v10',DOMAIN='kings-event-original-evidence-backup-v1';
 const MiB=1024*1024,MAX_FILE=32*MiB,MAX_BYTES=96*MiB,MAX_META=24*MiB,MAX_ENVELOPE=220*MiB;
 const ID=/^[1-9]\d{16,21}$/;
-function fail(){throw Error('Protected original Event backup unverified');}
+const SAFE_CODES=new Set(['INVALID','KEY','LIMIT','ATTACHMENT_URL','ATTACHMENT_SIZE','BODY_LIMIT','HTTP_401','HTTP_403','HTTP_404','HTTP_429','HTTP_5XX','HTTP_OTHER','TRANSPORT','JSON','FORUM','INVENTORY','MESSAGE_SCAN','MESSAGE_SHAPE','SOURCE_CHANGED','RESTORE']);
+function fail(code='INVALID'){const e=Error('Protected original Event backup unverified');e.backupCode=SAFE_CODES.has(code)?code:'INVALID';throw e;}
+function safeCode(e,fallback='INVALID'){return SAFE_CODES.has(e?.backupCode)?e.backupCode:fallback;}
 const id=x=>typeof x==='string'&&ID.test(x);
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const keys=(x,fields)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===fields.slice().sort().join(',');
 function derive(secret){
- if(typeof secret!=='string'||Buffer.byteLength(secret)<32)fail();
+ if(typeof secret!=='string'||Buffer.byteLength(secret)<32)fail('KEY');
  return crypto.createHash('sha256').update(DOMAIN+'\0').update(secret).digest();
 }
 function decode(x,limit){
@@ -21,39 +23,60 @@ function decode(x,limit){
 const forumValid=(f,expected)=>f?.id===expected&&f.guild_id===GUILD&&Number(f.type)===15;
 const threadValid=(t,f)=>id(t?.id)&&t.parent_id===f&&(t.guild_id==null||t.guild_id===GUILD)&&typeof t.thread_metadata?.archived==='boolean';
 const messageValid=(m,t)=>id(m?.id)&&m.channel_id===t&&Array.isArray(m.attachments);
-function attachmentURL(a,t){
- if(!id(a?.id)||!id(t)||!Number.isSafeInteger(a.size)||a.size<0||a.size>MAX_FILE||typeof a.url!=='string')fail();
- let u;try{u=new URL(a.url);}catch{fail();}
+function attachmentURL(a,t,forum=null){
+ if(!id(a?.id)||!id(t)||!Number.isSafeInteger(a.size)||a.size<0||a.size>MAX_FILE)fail('ATTACHMENT_SIZE');
+ if(typeof a.url!=='string')fail('ATTACHMENT_URL');
+ let u;try{u=new URL(a.url);}catch{fail('ATTACHMENT_URL');}
  const p=u.pathname.split('/');
  if(u.protocol!=='https:'||u.hostname!=='cdn.discordapp.com'||u.port||u.username||u.password||u.hash||
-   p.length!==5||p[1]!=='attachments'||p[2]!==t||p[3]!==a.id||!p[4])fail();
+   p.length!==5||p[1]!=='attachments'||(p[2]!==t&&!(FORUMS.includes(forum)&&p[2]===forum))||p[3]!==a.id||!p[4])fail('ATTACHMENT_URL');
  return u.href;
 }
 async function boundedBody(response,limit){
- if(!response||response.ok!==true||response.status!==200)fail();
+ if(!response||response.ok!==true||response.status!==200){
+  const n=response?.status;
+  fail([401,403,404,429].includes(n)?'HTTP_'+n:n>=500&&n<600?'HTTP_5XX':'HTTP_OTHER');
+ }
  const length=response.headers?.get('content-length');
- if(length!=null&&(!/^\d+$/.test(length)||Number(length)>limit))fail();
+ if(length!=null&&(!/^\d+$/.test(length)||Number(length)>limit))fail('BODY_LIMIT');
  const reader=response.body?.getReader();if(!reader)fail();
  const chunks=[];let total=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;
-  total+=value.byteLength;if(total>limit)fail();chunks.push(Buffer.from(value));
+  total+=value.byteLength;if(total>limit)fail('BODY_LIMIT');chunks.push(Buffer.from(value));
  }}finally{try{await reader.cancel();}catch{}reader.releaseLock();}
  return Buffer.concat(chunks,total);
+}
+async function request(transport,url,options){
+ for(let attempt=0;attempt<3;attempt++){
+  let res;
+  try{res=await transport(url,options());}
+  catch{if(attempt===2)fail('TRANSPORT');await new Promise(r=>setTimeout(r,500*(attempt+1)));continue;}
+  if(res?.status===429||(res?.status>=500&&res?.status<600)){
+   if(attempt===2)return res;
+   const retry=Number(res.headers?.get('retry-after')??'1');
+   try{await res.body?.cancel();}catch{}
+   if(Number.isFinite(retry)&&retry>10)fail(res.status===429?'HTTP_429':'HTTP_5XX');
+   await new Promise(r=>setTimeout(r,1000*Math.max(0.25,Number.isFinite(retry)?retry:1)));
+   continue;
+  }
+  return res;
+ }
+ fail('TRANSPORT');
 }
 function reader(token,transport){
  if(typeof token!=='string'||token.length<20||token.length>1024||/[\r\n]/.test(token))fail();
  return {
   async get(route){
    if(!/^\/(?:channels\/[1-9]\d{16,21}(?:\/threads\/archived\/public\?[^#]*|\/messages\?[^#]*)?|guilds\/[1-9]\d{16,21}\/threads\/active)$/.test(route))fail();
-   const b=await boundedBody(await transport(API+route,{method:'GET',redirect:'error',
-    headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)}),4*MiB);
-   try{return JSON.parse(b.toString('utf8'));}catch{fail();}
+   const b=await boundedBody(await request(transport,API+route,()=>({method:'GET',redirect:'error',
+    headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)})),4*MiB);
+   try{return JSON.parse(b.toString('utf8'));}catch{fail('JSON');}
   },
-  async file(a,t){
+  async file(a,t,forum){
    // No token forwarded to the allowlisted CDN; no external embeds or links.
-   const b=await boundedBody(await transport(attachmentURL(a,t),{method:'GET',redirect:'error',
-    signal:AbortSignal.timeout(60000)}),a.size);
-   if(b.length!==a.size)fail();return b;
+   const b=await boundedBody(await request(transport,attachmentURL(a,t,forum),()=>({method:'GET',redirect:'error',
+    signal:AbortSignal.timeout(60000)})),a.size);
+   if(b.length!==a.size)fail('ATTACHMENT_SIZE');return b;
   }
  };
 }
@@ -63,13 +86,13 @@ function budget(){
   counts[kind]++;
   if(kind==='files')counts.bytes+=value.size;
   else if(kind!=='threads'||value)meta+=Buffer.byteLength(JSON.stringify(value));
-  if(counts.threads>1000||counts.messages>25000||counts.files>3000||counts.bytes>MAX_BYTES||meta>MAX_META)fail();
- },forum(value){meta+=Buffer.byteLength(JSON.stringify(value));if(meta>MAX_META)fail();}};
+  if(counts.threads>1000||counts.messages>25000||counts.files>3000||counts.bytes>MAX_BYTES||meta>MAX_META)fail('LIMIT');
+ },forum(value){meta+=Buffer.byteLength(JSON.stringify(value));if(meta>MAX_META)fail('LIMIT');}};
 }
 async function inventory(get,f,active){
  if(!Array.isArray(active?.threads))fail();
- const list=combineThreads(active.threads.filter(t=>t?.parent_id===f),await archivedThreads(get,f),f);
- if(list.size>1000||[...list.values()].some(t=>!threadValid(t,f)))fail();
+ let list;try{list=combineThreads(active.threads.filter(t=>t?.parent_id===f),await archivedThreads(get,f),f);}catch(e){fail(safeCode(e,'INVENTORY'));}
+ if(list.size>1000)fail('LIMIT');if([...list.values()].some(t=>!threadValid(t,f)))fail('INVENTORY');
  return list;
 }
 function signature(list){
@@ -95,7 +118,7 @@ function validateBackup(data){
     if(!messageValid(m,row.thread.id)||messages.has(m.id)||(previous!==null&&BigInt(m.id)>=BigInt(previous)))fail();
     previous=m.id;messages.add(m.id);starter ||= m.id===row.thread.id;b.add('messages',m);
     for(const a of m.attachments){
-     attachmentURL(a,row.thread.id);if(attachments.has(a.id))fail();
+     attachmentURL(a,row.thread.id,FORUMS[i]);if(attachments.has(a.id))fail();
      attachments.add(a.id);expected.set(a.id,{a,m});if(attachments.size>3000)fail();
     }
    }
@@ -118,18 +141,19 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now()}={}){
  const active=await get('/guilds/'+GUILD+'/threads/active');
  const data={version:1,observedAt:null,coverage:COVERAGE,forums:[],counts:b.counts};
  for(const f of FORUMS){
-  const forum=await get('/channels/'+f);if(!forumValid(forum,f))fail();b.forum(forum);
+  const forum=await get('/channels/'+f);if(!forumValid(forum,f))fail('FORUM');b.forum(forum);
   const list=await inventory(get,f,active);signatures.set(f,signature(list));
   const section={forum,threads:[]};data.forums.push(section);
   for(const thread of list.values()){
    b.add('threads',thread);
-   const messages=await threadMessages(get,thread.id),row={thread,messages,files:[]};
+   let messages;try{messages=await threadMessages(get,thread.id);}catch(e){fail(safeCode(e,'MESSAGE_SCAN'));}
+   const row={thread,messages,files:[]};
    section.threads.push(row);
    for(const m of messages){
-    if(!messageValid(m,thread.id))fail();b.add('messages',m);
+    if(!messageValid(m,thread.id))fail('MESSAGE_SHAPE');b.add('messages',m);
     for(const a of m.attachments){
-     attachmentURL(a,thread.id);b.add('files',a);
-     const bytes=await file(a,thread.id);
+     attachmentURL(a,thread.id,f);b.add('files',a);
+     const bytes=await file(a,thread.id,f);
      row.files.push({attachmentId:a.id,messageId:m.id,size:bytes.length,sha256:hash(bytes),bytes:bytes.toString('base64')});
     }
    }
@@ -138,7 +162,7 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now()}={}){
  // Abort on changed visible thread inventories/tags/counts during capture.
  // Discord does not provide a transactional snapshot of message edits.
  const end=await get('/guilds/'+GUILD+'/threads/active');
- for(const f of FORUMS)if(signature(await inventory(get,f,end))!==signatures.get(f))fail();
+ for(const f of FORUMS)if(signature(await inventory(get,f,end))!==signatures.get(f))fail('SOURCE_CHANGED');
  const n=now();if(!Number.isSafeInteger(n)||n<=0)fail();data.observedAt=new Date(n).toISOString();
  validateBackup(data);return data;
 }
@@ -178,5 +202,5 @@ async function main(){
  console.log('EVENT_ORIGINAL_BACKUP_'+(mode==='capture'?'SEALED_AND_VERIFIED':'STORED_READBACK_VERIFIED')+
    ' threads='+c.threads+' messages='+c.messages+' attachments='+c.files+' bytes='+c.bytes);
 }
-if(require.main===module)main().catch(()=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED');process.exitCode=1;});
+if(require.main===module)main().catch(e=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED reason='+safeCode(e));process.exitCode=1;});
 module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL};

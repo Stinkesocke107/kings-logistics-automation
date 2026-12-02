@@ -48,4 +48,13 @@ test('refuse missing starter, changed source, invalid attachment length or unaut
   assert.ok(calls.every(c=>!c.url.startsWith('https://evil.test')));
  }
  assert.throws(()=>attachmentURL({id:A,size:5,url:'https://cdn.discordapp.com/attachments/'+A+'/'+A+'/x'},T),/unverified/);
+ assert.equal(attachmentURL({id:A,size:5,url:'https://cdn.discordapp.com/attachments/'+CENTER+'/'+A+'/x'},T,CENTER),'https://cdn.discordapp.com/attachments/'+CENTER+'/'+A+'/x');
+});
+
+test('safe source failure codes and bounded transient retry do not reveal original data',async()=>{
+ const {transport}=fixture();let calls=0;
+ const flaky=async(url,opts)=>{if(++calls===1)return new Response('private error body',{status:429,headers:{'retry-after':'0'}});return transport(url,opts);};
+ const value=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:flaky});assert.equal(value.counts.files,1);
+ await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:async()=>new Response('private error body',{status:403})}),e=>e.backupCode==='HTTP_403'&&!e.message.includes('private'));
+ const bad=fixture('badHost');await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:bad.transport}),e=>e.backupCode==='ATTACHMENT_URL');
 });
