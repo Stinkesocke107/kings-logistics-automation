@@ -1,0 +1,60 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const branding=require('../kings-branding');
+const source=fs.readFileSync(path.join(__dirname,'../monthly-report-v2.js'),'utf8');
+const channel='123456789123456789',webhook='123456789123456788',id='123456789123456787';
+const period={label:'November 2026',end:new Date('2026-12-01T00:00:00Z')};
+const content='👑📊 **Kings Logistics — November 2026 Monthly Report**\nActual report';
+const stored={id,channel_id:channel,webhook_id:webhook,content:branding.brandMessageContent(content)};
+function setup(history, message=stored){
+  const calls=[];
+  const script=source.slice(0,source.lastIndexOf('\ncreateMonthlyReport().then'));
+  const ctx=vm.createContext({
+    require(name){
+      if(name==='./kings-branding')return {...branding,installDiscordBranding(){}};
+      if(name==='path')return path;
+      return {};
+    },
+    __dirname:'/isolated',
+    process:{env:{MONTHLY_REPORT_DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/'+webhook+'/mock',DISCORD_BOT_TOKEN:'test-only'}},
+    console,URL,AbortSignal,
+    async fetch(url,options){
+      calls.push({url:String(url),method:options.method});
+      const p=new URL(url).pathname;
+      const body=p.includes('/webhooks/')?{id:webhook,channel_id:channel}:p.endsWith('/messages')?history:message;
+      return {ok:true,text:async()=>JSON.stringify(body)};
+    }
+  });
+  vm.runInContext(script,ctx);
+  ctx.period=period;ctx.content=content;ctx.stored=stored;
+  return {calls,run:expr=>vm.runInContext(expr,ctx)};
+}
+test('Monthly duplicate lookup rejects invalid, duplicate and incomplete recent history',async()=>{
+  for(const [history,error] of [[{},/history unavailable/],[[stored,stored],/Duplicate official/],
+    [Array.from({length:100},()=>({timestamp:'2026-12-02T00:00:00Z'})),/does not cover month close/],
+    [[{...stored,channel_id:'wrong'}],/identity unverified/]]){
+    const s=setup(history);
+    await assert.rejects(s.run('findExistingDiscordReport(period)'),error);
+    assert.ok(s.calls.every(c=>c.method==='GET'));
+  }
+  const s=setup([stored]);
+  assert.equal((await s.run('findExistingDiscordReport(period)')).existing.id,id);
+});
+test('Monthly publication proof independently reads exact branded content and target identity',async()=>{
+  const expr='verifySentMonthlyReport(stored,{targetChannelId:stored.channel_id,webhook:{id:stored.webhook_id}},period,content)';
+  const good=setup([]);
+  assert.equal((await good.run(expr)).id,id);
+  assert.equal(good.calls.length,1);
+  assert.equal(good.calls[0].method,'GET');
+  for(const message of [{...stored,content:'wrong'},{...stored,channel_id:'wrong'},{...stored,webhook_id:'wrong'}]){
+    const s=setup([],message);
+    await assert.rejects(s.run(expr),/readback mismatch/);
+  }
+  const s=setup([]);
+  await assert.rejects(s.run("verifySentMonthlyReport(null,{},period,content)"),/identity unavailable/);
+  assert.equal(s.calls.length,0);
+});
