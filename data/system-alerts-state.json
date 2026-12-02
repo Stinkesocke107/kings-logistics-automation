@@ -126,5 +126,12 @@
       "firstAlertedAt": "2026-12-02T08:05:10.977Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:monthly-report-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T08:37:57.767Z",
+      "system": "Monthly Report Verification",
+      "message": "Monthly Report Verification latest completed run ended with failure."
+    }
+  }
 }
