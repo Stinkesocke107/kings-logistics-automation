@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "baseline": {
+    "total": {
+      "total": 439,
+      "kings": 16,
+      "external": 423
+    },
+    "years": {
+      "2024": {
+        "total": 21,
+        "kings": 0,
+        "external": 21
+      },
+      "2025": {
+        "total": 122,
+        "kings": 3,
+        "external": 119
+      },
+      "2026": {
+        "total": 296,
+        "kings": 13,
+        "external": 283
+      }
+    },
+    "months": {
+      "2026": {
+        "2026-01": {
+          "total": 20,
+          "kings": 1,
+          "external": 19
+        },
+        "2026-02": {
+          "total": 22,
+          "kings": 1,
+          "external": 21
+        },
+        "2026-03": {
+          "total": 20,
+          "kings": 1,
+          "external": 19
+        },
+        "2026-04": {
+          "total": 29,
+          "kings": 1,
+          "external": 28
+        },
+        "2026-05": {
+          "total": 31,
+          "kings": 2,
+          "external": 29
+        },
+        "2026-06": {
+          "total": 24,
+          "kings": 1,
+          "external": 23
+        },
+        "2026-07": {
+          "total": 37,
+          "kings": 2,
+          "external": 35
+        },
+        "2026-08": {
+          "total": 27,
+          "kings": 2,
+          "external": 25
+        },
+        "2026-09": {
+          "total": 28,
+          "kings": 1,
+          "external": 27
+        },
+        "2026-10": {
+          "total": 36,
+          "kings": 1,
+          "external": 35
+        },
+        "2026-11": {
+          "total": 22,
+          "kings": 0,
+          "external": 22
+        }
+      }
+    },
+    "platforms": {
+      "TruckersMP": 395,
+      "Unverified": 44
+    }
+  },
+  "applied": [],
+  "pending": [
+    {
+      "key": "2026-12",
+      "total": 2,
+      "kings": 0,
+      "external": 0,
+      "other": 2,
+      "observedAt": "2026-12-02T09:02:31.116Z",
+      "closed": false
+    }
+  ]
+}
