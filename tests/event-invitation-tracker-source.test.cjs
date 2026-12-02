@@ -363,7 +363,10 @@ test('only existing GET-only source and encrypted reporting are wired; no invita
   const workflow=fs.readFileSync(path.join(base,'.github/workflows/event-leadership-reports.yml'),'utf8');
   const reports=fs.readFileSync(path.join(base,'event-leadership-reports.js'),'utf8');
   assert.match(workflow,/event-invitation-tracker-source\.js/);
-  assert.match(reports,/invitationSourceObservation=await readInvitationTracker/);
+  assert.match(reports,/const invitation=await readInvitationTracker\(/);
+  assert.match(reports,/trustedInvitationRepairQueue\(invitationRepair,invitation\)/);
+  assert.match(reports,/state\.invitationSourceObservation=invitation;/);
+  assert.match(reports,/state\.invitationRepairQueue=invitationRepair;/);
   assert.match(reports,/if \(!PREVIEW\)/);
   assert.doesNotMatch(reader,/method:\s*['"](?:POST|PATCH|DELETE|PUT)['"]/);
   assert.doesNotMatch(reader,/(?:writeFileSync|appendFileSync|console\.log)\(/);
