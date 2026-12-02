@@ -141,7 +141,7 @@ function recoveryEvidence(runs,{runId=null,notBeforeMs,existingIds=[]},nowMs=Dat
     if(runId!==null)return String(run.id)===String(runId);
     const created=Date.parse(run.created_at||'');
     return run.event==='workflow_dispatch'&&!existingIds.includes(String(run.id))&&
-      Number.isFinite(created)&&created>=notBeforeMs&&created<=nowMs+MAX_FUTURE_MS;
+      Number.isFinite(created)&&created>=Math.floor(notBeforeMs/1000)*1000&&created<=nowMs+MAX_FUTURE_MS;
   });
   // When the dispatch API does not return a run ID, competing candidate
   // dispatches cannot certify which one this recovery requested.

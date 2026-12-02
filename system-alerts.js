@@ -101,7 +101,7 @@ async function discord(pathname, options = {}) {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Discord API ${response.status} on ${method} ${pathname}: ${text.slice(0, 500)}`);
+    throw new Error(`Discord API ${response.status} on ${method} (response details withheld).`);
   }
   if (!text) return null;
   try { return JSON.parse(text); } catch { return text; }
@@ -155,13 +155,27 @@ function emptyState() {
 }
 
 function normalizeState(value) {
-  if (!value || typeof value !== 'object') return emptyState();
-  return {
-    version: 1,
-    mode: 'technical-alerts-only',
-    active: value.active && typeof value.active === 'object' ? value.active : {},
-    pending: value.pending && typeof value.pending === 'object' ? value.pending : {}
-  };
+  if (value === null || value === undefined) return emptyState();
+  const dictionary=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  if (!dictionary(value)||value.version!==1||value.mode!=='technical-alerts-only'||
+      !dictionary(value.active)||!dictionary(value.pending))
+    throw new Error('Invalid System Alerts journal; refusing to reset.');
+  const active=Object.create(null),pending=Object.create(null);
+  for(const [id,item] of Object.entries(value.active)){
+    if(!id||!dictionary(item)||!['critical','warning'].includes(item.severity)||
+        !Number.isFinite(Date.parse(item.firstAlertedAt||'')))
+      throw new Error('Invalid active System Alerts journal entry.');
+    active[id]={...item};
+  }
+  for(const [id,item] of Object.entries(value.pending)){
+    if(!id||Object.hasOwn(active,id)||!dictionary(item)||
+       !Number.isInteger(item.count)||item.count<1||item.count>=WARNING_CONFIRMATIONS||
+       !Number.isFinite(Date.parse(item.firstSeenAt||''))||
+       (item.lastSeenAt!==undefined&&!Number.isFinite(Date.parse(item.lastSeenAt))))
+      throw new Error('Invalid pending System Alerts journal entry.');
+    pending[id]={...item};
+  }
+  return {version:1,mode:'technical-alerts-only',active,pending};
 }
 
 function normalizedIssue(item) {
@@ -174,7 +188,27 @@ function normalizedIssue(item) {
   };
 }
 
+function validateHealthForAlerts(health){
+  if(!health||!Array.isArray(health.issues)||!health.summary||
+      !['HEALTHY','DEGRADED','UNHEALTHY'].includes(health.status)||
+      !Number.isFinite(Date.parse(health.checkedAt||'')))
+    throw new Error('Incomplete monitoring health report; alerts and resolutions blocked.');
+  const ids=new Set();
+  for(const item of health.issues){
+    if(typeof item?.id!=='string'||!item.id.trim()||ids.has(item.id.trim())||
+        !['critical','warning'].includes(item.severity))
+      throw new Error('Invalid or duplicate monitoring finding; alerts and resolutions blocked.');
+    ids.add(item.id.trim());
+  }
+  const critical=health.issues.filter(item=>item.severity==='critical').length;
+  const warnings=health.issues.filter(item=>item.severity==='warning').length;
+  if(health.summary.criticalIssues!==critical||health.summary.warnings!==warnings||
+      (health.status==='HEALTHY')!==(critical+warnings===0)||
+      (health.status==='UNHEALTHY'&&critical===0))
+    throw new Error('Monitoring health counts conflict; alerts and resolutions blocked.');
+}
 function processHealth(health, previousState) {
+  validateHealthForAlerts(health);
   const state = normalizeState(previousState);
   const currentIssues = (Array.isArray(health?.issues) ? health.issues : [])
     .map(normalizedIssue)
@@ -242,6 +276,8 @@ function processHealth(health, previousState) {
     }
 
     const pending = state.pending[item.id];
+    // Retrying the same report is not a second independent observation.
+    if(pending&&Date.parse(checkedAt)<=Date.parse(pending.lastSeenAt||pending.firstSeenAt))continue;
     const count = Number(pending?.count || 0) + 1;
     if (count >= WARNING_CONFIRMATIONS) {
       alerts.push(item);
@@ -258,6 +294,7 @@ function processHealth(health, previousState) {
       state.pending[item.id] = {
         count,
         firstSeenAt: pending?.firstSeenAt || checkedAt,
+        lastSeenAt: checkedAt,
         system: item.system,
         message: item.message
       };
@@ -344,8 +381,14 @@ async function main() {
 
   const health = readJson(HEALTH_FILE, null);
   if (!health) throw new Error('data/system-health.json is missing. Run System Monitoring first.');
+  validateHealthForAlerts(health);
+  const observationAge=Date.now()-Date.parse(health.checkedAt);
+  if(observationAge>30*60_000||observationAge<-5*60_000)
+    throw new Error('Stale or future monitoring observation; alerts and resolutions blocked.');
 
   const previousState = readJson(STATE_FILE, null);
+  if(fs.existsSync(STATE_FILE)&&previousState===null)
+    throw new Error('Existing System Alerts journal is null; refusing to reset.');
   const result = processHealth(health, previousState);
 
   // Resolve the channel on every run. This also verifies that Kings Systems can
