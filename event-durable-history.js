@@ -202,7 +202,12 @@ function periodDashboard(state,nowMs=Date.now()){
       '** · Confirmed slot **'+p.confirmedSlots+'** · Cancelled **'+p.cancelled+
       '**\n'+(p.retained?'Retained source claims **'+p.retained+'** · ':'')+
       'Source claims only; coverage unverified.';
-    return {week:render(week),month:render(month)};
+    const cleanup=state.eventCleanupPreview;
+    const validCleanup=cleanup?.observedAt===ledger.observedAt&&
+      cleanup.deletionAuthorized===false&&cleanup.fullOriginalBackupVerified===false&&
+      Number.isSafeInteger(cleanup.candidates)&&cleanup.candidates>=0;
+    return {week:render(week),month:render(month)+(validCleanup?
+      '\nCleanup preview: **'+cleanup.candidates+'** archived candidates; deletion disabled.':'')};
   }catch{return null;}
 }
 module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview};
