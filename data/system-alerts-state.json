@@ -114,14 +114,17 @@
       "message": "Final Freeze Verification has no workflow runs.",
       "details": null,
       "firstAlertedAt": "2026-12-02T07:56:43.091Z"
+    },
+    "workflow-failed:event-leadership-reports.yml": {
+      "severity": "warning",
+      "system": "Event Leadership Reports",
+      "message": "Event Leadership Reports latest completed run ended with failure.",
+      "details": {
+        "runId": 46837310875,
+        "completedAt": "2026-12-02T08:01:07Z"
+      },
+      "firstAlertedAt": "2026-12-02T08:05:10.977Z"
     }
   },
-  "pending": {
-    "workflow-failed:event-leadership-reports.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T08:03:45.647Z",
-      "system": "Event Leadership Reports",
-      "message": "Event Leadership Reports latest completed run ended with failure."
-    }
-  }
+  "pending": {}
 }
