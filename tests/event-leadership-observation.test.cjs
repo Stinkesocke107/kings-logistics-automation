@@ -171,3 +171,34 @@ test('suppressed legacy Event messages can refresh encrypted observations withou
   assert.match(dashboard,/trustedEventObservation\(data\.eventReports\?\.eventSourceObservation,\s*now\)/);
   assert.doesNotMatch(dashboard,/eventReports: readJson\(FILES\.eventReports, \{\}\)/);
 });
+
+test('private original-record repair queue targets missing types and dates without leaking names or claiming approvals',()=>{
+  const {buildEventRepairQueue,trustedEventRepairQueue,renderEventRepairQueue}=require('../event-leadership-observation');
+  const f=fixture();
+  const obs=buildEventObservation(f.report,f.overview,NOW);
+  const a=f.report.threads[0], b=f.report.threads[1];
+  a.validation.parsed.eventType='Unknown';
+  delete b.validation.parsed.departureAtUtc;
+  const queue=buildEventRepairQueue(f.report,obs,NOW);
+  assert.deepEqual(queue.types,{total:1,ids:[a.threadId]});
+  assert.deepEqual(queue.dates,{total:1,ids:[b.threadId]});
+  assert.equal(trustedEventRepairQueue(queue,obs,NOW),queue);
+  const state={eventSourceObservation:obs,eventRepairQueue:queue};
+  const text=renderEventRepairQueue(state,NOW);
+  assert.ok(text.includes('<#'+a.threadId+'>'));
+  assert.ok(text.includes('<#'+b.threadId+'>'));
+  assert.match(text,/Legacy\/history checks remain separate/);
+  assert.doesNotMatch(JSON.stringify(queue),/SECRET|synthetic-private/);
+  assert.doesNotMatch(JSON.stringify(obs),/777777777777777777/);
+  assert.match(renderEventRepairQueue(state,NOW+37*60*60*1000),/unavailable/);
+  assert.equal(trustedEventRepairQueue({...queue,observedAt:'2026-01-01T00:00:00Z'},obs,NOW),null);
+  assert.equal(trustedEventRepairQueue({...queue,dates:{total:1,ids:[a.threadId]}},obs,NOW),null);
+  assert.throws(()=>buildEventRepairQueue({...f.report,forumId:'wrong'},obs,NOW),/unverified/);
+  const sealed=encryptEventState({version:1,lastSnapshot:null,changeLog:[],publishedDailyKeys:[],
+    publishedWeeklyKeys:[],publishedMonthlyKeys:[],weeklyReports:[],monthlyReports:[],...state},'x'.repeat(32));
+  assert.doesNotMatch(JSON.stringify(sealed),/777777777777777777|SECRET/);
+  const sb=sandbox('leadership-dashboard.js');
+  const embed=sb.run('buildEvent('+JSON.stringify({eventReports:state})+','+NOW+')');
+  const field=embed.fields.find(x=>x.name==='🔧 Original Records to Fix');
+  assert.equal(field.value,text);
+});

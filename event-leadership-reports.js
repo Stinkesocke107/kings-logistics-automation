@@ -5,7 +5,7 @@ const path = require('path');
 const { syncTextMessage } = require('./leadership-message-sync');
 const { encryptEventState, decryptEventState } = require('./event-leadership-state');
 const {appendPrivateLeadershipReview} = require('./event-history-leadership-bridge');
-const {buildEventObservation} = require('./event-leadership-observation');
+const {buildEventObservation,buildEventRepairQueue} = require('./event-leadership-observation');
 const {readInvitationTracker} = require('./event-invitation-tracker-source');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
@@ -440,7 +440,10 @@ async function post(channel, content) {
 // existing consolidated Event/Management dashboard. Do not touch publish keys.
 function updateSourceObservation(state,report,overview) {
   try {
-    state.eventSourceObservation=buildEventObservation(report,overview);
+    const observation=buildEventObservation(report,overview);
+    const queue=buildEventRepairQueue(report,observation);
+    state.eventSourceObservation=observation;
+    state.eventRepairQueue=queue;
     return true;
   } catch {
     console.warn('Kings Event Calendar/History source observation UNVERIFIED; previous observation not refreshed.');
@@ -593,6 +596,7 @@ async function main() {
   if (REPORT_MODE === 'source-refresh') {
     if (PREVIEW) throw Error('Kings Event source refresh requires real GET-only evidence');
     const event=buildEventObservation(report,overview);
+    const queue=buildEventRepairQueue(report,event);
     const invitation=await readInvitationTracker({
       token:DISCORD_BOT_TOKEN,centerReport:report,
       tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null
@@ -605,6 +609,7 @@ async function main() {
       throw Error('Kings Event source refresh not fully reconciled');
     // Atomic in-memory assignment: never persist a half-refreshed state.
     state.eventSourceObservation=event;
+    state.eventRepairQueue=queue;
     state.invitationSourceObservation=invitation;
     saveState(state);
     console.log('Kings Event protected source: BOTH_SOURCE_OBSERVATIONS_REFRESHED');

@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { syncEmbedMessage } = require('./leadership-message-sync');
 const {decryptEventState}=require('./event-leadership-state');
-const {trustedEventObservation}=require('./event-leadership-observation');
+const {trustedEventObservation,renderEventRepairQueue}=require('./event-leadership-observation');
 const {trustedInvitationObservation,renderInvitationDashboardSource}=require('./event-invitation-tracker-source');
 const {observeOperations,renderOperationsReview,operationsWorklist,renderOperationsWorklist,WORK_LABELS}=require('./event-operations-staff-triage');
 const {reviewSummary,renderReviewSummary,renderPrivateReviewTokens}=require('./event-operations-manual-review-state');
@@ -381,6 +381,7 @@ function buildEvent(data, now = Date.now()) {
         ? 'Review **'+observed.readyForApproval+'** ready entries; complete **'+
           observed.needsInformation+'** missing-info entries. Follow Review Order and private codes below.'
         : 'Validate the original Event source first. Unavailable data are not an empty calendar.'),
+      field('🔧 Original Records to Fix',renderEventRepairQueue(state,now)),
       field('📝 Event Operations — Manual Staff Progress',renderReviewSummary(state,now)),
       field('🔐 Event Operations — Private Review Codes',
         renderPrivateReviewTokens(state,String(DRIVER_STATE_KEY),now)),
