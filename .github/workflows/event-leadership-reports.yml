@@ -35,6 +35,8 @@ on:
       - 'event-original-backup.js'
       - 'convoy-statistics-existing-panel.js'
       - 'convoy-statistics-monthly.js'
+      - 'convoy-monthly-membership.js'
+      - 'convoy-monthly-cleanup.js'
       - 'data/convoy-statistics-confirmed-months.json'
       - 'event-leadership-state.js'
       - 'convoy-checker.js'
@@ -394,7 +396,7 @@ jobs:
           KIND: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-monthly.js convoy-statistics-existing-panel.js event-durable-history.js data/convoy-statistics-confirmed-months.json .github/workflows/event-leadership-reports.yml; then
+          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-monthly.js convoy-monthly-membership.js convoy-monthly-cleanup.js convoy-statistics-existing-panel.js event-durable-history.js data/convoy-statistics-confirmed-months.json .github/workflows/event-leadership-reports.yml; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -450,6 +452,13 @@ jobs:
             git -c user.name="Kings Logistics Automation" -c user.email="actions@users.noreply.github.com" commit -m "Acknowledge verified Convoy monthly statistics"
             bash scripts/git-safe-push.sh main
           fi
+
+      - name: Verify monthly cleanup candidates without deleting or pruning
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+        run: node convoy-monthly-cleanup.js
 
   event_original_backup:
     # Existing monthly schedule and explicit GET-only check. On deployment,
