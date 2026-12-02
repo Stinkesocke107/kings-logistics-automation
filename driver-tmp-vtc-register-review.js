@@ -6,6 +6,7 @@ const {VTC_ID,parseRoster,readPublicProfile,matchProfiles,attachManualNameHints,
   require('./kings-vtc-register-contract');
 const {loadVerifiedLegacyMappings}=require('./driver-legacy-verified-mappings');
 const {loadRegister}=require('./driver-loyalty-register');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {activeDriverSourceCoverage}=require('./kings-data-sources');
 const {pendingHrDriverIntake}=require('./hr-driver-intake-review');
 const {compareRegister,auditPages,REPORT_PREFIX,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
@@ -128,18 +129,7 @@ async function review({token,transport=fetch,mode='preview'}) {
   const leadership=selectChannel(channels,'driver-leadership');
   assertPrivateLeadershipChannel(leadership,roles,GUILD);
 
-  const members=[];
-  let after='';
-  for(let page=0;page<20;page++){
-    const qs=new URLSearchParams({limit:'1000'});
-    if(after)qs.set('after',after);
-    const batch=await getDiscord('/guilds/'+GUILD+'/members?'+qs);
-    if(!Array.isArray(batch))throw Error('Incomplete Kings Discord member roster.');
-    members.push(...batch);
-    if(batch.length<1000)break;
-    after=String(batch.at(-1)?.user?.id||'');
-    if(!/^\d{17,20}$/.test(after)||page===19)throw Error('Incomplete Kings Discord member pagination.');
-  }
+  const members=await readCompleteGuildMembers(getDiscord,GUILD);
   const drivers=currentDrivers(roles,members)
     .filter(driver=>!mode.startsWith('audit-') || driver.role==='Driver')
     .map(driver=>{

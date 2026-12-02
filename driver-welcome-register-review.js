@@ -3,6 +3,7 @@
 // Management-only review of welcome announcements, NOT an authority for Kings
 // joining dates. Does not write to the private Identity/Loyalty register.
 const { syncTextMessage } = require('./leadership-message-sync');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 
 const DISCORD_API = 'https://discord.com/api/v10';
 const GUILD_ID = '1114967437788577792';
@@ -242,18 +243,7 @@ async function generateWelcomeReview({token, webhookUrl, transport=fetch, enforc
   // Preview only computes aggregate counts and prints no driver IDs/dates.
   // The private destination check applies to every actual publication.
   if (enforcePrivateDestination) assertPrivateLeadershipChannel(leadership,roles,GUILD_ID);
-  const members = [];
-  let after = '';
-  for (let page=0;page<20;page++) {
-    const query = new URLSearchParams({limit:'1000'});
-    if (after) query.set('after',after);
-    const batch = await discord('/guilds/'+GUILD_ID+'/members?'+query);
-    if (!Array.isArray(batch)) throw new Error('Invalid Discord guild roster page.');
-    members.push(...batch);
-    if (batch.length < 1000) break;
-    after = String(batch.at(-1)?.user?.id || '');
-    if (!snowflake(after) || page === 19) throw new Error('Incomplete Discord guild roster.');
-  }
+  const members = await readCompleteGuildMembers(discord,GUILD_ID);
   const drivers = currentDrivers(roles,members);
   const sourceMessages = [];
   let before = '';

@@ -5,6 +5,7 @@
 // No role changes, approvals, register edits, Discord message posts or public
 // personal data output. An absent source never implies historical approval.
 const {loadRegister}=require('./driver-loyalty-register');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {currentDrivers}=require('./driver-welcome-register-review');
 const {REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {buildPrivateHrCaseView,privateHrCasePages}=require('./hr-driver-case-view');
@@ -56,20 +57,7 @@ async function auditHrDecisions({
 
   const [roles,memberships,channel,guild,bot]=await Promise.all([
     discord('/guilds/'+GUILD+'/roles'),
-    (async()=>{
-      const all=[];let after='';
-      for(let page=0;page<20;page++) {
-        const q=new URLSearchParams({limit:'1000'});
-        if(after)q.set('after',after);
-        const batch=await discord('/guilds/'+GUILD+'/members?'+q);
-        if(!Array.isArray(batch))throw new Error('Incomplete private HR Discord roster.');
-        all.push(...batch);
-        if(batch.length<1000)return all;
-        after=String(batch.at(-1)?.user?.id||'');
-        if(!ID.test(after))throw new Error('Invalid private HR Discord roster cursor.');
-      }
-      throw new Error('Incomplete private HR Discord roster pagination.');
-    })(),
+    readCompleteGuildMembers(discord,GUILD),
     discord('/channels/'+channelId),
     discord('/guilds/'+GUILD),
     discord('/users/@me')
