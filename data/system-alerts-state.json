@@ -201,15 +201,18 @@
         "maxAgeMinutes": 90
       },
       "firstAlertedAt": "2026-12-02T17:16:20.395Z"
+    },
+    "workflow-overdue:news.yml": {
+      "severity": "warning",
+      "system": "TruckersMP News",
+      "message": "TruckersMP News has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T16:24:07Z",
+        "ageMinutes": 54,
+        "maxAgeMinutes": 35
+      },
+      "firstAlertedAt": "2026-12-02T17:18:51.479Z"
     }
   },
-  "pending": {
-    "workflow-overdue:news.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T17:16:20.395Z",
-      "lastSeenAt": "2026-12-02T17:16:20.395Z",
-      "system": "TruckersMP News",
-      "message": "TruckersMP News has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
