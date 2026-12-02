@@ -84,6 +84,26 @@ function assertPrivateChannel(channel, guildId, roles, members, ownerId, botId) 
       details.join('; ') + '.');
   }
 }
+// The Discord history API returns newest-first pages. Validate every cursor,
+// including unrelated notes, so repeated/overlapping pages cannot be accepted
+// as complete source history. Decimal string IDs are compared losslessly.
+function validateRegisterPage(batch, before='') {
+  if (!Array.isArray(batch) || batch.length > 100)
+    throw Error('Invalid private Loyalty register message history.');
+  let previous = before ? BigInt(before) : null;
+  for (const message of batch) {
+    const id = message?.id;
+    if (typeof id !== 'string' || !/^[1-9]\d{0,19}$/.test(id) ||
+        (previous !== null && BigInt(id) >= previous))
+      throw Error('Invalid, duplicate or overlapping private register message history.');
+    previous = BigInt(id);
+  }
+  return batch.length ? batch.at(-1).id : before;
+}
+function authorizedRegisterMessage(message, members, roles, ownerId) {
+  return Boolean(message && !message.webhook_id && !message.author?.bot &&
+    authorizedManager(message.author?.id, members, roles, ownerId));
+}
 async function loadRegister(discord, guildId, roles, members, botId, options = {}) {
   const desiredId = String(options.channelId || '').trim();
   const name = String(options.channelName || CHANNEL_NAME).toLowerCase();
@@ -112,11 +132,11 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
     const params = new URLSearchParams({limit:'100'});
     if (before) params.set('before', before);
     const batch = await discord('/channels/' + channel.id + '/messages?' + params);
-    if (!Array.isArray(batch)) throw new Error('Invalid private Loyalty register message history.');
+    const nextBefore = validateRegisterPage(batch, before);
     for (const message of batch) {
       const parsedRecords = parseDriverIdentityRecords(message.content);
       if (!parsedRecords.length) continue;
-      if (!authorizedManager(message.author?.id, members, roles, guild.owner_id)) {
+      if (!authorizedRegisterMessage(message, members, roles, guild.owner_id)) {
         throw new Error('Loyalty record was posted by a non-Management member; no role changes allowed.');
       }
       for (const parsed of parsedRecords) {
@@ -129,9 +149,9 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
       }
     }
     if (batch.length < 100) return { enabled: true, records, identities, platformIndex, channelId: String(channel.id) };
-    before = String(batch[batch.length - 1]?.id || '');
+    before = nextBefore;
     if (!before) throw new Error('Incomplete private Loyalty record history.');
   }
   throw new Error('Private Loyalty record channel exceeds the safe reading limit.');
 }
-module.exports = {parseRecord, managementRole, authorizedManager, assertPrivateChannel, loadRegister};
+module.exports = {parseRecord, managementRole, authorizedManager, assertPrivateChannel, validateRegisterPage, authorizedRegisterMessage, loadRegister};

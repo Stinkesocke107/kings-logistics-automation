@@ -1,0 +1,6 @@
+# Driver source integrity — non-Event
+The shared private register loader now rejects oversized, duplicate, reordered and overlapping message pages, including unrelated notes. A bot/webhook cannot authorize a Driver register record even when it claims an authorized author. Existing human-edited register records are not automatically discarded: current source policy still permits authorized record correction. Current role/name-based authority and previously accepted administrator advisories are not expanded.
+ 
+The parser refuses inherited JavaScript property names. Platform-index updates and diagnostic batches are atomic in memory so rejected entries cannot poison later results. The official VTC parser now rejects impossible source-local dates and unsafe numeric account IDs while preserving explicit offsets and UTC date-only handling.
+ 
+No register records, roles, tickets, Discord messages or dates are changed by offline checks. The production integration remains read-only source validation; the existing scheduled systems retain their current scopes. An original Kings date is not interchangeable with VTC membership time or a confirmed current admission/probation cycle. No automatic migration or returner decision is made.

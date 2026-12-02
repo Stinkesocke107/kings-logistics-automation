@@ -20,7 +20,8 @@ function parseDriverIdentityRecord(content, now = new Date()) {
   for (const line of raw.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const match = /^\s*([a-z_]+)\s*:\s*(.*?)\s*$/i.exec(line);
-    const key = match && ALIASES[match[1].toLowerCase()];
+    const field = match && match[1].toLowerCase();
+    const key = field && Object.hasOwn(ALIASES, field) && ALIASES[field];
     if (!key) throw new Error('Invalid Kings Driver identity record field or line.');
     if (values.has(key)) throw new Error('Duplicate field in Kings Driver identity record: ' + key);
     values.set(key, match[2].trim());
@@ -130,7 +131,11 @@ function addIdentityToIndex(index, identity) {
     if (index[platform].has(platformId)) {
       throw new Error('Duplicate ' + platform + ' ID assigned to multiple Kings Drivers.');
     }
-    index[platform].set(platformId, identity.userId);
+  }
+  // Commit only after every platform has passed; never leave partial indexes.
+  for (const platform of PLATFORMS) {
+    const platformId = identity.platformIds[platform];
+    if (platformId) index[platform].set(platformId, identity.userId);
   }
 }
 

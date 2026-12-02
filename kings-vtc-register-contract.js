@@ -2,6 +2,7 @@
 const VTC_ID = 64284;
 const MAX_ROSTER = 500;
 function numericId(x) {
+  if (typeof x==='number' && !Number.isSafeInteger(x)) return null;
   const s = String(x === null || x === undefined ? '' : x);
   return /^[1-9]\d{0,17}$/.test(s) ? s : null;
 }
@@ -18,6 +19,14 @@ function parseVtcJoinDate(input, now=new Date()) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
     throw Error('Unsupported VTC joining date format.');
   }
+  // JS Date normalizes February 30 and some invalid time components.
+  // Validate source-local calendar components before applying its UTC offset.
+  const [year,month,day,hour,minute,second]=value.slice(0,19).split(/[-T:]/).map(Number);
+  const local=new Date(Date.UTC(year,month-1,day,hour,minute,second));
+  if(year<2015||local.getUTCFullYear()!==year||local.getUTCMonth()!==month-1||
+     local.getUTCDate()!==day||local.getUTCHours()!==hour||
+     local.getUTCMinutes()!==minute||local.getUTCSeconds()!==second)
+    throw Error('Invalid VTC joining date calendar components.');
   const date=new Date(value);
   if (!Number.isFinite(date.getTime()) || date.getUTCFullYear()<2015 || date>now) {
     throw Error('Invalid or future VTC joining date.');
