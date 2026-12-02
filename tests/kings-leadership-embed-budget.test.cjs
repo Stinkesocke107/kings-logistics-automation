@@ -91,3 +91,15 @@ test('Existing Event publisher calls budget guard without modifying other dashbo
   assert.match(body,/Manual Staff Progress/);
   assert.match(body,/Private Review Codes/);
 });
+
+test('Compacted capacity always retains the approved 30/30 UTC policy',()=>{
+  const name='📊 Event Capacity — Advisory Review';
+  const compact=fitEventEmbed(event([[name,'X'.repeat(1025)]])).fields[0].value;
+  assert.match(compact,/3 total\/day/);
+  assert.match(compact,/30 Partner\/month/);
+  assert.match(compact,/30 External\/month/);
+  assert.match(compact,/no Kings monthly cap/);
+  assert.match(compact,/Under-2h spacing is a warning/);
+  assert.doesNotMatch(compact,/20 Partner|20 External|decision remains open/);
+  assert.match(compact,/No booking or availability certification/);
+});
