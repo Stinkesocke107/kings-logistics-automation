@@ -215,6 +215,33 @@ function participationRollups(ledger,nowMs=Date.now()){
   return {years,allObserved:all,allConfirmedSlots:allConfirmed,historyComplete:false,
     attendanceVerified:false};
 }
+// Current-month participation projection for the public statistics integration.
+// This is a count of the existing CEO reporting policy, not individual attendance.
+// Do not guess missing event categories or authorize cleanup/publication.
+function currentMonthParticipation(ledger,nowMs=Date.now()){
+  validateInventory(ledger);
+  if(!Number.isSafeInteger(nowMs)||nowMs<=0||
+     nowMs-Date.parse(ledger.observedAt)>36*3600000||
+     Date.parse(ledger.observedAt)>nowMs+60000)fail();
+  const key=new Date(nowMs).toISOString().slice(0,7);
+  const period=monthPeriod(key);
+  const rows=retainedParticipationRows(ledger);
+  const result=attendedRegisteredConvoysForPeriod({registeredConvoys:rows,overall:{convoyReadErrors:0}},period,new Date(nowMs));
+  const selected=new Set(result.recordIds);
+  const types={kings:0,partner:0,external:0,unclassified:0};
+  for(const row of rows){
+    const id=row.eventId?'event:'+row.platformId+':'+row.eventId:'thread:'+row.threadId;
+    if(!selected.has(id))continue;
+    const type=row.eventType==='Kings Convoy'?'kings':row.eventType==='Partner Convoy'?'partner':
+      row.eventType==='External Convoy'?'external':'unclassified';
+    types[type]++;
+  }
+  if(Object.values(types).reduce((a,b)=>a+b,0)!==result.count)fail();
+  return {key,observedAt:ledger.observedAt,participated:result.count,
+    kings:types.kings,external:types.partner+types.external,unclassified:types.unclassified,
+    classificationComplete:types.unclassified===0,source:'registered-past-kings-convoys',
+    closed:false,publicationAuthorized:false,deletionAuthorized:false};
+}
 function completedPeriods(ledger,nowMs=Date.now()){
   validateInventory(ledger);
   const now=new Date(nowMs);
@@ -256,4 +283,4 @@ function periodDashboard(state,nowMs=Date.now()){
       '\nCleanup preview: **'+cleanup.candidates+'** archived candidates; deletion disabled.':'')};
   }catch{return null;}
 }
-module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview,participationRollups};
+module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview,participationRollups,currentMonthParticipation};

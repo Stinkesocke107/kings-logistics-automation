@@ -2,7 +2,7 @@
 // Existing public Convoy Statistics only. Explicit in-place publisher; no POST/DELETE or inferred baseline.
 const fs=require('node:fs');
 const {decryptEventState}=require('./event-leadership-state');
-const {validateInventory,participationFromHistory,monthPeriod}=require('./event-durable-history');
+const {validateInventory,participationFromHistory,monthPeriod,currentMonthParticipation}=require('./event-durable-history');
 const API='https://discord.com/api/v10',GUILD='1114967437788577792';
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const ID=/^[1-9]\d{16,21}$/;
@@ -250,6 +250,8 @@ async function main(){
  console.log('CONVOY_STATISTICS_CONFIRMED_PREVIEW total='+preview.total.total+' kings='+preview.total.kings+' external='+preview.total.external+' publicationAuthorized=false');
  console.log('CONVOY_STATISTICS_EXISTING_PANEL_VERIFIED total='+panel.total.total+' kings='+panel.total.kings+' external='+panel.total.external+' sameBotOwner='+ownerMatches);
  console.log('CONVOY_STATISTICS_RECONCILIATION '+Object.entries(result).map(([k,v])=>k+'='+v).join(' '));
+ const open=currentMonthParticipation(state.durableEventHistory);
+ console.log('CONVOY_STATISTICS_CURRENT_MONTH '+open.key+' participated='+open.participated+' kings='+open.kings+' external='+open.external+' classificationPending='+open.unclassified+' publicationAuthorized=false');
  console.log('CONVOY_STATISTICS_READ_ONLY no publication or cleanup authorized');
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED');process.exitCode=1;});
