@@ -98,6 +98,34 @@ function mergeHistory(previous,report,overview,nowMs=Date.now()){
   return validateInventory({version:1,observedAt:at,completeHistory:false,
     attendanceVerified:false,deletionAuthorized:false,rows});
 }
+// Read-only candidate preview. The inventory intentionally does not store
+// all original Discord messages/attachments, so it CANNOT authorize deletion.
+function cleanupPreview(ledger,report,nowMs=Date.now()){
+  validateInventory(ledger);
+  if(report?.mode!=='READ_ONLY'||report.guildId!==GUILD||report.forumId!==FORUM||
+     !Array.isArray(report.threads)||report.threads.some(x=>x?.error)||
+     nowMs-Date.parse(ledger.observedAt)>30*60000||
+     Date.parse(ledger.observedAt)>nowMs+60000)fail();
+  const now=new Date(nowMs);
+  const boundary=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1);
+  const saved=new Map(ledger.rows.filter(x=>x.source==='convoy-center')
+    .map(x=>[x.threadId,x]));
+  let candidates=0,unresolved=0;
+  for(const thread of report.threads){
+    if(!thread||thread.ignored||thread.testThread||/^\\s*\\[?test\\]?(?:\\s|[-_:])/i.test(String(thread.name||'')))continue;
+    const departure=utcInstant(thread.validation?.parsed?.departureAtUtc||thread.departureAtUtc);
+    if(departure===null||departure>=boundary)continue;
+    const copy=saved.get(String(thread.threadId||''));
+    const matches=copy&&copy.lastSeenAt===ledger.observedAt&&
+      copy.status===thread.status&&String(copy.eventId||'')===String(thread.eventId||'')&&
+      utcInstant(copy.departureAtUtc)===departure;
+    if(matches&&thread.archived===true&&!thread.locked&&
+       ['Completed','Cancelled','Canceled'].includes(thread.status))candidates++;
+    else unresolved++;
+  }
+  return {candidates,unresolved,deletionAuthorized:false,
+    fullOriginalBackupVerified:false,sourceClaimsOnly:true};
+}
 function monthPeriod(key){
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(key)))fail();
   const start=new Date(key+'-01T00:00:00Z');
@@ -177,4 +205,4 @@ function periodDashboard(state,nowMs=Date.now()){
     return {week:render(week),month:render(month)};
   }catch{return null;}
 }
-module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory};
+module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview};
