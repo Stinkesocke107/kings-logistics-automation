@@ -2,6 +2,21 @@
   "version": 1,
   "months": [
     {
+      "key": "2026-10",
+      "total": 36,
+      "kings": 1,
+      "external": 35,
+      "authority": "ceo-confirmed-participation",
+      "scope": "owner-confirmed-additional-22-october-convoys-on-previous-14-total",
+      "confirmedOn": "2026-12-02",
+      "platformBreakdown": null,
+      "previousConfirmedBaseline": {
+        "total": 14,
+        "kings": 1,
+        "external": 13
+      }
+    },
+    {
       "key": "2026-11",
       "total": 22,
       "kings": 0,

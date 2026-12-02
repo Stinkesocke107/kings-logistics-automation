@@ -106,6 +106,13 @@ function confirmedMonthPreview(panel,document,now=Date.now()){
   seen.add(row.key);
   const next=tuple(row.total,row.kings,row.external),year=row.key.slice(0,4);
   const prior=months[row.key]||tuple(0,0,0);
+  let confirmedAdditiveCorrection=false;
+  if(row.previousConfirmedBaseline!==undefined){
+   const b=row.previousConfirmedBaseline;
+   if(!b||![b.total,b.kings,b.external].every(validCount)||b.total!==b.kings+b.external||
+      next.kings!==b.kings||next.external<=b.external||(!equal(prior,b)&&!equal(prior,next)))fail();
+   confirmedAdditiveCorrection=true;
+  }
   // Missing detailed year data may conceal an already counted month.
   if(years[year]&&!panel.months[year])fail();
   const oldYear=years[year]||tuple(0,0,0);
@@ -113,7 +120,7 @@ function confirmedMonthPreview(panel,document,now=Date.now()){
   years[year]=tuple(oldYear.total-prior.total+next.total,oldYear.kings-prior.kings+next.kings,oldYear.external-prior.external+next.external);
   total=tuple(total.total-prior.total+next.total,total.kings-prior.kings+next.kings,total.external-prior.external+next.external);
   months[row.key]=next;
-  pending.push({key:row.key,previous:prior.total,confirmed:next.total,delta:next.total-prior.total,platformReconciliationRequired:!equal(prior,next)});
+  pending.push({key:row.key,previous:prior.total,confirmed:next.total,delta:next.total-prior.total,platformReconciliationRequired:!equal(prior,next),confirmedAdditiveCorrection});
  }
  if(!equal(total,sum(Object.values(years))))fail();
  return {total,years,months,changes:pending,publicationAuthorized:false};
@@ -152,7 +159,7 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
   // Without a source-backed platform split, only a wholly new month can
   // safely be added to the unverified bucket; never guess a replacement.
   if(c.platformReconciliationRequired){
-   if(c.previous!==0||c.delta<0)fail();
+   if((c.previous!==0&&!c.confirmedAdditiveCorrection)||c.delta<0)fail();
    platforms.Unverified=(platforms.Unverified||0)+c.delta;
   }
  }
@@ -166,7 +173,7 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
    conflicts.push(row.key+': panel '+preview.months[row.key].total+' / later report '+row.convoysParticipated);
   }
  }
- const status=conflicts.length?'Historical totals provisional: '+conflicts.join('; ')+'. Reconciliation pending.':'Confirmed month totals; historic source coverage not independently certified.';
+ const status=conflicts.length?'Owner-confirmed statistics; earlier report differs: '+conflicts.join('; ')+'. Historical report reconciliation pending.':'Confirmed month totals; historic source coverage not independently certified.';
  const main={title:'Kings Logistics — Convoy Statistics',color,
   description:'Official convoy history and participation statistics for Kings Logistics.\n\n**Total Convoys Attended:** '+preview.total.total+'\n**Kings Convoys:** '+preview.total.kings+'\n**External Convoys Attended:** '+preview.total.external,
   fields:[{name:'By Year',value:Object.keys(preview.years).sort().map(y=>fmt(y,preview.years[y])).join('\n'),inline:false}],
