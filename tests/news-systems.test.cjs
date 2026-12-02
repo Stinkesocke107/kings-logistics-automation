@@ -58,7 +58,7 @@ function newsSandbox(options={}){
      try{body=await response.clone().json();}catch{}
      if(body?.id&&!options.dropDelivery){
        const payload=JSON.parse(init.body);
-       messages.unshift({...body,webhook_id:WEBHOOK,embeds:payload.embeds});
+       messages.unshift({...body,webhook_id:WEBHOOK,embeds:payload.embeds,timestamp:'2026-09-30T14:00:00.000Z'});
      }
    }
    return response;
