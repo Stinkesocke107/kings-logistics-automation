@@ -915,3 +915,12 @@ test('Driver map fast-path rejects invalid or unrelated health states instead of
     assert.equal(s.run('mapProviderRecentlyUnavailable()'),false);
   }
 });
+
+test('unreadable existing Driver baseline and history never silently reset',()=>{
+  for(const data of ['null','{bad','{}','{"encrypted":true,"ciphertext":"bad"}']){
+    const s=sandbox('driver-updates.js',{files:{'data/driver-members.json':data}});
+    assert.throws(()=>s.run('loadState()'));
+  }
+  const s=sandbox('driver-updates.js',{files:{'data/driver-history.json':'{bad'}});
+  assert.throws(()=>s.run('loadHistory(74)'),/refusing reinitialization/);
+});
