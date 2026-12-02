@@ -71,3 +71,49 @@ test('refuse unexplained panel drift, skipped months, changed owner totals and l
  assert.throws(()=>prepareState(applied,target(live),{version:1,months:[{...doc.months[0],total:37,external:36}]},ledger(rows,DEC),DEC),/unverified/);
  assert.throws(()=>validateState({...applied,pending:[{...applied.applied[0],total:99}]}),/unverified/);
 });
+
+test('closed-month membership digest distinguishes a swapped occurrence even when aggregate counts match',()=>{
+ const {membership}=require('../convoy-monthly-membership');
+ const a=event(21,'2026-12-01','External Convoy','Completed');
+ const b=event(22,'2026-12-01','External Convoy','Completed');
+ const ma=membership(ledger([a],JAN),'2026-12',JAN);
+ const mb=membership(ledger([b],JAN),'2026-12',JAN);
+ assert.equal(ma.total,mb.total);
+ assert.notEqual(ma.digest,mb.digest);
+ assert.throws(()=>membership(ledger([a],DEC),'2026-12',DEC),/unverified/);
+ const initial=prepareState(null,target(baseline),doc,ledger([a],DEC),DEC);
+ const applied=acknowledge(initial,projectedPanel(baseline,initial.pending,DEC),DEC);
+ const next=prepareState(applied,target(projectedPanel(baseline,applied.applied,DEC)),doc,ledger([a],JAN),JAN);
+ assert.equal(next.pending[0].membershipDigest,ma.digest);
+ assert.doesNotMatch(JSON.stringify(next),/777777777777777021|PRIVATE ORIGINAL EVENT/);
+ assert.throws(()=>validateState({...next,pending:[{...next.pending[0],membershipDigest:'invalid'},next.pending[1]]}),/unverified/);
+});
+test('cleanup preflight distinguishes historical aggregate-only, exact closed membership, active month, locked and cancelled records',()=>{
+ const {preview}=require('../convoy-monthly-cleanup');
+ const a=event(21,'2026-12-01','External Convoy','Completed');
+ const b=event(22,'2026-12-01','Kings Convoy','Completed');
+ const old=event(23,'2026-11-01','External Convoy','Completed');
+ const cancel=event(24,'2026-12-01','External Convoy','Cancelled');
+ const active=event(25,'2027-01-01','External Convoy','Completed');
+ const all=[a,b,old,cancel,active];
+ const first=prepareState(null,target(baseline),doc,ledger([a,b,old,cancel],DEC),DEC);
+ const applied=acknowledge(first,projectedPanel(baseline,first.pending,DEC),DEC);
+ const later=ledger(all,JAN);
+ const next=prepareState(applied,target(projectedPanel(baseline,applied.applied,DEC)),doc,later,JAN);
+ const committed=acknowledge(next,projectedPanel(baseline,next.pending,JAN),JAN);
+ const live=target(projectedPanel(baseline,committed.applied,JAN));
+ const report={mode:'READ_ONLY',guildId:G,forumId:F,generatedAt:new Date(JAN-300000).toISOString(),
+ threads:all.map(e=>({threadId:e.threadId,eventId:e.eventId,status:e.status,archived:true,locked:e===b,
+ validation:{parsed:{departureAtUtc:e.departureAtUtc}}}))};
+ const result=preview({state:committed,target:live,ledger:later,report,now:JAN});
+ assert.deepEqual(result.months.map(r=>[r.key,r.matched,r.eligible,r.blocked,r.reason]),[
+  ['2026-11',false,0,1,'historical-aggregate-only'],['2026-12',true,1,2,'matched']]);
+ assert.equal(result.deletionAuthorized,false);assert.equal(result.pruningAuthorized,false);
+ const altered=ledger([event(29,'2026-12-01','External Convoy','Completed'),b,old,cancel,active],JAN);
+ const mismatch=preview({state:committed,target:live,ledger:altered,report,now:JAN});
+ assert.equal(mismatch.months.find(r=>r.key==='2026-12').reason,'membership-changed');
+ assert.equal(mismatch.months.find(r=>r.key==='2026-12').eligible,0);
+ assert.throws(()=>preview({state:next,target:live,ledger:later,report,now:JAN}),/unverified/);
+ assert.throws(()=>preview({state:committed,target:target(baseline),ledger:later,report,now:JAN}),/unverified/);
+ assert.throws(()=>preview({state:committed,target:live,ledger:later,report:{...report,threads:[{error:true}]},now:JAN}),/unverified/);
+});
