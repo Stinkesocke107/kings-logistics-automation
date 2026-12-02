@@ -82,3 +82,36 @@ test('blocked dry-run remains a failure after privacy-safe summary persistence',
   assert.match(yaml,/steps\.loyalty_mode\.outputs\.mode == 'dry-run' && steps\.loyalty_sync\.outcome == 'failure'/);
   assert.doesNotMatch(yaml,/continue-on-error:\s*true/);
 });
+
+test('explicit bounded batch preserves whole member transitions and total approval limits',()=>{
+  const s=sandbox('driver-loyalty-roles.js',{env:{DRIVER_LOYALTY_ROLE_MODE:'live',DRIVER_LOYALTY_BATCH_APPROVAL:'confirmed'}});
+  const full={stats:{roleAdditions:13,roleRemovals:7},changes:[
+    ...Array.from({length:7},(_,i)=>({userId:'synthetic-'+i,add:['next'],remove:['old']})),
+    ...Array.from({length:6},(_,i)=>({userId:'extra-'+i,add:['earned'],remove:[]}))
+  ]};
+  const expr=JSON.stringify(full);
+  const batch=s.run('selectBoundedBatch('+expr+',13,7)');
+  assert.equal(batch.stats.roleRemovals,5);
+  assert.equal(batch.stats.roleAdditions,11);
+  assert.equal(batch.remainingRoleRemovals,2);
+  assert.equal(batch.remainingRoleAdditions,2);
+  assert.ok(batch.changes.every(c=>c.add.length===1));
+  assert.throws(()=>s.run('selectBoundedBatch('+expr+',12,7)'),/exceeds explicitly approved/);
+  assert.throws(()=>s.run('selectBoundedBatch('+expr+',13,6)'),/exceeds explicitly approved/);
+  assert.equal(s.calls.length,0);
+});
+test('batch preflight and approval are explicitly restricted to manual workflow inputs',()=>{
+  const yaml=fs.readFileSync(path.join(root,'.github','workflows','driver-achievements.yml'),'utf8');
+  assert.match(yaml,/bounded_batch:\s*\n[\s\S]*?default: false/);
+  assert.match(yaml,/DRIVER_LOYALTY_BATCH_APPROVAL:.*github.event_name == 'workflow_dispatch'.*inputs.role_sync_mode == 'live'.*inputs.bounded_batch == true/);
+  assert.match(yaml,/DRIVER_LOYALTY_BATCH_PREFLIGHT:.*github.event_name == 'workflow_dispatch'/);
+  const source=fs.readFileSync(path.join(root,'driver-loyalty-roles.js'),'utf8');
+  assert.match(source,/ensureLiveMutationAuthorized\(plan, register\);/);
+  assert.match(source,/await applyVerifiedRolePlan\(change, managed\)/);
+});
+test('role readback stops on changed member state before any write',async()=>{
+  const s=sandbox('driver-loyalty-roles.js',{env:{DRIVER_LOYALTY_ROLE_MODE:'live'},fetch:async()=>new Response(JSON.stringify({user:{id:'123'},roles:['full','unexpected']}),{status:200})});
+  await assert.rejects(s.run("applyVerifiedRolePlan({userId:'123',member:{roles:['full','old']},isDriver:true,add:['next'],remove:['old']},{driver:{id:'full'},ids:['old','next','unexpected']})"),/state changed/);
+  assert.equal(s.calls.length,1);
+  assert.equal(s.calls[0].options.method,'GET');
+});
