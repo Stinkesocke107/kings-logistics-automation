@@ -61,7 +61,7 @@ function parsePanel(message){
  const platforms={};
  for(const line of lines(records[0])){
   const p=line.match(/^([A-Za-z][A-Za-z0-9 _-]{0,40})\s*[—–-]\s*(\d+)$/);
-  if(p){const v=Number(p[2]);if(!validCount(v))fail();put(platforms,p[1],v);}
+  if(p){const v=Number(p[2]);if(!validCount(v))fail();put(platforms,p[1].trim(),v);}
  }
  if(!Object.keys(platforms).length||Object.values(platforms).reduce((a,b)=>a+b,0)!==total.total)fail();
  return {total,years,months,platforms};
