@@ -293,6 +293,7 @@ function buildMessage(overview) {
     `⚠️ **${month.needsInformation}** Needs Info · ⏳ **${month.readyForApproval}** Ready · **${month.submitted||0}** Submitted · **${month.other||0}** Other/Past`,
     '',
     '## 📈 Convoy Planning — UTC source claims only',
+    combinedSource?'Center + Legacy; category counts include classified events only.':null,
     capacitySourceChecked
       ? `🚛 External **${planning.months?.[currentMonth]?.external ?? 0}/30** · 🤝 Partner **${planning.months?.[currentMonth]?.partner ?? 0}/30** · 👑 Kings **${planning.months?.[currentMonth]?.kings ?? 0}** (no monthly cap)${combinedSource?` · **${planning.months?.[currentMonth]?.unclassified??0}** Unclassified`:''}`
       : '⚪ Capacity source not verified; no quotas or available slots certified.',
@@ -364,7 +365,7 @@ function buildMessage(overview) {
   const rows=shown.map(compactUpcoming);
   const footer='… More convoy details are available in the Kings Convoy Center.';
   let shortened=Boolean(next&&String(next.route||'').length>120);
-  const fit=()=>[...head,'',upcomingHeader,...(rows.length?rows:['— No additional convoy details shown.']),
+  const fit=()=>[...head,'',upcomingHeader,...(rows.length?rows:['— No upcoming convoys scheduled.']),
     ...(upcoming.length>rows.length?['…and **'+(upcoming.length-rows.length)+'** more.']:[]),
     ...tail,...(shortened?[footer]:[])].join('\n');
   let content=fit();
@@ -387,6 +388,7 @@ async function main() {
     throw new Error(`Overview channel ${CHANNEL_ID} does not belong to guild ${GUILD_ID}.`);
   }
 
+  if((overview.overall?.convoyReadErrors??0)>0)throw Error('Convoy Overview source has read errors; previous message retained');
   const content = buildMessage(overview);
   const expectedStoredContent = brandMessageContent(content);
   const messages = await discord(`/channels/${CHANNEL_ID}/messages?limit=100`);
@@ -397,6 +399,7 @@ async function main() {
     )
     .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 
+  if(process.env.CONVOY_OVERVIEW_EXISTING_ONLY==='true'&&(matching.length!==1||channel.guild_id!==GUILD_ID))throw Error('Existing Convoy Overview identity is ambiguous or missing');
   let existing = matching[0] || null;
 
   if (!existing) {
