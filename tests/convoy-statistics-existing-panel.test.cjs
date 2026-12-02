@@ -66,7 +66,7 @@ test('confirmed-month reconciliation cannot fabricate a platform split or silent
 
 const confirmedDoc={version:1,months:[{key:'2026-11',total:22,kings:0,external:22,authority:'ceo-confirmed-participation',platformBreakdown:null}]};
 const publishedReport={publishedMonths:[{key:'2026-10',convoysParticipated:29}]};
-test('professional embeds preserve historic counts, label October conflict and allocate unknown platforms explicitly',()=>{
+test('professional embeds preserve historic counts, label October conflict and retain unknown platforms internally',()=>{
  const now=Date.parse('2026-12-02T08:00:00Z'),panel=parsePanel(message());
  const embeds=renderEmbeds(panel,confirmedMonthPreview(panel,confirmedDoc,now),publishedReport,now);
  assert.equal(embeds.length,3);assert.ok(embeds.every(e=>e.color===0x182DFF));
@@ -131,4 +131,16 @@ test('owner October correction adds 22 exactly once, retains November, and keeps
  assert.equal(second.unchanged,true);assert.equal(f.writes(),2);
  const wrong={...doc,months:[{...doc.months[0],previousConfirmedBaseline:{total:29,kings:1,external:28},total:51,external:50}]};
  assert.throws(()=>confirmedMonthPreview(read.panel,wrong,now),/unverified/);
+});
+
+test('public platform field omits unknown bucket, retains residual internally and rejects unexplained deficits',()=>{
+ const now=Date.parse('2026-12-02T08:00:00Z'),panel=parsePanel(message());
+ const embeds=renderEmbeds(panel,confirmedMonthPreview(panel,confirmedDoc,now),publishedReport,now);
+ assert.equal(embeds[2].fields[0].value,'**TruckersMP** — 395');
+ assert.doesNotMatch(JSON.stringify(embeds),/Unverified/i);
+ assert.deepEqual(parsePanel({embeds}).platforms,{TruckersMP:395,Unverified:22});
+ const bad=structuredClone(embeds);delete bad[2].footer;
+ assert.throws(()=>parsePanel({embeds:bad}),/unverified/);
+ const tooMany=structuredClone(embeds);tooMany[2].fields[0].value='TruckersMP — 418';
+ assert.throws(()=>parsePanel({embeds:tooMany}),/unverified/);
 });
