@@ -241,7 +241,7 @@ async function sendProbationReminder(member) {
     : member.joinedAt;
 
   const content = [
-    "👥 **Probation Review Required**",
+    "👥 **Driver Probation — 7 Days Reached**",
     "",
     `**[${escapeMarkdown(member.username)}](${getProfileUrl(member.tmpId)})** has reached the end of the **${PROBATION_DAYS}-day Driver probation period**.`,
     "",
@@ -249,9 +249,9 @@ async function sendProbationReminder(member) {
     `**Joined Kings:** ${joinedText}`,
     "**Status:** Active Kings Driver",
     "",
-    "Please complete the internal HR review. Use `!probation complete TMP-ID` when the review itself is finished, or `!probation extend TMP-ID YYYY-MM-DD` if more review time is needed.",
+    "ℹ️ **Information only.** No reply, reaction or command is required in this channel. All probation handling and decisions take place in the relevant HR ticket.",
     "",
-    "🛡️ **Advisory only:** Kings Systems does not make or execute personnel decisions."
+    "🛡️ Reaching seven days does not confirm that probation was passed, extended or completed. Kings Systems makes no personnel decisions."
   ].join("\n");
 
   await discord(`/channels/${channel.id}/messages`, {
