@@ -4,6 +4,16 @@
 ## Scope and authority
 This handover covers the **existing**, private Event Invitation Tracker forum and its read-only visibility in the consolidated Event Leadership dashboard. It also documents the authentic human action needed to complete #18 Event Operations. The Event Coordinators and Event Coordination Lead own ordinary forum work; Kings CEO provides final policy/release acceptance. This is not an invitation sender and not #17 Event Booking & Slot Management (explicitly excluded).
 
+## Daily Event Coordinator checklist (quick guide)
+
+1. Record each new convoy in the existing Convoy Center with its original event link, Kings / Partner / External type, UTC meeting and departure, and required parking/slot information.
+2. Check the Convoy Overview for the selected UTC month's Partner/External source counts and today's combined count. Check Calendar/Leadership alerts for the proposed departure day. **3/day, 30 Partner/month, 30 External/month, no separate Kings monthly cap**; warn at less than 120 minutes between departures. Unverified data are not free capacity.
+3. Check Event Leadership: start with Next Staff Step, then Review Order and Manual Staff Progress. Correct missing/duplicate/unclear source records in the original Discord entry, using genuine organiser or Staff evidence. Only authorised humans approve or decline participation.
+4. For a real private review, copy a current KR command, start the review and record it only after checking originals. If evidence is missing, use block. Recheck the stored dashboard after polling; do not use a command as approval or fabricate a test decision.
+5. For own Kings Events, keep the existing Invitation Tracker thread and one-VTC-per-reply responses current. After the convoy, record Completed or Cancelled accurately; the existing checker handles eligible reminders, announcements and archive processing.
+
+**No new booking or automatic invitation system.** The private Event Leadership embed is an operational summary, not a second Convoy Center. Detailed historical source provenance stays in the existing protected reports and review agenda. If a scheduled automation did not run or a source is missing, leave the case open and inform Event Coordination Lead.
+
 ## Before review
 - Confirm the intended Kings Discord guild and real **Invitation Tracker forum**, including the exact active Forum tag names or a separately owner-approved mapping in the existing private `DISCORD_INVITATION_TAG_IDS` secret. Never guess IDs or expose tokens in public GitHub Issues/logs.
 - Check that the existing `Invites Ongoing`, `Invites Done` and `Convoy Completed` modes are unambiguous. `Event Team Guide` is informational, not an invitation status.
@@ -11,7 +21,7 @@ This handover covers the **existing**, private Event Invitation Tracker forum an
 - The operator must have the correct private channel and Event Coordinator authorization. Do not bypass Discord permissions or fabricate a real Staff decision to satisfy a checklist.
 
 ## Safe verification procedure
-1. Use the existing **Kings Event Leadership Reports** workflow in GitHub Actions, on `main`, with `report=invitation-check`. This is a **GET-only** inspection. Inspect the specific *Invitation Tracker source verification* step, not merely the overall green workflow state: its job currently has `continue-on-error` and therefore an underlying read failure must still be treated as unresolved.
+1. Use the existing **Kings Event Leadership Reports** workflow in GitHub Actions, on `main`, with `report=invitation-check`. This is a **GET-only** inspection. Inspect the specific *Invitation Tracker source verification* step. The current workflow permits `continue-on-error` only on push; a manually requested `invitation-check` must fail when that source verification fails.
 2. Use the same workflow with `report=integration-check` to compare the real Convoy Center/History/Calendar/Invitation source and proposed Staff triage. It does not post an invitation, create a slot, approve events, or sign off real historical decisions.
 3. In the original Discord forum, manually reconcile any **missing event links, duplicate VTC replies, repeated convoy event references, malformed replies, unrecorded responses, and conflicting/unknown lifecycle tags**. A recorded response `Accepted` is not independent acceptance/attendance evidence.
 4. Use the normal authorized Event Leadership report source refresh and the existing consolidated dashboard publication route. Check the **Invitation Tracker — Source Review** field in the private dashboard, and inspect a relevant genuine source change. The independent `event-review-dashboard-readonly-proof.js` compares **both** the Invitation Tracker and Manual Staff Progress fields against their corresponding current encrypted source state and the actual stored owner-bot Discord message.
