@@ -105,7 +105,7 @@ function trustedEventObservation(value,nowMs=Date.now()){
 // Separate encrypted-only operator pointers, not part of the aggregate observation.
 // Never put original names, VTCs, messages or URLs into GitHub logs.
 const {evaluate}=require('./convoy-planning-limits');
-const REVIEW_LINK_LIMIT=20;
+const REVIEW_LINK_LIMIT=12;
 const THREAD_ID=/^\d{17,22}$/;
 const CENTER_GUILD='1114967437788577792';
 const CENTER_FORUM='1550619824005062697';
