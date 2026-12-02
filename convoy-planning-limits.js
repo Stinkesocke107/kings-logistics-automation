@@ -205,10 +205,14 @@ function reviewCandidate(input, candidate) {
   if(!key||!Number.isSafeInteger(monthly[field]))return unavailable;
   const spacingWarning=planning.warnings.some(w=>
     w.code==='departure-under-two-hours'&&(w.first===key||w.second===key));
-  const uncertain=!planning.sourceUniquenessVerified||
-    planning.undatedSourceClaims>0||
-    planning.unknownTypes.some(w=>w.date===day)||
-    planning.missingDepartures.some(w=>w.date===day);
+  // A missing classification on another date can still affect this month's
+  // Partner/External count. Keep arithmetic separate from source completeness.
+  const commonUncertain=!planning.sourceUniquenessVerified||planning.undatedSourceClaims>0;
+  const unresolved=[...planning.unknownTypes,...planning.missingDepartures];
+  const dailyArithmeticComplete=!commonUncertain&&!unresolved.some(w=>w.date===day);
+  const monthlyArithmeticComplete=monthlyLimit===null?null:
+    !commonUncertain&&!unresolved.some(w=>String(w.date||'').slice(0,7)===month);
+  const uncertain=!dailyArithmeticComplete||monthlyArithmeticComplete===false;
   const reasonCodes=[
     ...(counts.total>LIMITS.dailyTotal?['DAILY_OVER_LIMIT']:
       counts.total===LIMITS.dailyTotal?['DAILY_LIMIT_REACHED']:[]),
@@ -224,6 +228,7 @@ function reviewCandidate(input, candidate) {
     dailyClaimHeadroom:Math.max(0,LIMITS.dailyTotal-counts.total),
     monthlySourceClaims:monthly[field],monthlyLimit,
     monthlyClaimHeadroom:monthlyLimit===null?null:Math.max(0,monthlyLimit-monthly[field]),
+    dailyArithmeticComplete,monthlyArithmeticComplete,
     reasonCodes,sourceClaimsOnly:true,freeSlotsCertified:false,
     approvalGranted:false
   });
