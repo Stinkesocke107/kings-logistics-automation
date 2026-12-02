@@ -21,10 +21,14 @@ const STAFF_TITLE='Kings Staff Leadership — Live Role Overview';
 const MONITOR_MARKER='Kings Systems — Live Monitor';
 const CONVOY_MARKER='Kings Logistics | Convoy Overview';
  // Proven existing fixed targets from successful Kings production writers:
- // system-monitoring run 44949376230 / convoy-checker run 44948817547.
+ // system-monitoring run 46812709648 / convoy-checker run 44948817547.
  // Both originals are older than the latest 100 channel messages; look them up
  // directly by ID, and inspect recent history separately for duplicates.
- const MONITOR_FIXED_MESSAGE_ID='1551779478269599746';
+ const MONITOR_FIXED_MESSAGE_ID='1576078548131913839';
+ // The verifier and publisher must use the same explicitly configured override.
+ function configuredMonitorMessageId(env=process.env){
+   return String(env.SYSTEM_MONITOR_MESSAGE_ID||MONITOR_FIXED_MESSAGE_ID).trim();
+ }
  const CONVOY_FIXED_MESSAGE_ID='1550990101838954508';
 
 function read(file){
@@ -280,16 +284,18 @@ function verifyNews(message,state,expectedWebhook){
     return 'news-current-article-contract-mismatch';
  return null;
 }
-function verifyMonitor(messages,botId,now=Date.now()){
+function verifyMonitor(messages,botId,now=Date.now(),expectedId=null){
  if(!Array.isArray(messages))return 'monitor-history-unavailable';
  const matching=messages.filter(m=>String(m?.author?.id||'')===String(botId)&&
-   String(m?.content||'').includes(MONITOR_MARKER));
+   /^(?:👑|<a?:Kings_Logistics_Logo:\d+>) \*\*Kings Systems — Live Monitor\*\*$/.test(String(m?.content||'').split(/\r?\n/,1)[0]));
  if(matching.length!==1)return matching.length?'monitor-duplicate-visible':'monitor-message-missing';
  const m=matching[0],content=String(m.content||'');
+ if(expectedId!==null&&String(m.id||'')!==String(expectedId))return 'monitor-fixed-message-identity-mismatch';
  if(!content.includes('**Overall Status:**')||!content.includes('**Production Readiness:**')||
     !content.includes('**Automation Coverage:**'))return 'monitor-health-fields-missing';
  const match=content.match(/\*\*Last Check:\*\*\s*<t:(\d+):F>/);
- if(!match||!ageOk(new Date(Number(match[1])*1000).toISOString(),150,now))
+ const checkedAt=match?Number(match[1])*1000:NaN;
+ if(!Number.isFinite(checkedAt)||checkedAt>now||now-checkedAt>150*60000)
    return 'monitor-check-timestamp-stale';
  return null;
 }
@@ -382,8 +388,10 @@ async function main(){
  const monitorId=Array.isArray(channels)?findUnique(channels,'system-monitor'):null;
  reports.push(await inspectKey('system-monitor-content',async()=>{
    if(!monitorId)return 'monitor-destination-missing';
-   const messages=await ownedFixedAndRecent(monitorId,MONITOR_FIXED_MESSAGE_ID,readOnly);
-   return verifyMonitor(messages,id,now);
+   const target=configuredMonitorMessageId();
+   if(!/^\d{17,20}$/.test(target))return 'monitor-target-id-invalid';
+   const messages=await ownedFixedAndRecent(monitorId,target,readOnly);
+   return verifyMonitor(messages,id,now,target);
  }));
  reports.push(await inspectKey('convoy-overview-content',async()=>{
    const messages=await ownedFixedAndRecent(CONVOY_CHANNEL,CONVOY_FIXED_MESSAGE_ID,readOnly);
@@ -401,4 +409,4 @@ if(require.main===module)main().catch(()=>{
  console.error('Kings read-only publication content audit incomplete; no Discord writes attempted.');
  process.exitCode=1;
 });
-module.exports={OUTAGE,validId,ageOk,sourceIsFresh,webhookUrl,webhookIdentity,verifyOutage,verifyNormal,trustedOfficialFallback,trustedVerifiedMap,verifyOfficialFallback,verifyVerifiedMapPublication,verifyStaff,verifyNews,verifyMonitor,verifyConvoyOverview,findUnique,ownedFixedAndRecent,MONITOR_FIXED_MESSAGE_ID,CONVOY_FIXED_MESSAGE_ID};
+module.exports={OUTAGE,validId,ageOk,sourceIsFresh,webhookUrl,webhookIdentity,verifyOutage,verifyNormal,trustedOfficialFallback,trustedVerifiedMap,verifyOfficialFallback,verifyVerifiedMapPublication,verifyStaff,verifyNews,verifyMonitor,verifyConvoyOverview,findUnique,ownedFixedAndRecent,configuredMonitorMessageId,MONITOR_FIXED_MESSAGE_ID,CONVOY_FIXED_MESSAGE_ID};
