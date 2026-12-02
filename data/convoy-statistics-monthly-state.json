@@ -87,8 +87,7 @@
       "Unverified": 44
     }
   },
-  "applied": [],
-  "pending": [
+  "applied": [
     {
       "key": "2026-12",
       "total": 2,
@@ -98,5 +97,6 @@
       "observedAt": "2026-12-02T09:02:31.116Z",
       "closed": false
     }
-  ]
+  ],
+  "pending": null
 }
