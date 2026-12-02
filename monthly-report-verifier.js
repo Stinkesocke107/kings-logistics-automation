@@ -85,7 +85,8 @@ async function getMessages(channelId) {
     Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
     'User-Agent': 'Kings Logistics Monthly Report Verifier/1.0'
   });
-  return Array.isArray(messages) ? messages : [];
+  if (!Array.isArray(messages) || messages.length > 100 || messages.some(m=>!m || typeof m !== 'object')) throw new Error('Monthly Report Discord history unavailable; verification blocked.');
+  return messages;
 }
 
 async function main() {
@@ -118,9 +119,18 @@ async function main() {
 
   const issues = [];
   if (missingDates.length) issues.push(`Statistics dates missing: ${missingDates.join(', ')}`);
+  if (messages.length === 100 && !messages.some(m=>Number.isFinite(Date.parse(m.timestamp)) && Date.parse(m.timestamp) < period.end.getTime())) {
+    issues.push('Discord history does not cover month close; uniqueness is unverified.');
+  }
 
   if (period.phase === 'post-publish') {
     if (!stateEntry) issues.push(`Monthly Report state missing ${period.key}.`);
+    if (stateEntry && (!/^\d{17,22}$/.test(String(stateEntry.discordMessageId || '')) || String(stateEntry.discordChannelId || '') !== target.channelId)) {
+      issues.push('Monthly Report state message/channel identity is missing or mismatched.');
+    }
+    if (matchingMessages.some(m=>!/^\d{17,22}$/.test(String(m.id || '')) || String(m.channel_id || '') !== target.channelId)) {
+      issues.push('Monthly Report Discord message/channel identity is unverified.');
+    }
     if (matchingMessages.length !== 1) issues.push(`Expected exactly one Discord Monthly Report for ${period.key}, found ${matchingMessages.length}.`);
     if (stateEntry?.discordMessageId && matchingMessages[0]?.id && String(stateEntry.discordMessageId) !== String(matchingMessages[0].id)) {
       issues.push('Monthly Report state Discord message ID does not match live Discord history.');
@@ -167,7 +177,7 @@ async function main() {
       published: Boolean(stateEntry),
       entry: stateEntry
     },
-    readyForScheduledPublish: period.phase === 'awaiting-publish' && missingDates.length === 0 && !stateEntry && matchingMessages.length === 0,
+    readyForScheduledPublish: period.phase === 'awaiting-publish' && issues.length === 0 && !stateEntry && matchingMessages.length === 0,
     healthy: issues.length === 0,
     issues
   };
