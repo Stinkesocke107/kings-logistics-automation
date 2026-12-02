@@ -4,6 +4,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
 const { loadRegister } = require('./driver-loyalty-register');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const { activeDriverSourceCoverage } = require('./kings-data-sources');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
@@ -295,20 +296,7 @@ async function discord(pathname, options = {}) {
   return body ? JSON.parse(body) : null;
 }
 async function listGuildMembers() {
-  const members = [];
-  let after = null;
-  for (let page = 0; page < 20; page++) {
-    const query = new URLSearchParams({ limit: '1000' });
-    if (after) query.set('after', after);
-    const batch = await discord('/guilds/' + DISCORD_GUILD_ID + '/members?' + query);
-    if (!Array.isArray(batch)) throw new Error('Discord guild member page is not an array.');
-    members.push(...batch);
-    if (batch.length < 1000) return members;
-    if (page === 19) throw new Error('Guild roster exceeds safe pagination limit.');
-    after = batch[batch.length - 1]?.user?.id;
-    if (!after) throw new Error('Discord guild member pagination cursor missing.');
-  }
-  throw new Error('Discord guild member enumeration incomplete.');
+  return readCompleteGuildMembers(discord, DISCORD_GUILD_ID);
 }
 async function getGuildMemberOrNull(userId) {
   try {

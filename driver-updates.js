@@ -1,5 +1,6 @@
 require('./kings-branding').installDiscordBranding();
 const { resilientFetchJson } = require('./api-resilience');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -738,7 +739,7 @@ async function discordGet(pathname) {
 
   if (!response.ok) {
     throw new Error(
-      `Discord API ${response.status} on GET ${pathname}: ${text.slice(0, 500)}`
+      `Driver Updates Discord read failed: HTTP ${response.status} (source and payload withheld).`
     );
   }
 
@@ -752,60 +753,8 @@ async function discordGet(pathname) {
 }
 
 async function listDiscordMembers() {
-  const members = [];
-  let after = null;
-
-  for (
-    let page = 0;
-    page < 20;
-    page++
-  ) {
-    const query =
-      new URLSearchParams({
-        limit: "1000"
-      });
-
-    if (after) {
-      query.set(
-        "after",
-        after
-      );
-    }
-
-    const batch =
-      await discordGet(
-        `/guilds/${DISCORD_GUILD_ID}/members?${query.toString()}`
-      );
-
-    if (!Array.isArray(batch)) {
-      throw new Error(
-        "Discord guild member response is invalid."
-      );
-    }
-
-    members.push(...batch);
-
-    if (batch.length < 1000) {
-      break;
-    }
-
-    after =
-      batch[
-        batch.length - 1
-      ]?.user?.id || null;
-
-    if (!after) {
-      throw new Error(
-        "Discord member pagination cursor is missing."
-      );
-    }
-  }
-
-  return members.filter(
-    member =>
-      member?.user?.id &&
-      !member.user.bot
-  );
+  const members = await readCompleteGuildMembers(discordGet, DISCORD_GUILD_ID);
+  return members.filter(member => !member.user.bot);
 }
 
 function driverRoleScore(
@@ -1659,12 +1608,7 @@ async function sendDiscordMessage(
     );
 
   if (!response.ok) {
-    const errorText =
-      await response.text();
-
-    throw new Error(
-      `Discord webhook failed: HTTP ${response.status} - ${errorText}`
-    );
+    throw new Error(`Discord webhook failed: HTTP ${response.status} (payload withheld).`);
   }
 }
 
@@ -1868,11 +1812,11 @@ async function start() {
   );
 }
 
-start().catch(error => {
+start().catch(() => {
   console.error(
     "Kings Driver Automation failed:"
   );
 
-  console.error(error);
+  console.error("DRIVER_UPDATE_SOURCE_OR_DELIVERY_UNVERIFIED");
   process.exit(1);
 });
