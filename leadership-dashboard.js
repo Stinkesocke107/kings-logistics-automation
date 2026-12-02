@@ -386,7 +386,8 @@ function buildEvent(data, now = Date.now()) {
       field('💬 Event Operations — Discord Staff Commands',
         renderEventReviewCommandGuide(state)),
       field('⏱️ Event Operations — Review Order',
-        renderOperationsWorklist(operations)),
+        'Source-data alerts, not Staff progress. A BLOCKED source can still be under manual review.\n'+
+          renderOperationsWorklist(operations)),
       field('🗓️ Calendar / History — Source Review',calendarLine),
       field('📊 Event Capacity — Advisory Review',capacityLine),
       field('🧾 Event History — Decision Evidence Review',historyEvidenceLine),
