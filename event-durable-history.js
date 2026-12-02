@@ -1,0 +1,152 @@
+'use strict';
+// Private source inventory. Retains observed historical records, NOT proof
+// of attendance, approval, a complete archive, or permission to delete.
+// All rows are persisted only inside the existing AES Event state.
+const {attendedRegisteredConvoysForPeriod}=require('./convoy-participation');
+const {reconcileSourceInventory}=require('./event-capacity-pilot-reconcile');
+const {utcInstant}=require('./event-history-leadership-bridge');
+const MAX_ROWS=20000;
+const GUILD='1114967437788577792',FORUM='1550619824005062697';
+const DAY=86400000;
+const TYPES=new Set(['Kings Convoy','Partner Convoy','External Convoy']);
+const SOURCES=new Set(['convoy-center','legacy-calendar']);
+const STATUSES=new Set(['Scheduled','Completed','Cancelled','Canceled','Needs Information',
+  'Ready for Approval','Submitted','Rescheduled','Legacy Past','Unknown','Other']);
+function fail(){throw Error('Protected Event history source unverified');}
+function validDate(value){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+  const n=Date.parse(value+'T00:00:00Z');
+  return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===value?value:null;
+}
+function bounded(value,max=250){
+  return typeof value==='string'&&value.length<=max?value:null;
+}
+function observedTime(value){
+  const n=utcInstant(value);
+  return n===null?null:new Date(n).toISOString();
+}
+function normalize(row,at){
+  if(!row||!SOURCES.has(row.source))fail();
+  const thread=String(row.threadId||row.sourceThreadId||'');
+  const event=String(row.eventId||'');
+  const platform=String(row.platformId||'truckersmp').trim().toLowerCase();
+  if(!/^[a-z0-9_-]{1,32}$/.test(platform)||
+    !/^[a-zA-Z0-9:_-]{1,160}$/.test(thread)||
+    (event&&!/^[a-zA-Z0-9:_-]{1,100}$/.test(event)))fail();
+  return {
+    source:row.source,legacy:row.source==='legacy-calendar',
+    threadId:thread,eventId:event||null,platformId:platform,
+    name:bounded(row.name),eventDate:validDate(row.eventDate),
+    departureAtUtc:observedTime(row.departureAtUtc),
+    eventType:TYPES.has(row.eventType)?row.eventType:null,
+    status:STATUSES.has(row.status)?row.status:'Other',
+    confirmedKingsSlot:row.confirmedKingsSlot===true,
+    route:bounded(row.route),server:bounded(row.server),game:bounded(row.game),
+    lastSeenAt:at
+  };
+}
+function identity(row){return row.eventId?'event:'+row.platformId+':'+row.eventId:'thread:'+row.source+':'+row.threadId;}
+function sourceKey(row){return row.source+':'+row.threadId;}
+function validateInventory(ledger){
+  if(!ledger||ledger.version!==1||!observedTime(ledger.observedAt)||
+    !Array.isArray(ledger.rows)||ledger.rows.length>MAX_ROWS||
+    ledger.completeHistory!==false||ledger.attendanceVerified!==false||
+    ledger.deletionAuthorized!==false)fail();
+  const keys=new Set(),threads=new Set();
+  for(const row of ledger.rows){
+    const checked=normalize(row,row.lastSeenAt);
+    if(JSON.stringify(checked)!==JSON.stringify(row)||
+      !observedTime(row.lastSeenAt)||Date.parse(row.lastSeenAt)>Date.parse(ledger.observedAt)||
+      keys.has(identity(row))||threads.has(sourceKey(row)))fail();
+    keys.add(identity(row));threads.add(sourceKey(row));
+  }
+  return ledger;
+}
+function mergeHistory(previous,report,overview,nowMs=Date.now()){
+  const at=new Date(nowMs).toISOString();
+  if(report?.mode!=='READ_ONLY'||report.guildId!==GUILD||report.forumId!==FORUM||
+     overview?.guildId!==GUILD||overview?.forumId!==FORUM||
+     !reconcileSourceInventory(report,overview).ok||
+     !observedTime(overview.generatedAt)||
+     Date.parse(overview.generatedAt)>nowMs+60000||
+     nowMs-Date.parse(overview.generatedAt)>30*60000)fail();
+  if(previous){
+    validateInventory(previous);
+    if(Date.parse(previous.observedAt)>nowMs)fail();
+  }
+  const old=previous?.rows||[];
+  const byId=new Map(old.map(row=>[identity(row),row]));
+  const byThread=new Map(old.map(row=>[sourceKey(row),row]));
+  const seen=new Set(),seenThreads=new Set();
+  for(const original of overview.registeredConvoys){
+    const row=normalize(original,at),id=identity(row),thread=sourceKey(row);
+    if(seen.has(id)||seenThreads.has(thread))fail();
+    seen.add(id);seenThreads.add(thread);
+    const existing=byId.get(id),threadMatch=byThread.get(thread);
+    if(threadMatch&&existing&&threadMatch!==existing)fail();
+    // Never silently change an existing known event identity or duplicate a
+    // previously thread-only entry when the official event ID is added.
+    if(threadMatch&&threadMatch.eventId&&identity(threadMatch)!==id)fail();
+    if(threadMatch&&identity(threadMatch)!==id)byId.delete(identity(threadMatch));
+    // The current Convoy Center supersedes a matching frozen Legacy entry.
+    // A subsequently resurfacing Legacy copy may not overwrite Center data.
+    if(existing?.source==='convoy-center'&&row.source==='legacy-calendar')continue;
+    byId.set(id,row);
+  }
+  const rows=[...byId.values()].sort((a,b)=>identity(a).localeCompare(identity(b)));
+  return validateInventory({version:1,observedAt:at,completeHistory:false,
+    attendanceVerified:false,deletionAuthorized:false,rows});
+}
+function monthPeriod(key){
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(key)))fail();
+  const start=new Date(key+'-01T00:00:00Z');
+  const end=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,1));
+  return {start,end};
+}
+function summarizePeriod(ledger,period,nowMs=Date.now()){
+  validateInventory(ledger);
+  const start=Number(period.start),end=Number(period.end);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end||end>nowMs)fail();
+  // Retain a removed record only as a past source claim when it had already
+  // passed its original calendar day at last observation. Never transform a
+  // missing future booking into assumed participation.
+  const currentOrPast=ledger.rows.filter(row=>{
+    if(row.lastSeenAt===ledger.observedAt)return true;
+    const day=validDate(row.eventDate);
+    return day!==null&&Date.parse(day+'T00:00:00Z')+DAY<=Date.parse(row.lastSeenAt);
+  });
+  const result=attendedRegisteredConvoysForPeriod({
+    registeredConvoys:currentOrPast,overall:{convoyReadErrors:0}
+  },period,new Date(nowMs));
+  const selected=new Set(result.recordIds);
+  const types={kings:0,partner:0,external:0,unclassified:0};
+  let retained=0,cancelled=0;
+  for(const row of currentOrPast){
+    if(row.eventDate&&Date.parse(row.eventDate+'T00:00:00Z')>=start&&
+      Date.parse(row.eventDate+'T00:00:00Z')<end&&/^cancelled|^canceled/i.test(row.status))cancelled++;
+    const key=row.eventId?'event:'+row.platformId+':'+row.eventId:'thread:'+row.threadId;
+    if(!selected.has(key))continue;
+    if(row.lastSeenAt!==ledger.observedAt)retained++;
+    const kind=row.eventType==='Kings Convoy'?'kings':row.eventType==='Partner Convoy'?'partner':
+      row.eventType==='External Convoy'?'external':'unclassified';
+    types[kind]++;
+  }
+  return {start:new Date(start).toISOString(),end:new Date(end).toISOString(),
+    observedAt:ledger.observedAt,source:'retained-registered-past-source-claims',
+    participated:result.count,confirmedSlots:result.confirmedSlotCount,
+    undatedRegistered:result.undatedRegistered,cancelled,retained,types,
+    historyComplete:false,attendanceVerified:false};
+}
+function completedPeriods(ledger,nowMs=Date.now()){
+  validateInventory(ledger);
+  const now=new Date(nowMs);
+  const monthEnd=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
+  const monthKeys=Array.from({length:24},(_,i)=>new Date(Date.UTC(
+    monthEnd.getUTCFullYear(),monthEnd.getUTCMonth()-24+i,1)).toISOString().slice(0,7));
+  const day=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+  const end=new Date(day-((now.getUTCDay()+6)%7)*DAY);
+  const start=new Date(Number(end)-7*DAY);
+  return {week:{key:start.toISOString().slice(0,10),...summarizePeriod(ledger,{start,end},nowMs)},
+    months:monthKeys.map(key=>({key,...summarizePeriod(ledger,monthPeriod(key),nowMs)}))};
+}
+module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod};
