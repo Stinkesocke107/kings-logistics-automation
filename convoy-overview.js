@@ -163,6 +163,7 @@ function loadLegacyConvoys() {
 }
 
 function legacyStatus(item, nowUnix) {
+  if (/^(cancelled|canceled)$/i.test(String(item?.status||''))) return 'Cancelled';
   const unix = Number(item?.eventUnix || 0);
   const past = Number.isFinite(unix) && unix > 0
     ? unix < nowUnix - 3 * 60 * 60
@@ -403,6 +404,9 @@ function main() {
   const { evaluate } = require('./convoy-planning-limits');
   const planning = evaluate(realThreads);
   overview.planning = planning;
+  // Public Overview must cover both original sources; keep the existing
+  // Center-only advisory intact for approval and Event Leadership consumers.
+  overview.displayPlanning = evaluate([...realThreads,...countedConvoys.filter(c=>c.legacy)],{includeUnclassified:true});
   fs.writeFileSync('output/convoy-planning-limits.json', JSON.stringify(planning, null, 2));
   console.log('Convoy planning advisory: ' + planning.warnings.length + ' warnings; ' + planning.unknownTypes.length + ' unknown event types; ' + planning.missingDepartures.length + ' missing departure times.');
   fs.writeFileSync(JSON_OUTPUT, JSON.stringify(overview, null, 2));
