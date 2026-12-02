@@ -91,16 +91,6 @@
       "details": null,
       "firstAlertedAt": "2026-12-02T07:56:43.091Z"
     },
-    "workflow-failed:event-leadership-reports.yml": {
-      "severity": "warning",
-      "system": "Event Leadership Reports",
-      "message": "Event Leadership Reports latest completed run ended with failure.",
-      "details": {
-        "runId": 46837310875,
-        "completedAt": "2026-12-02T08:01:07Z"
-      },
-      "firstAlertedAt": "2026-12-02T08:05:10.977Z"
-    },
     "workflow-failed:monthly-report-verification.yml": {
       "severity": "warning",
       "system": "Monthly Report Verification",
@@ -110,15 +100,42 @@
         "completedAt": "2026-12-02T08:32:07Z"
       },
       "firstAlertedAt": "2026-12-02T08:39:49.681Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 287,
+        "latestCount": 34
+      },
+      "firstAlertedAt": "2026-12-02T15:48:55.895Z"
+    },
+    "stale-data:data/driver-management-summary.json": {
+      "severity": "critical",
+      "system": "Driver Management data",
+      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+      "details": {
+        "updatedAt": "2026-12-02T11:02:58.526Z",
+        "ageMinutes": 285,
+        "maxAgeMinutes": 160
+      },
+      "firstAlertedAt": "2026-12-02T15:48:55.895Z"
+    },
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
+      "details": {
+        "status": "missing",
+        "expectedAt": "2026-12-02T07:17:00.000Z",
+        "actualAt": null,
+        "delayMinutes": null,
+        "graceMinutes": 120,
+        "latestScheduledAt": "2026-12-02T04:24:10.000Z"
+      },
+      "firstAlertedAt": "2026-12-02T15:48:55.895Z"
     }
   },
-  "pending": {
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T11:02:54.233Z",
-      "lastSeenAt": "2026-12-02T11:02:54.233Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
-    }
-  }
+  "pending": {}
 }
