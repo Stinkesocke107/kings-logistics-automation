@@ -13,6 +13,7 @@ on:
     paths:
       - '.github/workflows/driver-register-onboarding.yml'
       - 'driver-tmp-vtc-register-review.js'
+      - 'driver-registration-overview.js'
       - 'hr-driver-intake-review.js'
       - 'hr-driver-decision-source.js'
       - 'hr-driver-decision-audit.js'
@@ -22,6 +23,8 @@ on:
   schedule:
     # Once daily, 07:17 UTC (08:17 CET / 09:17 CEST).
     - cron: '17 7 * * *'
+    # Full VTC verification weekly, independently of daily registration.
+    - cron: '47 8 * * 0'
 
 permissions:
   contents: read
@@ -55,6 +58,7 @@ jobs:
           node --check driver-loyalty-register.js
           node --check driver-welcome-register-review.js
           node --check driver-tmp-vtc-register-review.js
+          node --check driver-registration-overview.js
       - name: Refresh private pending registrations for active Kings Drivers
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -68,3 +72,11 @@ jobs:
           KINGS_HR_CASE_VIEW_CHANNEL_ID: ${{ secrets.KINGS_HR_CASE_VIEW_CHANNEL_ID }}
           KINGS_HR_CASE_VIEW_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_private_hr_case_view == true && 'confirmed' || '' }}
         run: node hr-driver-decision-audit.js
+
+      - name: Weekly full VTC verification for the same private overview
+        if: github.event_name == 'schedule' && github.event.schedule == '47 8 * * 0'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          KINGS_TMP_VTC_REVIEW_MODE: audit-publish
+        run: node driver-tmp-vtc-register-review.js

@@ -20,6 +20,7 @@ on:
     branches: [main]
     paths:
       - 'driver-tmp-vtc-register-review.js'
+      - 'driver-registration-overview.js'
       - 'kings-vtc-register-contract.js'
       - 'driver-legacy-verified-mappings.js'
       - 'driver-identity-register.js'

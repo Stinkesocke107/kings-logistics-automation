@@ -1,0 +1,7 @@
+# Kings Driver Registration & Verification overview
+
+One bot-owned blue embed replaces the two prior registration and audit summaries in private driver-leadership. Reuse the existing queue message ID, clear old text, read back stored fields and ownership, and only then delete exact other bot-owned legacy summary messages. Human messages, the Driver Leadership Dashboard and register data are not touched. Duplicate new embeds, incomplete history and unverified delivery stop migration.
+
+The existing daily 07:17 UTC check remains Discord-only. The existing onboarding workflow additionally runs the full VTC audit Sundays 08:47 UTC using the existing shared concurrency lock; the manual full audit remains available. Full audit verifies approved registered IDs against official VTC roster and checks available exact public profile conflicts, not an assertion that all profile requests succeeded. The two dates are separate. A daily update carries the last verified VTC aggregate from the prior bot-owned embed, explicitly historical, and flags it after eight days or when denominator changes. The first migration does not promote legacy plain-text claims into new verification state: full audit must refresh them. HR pending cases are missing-register review cases, not authenticated decisions. Private exception pages remain available only for applicable findings. No role, join-date, HR decision or private register edits.
+
+Production evidence: pending successful CI, merge, actual Discord read-back and controlled full verification. No Event or Convoy change.
