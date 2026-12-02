@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {parsePanel,reconciliation,discover}=require('../convoy-statistics-existing-panel');
+const {parsePanel,reconciliation,discover,confirmedMonthPreview}=require('../convoy-statistics-existing-panel');
 const G='1114967437788577792',C='1550619824005062101',M='1550619824005062102',B='1550619824005062103';
 function message(){return {id:M,channel_id:C,author:{id:B},embeds:[
  {title:'Kings Logistics — Convoy Statistics',description:'**Total Convoys Attended:** 395\n**Kings Convoys:** 16\n**External Convoys Attended:** 379',fields:[{name:'By Year',value:'2024 — 21 total · 0 Kings · 21 external\n2025 — 122 total · 3 Kings · 119 external\n2026 — 252 total · 13 Kings · 239 external'}]},
@@ -43,4 +43,23 @@ test('monthly report overlap is a conflict, not an additive increment',()=>{
  const result=reconciliation(parsePanel(message()),state,{publishedMonths:[{key:'2026-10',convoysParticipated:29}]},now);
  assert.equal(result.overlapConflicts,1);assert.equal(result.newClosedCandidates,1);
  assert.equal(result.openMonthObserved,0);
+});
+
+test('confirmed November adds only delta and is idempotent on an already updated baseline',()=>{
+ const now=Date.parse('2026-12-02T08:00:00Z'),doc={version:1,months:[{key:'2026-11',total:22,kings:0,external:22,authority:'ceo-confirmed-participation',platformBreakdown:null}]};
+ const panel=parsePanel(message());
+ const first=confirmedMonthPreview(panel,doc,now);
+ assert.deepEqual(first.total,{total:417,kings:16,external:401});
+ assert.deepEqual(first.years['2026'],{total:274,kings:13,external:261});
+ assert.equal(first.changes[0].delta,22);assert.equal(first.publicationAuthorized,false);
+ const updated={...panel,total:first.total,years:first.years,months:{'2026':first.months}};
+ const second=confirmedMonthPreview(updated,doc,now);
+ assert.equal(second.changes[0].delta,0);assert.deepEqual(second.total,first.total);
+});
+test('confirmed-month reconciliation cannot fabricate a platform split or silently add to missing historical detail',()=>{
+ const now=Date.parse('2026-12-02T08:00:00Z'),panel=parsePanel(message());
+ const row={key:'2026-11',total:22,kings:0,external:22,authority:'ceo-confirmed-participation',platformBreakdown:null};
+ assert.throws(()=>confirmedMonthPreview(panel,{version:1,months:[row,row]},now),/unverified/);
+ assert.throws(()=>confirmedMonthPreview(panel,{version:1,months:[{...row,platformBreakdown:{TruckersMP:22}}]},now),/unverified/);
+ assert.throws(()=>confirmedMonthPreview(panel,{version:1,months:[{...row,key:'2025-11'}]},now),/unverified/);
 });
