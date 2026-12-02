@@ -95,7 +95,9 @@ function reader(token,transport){
     try{await response.body?.cancel();}catch{}
     fail('TRANSPORT');
    }
-   const b=await boundedBody(response,MAX_FILE,'ATTACHMENT_BODY_LIMIT');
+   let b;
+   try{b=await boundedBody(response,MAX_FILE,'ATTACHMENT_BODY_LIMIT');}
+   catch(e){if(rawTransport&&!e?.backupCode)fail('TRANSPORT');throw e;}
    if(diagnostic){
     const len=response.headers?.get('content-length');
     if(len!==null&&len!==undefined&&Number(len)===b.length)diagnostic.rawLengthAgrees++;
