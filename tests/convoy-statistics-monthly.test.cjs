@@ -1,0 +1,73 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {mergeHistory}=require('../event-durable-history');
+const {prepareState,acknowledge,projection,projectedPanel,validateState}=require('../convoy-statistics-monthly');
+const {renderEmbeds,parsePanel}=require('../convoy-statistics-existing-panel');
+const G='1114967437788577792',F='1550619824005062697';
+const DEC=Date.parse('2026-12-02T12:00:00Z'),JAN=Date.parse('2027-01-02T12:00:00Z');
+const baseline={total:{total:58,kings:1,external:57},years:{'2026':{total:58,kings:1,external:57}},
+ months:{'2026':{'2026-10':{total:36,kings:1,external:35},'2026-11':{total:22,kings:0,external:22}}},
+ platforms:{TruckersMP:14,Unverified:44}};
+const doc={version:1,months:[
+ {key:'2026-10',total:36,kings:1,external:35,authority:'ceo-confirmed-participation',platformBreakdown:null,previousConfirmedBaseline:{total:14,kings:1,external:13}},
+ {key:'2026-11',total:22,kings:0,external:22,authority:'ceo-confirmed-participation',platformBreakdown:null}]};
+function event(id,date,type,status='Scheduled'){
+ return {source:'convoy-center',threadId:'777777777777777'+String(id).padStart(3,'0'),eventId:String(id),eventDate:date,departureAtUtc:date+'T18:00:00Z',eventType:type,status,name:'PRIVATE ORIGINAL EVENT'};
+}
+function ledger(rows,now){
+ const threads=rows.map(x=>({threadId:x.threadId,eventId:x.eventId,status:x.status,validation:{parsed:{departureAtUtc:x.departureAtUtc}}}));
+ const report={mode:'READ_ONLY',guildId:G,forumId:F,threads,generatedAt:new Date(now-300000).toISOString(),
+ finalization:{finalizedAt:new Date(now-120000).toISOString()},summary:{totalThreads:threads.length,actualConvoys:threads.length}};
+ const overview={guildId:G,forumId:F,generatedAt:new Date(now-60000).toISOString(),overall:{realConvoySubmissions:threads.length,convoyReadErrors:0,legacyImportedConvoys:0,legacyDuplicatesSuppressed:0},registeredConvoys:rows};
+ return mergeHistory(null,report,overview,now);
+}
+const target=panel=>({ownerMatches:true,panel});
+const rows=[event(1,'2026-12-01','Partner Convoy'),event(2,'2026-12-01',null),event(3,'2026-12-01','Kings Convoy','Cancelled'),event(4,'2026-12-03','External Convoy')];
+test('first automatic monthly revision is persisted before ack and preserves historical totals and unclassified counts',()=>{
+ const s=prepareState(null,target(baseline),doc,ledger(rows,DEC),DEC);
+ assert.deepEqual(s.applied,[]);
+ assert.deepEqual(s.pending[0],{key:'2026-12',total:2,kings:0,external:1,other:1,observedAt:new Date(DEC).toISOString(),closed:false});
+ assert.doesNotMatch(JSON.stringify(s),/PRIVATE ORIGINAL EVENT|777777777777777001/);
+ const displayed=projectedPanel(s.baseline,s.pending,DEC);
+ assert.deepEqual(displayed.total,{total:60,kings:1,external:58,other:1});
+ assert.deepEqual(displayed.months['2026']['2026-10'],baseline.months['2026']['2026-10']);
+ assert.equal(displayed.months['2026']['2026-11'].total,22);
+ assert.equal(displayed.platforms.TruckersMP,14);
+ assert.equal(displayed.platforms.Unverified,46);
+ const embeds=renderEmbeds(s.baseline,projection(s.baseline,s.pending),{},DEC);
+ assert.match(embeds[0].description,/Other Convoys Attended:\*\* 1/);
+ assert.doesNotMatch(embeds.at(-1).fields[0].value,/Unverified/);
+ assert.deepEqual(parsePanel({embeds}),displayed);
+ assert.deepEqual(prepareState(s,target(baseline),doc,ledger(rows,DEC),DEC),s);
+ assert.deepEqual(prepareState(s,target(displayed),doc,ledger(rows,DEC),DEC),s);
+ assert.throws(()=>acknowledge(s,baseline,DEC),/unverified/);
+ const applied=acknowledge(s,displayed,DEC);
+ assert.equal(applied.pending,null);
+ assert.deepEqual(prepareState(applied,target(displayed),doc,ledger(rows,DEC+1000),DEC+1000),applied);
+});
+test('new month closes the prior observed month, retains immutable aggregate, and starts the next open month',()=>{
+ const s=prepareState(null,target(baseline),doc,ledger(rows,DEC),DEC);
+ const applied=acknowledge(s,projectedPanel(baseline,s.pending,DEC),DEC);
+ const janRows=[...rows,event(5,'2027-01-01','Kings Convoy')];
+ const next=prepareState(applied,target(projectedPanel(baseline,applied.applied,DEC)),doc,ledger(janRows,JAN),JAN);
+ assert.equal(next.pending[0].key,'2026-12');assert.equal(next.pending[0].closed,true);assert.equal(next.pending[0].total,3);
+ assert.equal(next.pending[1].key,'2027-01');assert.equal(next.pending[1].total,1);
+ const live=projectedPanel(baseline,next.pending,JAN);
+ assert.deepEqual(live.years['2027'],{total:1,kings:1,external:0});
+ assert.deepEqual(live.total,{total:62,kings:2,external:59,other:1});
+ const committed=acknowledge(next,live,JAN);
+ const future=prepareState(committed,target(live),doc,ledger([event(5,'2027-01-01','Kings Convoy')],JAN+1000),JAN+1000);
+ assert.deepEqual(future.applied,committed.applied);
+ assert.equal(future.pending,null);
+});
+test('refuse unexplained panel drift, skipped months, changed owner totals and lost prior-month participation',()=>{
+ const s=prepareState(null,target(baseline),doc,ledger(rows,DEC),DEC);
+ const live=projectedPanel(baseline,s.pending,DEC);
+ const applied=acknowledge(s,live,DEC);
+ assert.throws(()=>prepareState(applied,target(baseline),doc,ledger(rows,DEC),DEC),/unverified/);
+ assert.throws(()=>prepareState(null,target(baseline),doc,ledger(rows,JAN),JAN),/unverified/);
+ assert.throws(()=>prepareState(applied,target(live),doc,ledger([],JAN),JAN),/unverified/);
+ assert.throws(()=>prepareState(applied,target(live),{version:1,months:[{...doc.months[0],total:37,external:36}]},ledger(rows,DEC),DEC),/unverified/);
+ assert.throws(()=>validateState({...applied,pending:[{...applied.applied[0],total:99}]}),/unverified/);
+});
