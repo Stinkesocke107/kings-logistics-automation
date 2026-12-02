@@ -382,6 +382,7 @@ function buildEvent(data, now = Date.now()) {
           observed.needsInformation+'** missing-info entries. Follow Review Order and private codes below.'
         : 'Validate the original Event source first. Unavailable data are not an empty calendar.'),
       field('🔧 Original Records to Fix',renderEventRepairQueue(state,now)),
+      field('🔧 Original Records — UTC departure',renderEventRepairQueue(state,now,'dates')),
       field('📝 Event Operations — Manual Staff Progress',renderReviewSummary(state,now)),
       field('🔐 Event Operations — Private Review Codes',
         renderPrivateReviewTokens(state,String(DRIVER_STATE_KEY),now)),
