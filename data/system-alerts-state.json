@@ -212,39 +212,6 @@
         "maxAgeMinutes": 35
       },
       "firstAlertedAt": "2026-12-02T17:18:51.479Z"
-    },
-    "workflow-overdue:staff-leadership-live-overview.yml": {
-      "severity": "warning",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-02T15:48:28Z",
-        "ageMinutes": 95,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-02T17:24:25.498Z"
-    },
-    "workflow-overdue:changelog.yml": {
-      "severity": "warning",
-      "system": "Changelog Publisher",
-      "message": "Changelog Publisher has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-02T16:19:59Z",
-        "ageMinutes": 79,
-        "maxAgeMinutes": 75
-      },
-      "firstAlertedAt": "2026-12-02T17:39:45.881Z"
-    },
-    "workflow-overdue:system-monitoring.yml": {
-      "severity": "warning",
-      "system": "System Monitoring",
-      "message": "System Monitoring has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-02T15:49:13Z",
-        "ageMinutes": 125,
-        "maxAgeMinutes": 120
-      },
-      "firstAlertedAt": "2026-12-02T17:55:00.955Z"
     }
   },
   "pending": {}
