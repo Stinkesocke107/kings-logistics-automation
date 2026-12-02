@@ -8,6 +8,7 @@ const {execFileSync}=require('node:child_process');
 const {decryptEventState}=require('./event-leadership-state');
 const {mergeHistory,currentMonthParticipation,summarizePeriod,monthPeriod}=require('./event-durable-history');
 const {inspect}=require('./convoy-completeness');
+const {membership}=require('./convoy-monthly-membership');
 const {discover,parsePanel,renderEmbeds,publishProjection,confirmedMonthPreview,tuple,sum}=require('./convoy-statistics-existing-panel');
 const PATH='data/convoy-statistics-monthly-state.json',START='2026-12';
 const API='https://discord.com/api/v10';
@@ -27,7 +28,8 @@ function validateRows(rows){
  if(!Array.isArray(rows)||rows.length>84)fail();
  let expected=START;
  for(const x of rows){
-  if(!exact(x,['key','total','kings','external','other','observedAt','closed'])||
+  if(!exact(x,['key','total','kings','external','other','observedAt','closed',...(Object.hasOwn(x,'membershipDigest')?['membershipDigest']:[])])||
+    (Object.hasOwn(x,'membershipDigest')&&(!x.closed||!/^[a-f0-9]{64}$/.test(x.membershipDigest)))||
     !MONTH.test(x.key)||x.key!==expected||typeof x.closed!=='boolean'||
     ![x.total,x.kings,x.external,x.other].every(count)||x.total!==x.kings+x.external+x.other||
     iso(x.observedAt)<Number(monthPeriod(x.key).start)||
@@ -101,6 +103,9 @@ function prepareState(previous,target,document,ledger,now){
   const p=summarizePeriod(ledger,monthPeriod(key),now);
   const c=row(key,{participated:p.participated,kings:p.types.kings,external:p.types.partner+p.types.external,unclassified:p.types.unclassified},ledger.observedAt,true);
   if(c.total<previousOpen.total)fail(); // unexplained historical loss
+  const m=membership(ledger,key,now);
+  if(['total','kings','external','other'].some(k=>m[k]!==c[k]))fail();
+  c.membershipDigest=m.digest;
   rows.push(c);key=nextMonth(key);
  }
  if(key!==currentKey)fail();
@@ -164,4 +169,4 @@ async function main(){
  }else fail();
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_MONTHLY_STATE_OR_PUBLICATION_UNVERIFIED');process.exitCode=1;});
-module.exports={validateState,projection,projectedPanel,prepareState,acknowledge};
+module.exports={validateState,projection,projectedPanel,prepareState,acknowledge,remoteState};
