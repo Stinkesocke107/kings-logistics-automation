@@ -104,6 +104,19 @@ function monthPeriod(key){
   const end=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,1));
   return {start,end};
 }
+function retainedParticipationRows(ledger){
+  validateInventory(ledger);
+  return ledger.rows.filter(row=>{
+    if(row.lastSeenAt===ledger.observedAt)return true;
+    const day=validDate(row.eventDate);
+    return day!==null&&Date.parse(day+'T00:00:00Z')+DAY<=Date.parse(row.lastSeenAt);
+  });
+}
+function participationFromHistory(ledger,period,nowMs=Date.now()){
+  const rows=retainedParticipationRows(ledger);
+  return attendedRegisteredConvoysForPeriod({registeredConvoys:rows,
+    overall:{convoyReadErrors:0}},period,new Date(nowMs));
+}
 function summarizePeriod(ledger,period,nowMs=Date.now()){
   validateInventory(ledger);
   const start=Number(period.start),end=Number(period.end);
@@ -111,11 +124,7 @@ function summarizePeriod(ledger,period,nowMs=Date.now()){
   // Retain a removed record only as a past source claim when it had already
   // passed its original calendar day at last observation. Never transform a
   // missing future booking into assumed participation.
-  const currentOrPast=ledger.rows.filter(row=>{
-    if(row.lastSeenAt===ledger.observedAt)return true;
-    const day=validDate(row.eventDate);
-    return day!==null&&Date.parse(day+'T00:00:00Z')+DAY<=Date.parse(row.lastSeenAt);
-  });
+  const currentOrPast=retainedParticipationRows(ledger);
   const result=attendedRegisteredConvoysForPeriod({
     registeredConvoys:currentOrPast,overall:{convoyReadErrors:0}
   },period,new Date(nowMs));
@@ -168,4 +177,4 @@ function periodDashboard(state,nowMs=Date.now()){
     return {week:render(week),month:render(month)};
   }catch{return null;}
 }
-module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard};
+module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory};
