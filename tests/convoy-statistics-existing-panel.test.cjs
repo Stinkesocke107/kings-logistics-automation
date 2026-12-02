@@ -1,0 +1,46 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {parsePanel,reconciliation,discover}=require('../convoy-statistics-existing-panel');
+const G='1114967437788577792',C='1550619824005062101',M='1550619824005062102',B='1550619824005062103';
+function message(){return {id:M,channel_id:C,author:{id:B},embeds:[
+ {title:'Kings Logistics — Convoy Statistics',description:'**Total Convoys Attended:** 395\n**Kings Convoys:** 16\n**External Convoys Attended:** 379',fields:[{name:'By Year',value:'2024 — 21 total · 0 Kings · 21 external\n2025 — 122 total · 3 Kings · 119 external\n2026 — 252 total · 13 Kings · 239 external'}]},
+ {title:'Convoy Statistics — 2026',description:'**Total:** 252\n**Kings:** 13\n**External:** 239',fields:[{name:'Monthly Statistics',value:'January — 20 total · 1 Kings · 19 external\nFebruary — 22 total · 1 Kings · 21 external\nMarch — 20 total · 1 Kings · 19 external\nApril — 29 total · 1 Kings · 28 external\nMay — 31 total · 2 Kings · 29 external\nJune — 24 total · 1 Kings · 23 external\nJuly — 37 total · 2 Kings · 35 external\nAugust — 27 total · 2 Kings · 25 external\nSeptember — 28 total · 1 Kings · 27 external\nOctober — 14 total · 1 Kings · 13 external'}]},
+ {title:'Platforms & Records',fields:[{name:'Platforms',value:'**TruckersMP** — 395'},{name:'Records',value:'Most Active Year: 2026 — 252 convoys'}]}
+ ]};}
+test('legacy screenshot-format baseline preserves lifetime and older annual totals',()=>{
+ const p=parsePanel(message());
+ assert.deepEqual(p.total,{total:395,kings:16,external:379});
+ assert.equal(p.years['2024'].total,21);
+ assert.equal(p.months['2026']['2026-10'].total,14);
+ assert.equal(p.platforms.TruckersMP,395);
+});
+test('refuse inconsistent totals, duplicate years, incomplete months and platform mismatches',()=>{
+ for(const edit of [
+ m=>m.embeds[0].description=m.embeds[0].description.replace('395','396'),
+ m=>m.embeds[0].fields[0].value+='\n2026 — 252 total · 13 Kings · 239 external',
+ m=>m.embeds[1].fields[0].value=m.embeds[1].fields[0].value.replace('October — 14 total · 1 Kings · 13 external',''),
+ m=>m.embeds[2].fields[0].value='TruckersMP — 394'
+ ]){const m=message();edit(m);assert.throws(()=>parsePanel(m),/unverified/);}
+});
+test('exact read-only discovery, duplicate panels and wrong guild are rejected; foreign publisher not assumed editable',async()=>{
+ const get=async route=>{
+  if(route==='/users/@me')return {id:B};
+  if(route==='/guilds/'+G+'/channels')return [{id:C,guild_id:G,type:0,name:'📊-convoy-statistics'}];
+  if(route==='/channels/'+C+'/messages?limit=100')return [message()];
+  if(route==='/channels/'+C+'/messages/'+M)return message();
+  throw Error('unexpected GET');
+ };
+ assert.equal((await discover(get)).ownerMatches,true);
+ await assert.rejects(discover(async r=>r.includes('?limit=100')?[message(),{...message(),id:B}]:get(r)),/unverified/);
+ await assert.rejects(discover(async r=>r.endsWith('/channels')?[{id:C,guild_id:B,type:0,name:'convoy-statistics'}]:get(r)),/unverified/);
+ const foreign=async r=>r==='/users/@me'?{id:C}:get(r);
+ assert.equal((await discover(foreign)).ownerMatches,false);
+});
+test('monthly report overlap is a conflict, not an additive increment',()=>{
+ const now=Date.parse('2026-12-02T08:00:00Z');
+ const state={durableEventHistory:{version:1,observedAt:new Date(now).toISOString(),completeHistory:false,attendanceVerified:false,deletionAuthorized:false,rows:[]},eventMonthClosures:[{key:'2026-11',claims:{participated:20,types:{kings:1,unclassified:0}}}]};
+ const result=reconciliation(parsePanel(message()),state,{publishedMonths:[{key:'2026-10',convoysParticipated:29}]},now);
+ assert.equal(result.overlapConflicts,1);assert.equal(result.newClosedCandidates,1);
+ assert.equal(result.openMonthObserved,0);
+});
