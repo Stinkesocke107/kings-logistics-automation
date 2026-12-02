@@ -19,6 +19,22 @@ function isTestThread(item) {
   return /^\s*\[?test\]?(?:\s|[-_:])/i.test(item.name || '');
 }
 
+// Older frozen imports store the original TMP departure as Unix seconds.
+// Accept it only when the stored official source agrees; never substitute
+// a meeting timestamp or a guessed departure.
+function legacyDepartureUtc(item) {
+  if (item.departureAtUtc) return item.departureAtUtc;
+  const seconds=item.departureUnix;
+  const raw=item.truckersmp?.startAtUtc;
+  if(!Number.isSafeInteger(seconds)||seconds<=0||typeof raw!=='string')return null;
+  const match=/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.0+)?Z?$/.exec(raw);
+  if(!match)return null;
+  const canonical=match[1]+'T'+match[2]+'.000Z';
+  const instant=Date.parse(canonical);
+  if(!Number.isFinite(instant)||instant!==seconds*1000||new Date(instant).toISOString()!==canonical)return null;
+  return canonical;
+}
+
 function monthKey(date) {
   return date ? date.slice(0, 7) : null;
 }
@@ -301,7 +317,7 @@ function main() {
       eventDate,
       rawEventDate: eventDate,
       meetingTime: item.meetingTime || null,
-      departureAtUtc: item.departureAtUtc || null,
+      departureAtUtc: legacyDepartureUtc(item),
       departureTime: item.departureTime || null,
       eventUnix,
       eventTimeValid,
