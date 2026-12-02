@@ -1774,12 +1774,12 @@ async function checkDriverUpdates() {
   // Public updates: welcome, Trial -> Driver, confirmed full Kings exit.
   // Removing an individual Driver/Trial role is never an exit notification.
   const events=[];
-  for(const member of changes.joined)events.push({type:'joined',memberId:member.discordUserId,payload:buildDriverUpdatePayload('joined',member)});
+  for(const member of changes.joined)events.push({type:'joined',memberId:member.discordUserId,payload:buildDriverUpdatePayload('joined', member)});
   for(const member of changes.transitions){
     if(member.oldMembershipRole==='trial'&&member.membershipRole==='driver')
-      events.push({type:'promoted',memberId:member.discordUserId,payload:buildDriverUpdatePayload('promoted',member)});
+      events.push({type:'promoted',memberId:member.discordUserId,payload:buildDriverUpdatePayload('promoted', member)});
   }
-  for(const member of departurePlan.departures)events.push({type:'departed',memberId:member.discordUserId,payload:buildDriverUpdatePayload('departed',member)});
+  for(const member of departurePlan.departures)events.push({type:'departed',memberId:member.discordUserId,payload:buildDriverUpdatePayload('departed', member)});
   const previousReceipts=state.publicationReceipts??[];
   if(!Array.isArray(previousReceipts))throw Error('Invalid encrypted Driver publication receipts.');
   let receipts=[];
