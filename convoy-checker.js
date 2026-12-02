@@ -1,5 +1,6 @@
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
+const { archivedThreads: readArchivedThreads, combineThreads, threadMessages: readThreadMessages } = require('./event-original-source-pagination');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -284,35 +285,17 @@ function checkFields(starterText, messages, threadId = null) {
 }
 
 async function getArchivedForumThreads() {
-  const all = [];
-  let before = null;
-
-  for (let page = 0; page < 10; page += 1) {
-    const query = new URLSearchParams({ limit: '100' });
-    if (before) query.set('before', before);
-
-    const data = await discord(`/channels/${FORUM_ID}/threads/archived/public?${query.toString()}`);
-    const threads = data.threads || [];
-    all.push(...threads);
-
-    if (!data.has_more || threads.length === 0) break;
-    before = threads[threads.length - 1].thread_metadata?.archive_timestamp;
-    if (!before) break;
-  }
-
-  return all;
+  return readArchivedThreads(discord, FORUM_ID);
 }
 
 async function getThreadMessages(threadId) {
-  const messages = await discord(`/channels/${threadId}/messages?limit=100`);
-  if (!Array.isArray(messages) || messages.length === 0) {
-    throw new Error('No messages found in thread.');
-  }
-  return messages;
+  return readThreadMessages(discord, threadId);
 }
 
 function getStarterMessage(messages, threadId) {
-  return messages.find((message) => message.id === threadId) || messages[messages.length - 1];
+  const starter = messages.find((message) => message.id === threadId);
+  if (!starter) throw new Error('Convoy original starter missing');
+  return starter;
 }
 
 async function getStaffStatus(messages) {
@@ -556,13 +539,10 @@ async function main() {
   const { statusTagIds, allStatusTagIds } = getStatusTagConfiguration(availableTags);
 
   const activeData = await discord(`/guilds/${GUILD_ID}/threads/active`);
-  const activeThreads = (activeData.threads || []).filter((thread) => thread.parent_id === FORUM_ID);
+  if (!Array.isArray(activeData?.threads)) throw new Error('Convoy active source unavailable');
+  const activeThreads = activeData.threads.filter((thread) => thread?.parent_id === FORUM_ID);
   const archivedThreads = await getArchivedForumThreads();
-
-  const byId = new Map();
-  for (const thread of [...activeThreads, ...archivedThreads]) {
-    if (thread.parent_id === FORUM_ID) byId.set(thread.id, thread);
-  }
+  const byId = combineThreads(activeThreads, archivedThreads, FORUM_ID);
 
   const results = [];
   const messagesByThreadId = new Map();

@@ -4,15 +4,15 @@ const { sandbox } = require('./sandbox.cjs');
 const json = x => new Response(JSON.stringify(x));
 
 test('convoy pipeline: submission → API sync → approval → reminder → follow-up → completion → archive',async()=>{
-  const guild='1114967437788577792',forum='1550619824005062697',threadId='101';
+  const guild='1114967437788577792',forum='1550619824005062697',threadId='1550619824005062101';
   const tags=['Scheduled','Completed','Cancelled','Needs Information','Ready for Approval'].map((name,i)=>({id:String(200+i),name}));
   const thread={id:threadId,name:'Integration convoy',guild_id:guild,parent_id:forum,applied_tags:[],thread_metadata:{archived:false}};
   const messages=[
-    {id:'101',author:{id:'human'},timestamp:new Date().toISOString(),content:'https://truckersmp.com/events/42\nEvent Type: External Convoy\nResponsible Staff: Staff\nKings Slot: Slot 5\nMeeting Point: Berlin',attachments:[{id:'501',filename:'route.png',content_type:'image/png',url:'https://cdn.discordapp.com/attachments/101/501/route.png'}]},
-    {id:'102',author:{id:'staff'},member:{roles:['1114967608920395866']},timestamp:new Date(Date.now()+1).toISOString(),content:'Approved'}
+    {id:'1550619824005062101',author:{id:'human'},timestamp:new Date().toISOString(),content:'https://truckersmp.com/events/42\nEvent Type: External Convoy\nResponsible Staff: Staff\nKings Slot: Slot 5\nMeeting Point: Berlin',attachments:[{id:'501',filename:'route.png',content_type:'image/png',url:'https://cdn.discordapp.com/attachments/1550619824005062101/501/route.png'}]},
+    {id:'1550619824005062102',author:{id:'staff'},member:{roles:['1114967608920395866']},timestamp:new Date(Date.now()+1).toISOString(),content:'Approved'}
   ];
   const reminders=[];
-  let nextId=300;
+  let nextId=1550619824005062300n;
   let event={id:42,name:'Kings Logistics Monthly Convoy #Test',meetup_at:new Date(Date.now()+1800000).toISOString(),start_at:new Date(Date.now()+3600000).toISOString(),departure:{city:'Berlin'},arrive:{city:'Prague'},server:'Simulation 1',vtc:{name:'Kings Logistics'}};
   let files={};
   const transport=async(url,opts={})=>{
@@ -28,10 +28,10 @@ test('convoy pipeline: submission → API sync → approval → reminder → fol
       if(method==='PATCH') {const body=JSON.parse(opts.body); if(body.archived) thread.thread_metadata.archived=true; if(body.applied_tags) thread.applied_tags=body.applied_tags;}
       return json(thread);
     }
-    const match=pathname.match(/\/channels\/(101|500)\/messages(?:\/(\d+))?$/);
+    const match=pathname.match(/\/channels\/(1550619824005062101|500)\/messages(?:\/(\d+))?$/);
     if(match) {
-      const list=match[1]==='101'?messages:reminders;
-      if(method==='GET') return json(match[2] ? (list.find(m=>m.id===match[2]) || {}) : list);
+      const list=match[1]==='1550619824005062101'?messages:reminders;
+      if(method==='GET') return json(match[2] ? (list.find(m=>m.id===match[2]) || {}) : match[1]===threadId ? [...list].reverse() : list);
       const payload=opts.body?JSON.parse(opts.body):{};
       if(method==='POST') {const m={id:String(nextId++),author:{id:'bot',bot:true},timestamp:new Date().toISOString(),...payload};list.push(m);return json(m);}
       if(method==='PATCH') {const m=list.find(m=>m.id===match[2]);Object.assign(m,payload);return json(m);}

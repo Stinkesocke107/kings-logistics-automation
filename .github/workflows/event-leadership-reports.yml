@@ -26,6 +26,10 @@ on:
     paths:
       - 'event-leadership-reports.js'
       - 'event-durable-history.js'
+      - 'event-month-close-observations.js'
+      - 'event-original-source-pagination.js'
+      - 'event-leadership-state.js'
+      - 'convoy-checker.js'
       - 'convoy-overview.js'
       - 'event-leadership-observation.js'
       - 'event-invitation-tracker-source.js'
@@ -79,6 +83,8 @@ jobs:
         run: |
           node --check event-leadership-reports.js
           node --check event-durable-history.js
+          node --check event-month-close-observations.js
+          node --check event-original-source-pagination.js
           node --check event-leadership-state.js
           node --check event-history-leadership-bridge.js
           node --check event-history-review-agenda.js

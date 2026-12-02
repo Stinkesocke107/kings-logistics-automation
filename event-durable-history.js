@@ -118,7 +118,7 @@ function cleanupPreview(ledger,report,nowMs=Date.now()){
     .map(x=>[x.threadId,x]));
   let candidates=0,unresolved=0;
   for(const thread of report.threads){
-    if(!thread||thread.ignored||thread.testThread||/^\\s*\\[?test\\]?(?:\\s|[-_:])/i.test(String(thread.name||'')))continue;
+    if(!thread||thread.ignored||thread.testThread||/^\s*\[?test\]?(?:\s|[-_:])/i.test(String(thread.name||'')))continue;
     const departure=utcInstant(thread.validation?.parsed?.departureAtUtc||thread.departureAtUtc);
     if(departure===null||departure>=boundary)continue;
     const copy=saved.get(String(thread.threadId||''));
