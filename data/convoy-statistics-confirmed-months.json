@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "months": [
+    {
+      "key": "2026-11",
+      "total": 22,
+      "kings": 0,
+      "external": 22,
+      "authority": "ceo-confirmed-participation",
+      "scope": "22-distinct-convoys-in-four-owner-supplied-screenshots",
+      "confirmedOn": "2026-12-02",
+      "platformBreakdown": null
+    }
+  ]
+}

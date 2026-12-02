@@ -14,6 +14,7 @@ on:
           - integration-check
           - command-proof
           - original-backup-check
+          - convoy-statistics-check
           - daily-preview
           - daily-publish
           - weekly-preview
@@ -30,6 +31,7 @@ on:
       - 'event-month-close-observations.js'
       - 'event-original-source-pagination.js'
       - 'event-original-backup.js'
+      - 'convoy-statistics-existing-panel.js'
       - 'event-leadership-state.js'
       - 'convoy-checker.js'
       - 'convoy-overview.js'
@@ -311,6 +313,43 @@ jobs:
           node --check event-operations-authentic-command-proof.js
           node event-operations-authentic-command-proof.js
 
+  convoy_statistics_existing_panel:
+    # First establish the original baseline and owner; no public edits or cleanup.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.report == 'convoy-statistics-check'))
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Determine whether to inspect the existing statistics panel
+        id: gate
+        env:
+          BEFORE: ${{ github.event.before }}
+          KIND: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-existing-panel.js; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: '24'
+      - name: Verify the original Convoy Statistics message and historical overlap
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+        run: node convoy-statistics-existing-panel.js
+
   event_original_backup:
     # Existing monthly schedule and explicit GET-only check. On deployment,
     # only a change to the backup source or its pagination triggers capture.
@@ -393,7 +432,8 @@ jobs:
        inputs.report != 'capacity-check' &&
        inputs.report != 'integration-check' &&
        inputs.report != 'command-proof' &&
-       inputs.report != 'original-backup-check'))
+       inputs.report != 'original-backup-check' &&
+       inputs.report != 'convoy-statistics-check'))
     # The existing Leadership message must refresh when the protected Event
     # source changes, otherwise displayed KR command codes become invalid.
     permissions:
