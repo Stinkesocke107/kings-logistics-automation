@@ -102,5 +102,72 @@ function trustedEventObservation(value,nowMs=Date.now()){
     value.historyReadErrors!==0)return null;
   return value;
 }
+// Separate encrypted-only operator pointers, not part of the aggregate observation.
+// Never put original names, VTCs, messages or URLs into GitHub logs.
+const {evaluate}=require('./convoy-planning-limits');
+const REVIEW_LINK_LIMIT=20;
+const THREAD_ID=/^\d{17,22}$/;
+const CENTER_GUILD='1114967437788577792';
+const CENTER_FORUM='1550619824005062697';
+function buildEventRepairQueue(report,observation,nowMs=Date.now()){
+  if(!trustedEventObservation(observation,nowMs)||
+     report?.guildId!==CENTER_GUILD||report?.forumId!==CENTER_FORUM||
+     !Array.isArray(report.threads))throw Error('Event repair source unverified');
+  const groups={types:[],dates:[]};
+  const seen=new Set();
+  for(const row of report.threads){
+    if(!eligible(row))continue;
+    const id=String(row.threadId||'');
+    const result=evaluate([row]);
+    const kind=result.undatedSourceClaims?'dates':result.unknownTypes.length?'types':null;
+    if(!kind)continue;
+    if(!THREAD_ID.test(id)||seen.has(id))throw Error('Event repair source identity unverified');
+    seen.add(id);
+    groups[kind].push(id);
+  }
+  return {
+    version:1,observedAt:observation.observedAt,
+    types:{total:groups.types.length,ids:groups.types.slice(0,REVIEW_LINK_LIMIT)},
+    dates:{total:groups.dates.length,ids:groups.dates.slice(0,REVIEW_LINK_LIMIT)}
+  };
+}
+function trustedEventRepairQueue(value,observation,nowMs=Date.now()){
+  if(!trustedEventObservation(observation,nowMs)||!value||
+     Object.keys(value).sort().join(',')!=='dates,observedAt,types,version'||
+     value.version!==1||value.observedAt!==observation.observedAt)return null;
+  const seen=new Set();
+  for(const key of ['types','dates']){
+    const g=value[key];
+    if(!g||Object.keys(g).sort().join(',')!=='ids,total'||
+      !Number.isSafeInteger(g.total)||g.total<0||g.total>observation.tracked||
+      !Array.isArray(g.ids)||g.ids.length!==Math.min(g.total,REVIEW_LINK_LIMIT))return null;
+    for(const id of g.ids){
+      if(typeof id!=='string'||!THREAD_ID.test(id)||seen.has(id))return null;
+      seen.add(id);
+    }
+  }
+  if(value.types.total+value.dates.total>observation.tracked)return null;
+  return value;
+}
+function renderEventRepairQueue(state,nowMs=Date.now()){
+  const queue=trustedEventRepairQueue(state?.eventRepairQueue,state?.eventSourceObservation,nowMs);
+  if(!queue)return 'Original Convoy Center repair list unavailable — check the next source refresh.';
+  if(!queue.types.total&&!queue.dates.total)return 'Convoy Center: no observed missing types or undated active claims. Legacy/history checks remain separate.';
+  const lines=['Open originals in Convoy Center; confirm against organiser or Staff evidence.'];
+  for(const [key,label] of [['types','Missing type'],['dates','Missing UTC date']]){
+    const g=queue[key];
+    if(!g.total)continue;
+    lines.push(label+' **'+g.total+'**: '+g.ids.map(id=>'<#'+id+'>').join(' ')+
+      (g.total>g.ids.length?' (+'+(g.total-g.ids.length)+' more in Convoy Center)':''));
+  }
+  lines.push('Legacy/history checks remain separate.');
+  const result=lines.join('\n');
+  // The maximum combined pointer count is bounded; if it would not fit a
+  // Discord field, fail explicitly instead of dropping an unknown number.
+  if(result.length>1024)return 'Repair list exceeds one field — '+queue.types.total+
+    ' missing type, '+queue.dates.total+' missing UTC date. Review original Convoy Center records.';
+  return result;
+}
 module.exports={buildEventObservation,trustedEventObservation,
+  buildEventRepairQueue,trustedEventRepairQueue,renderEventRepairQueue,
   MAX_AGE_MS,COUNT_FIELDS};
