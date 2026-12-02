@@ -51,3 +51,55 @@ test('Event dashboard keeps action items first, compact reports last and unknown
    assert.equal(event.fields.filter(f=>f.name===name).length,1);
  }
 });
+
+test('English Event guide is separate, static, compact and safe from legacy cleanup',()=>{
+ const sb=sandbox('leadership-dashboard.js');
+ const guide=sb.run('buildEventGuide()');
+ const plain=JSON.stringify(guide);
+ assert.ok(plain.length<3000);
+ assert.equal(guide.timestamp,undefined);
+ assert.match(plain,/3 convoys per UTC day/);
+ assert.match(plain,/30 Partner Convoys per UTC month/);
+ assert.match(plain,/30 External Convoys per UTC month/);
+ assert.match(plain,/120 minutes/);
+ assert.match(plain,/not automatic approvals/);
+ assert.equal(sb.run('messageHasMarker({embeds:[buildEventGuide()]},OLD_MARKERS.event)'),false);
+ assert.equal(sb.run('dashboardState().eventGuideMessageId'),null);
+});
+test('Event guide creates once, verifies Discord readback, persists pointer and stays unchanged on refresh',async()=>{
+ const channel='1551675735633297418', id='777777777777777771', bot='777777777777777772';
+ let stored=null;
+ const calls=[];
+ const sb=sandbox('leadership-dashboard.js',{fetch:async(url,options)=>{
+   const method=options.method||'GET';
+   calls.push(method);
+   if(method==='POST'){
+     assert.equal(stored,null);
+     const body=JSON.parse(options.body);
+     assert.deepEqual(body.allowed_mentions,{parse:[]});
+     stored={id,channel_id:channel,author:{id:bot},embeds:body.embeds};
+     return new Response(JSON.stringify(stored));
+   }
+   if(url.endsWith('?limit=100'))return new Response(JSON.stringify(stored?[stored]:[]));
+   if(url.endsWith('/'+id))return new Response(JSON.stringify(stored));
+   throw Error('Unexpected mocked route');
+ }});
+ sb.run('var guideState=dashboardState()');
+ assert.equal(await sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),'created');
+ assert.equal(sb.run('guideState.eventGuideMessageId'),id);
+ assert.equal(await sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),'unchanged');
+ assert.equal(calls.filter(x=>x==='POST').length,1);
+ assert.equal(calls.filter(x=>x==='PATCH').length,0);
+ assert.equal(calls.filter(x=>x==='DELETE').length,0);
+});
+test('Event guide refuses a stored pointer to another bot or a dashboard without any write',async()=>{
+ const channel='1551675735633297418', id='777777777777777771', bot='777777777777777772';
+ const sb=sandbox('leadership-dashboard.js',{fetch:async(url,options)=>{
+   assert.equal(options.method,'GET');
+   return new Response(JSON.stringify({id,channel_id:channel,author:{id:'777777777777777779'},embeds:[{title:'📘 Kings Event Leadership – Quick Guide'}]}));
+ }});
+ sb.run('var guideState=dashboardState(); guideState.eventGuideMessageId='+JSON.stringify(id));
+ await assert.rejects(()=>sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),/identity unverified/);
+ sb.run('guideState.messageIds.event='+JSON.stringify(id));
+ await assert.rejects(()=>sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),/pointer unverified/);
+});

@@ -144,6 +144,7 @@ function dashboardState() {
     version: 1,
     createdAt: s?.createdAt || nowISO(),
     updatedAt: s?.updatedAt || nowISO(),
+    eventGuideMessageId: s?.eventGuideMessageId || null,
     messageIds: {
       driver: s?.messageIds?.driver || null,
       hr: s?.messageIds?.hr || null,
@@ -370,7 +371,7 @@ function buildEvent(data, now = Date.now()) {
   const invitationLine=renderInvitationDashboardSource(state.invitationSourceObservation,now);
   return fitEventEmbed({
     title: '📅 Kings Event Leadership Dashboard',
-    description: 'Internal event planning & Staff review. Source counts are not approvals, attendance or confirmed free slots.',
+    description: 'Internal event planning & Staff review. Source counts are not approvals or confirmed free slots. Verified convoy attendance/history remains a separate statistics dataset.',
     color: KINGS_BLUE,
     fields: [
       field('🔵 Live Overview',sourceLine),
@@ -546,10 +547,100 @@ async function cleanupOld(key, keepId, botId) {
   return removed;
 }
 
+// A static companion guide, not a sixth dashboard or a source of Event decisions.
+// Its exact title deliberately differs from every legacy cleanup marker.
+const EVENT_GUIDE_TITLE='📘 Kings Event Leadership – Quick Guide';
+function buildEventGuide(){
+  return {
+    title: EVENT_GUIDE_TITLE,
+    description: 'This guide helps our Event Team understand and use the Event Leadership dashboard.',
+    color: KINGS_BLUE,
+    fields: [
+      field('📊 1. Check the dashboard',
+        'Check Live Overview, Next Staff Step and Review Order. Review missing information and planning warnings before approving events.'),
+      field('📅 2. Check event capacity',
+        '• Maximum 3 convoys per UTC day across all categories.\n'+
+        '• 30 Partner Convoys per UTC month.\n'+
+        '• 30 External Convoys per UTC month.\n'+
+        '• No separate monthly limit for Kings Convoys.\n'+
+        '• Departures less than 120 minutes apart require review.'),
+      field('📝 3. Manage Staff reviews',
+        'Copy a current private review command into `#event-operations`. Start the review, check the original records and record your findings. Use `block` if evidence is missing.'),
+      field('✉️ 4. Keep event records updated',
+        'Maintain the Convoy Center and Invitation Tracker. Record changes, responses, cancellations and completed events accurately.'),
+      field('⚠️ Important',
+        'The system provides information and warnings, not automatic approvals. Unverified data must never be treated as available capacity. All final event decisions remain with authorised Staff.')
+    ],
+    footer: {text:'Kings Logistics • Event Coordination • Internal Guide'}
+  };
+}
+function isOwnedEventGuide(message,botId,channelId){
+  return /^\d{17,22}$/.test(String(message?.id||''))&&
+    String(message.channel_id)===String(channelId)&&
+    String(message.author?.id)===String(botId)&&
+    Array.isArray(message.embeds)&&message.embeds.length===1&&
+    message.embeds[0]?.title===EVENT_GUIDE_TITLE;
+}
+function eventGuideMatches(message,embed){
+  const actual=message?.embeds?.[0];
+  return Boolean(actual&&actual.title===embed.title&&
+    actual.description===embed.description&&actual.color===embed.color&&
+    actual.footer?.text===embed.footer.text&&
+    Array.isArray(actual.fields)&&actual.fields.length===embed.fields.length&&
+    embed.fields.every((f,i)=>actual.fields[i]?.name===f.name&&
+      actual.fields[i]?.value===f.value&&Boolean(actual.fields[i]?.inline)===Boolean(f.inline)));
+}
+async function syncEventGuide(state,botId){
+  const channelId=CHANNELS.event;
+  const guide=buildEventGuide();
+  let existing=null;
+  const saved=state.eventGuideMessageId;
+  if(saved){
+    if(!/^\d{17,22}$/.test(String(saved))||
+      Object.values(state.messageIds).some(id=>String(id)===String(saved)))
+      throw Error('Event guide pointer unverified');
+    try{existing=await discord('/channels/'+channelId+'/messages/'+saved);}
+    catch(error){if(!/Discord API 404\b/.test(String(error?.message)))throw error;}
+    if(existing&&!isOwnedEventGuide(existing,botId,channelId))
+      throw Error('Event guide identity unverified');
+  }
+  if(!existing){
+    const messages=await discord('/channels/'+channelId+'/messages?limit=100');
+    if(!Array.isArray(messages))throw Error('Event guide discovery unavailable');
+    const matches=messages.filter(m=>isOwnedEventGuide(m,botId,channelId));
+    if(matches.length>1)throw Error('Multiple Event guides require manual review');
+    existing=matches[0]||null;
+  }
+  let id=existing?.id;
+  let action='unchanged';
+  if(existing&&!eventGuideMatches(existing,guide)){
+    await discord('/channels/'+channelId+'/messages/'+id,{
+      method:'PATCH',body:{embeds:[guide],allowed_mentions:{parse:[]}}
+    });
+    action='updated';
+  }else if(!existing){
+    const result=await syncEmbedMessage({
+      token:DISCORD_BOT_TOKEN,channelId,marker:EVENT_GUIDE_TITLE,
+      embed:guide,createWithoutDiscovery:true,verifyDelivery:true,
+      userAgent:'Kings Event Leadership Quick Guide/1.0'
+    });
+    id=result.messageId;action=result.action;
+  }
+  if(!/^\d{17,22}$/.test(String(id||''))||
+    Object.values(state.messageIds).some(value=>String(value)===String(id)))
+    throw Error('Event guide result unverified');
+  const actual=await discord('/channels/'+channelId+'/messages/'+id);
+  if(!isOwnedEventGuide(actual,botId,channelId)||
+    !eventGuideMatches(actual,guide))
+    throw Error('Event guide delivery unverified');
+  state.eventGuideMessageId=id;
+  return action;
+}
+
 async function main() {
   const data = loadAll();
   const state = dashboardState();
-  const originalIds = JSON.stringify(state.messageIds);
+  const originalIds = JSON.stringify([state.messageIds,state.eventGuideMessageId]);
   const self = await discord('/users/@me');
   if (!self?.id) throw new Error('Cannot verify Kings Bot identity; refusing cleanup.');
 
@@ -578,13 +669,16 @@ async function main() {
     console.log(`${key}: ${result.action}; kept ${state.messageIds[key]}; removed ${removed} old dashboard messages.`);
   }
 
+  const guideAction=await syncEventGuide(state,self.id);
+  console.log('Event Leadership Quick Guide: '+guideAction+'; stored embed verified.');
+
   // Persist stable message IDs only when they change. Updating a heartbeat on
   // every run causes harmless simultaneous dashboard refreshes to conflict.
-  if (JSON.stringify(state.messageIds) !== originalIds) {
+  if (JSON.stringify([state.messageIds,state.eventGuideMessageId]) !== originalIds) {
     state.updatedAt = nowISO();
     writeJson(FILES.dashboardState, state);
   }
-  console.log('All Kings Leadership channels now use one consolidated dashboard message each.');
+  console.log('All Kings Leadership channels use one consolidated dashboard each; Event Leadership also has a static Quick Guide.');
 }
 
 main().catch((error) => {
