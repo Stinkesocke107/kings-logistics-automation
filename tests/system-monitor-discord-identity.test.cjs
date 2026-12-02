@@ -66,7 +66,7 @@ function mockMonitor({history = [], mismatch = false, channels = null, fixedMess
     module:{exports:{}},
     __dirname: root,
     require(name) {
-      if (name === './kings-branding') return {installDiscordBranding(){}};
+      if (name === './kings-branding') return {...require('../kings-branding'),installDiscordBranding(){}};
       if (name === 'fs') return {existsSync:()=>true,readFileSync:()=>JSON.stringify(health)};
       if (name === 'path') return path;
       throw Error('Unexpected module: '+name);
@@ -90,7 +90,7 @@ test('System Monitor never creates a missing status message', async () => {
 
 test('System Monitor updates exactly one existing message with PATCH and verified readback', async () => {
   const {main,requests}=mockMonitor({history:[
-    {id:'old-message',author:{id:'kings-bot'},content:marker+' old'}
+    {id:'old-message',author:{id:'kings-bot'},content:marker+'\nold'}
   ]});
   await main();
   assert.equal(requests.filter(r=>r.method==='PATCH').length,1);
@@ -100,7 +100,7 @@ test('System Monitor updates exactly one existing message with PATCH and verifie
 
 test('System Monitor fails when the existing message PATCH readback mismatches', async () => {
   const {main,requests}=mockMonitor({history:[
-    {id:'old-message', author:{id:'kings-bot'}, content:marker+' old'}
+    {id:'old-message', author:{id:'kings-bot'}, content:marker+'\nold'}
   ],mismatch:true});
   await assert.rejects(main(),/readback mismatch/);
   assert.equal(requests.filter(r=>r.method==='PATCH').length,1);
@@ -110,8 +110,8 @@ test('System Monitor fails when the existing message PATCH readback mismatches',
 
 test('System Monitor never silently deletes duplicate bot messages', async () => {
   const {main,requests}=mockMonitor({history:[
-    {id:'1',author:{id:'kings-bot'},content:marker+' first'},
-    {id:'2',author:{id:'kings-bot'},content:marker+' second'}
+    {id:'1',author:{id:'kings-bot'},content:marker+'\nfirst'},
+    {id:'2',author:{id:'kings-bot'},content:marker+'\nsecond'}
   ]});
   await assert.rejects(main(),/Multiple bot-owned/);
   assert.ok(requests.every(r=>!['POST','PATCH','DELETE'].includes(r.method)));
@@ -137,7 +137,7 @@ test('System Monitor fails closed on ambiguous channel names', async () => {
 test('System Monitor skips all writes if existing fixed content is already current', async () => {
   // Reconstruct the exact expected content in a first isolated dry instance.
   const fake = mockMonitor({history:[
-    {id:'fixed-1',author:{id:'kings-bot'},content:marker+' outdated'}
+    {id:'fixed-1',author:{id:'kings-bot'},content:marker+'\noutdated'}
   ]});
   const content = fake;
   await fake.main();
@@ -154,7 +154,7 @@ test('System Monitor updates the original pinned bot message even when older tha
   }));
   const {main,requests}=mockMonitor({
     history, pinnedId:id,
-    fixedMessage:{id,author:{id:'kings-bot'},content:marker+' old'}
+    fixedMessage:{id,author:{id:'kings-bot'},content:marker+'\nold'}
   });
   await main();
   assert.equal(requests.filter(x=>x.method==='PATCH').length,1);
@@ -166,7 +166,7 @@ test('System Monitor updates the original pinned bot message even when older tha
 test('System Monitor refuses a pinned message not owned by the Kings bot', async () => {
   const id='123456789012345678';
   const {main,requests}=mockMonitor({
-    pinnedId:id,fixedMessage:{id,author:{id:'another-bot'},content:marker+' old'}
+    pinnedId:id,fixedMessage:{id,author:{id:'another-bot'},content:marker+'\nold'}
   });
   await assert.rejects(main(),/not bot-owned/);
   assert.ok(requests.every(x=>!['POST','PATCH','DELETE'].includes(x.method)));
@@ -180,7 +180,7 @@ test('System Monitor rejects malformed fixed message ID before reading or editin
 
 test('System Monitor workflow supports pinned fixed message ID without enabling new-message publication',()=>{
   const workflow=fs.readFileSync(path.join(root,'.github/workflows/system-monitoring.yml'),'utf8');
-  assert.match(workflow,/SYSTEM_MONITOR_MESSAGE_ID: \$\{\{ secrets\.SYSTEM_MONITOR_MESSAGE_ID \}\}/);
+  assert.match(workflow,/SYSTEM_MONITOR_MESSAGE_ID: \$\{\{ secrets\.SYSTEM_MONITOR_MESSAGE_ID \|\| '1576078548131913839' \}\}/);
   assert.doesNotMatch(source,/method:\s*'POST'/);
   assert.doesNotMatch(source,/method:\s*'DELETE'/);
 });
