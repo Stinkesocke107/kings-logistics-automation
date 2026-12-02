@@ -9,6 +9,7 @@ const {buildEventObservation,buildEventRepairQueue} = require('./event-leadershi
 const {readInvitationTracker,trustedInvitationRepairQueue} = require('./event-invitation-tracker-source');
 const {mergeHistory,cleanupPreview} = require('./event-durable-history');
 const {nextMonthClosures,nextInvitationMonths}=require('./event-month-close-observations');
+const {nextInvitationHistory}=require('./event-invitation-history');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -607,11 +608,12 @@ async function main() {
     const queue=buildEventRepairQueue(report,event);
     const history=mergeHistory(state.durableEventHistory,report,overview);
     const cleanup={observedAt:history.observedAt,...cleanupPreview(history,report)};
-    let invitationRepair=null;
+    let invitationRepair=null,invitationInventory=null;
     const invitation=await readInvitationTracker({
       token:DISCORD_BOT_TOKEN,centerReport:report,
       tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null,
-      onPrivateReview:queue=>{invitationRepair=queue;}
+      onPrivateReview:queue=>{invitationRepair=queue;},
+      onPrivateInventory:inventory=>{invitationInventory=inventory;}
     });
     if(!trustedInvitationRepairQueue(invitationRepair,invitation))throw Error('Invitation repair source unverified');
     if(invitation?.sourceForumVerified!==true||
@@ -622,9 +624,11 @@ async function main() {
       throw Error('Kings Event source refresh not fully reconciled');
     const monthClosures=nextMonthClosures(state.eventMonthClosures,history);
     const invitationMonths=nextInvitationMonths(state.invitationMonthObservations,invitation);
+    const invitationHistory=nextInvitationHistory(state.invitationHistory,state.invitationSourceObservation,invitationInventory,invitation);
     // Atomic in-memory assignment: never persist a half-refreshed state.
     state.eventMonthClosures=monthClosures;
     state.invitationMonthObservations=invitationMonths;
+    state.invitationHistory=invitationHistory;
     state.eventSourceObservation=event;
     state.eventRepairQueue=queue;
     state.durableEventHistory=history;
@@ -634,6 +638,7 @@ async function main() {
     saveState(state);
     console.log('Kings Event protected source: BOTH_SOURCE_OBSERVATIONS_REFRESHED');
     console.log('Kings durable Event history: ENCRYPTED_SOURCE_INVENTORY_SAVED');
+    console.log('Kings Invitation Tracker: ENCRYPTED_PROVENANCE_HISTORY_SAVED');
     return;
   }
   let invitationUpdated=false;
@@ -644,15 +649,18 @@ async function main() {
     try {
       // The independent Convoy Center snapshot must reconcile first.
       buildEventObservation(report,overview);
-      let invitationRepair=null;
+      let invitationRepair=null,invitationInventory=null;
       const invitation=await readInvitationTracker({
         token:DISCORD_BOT_TOKEN,centerReport:report,
         tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null,
-        onPrivateReview:queue=>{invitationRepair=queue;}
+        onPrivateReview:queue=>{invitationRepair=queue;},
+      onPrivateInventory:inventory=>{invitationInventory=inventory;}
       });
       if(!trustedInvitationRepairQueue(invitationRepair,invitation))throw Error('Invitation repair source unverified');
       const invitationMonths=nextInvitationMonths(state.invitationMonthObservations,invitation);
+    const invitationHistory=nextInvitationHistory(state.invitationHistory,state.invitationSourceObservation,invitationInventory,invitation);
       state.invitationMonthObservations=invitationMonths;
+    state.invitationHistory=invitationHistory;
       state.invitationSourceObservation=invitation;
       state.invitationRepairQueue=invitationRepair;
       invitationUpdated=true;

@@ -117,7 +117,7 @@ function approvedTags(forum,tagIds=null){
       .map(tag=>[tag.id,tag.label])):new Map();
   return {knownTags,guideTagIds,tagSchemaVerified};
 }
-function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowMs=Date.now(),tagIds=null,onPrivateReview=null}={}){
+function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowMs=Date.now(),tagIds=null,onPrivateReview=null,onPrivateInventory=null}={}){
   if(!Number.isSafeInteger(nowMs)||nowMs<1||
     forum?.id!==FORUM||forum?.guild_id!==GUILD||Number(forum?.type)!==15||
     !Array.isArray(forum.available_tags)||!Array.isArray(threads)||
@@ -133,7 +133,7 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
     ?new Set(centerReport.threads.filter(x=>x&&!x.error&&!x.ignored&&
       !x.testThread&&x.eventId).map(x=>String(x.eventId))):new Set();
   const count=Object.fromEntries(FIELD_NAMES.map(k=>[k,0]));
-  const seenThreads=new Set(),seenEvents=new Set();
+  const seenThreads=new Set(),seenEvents=new Set(),inventory=[];
   const pointers={eventLinksMissing:[],malformedReplies:[]};
   const remember=(kind,threadId,messageId)=>{
     if(pointers[kind].length<2)pointers[kind].push({threadId:String(threadId),messageId:String(messageId)});
@@ -181,6 +181,7 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
       count.eventLinksMissing++;
       remember('eventLinksMissing',thread.id,source.id);
     }
+    const record={threadId:String(thread.id),eventId,lifecycle:tags.length===1&&unrecognized.length===0&&new Set(ids).size===ids.length?tags[0]:null,centerLinked:eventId!==null&&centerIds.has(eventId),malformedReplies:0,replies:[]};
     const seenVtcs=new Set();
     for(const message of messages){
       if(String(message.id)===String(source.id)||message.author?.bot===true)continue;
@@ -189,10 +190,11 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
       // invitation reply. Flag it for human review, never count an RSVP.
       if(!ID.test(String(message.author?.id||''))||
          message.webhook_id!=null){
-        count.malformedReplies++;remember('malformedReplies',thread.id,message.id);continue;
+        count.malformedReplies++;record.malformedReplies++;remember('malformedReplies',thread.id,message.id);continue;
       }
       const entry=readEntry(message.content||'');
-      if(!entry){count.malformedReplies++;remember('malformedReplies',thread.id,message.id);continue;}
+      if(!entry){count.malformedReplies++;record.malformedReplies++;remember('malformedReplies',thread.id,message.id);continue;}
+      record.replies.push({messageId:String(message.id),vtcId:entry.vtcId,response:entry.response});
       if(seenVtcs.has(entry.vtcId)){count.duplicateVtcReplies++;continue;}
       seenVtcs.add(entry.vtcId);
       count.invitedVtcs++;
@@ -201,6 +203,7 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
       else if(entry.response==='pending')count.recordedPending++;
       else count.replyNotRecorded++;
     }
+    inventory.push(record);
   }
   const result=Object.freeze({
     version:1,readOnly:true,sourceForumVerified:true,
@@ -211,6 +214,7 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
   });
   if(!trustedInvitationObservation(result,nowMs))refuse();
   if(typeof onPrivateReview==='function')onPrivateReview({version:1,observedAt:result.observedAt,...pointers});
+  if(typeof onPrivateInventory==='function')onPrivateInventory({version:1,observedAt:result.observedAt,rows:inventory});
   return result;
 }
 function trustedInvitationObservation(x,nowMs=Date.now()){
@@ -297,7 +301,7 @@ function createDiscordReader({token,transport=fetch}={}){
   return {get};
 }
 async function readInvitationTracker({token,transport=fetch,
-  centerReport=null,nowMs=Date.now(),tagIds=null,onPrivateReview=null}={}){
+  centerReport=null,nowMs=Date.now(),tagIds=null,onPrivateReview=null,onPrivateInventory=null}={}){
   const {get}=createDiscordReader({token,transport});
   const forum=await get('/channels/'+FORUM);
   if(forum?.id!==FORUM||forum?.guild_id!==GUILD||Number(forum?.type)!==15)refuse('FORUM_MISMATCH');
@@ -375,7 +379,7 @@ async function readInvitationTracker({token,transport=fetch,
     messagesByThread.set(String(t.id),all);
   }
   return summarizeTracker({forum,threads:[...collected.values()],
-    messagesByThread,centerReport,nowMs,tagIds,onPrivateReview});
+    messagesByThread,centerReport,nowMs,tagIds,onPrivateReview,onPrivateInventory});
 }
 // Optional private repair pointers are never part of the public/aggregate
 // observation. Render only in the existing protected Event Leadership channel.
