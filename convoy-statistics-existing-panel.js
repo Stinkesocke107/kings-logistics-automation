@@ -91,6 +91,33 @@ function reconciliation(panel,state,monthlyReport,now=Date.now()){
  result.openMonthObserved=participationFromHistory(ledger,monthPeriod(current),now).count;
  return result;
 }
+// Owner-confirmed aggregate is authoritative for the stated month, not an
+// increment on top of a possibly already published month. A platform split
+// is deliberately not inferred from game labels (ETS2 / ATS).
+function confirmedMonthPreview(panel,document,now=Date.now()){
+ if(document?.version!==1||!Array.isArray(document.months)||document.months.length>1200)fail();
+ const months=Object.assign({},...Object.values(panel.months));
+ const years=Object.fromEntries(Object.entries(panel.years).map(([k,v])=>[k,{...v}]));
+ const seen=new Set(),pending=[];let total={...panel.total};
+ for(const row of document.months){
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.key)||row.key>=new Date(now).toISOString().slice(0,7)||
+    seen.has(row.key)||row.authority!=='ceo-confirmed-participation'||
+    ![row.total,row.kings,row.external].every(validCount)||row.platformBreakdown!==null)fail();
+  seen.add(row.key);
+  const next=tuple(row.total,row.kings,row.external),year=row.key.slice(0,4);
+  const prior=months[row.key]||tuple(0,0,0);
+  // Missing detailed year data may conceal an already counted month.
+  if(years[year]&&!panel.months[year])fail();
+  const oldYear=years[year]||tuple(0,0,0);
+  if(!months[row.key]&&Object.keys(months).some(k=>k.slice(0,4)===year&&k>row.key))fail();
+  years[year]=tuple(oldYear.total-prior.total+next.total,oldYear.kings-prior.kings+next.kings,oldYear.external-prior.external+next.external);
+  total=tuple(total.total-prior.total+next.total,total.kings-prior.kings+next.kings,total.external-prior.external+next.external);
+  months[row.key]=next;
+  pending.push({key:row.key,previous:prior.total,confirmed:next.total,delta:next.total-prior.total,platformReconciliationRequired:!equal(prior,next)});
+ }
+ if(!equal(total,sum(Object.values(years))))fail();
+ return {total,years,months,changes:pending,publicationAuthorized:false};
+}
 async function discover(get){
  const bot=await get('/users/@me'),channels=await get('/guilds/'+GUILD+'/channels');
  if(!ID.test(bot?.id)||!Array.isArray(channels))fail();
@@ -126,9 +153,13 @@ async function main(){
  const state=decryptEventState(JSON.parse(fs.readFileSync('data/event-leadership-report-state.json','utf8')),process.env.EVENT_LEADERSHIP_STATE_KEY);
  const report=JSON.parse(fs.readFileSync('data/monthly-report-state.json','utf8'));
  const result=reconciliation(panel,state,report);
+ const ownerMonths=JSON.parse(fs.readFileSync('data/convoy-statistics-confirmed-months.json','utf8'));
+ const preview=confirmedMonthPreview(panel,ownerMonths);
+ for(const row of preview.changes)console.log('CONVOY_STATISTICS_CONFIRMED_MONTH '+row.key+' confirmed='+row.confirmed+' previous='+row.previous+' delta='+row.delta+' platformPending='+row.platformReconciliationRequired);
+ console.log('CONVOY_STATISTICS_CONFIRMED_PREVIEW total='+preview.total.total+' kings='+preview.total.kings+' external='+preview.total.external+' publicationAuthorized=false');
  console.log('CONVOY_STATISTICS_EXISTING_PANEL_VERIFIED total='+panel.total.total+' kings='+panel.total.kings+' external='+panel.total.external+' sameBotOwner='+ownerMatches);
  console.log('CONVOY_STATISTICS_RECONCILIATION '+Object.entries(result).map(([k,v])=>k+'='+v).join(' '));
  console.log('CONVOY_STATISTICS_READ_ONLY no publication or cleanup authorized');
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED');process.exitCode=1;});
-module.exports={parsePanel,reconciliation,discover};
+module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview};
