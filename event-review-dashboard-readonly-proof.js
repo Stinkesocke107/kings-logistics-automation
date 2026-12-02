@@ -6,8 +6,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {decryptEventState}=require('./event-leadership-state');
 const {renderReviewSummary}=require('./event-operations-manual-review-state');
-const {renderInvitationDashboardSource,trustedInvitationObservation}=require('./event-invitation-tracker-source');
-const {trustedEventObservation}=require('./event-leadership-observation');
+const {renderInvitationDashboardSource,trustedInvitationObservation,renderInvitationRepairQueue}=require('./event-invitation-tracker-source');
+const {trustedEventObservation,renderEventRepairQueue}=require('./event-leadership-observation');
 const {periodDashboard}=require('./event-durable-history');
 const ROOT=__dirname;
 const EVENT=path.join(ROOT,'data/event-leadership-report-state.json');
@@ -25,7 +25,7 @@ const SAFE_REASONS=new Set([
   'FRESH_EVENT_SOURCE_UNVERIFIED','FRESH_INVITATION_SOURCE_UNVERIFIED',
   'DASHBOARD_POINTER_UNVERIFIED','DISCORD_GET_UNVERIFIED',
   'BOT_OR_MESSAGE_UNVERIFIED','STAFF_FIELD_MISMATCH',
-  'INVITATION_FIELD_MISMATCH','PERIOD_FIELD_MISMATCH','UNVERIFIED'
+  'INVITATION_FIELD_MISMATCH','PERIOD_FIELD_MISMATCH','REPAIR_FIELD_MISMATCH','UNVERIFIED'
 ]);
 function fail(reason='UNVERIFIED'){
   const error=Error('Kings private Event dashboard delivery unverified');
@@ -100,6 +100,19 @@ async function run({env=process.env,read=fs.readFileSync,
      invitation[0].value!==renderInvitationDashboardSource(
        privateState.invitationSourceObservation,nowMs))
     fail('INVITATION_FIELD_MISMATCH');
+  if(privateState.eventRepairQueue){
+    for(const [name,value] of [
+      ['🔧 Original Records to Fix',renderEventRepairQueue(privateState,nowMs)],
+      ['🔧 Original Records — UTC departure',renderEventRepairQueue(privateState,nowMs,'dates')]
+    ]){
+      const fields=message.embeds[0].fields.filter(x=>x?.name===name);
+      if(fields.length!==1||fields[0].value!==value)fail('REPAIR_FIELD_MISMATCH');
+    }
+  }
+  if(privateState.invitationRepairQueue){
+    const fields=message.embeds[0].fields.filter(x=>x?.name==='🔧 Invitation Records to Fix');
+    if(fields.length!==1||fields[0].value!==renderInvitationRepairQueue(privateState,nowMs))fail('REPAIR_FIELD_MISMATCH');
+  }
   if(privateState.durableEventHistory){
     const periods=periodDashboard(privateState,nowMs);
     const unavailable='Current period source unavailable or stale.';

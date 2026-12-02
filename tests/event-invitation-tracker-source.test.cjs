@@ -363,7 +363,10 @@ test('only existing GET-only source and encrypted reporting are wired; no invita
   const workflow=fs.readFileSync(path.join(base,'.github/workflows/event-leadership-reports.yml'),'utf8');
   const reports=fs.readFileSync(path.join(base,'event-leadership-reports.js'),'utf8');
   assert.match(workflow,/event-invitation-tracker-source\.js/);
-  assert.match(reports,/invitationSourceObservation=await readInvitationTracker/);
+  assert.match(reports,/const invitation=await readInvitationTracker\(/);
+  assert.match(reports,/trustedInvitationRepairQueue\(invitationRepair,invitation\)/);
+  assert.match(reports,/state\.invitationSourceObservation=invitation;/);
+  assert.match(reports,/state\.invitationRepairQueue=invitationRepair;/);
   assert.match(reports,/if \(!PREVIEW\)/);
   assert.doesNotMatch(reader,/method:\s*['"](?:POST|PATCH|DELETE|PUT)['"]/);
   assert.doesNotMatch(reader,/(?:writeFileSync|appendFileSync|console\.log)\(/);
@@ -532,4 +535,27 @@ test('invalid archived Discord cursor fails closed before reading private Invita
     token:'synthetic-test-bot-token-not-a-secret',transport,nowMs:NOW
   }),e=>e.sourceReason==='ARCHIVE_PAGE_INCOMPLETE');
   assert.ok(!calls.some(url=>url.includes('/messages?')));
+});
+
+test('Private invitation repair links are bounded, source-matched and excluded from aggregate observation',()=>{
+  const {trustedInvitationRepairQueue,renderInvitationRepairQueue}=require('../event-invitation-tracker-source');
+  const f=fixture();
+  let queue;
+  const observation=summarizeTracker({...f,onPrivateReview:value=>{queue=value;}});
+  assert.equal(trustedInvitationRepairQueue(queue,observation,NOW),queue);
+  assert.deepEqual(queue.eventLinksMissing,[{threadId:B,messageId:B}]);
+  assert.deepEqual(queue.malformedReplies,[{threadId:A,messageId:'555555555555555554'}]);
+  const state={invitationSourceObservation:observation,invitationRepairQueue:queue};
+  const text=renderInvitationRepairQueue(state,NOW);
+  assert.ok(text.includes('https://discord.com/channels/'+GUILD+'/'+B+'/'+B));
+  assert.ok(text.includes('https://discord.com/channels/'+GUILD+'/'+A+'/555555555555555554'));
+  assert.doesNotMatch(JSON.stringify(observation),/888888888888888888|555555555555555554/);
+  assert.doesNotMatch(JSON.stringify(queue),/irrelevant conversation|First VTC/);
+  assert.equal(trustedInvitationRepairQueue({...queue,observedAt:'2026-01-01T00:00:00Z'},observation,NOW),null);
+  assert.match(renderInvitationRepairQueue(state,NOW+37*3600000),/unavailable/);
+  const {encryptEventState,decryptEventState}=require('../event-leadership-state');
+  const encrypted=encryptEventState({version:1,lastSnapshot:null,changeLog:[],
+    publishedDailyKeys:[],publishedWeeklyKeys:[],publishedMonthlyKeys:[],weeklyReports:[],monthlyReports:[],...state},'x'.repeat(32));
+  assert.doesNotMatch(JSON.stringify(encrypted),/888888888888888888|555555555555555554/);
+  assert.deepEqual(decryptEventState(encrypted,'x'.repeat(32)).invitationRepairQueue,queue);
 });
