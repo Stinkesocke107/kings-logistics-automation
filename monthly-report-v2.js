@@ -376,12 +376,17 @@ async function findExistingDiscordReport(period) {
 
   const messages = await discordGet(`/channels/${targetChannelId}/messages?limit=100`);
   const marker = reportMarker(period);
-  const existing = (Array.isArray(messages) ? messages : []).find((message) =>
+  if (!Array.isArray(messages)) throw new Error('Monthly Report history unavailable; publication blocked.');
+  const matches = messages.filter((message) =>
     String(message.webhook_id || '') === String(webhook.id) &&
     String(message.content || '').includes(marker) &&
     !String(message.content || '').includes('PREVIEW')
-  ) || null;
-
+  );
+  if (matches.length > 1) throw new Error('Duplicate official Monthly Reports found; publication blocked.');
+  const existing = matches[0] || null;
+  if (existing && (!/^\d{17,22}$/.test(String(existing.id || '')) || String(existing.channel_id || '') !== String(targetChannelId))) {
+    throw new Error('Existing Monthly Report identity unverified; publication blocked.');
+  }
   return { webhook, targetChannelId: String(targetChannelId), existing };
 }
 
@@ -406,6 +411,21 @@ async function sendReport(content) {
   const text = await response.text();
   if (!response.ok) throw new Error(`Monthly Report Discord webhook failed: HTTP ${response.status} - [redacted]`);
   return text ? JSON.parse(text) : null;
+}
+
+async function verifySentMonthlyReport(sent, target, period, content) {
+  const id = String(sent?.id || '');
+  const channel = String(target?.targetChannelId || '');
+  const webhook = String(target?.webhook?.id || '');
+  if (![id,channel,webhook].every(value=>/^\d{17,22}$/.test(value)))
+    throw new Error('Monthly Report publication identity unavailable; state not advanced.');
+  const stored = await discordGet('/channels/'+channel+'/messages/'+id);
+  const expected = require('./kings-branding').brandMessageContent(content);
+  if (String(stored?.id || '') !== id || String(stored?.channel_id || '') !== channel ||
+      String(stored?.webhook_id || '') !== webhook || String(stored?.content || '') !== expected ||
+      !String(stored.content).includes(reportMarker(period)) || String(stored.content).includes('PREVIEW'))
+    throw new Error('Monthly Report Discord readback mismatch; state not advanced.');
+  return stored;
 }
 
 function makeStateEntry(period, statistics, activity, movement, milestones, discord, extra = {}) {
@@ -559,8 +579,9 @@ async function createMonthlyReport() {
   console.log(`Driver Movement complete: ${movement.complete}`);
   console.log(`Milestones: ${milestones.length ? milestones.join(', ') : 'none'}`);
 
+  let discordState = null;
   if (!PREVIEW_MODE) {
-    const discordState = await findExistingDiscordReport(period);
+    discordState = await findExistingDiscordReport(period);
     if (discordState.existing) {
       console.log(`Existing Discord Monthly Report found (${discordState.existing.id}). Reconstructing missing publication state without reposting.`);
       reportState.publishedMonths.push(makeStateEntry(
@@ -584,7 +605,10 @@ async function createMonthlyReport() {
     return;
   }
 
-  reportState.publishedMonths.push(makeStateEntry(period, statistics, activity, movement, milestones, sent,
+  // A webhook response alone is not delivery proof. Read the stored message
+  // using the independently configured bot before writing publication state.
+  const verified = await verifySentMonthlyReport(sent, discordState, period, content);
+  reportState.publishedMonths.push(makeStateEntry(period, statistics, activity, movement, milestones, verified,
     { convoysParticipated: convoys.count, convoysWithConfirmedSlot: convoys.confirmedSlotCount, convoyParticipationSource: convoys.source }));
   saveReportState(reportState);
   console.log(`${period.label} Monthly Report published successfully.`);
