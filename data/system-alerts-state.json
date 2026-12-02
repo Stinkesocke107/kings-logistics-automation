@@ -124,14 +124,17 @@
         "completedAt": "2026-12-02T08:01:07Z"
       },
       "firstAlertedAt": "2026-12-02T08:05:10.977Z"
+    },
+    "workflow-failed:monthly-report-verification.yml": {
+      "severity": "warning",
+      "system": "Monthly Report Verification",
+      "message": "Monthly Report Verification latest completed run ended with failure.",
+      "details": {
+        "runId": 46842134754,
+        "completedAt": "2026-12-02T08:32:07Z"
+      },
+      "firstAlertedAt": "2026-12-02T08:39:49.681Z"
     }
   },
-  "pending": {
-    "workflow-failed:monthly-report-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T08:37:57.767Z",
-      "system": "Monthly Report Verification",
-      "message": "Monthly Report Verification latest completed run ended with failure."
-    }
-  }
+  "pending": {}
 }
