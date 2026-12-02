@@ -5,3 +5,5 @@ Public Driver join/promotion/full-departure notices now use an opaque HMAC refer
 No Driver roles, joining dates, HR decisions, or event/convoy functions are changed. Loyalty planned changes remain manual authorized individual review; no bypass of removal guard. LOA, achievements/milestones and authentic entry/exit/promotion evidence still require genuine review.
 
 LOA and Driver Management also refuse corrupt existing encrypted state rather than treating it as initialization; LOA commands reject nonexistent UTC calendar dates. Current authority policy unchanged; genuine LOA/return and individual authorization checks remain acceptance items.
+
+Follow-up authoritative enrichment: Driver Updates reads the existing permission-validated private Management register and matches exact TMP IDs against the official VTC roster. It never uses a cached mapping or nickname guess as production identity proof. Missing register data is explicitly unavailable but does not prevent independent Discord Driver/Trial observation; old unverified profile links are not included in departure notices. No new registration or role mutation.

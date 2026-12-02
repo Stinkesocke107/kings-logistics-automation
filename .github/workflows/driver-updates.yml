@@ -10,6 +10,9 @@ on:
       - '.github/workflows/driver-updates.yml'
       - 'driver-updates.js'
       - 'driver-publication-proof.js'
+      - 'driver-loyalty-register.js'
+      - 'driver-identity-register.js'
+      - 'kings-data-sources.js'
       - 'api-resilience.js'
       - 'scripts/git-safe-push.sh'
 
@@ -62,6 +65,7 @@ jobs:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
+          DRIVER_LOYALTY_REGISTER_CHANNEL_ID: '1572736232969084948'
         run: node driver-updates.js
 
       - name: Save Driver Data and API Health Together

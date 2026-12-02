@@ -5,6 +5,8 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const {resolvePublisher,publishDriverBatch}=require('./driver-publication-proof');
+const {loadRegister}=require('./driver-loyalty-register');
+const {privateDriverIdentity}=require('./kings-data-sources');
 
 // ======================================================
 // KINGS LOGISTICS — DRIVER UPDATES
@@ -548,7 +550,7 @@ function saveHistory(
   );
 }
 
-function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole) {
+function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identitySourceStatus='unavailable') {
   const core = {
     version: 1,
     authority: DRIVER_AUTHORITY,
@@ -558,7 +560,8 @@ function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole) {
     discordDriverRoleId: String(driverRole?.id || ''),
     discordDriverRoleName: String(driverRole?.name || ''),
     truckersmpAdvisoryDrivers: tmpMembers.length,
-    safelyMatchedToTruckersmp: currentMembers.filter((member) => member.truckersmpVerified).length
+    safelyMatchedToTruckersmp: currentMembers.filter((member) => member.truckersmpVerified).length,
+    identitySourceStatus
   };
 
   const previous = readJson(SUMMARY_FILE, null);
@@ -572,7 +575,8 @@ function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole) {
         discordDriverRoleId: previous.discordDriverRoleId,
         discordDriverRoleName: previous.discordDriverRoleName,
         truckersmpAdvisoryDrivers: previous.truckersmpAdvisoryDrivers,
-        safelyMatchedToTruckersmp: previous.safelyMatchedToTruckersmp
+        safelyMatchedToTruckersmp: previous.safelyMatchedToTruckersmp,
+        identitySourceStatus: previous.identitySourceStatus
       }
     : null;
 
@@ -1034,6 +1038,25 @@ function buildTmpEnrichment(
   return byDiscord;
 }
 
+// Read-only exact joins between the private Management identity register and
+// the current official VTC roster. No names, guesses or writes are involved.
+function buildRegisterTmpEnrichment(tmpMembers,register,discordMembers){
+  const byTmp=new Map(),byDiscord=new Map();
+  for(const member of tmpMembers){
+    const id=String(member?.tmpId||'');
+    if(!/^[1-9]\d{0,17}$/.test(id)||byTmp.has(id))
+      throw Error('Invalid or ambiguous official VTC identity source.');
+    byTmp.set(id,member);
+  }
+  for(const member of discordMembers){
+    const id=String(member?.user?.id||'');
+    const identity=privateDriverIdentity(register,id);
+    const tmp=identity?.platformIds?.truckersmp;
+    if(tmp&&byTmp.has(tmp))byDiscord.set(id,{...byTmp.get(tmp),matchSource:'management-private-register'});
+  }
+  return byDiscord;
+}
+
 async function getDiscordAuthoritativeDrivers(
   tmpMembers
 ) {
@@ -1060,12 +1083,23 @@ async function getDiscordAuthoritativeDrivers(
   }
   const trialRole = trialCandidates[0].role;
 
-  const enrichment =
-    buildTmpEnrichment(
-      tmpMembers,
-      loadLoyaltyMappings(),
-      discordMembers
-    );
+  // Only the permission-validated Management register can assert a link.
+  // The old loyalty cache and exact nickname matching are not identity proof.
+  // An unavailable register must not stop Discord role-based membership updates.
+  let enrichment=new Map(),identitySourceStatus='unavailable';
+  try{
+    const bot=await discordGet('/users/@me');
+    if(!/^\d{17,20}$/.test(String(bot?.id||'')))throw Error('Driver identity reader unavailable.');
+    const register=await loadRegister(discordGet,DISCORD_GUILD_ID,roles,discordMembers,bot.id,{
+      channelId:process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_ID||'1572736232969084948'
+    });
+    if(register.enabled){
+      enrichment=buildRegisterTmpEnrichment(tmpMembers,register,discordMembers);
+      identitySourceStatus='verified-register';
+    }
+  }catch{
+    console.warn('Private Driver identity register unavailable; no unverified platform links used.');
+  }
 
   const drivers =
     discordMembers
@@ -1138,7 +1172,8 @@ async function getDiscordAuthoritativeDrivers(
     trialRole,
     discordMembers,
     guildRoles: roles,
-    enrichment
+    enrichment,
+    identitySourceStatus
   };
 }
 
@@ -1660,7 +1695,8 @@ async function checkDriverUpdates() {
   saveDriverUpdatesSummary(
     currentMembers,
     tmpMembers,
-    discordAuthority.driverRole
+    discordAuthority.driverRole,
+    discordAuthority.identitySourceStatus
   );
 
   const loadedState =
@@ -1767,6 +1803,11 @@ async function checkDriverUpdates() {
     if (history.currentDrivers !== currentMembers.length) {
       saveHistory(history, currentMembers.length);
     }
+    // Refresh private enrichment without creating membership events. Never
+    // retain a legacy nickname-based match as a verified platform identity.
+    if(discordAuthority.identitySourceStatus==='verified-register'&&
+       JSON.stringify(oldMembers)!==JSON.stringify(currentMembers))
+      saveState(currentMembers,previousPending,state.publicationReceipts||[]);
     console.log("No new Driver changes or Kings departure confirmations.");
     return;
   }
@@ -1779,7 +1820,12 @@ async function checkDriverUpdates() {
     if(member.oldMembershipRole==='trial'&&member.membershipRole==='driver')
       events.push({type:'promoted',memberId:member.discordUserId,payload:buildDriverUpdatePayload('promoted', member)});
   }
-  for(const member of departurePlan.departures)events.push({type:'departed',memberId:member.discordUserId,payload:buildDriverUpdatePayload('departed', member)});
+  for(const member of departurePlan.departures){
+    // Historical cache may contain name-only matches; do not expose those
+    // profile links in a real departure announcement.
+    const safeMember=member.truckersmpMatchSource==='management-private-register'?member:{...member,tmpId:null,truckersmpVerified:false};
+    events.push({type:'departed',memberId:member.discordUserId,payload:buildDriverUpdatePayload('departed', safeMember)});
+  }
   const previousReceipts=state.publicationReceipts??[];
   if(!Array.isArray(previousReceipts))throw Error('Invalid encrypted Driver publication receipts.');
   let receipts=[];
