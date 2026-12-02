@@ -87,6 +87,7 @@ jobs:
         run: node driver-loyalty-roles.js
 
       - name: Sync Driver Loyalty Discord roles
+        id: loyalty_sync
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -99,6 +100,7 @@ jobs:
       # Scheduled/push read-only previews must also refresh the privacy-safe
       # aggregate Loyalty health summary; roles are never changed in dry-run.
       - name: Save Driver Loyalty summary safely
+        if: ${{ !cancelled() && (success() || (steps.loyalty_mode.outputs.mode == 'dry-run' && steps.loyalty_sync.outcome == 'failure')) }}
         shell: bash
         env:
           LOYALTY_MODE: ${{ steps.loyalty_mode.outputs.mode }}
@@ -141,5 +143,7 @@ jobs:
           console.log(`- Drivers awaiting original Kings registration: **${s.unregisteredDrivers}**`);
           console.log(`- Joining-date authority: **${s.source}**`);
           console.log(`- Role additions / removals: **${s.roleAdditions} / ${s.roleRemovals}**`);
+          console.log(`- Last recorded plan: **${s.planStatus || 'LEGACY / NOT RECORDED'}**`);
+          console.log(`- Last recorded preview: **${s.updatedAt || 'unknown'}**`);
           NODE
           fi

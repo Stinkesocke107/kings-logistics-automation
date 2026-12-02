@@ -112,7 +112,7 @@ function validJoinedAt(member, now) {
   if (!joinedAt || joinedAt > now || joinedAt.getUTCFullYear() < 2015) return null;
   return joinedAt;
 }
-function planDiscordLoyalty(members, managed, now = new Date(), register = {enabled:false, records:new Map()}) {
+function planDiscordLoyalty(members, managed, now = new Date(), register = {enabled:false, records:new Map()}, options = {}) {
   if (!Array.isArray(members) || !members.length) throw new Error('Discord member roster is missing or empty.');
   const ids = new Set();
   const managedIds = new Set(managed.ids);
@@ -177,11 +177,14 @@ function planDiscordLoyalty(members, managed, now = new Date(), register = {enab
     });
   }
   if (!stats.currentDrivers) throw new Error('Zero Kings Driver members found; refusing role changes.');
-  if (stats.roleRemovals > MAX_ROLE_REMOVALS_PER_RUN) {
+  // A read-only diagnostic may record the blocked aggregate plan. All other
+  // callers, including every live path, retain the original hard cap.
+  const reviewRequired = stats.roleRemovals > MAX_ROLE_REMOVALS_PER_RUN;
+  if (reviewRequired && !(options.recordBlockedPreview === true && SYNC_MODE === 'dry-run')) {
     throw new Error('Unusually large Loyalty role-removal plan (' +
       stats.roleRemovals + ' > ' + MAX_ROLE_REMOVALS_PER_RUN + '); manual review required.');
   }
-  return { changes, stats };
+  return { changes, stats, reviewRequired };
 }
 // A manual live run must never fall back to Discord guild joined_at: it is
 // NOT the original Kings joining date. Destructive tier changes additionally
@@ -317,7 +320,9 @@ async function main() {
     channelId: process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_ID,
     channelName: process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_NAME
   });
-  const plan = planDiscordLoyalty(members, managed, new Date(), register);
+  const plan = planDiscordLoyalty(members, managed, new Date(), register, {
+    recordBlockedPreview: SYNC_MODE === 'dry-run'
+  });
   // Independently reconcile the current Driver-role denominator and original
   // Kings joining-date registration counts through the shared source.
   const identityCoverage=verifyLoyaltyIdentityCoverage(
@@ -353,6 +358,8 @@ async function main() {
   const summary = {
     version: 4,
     mode: SYNC_MODE,
+    planStatus: plan.reviewRequired ? 'MANAGEMENT_REVIEW_REQUIRED' : 'WITHIN_REMOVAL_LIMIT',
+    reviewRequired: plan.reviewRequired,
     source: register.enabled ? 'management-private-kings-date-register' : 'discord-guild-joined_at',
     registrationChannelActive: register.enabled,
     eligibility: 'Kings Driver role only (not Trial, Staff-only, Partners or bots)',
@@ -391,6 +398,12 @@ async function main() {
     }
   };
   writeSummary(summary);
+  // Keep the blocked run visibly failed after persisting aggregate evidence.
+  // A fresh observation is not permission to change roles.
+  if (plan.reviewRequired) {
+    throw new Error('Unusually large Loyalty role-removal plan (' +
+      plan.stats.roleRemovals + ' > ' + MAX_ROLE_REMOVALS_PER_RUN + '); manual review required. No roles changed.');
+  }
   console.log(SYNC_MODE === 'live'
     ? 'LIVE SYNC COMPLETE — only managed Loyalty roles changed'
     : 'DRY RUN COMPLETE — no role changes');
