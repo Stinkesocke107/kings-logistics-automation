@@ -87,38 +87,49 @@
         "runId": 46041824790
       },
       "firstAlertedAt": "2026-11-27T18:05:42.214Z"
-    }
-  },
-  "pending": {
+    },
     "stale-data:data/driver-loyalty-roles-summary.json": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "severity": "warning",
       "system": "Driver Loyalty register data",
-      "message": "Driver Loyalty register data is stale or has no valid updatedAt timestamp."
+      "message": "Driver Loyalty register data is stale or has no valid updatedAt timestamp.",
+      "details": {
+        "updatedAt": "2026-11-28T17:38:23.246Z",
+        "ageMinutes": 4994,
+        "maxAgeMinutes": 2400
+      },
+      "firstAlertedAt": "2026-12-02T04:52:28.569Z"
     },
     "workflow-failed:driver-achievements.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "severity": "warning",
       "system": "Driver Achievements",
-      "message": "Driver Achievements latest completed run ended with failure."
+      "message": "Driver Achievements latest completed run ended with failure.",
+      "details": {
+        "runId": 46529609913,
+        "completedAt": "2026-11-30T22:42:03Z"
+      },
+      "firstAlertedAt": "2026-12-02T04:52:28.569Z"
     },
     "workflow-failed:system-monitoring.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "severity": "warning",
       "system": "System Monitoring",
-      "message": "System Monitoring latest completed run ended with failure."
+      "message": "System Monitoring latest completed run ended with cancelled.",
+      "details": {
+        "runId": 46812880888,
+        "completedAt": "2026-12-02T04:51:54Z"
+      },
+      "firstAlertedAt": "2026-12-02T04:52:28.569Z"
     },
     "workflow-overdue:driver-achievements.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "severity": "warning",
       "system": "Driver Achievements",
-      "message": "Driver Achievements has not run within the expected time window."
-    },
-    "workflow-overdue:system-monitoring.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T04:50:49.548Z",
-      "system": "System Monitoring",
-      "message": "System Monitoring has not run within the expected time window."
+      "message": "Driver Achievements has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-11-28T17:38:27Z",
+        "ageMinutes": 4993,
+        "maxAgeMinutes": 2160
+      },
+      "firstAlertedAt": "2026-12-02T04:52:28.569Z"
     }
-  }
+  },
+  "pending": {}
 }
