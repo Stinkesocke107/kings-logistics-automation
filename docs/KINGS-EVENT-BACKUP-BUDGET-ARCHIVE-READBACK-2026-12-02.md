@@ -1,0 +1,5 @@
+# Event backup budget and archive read-back — 2 December 2026
+
+The original backup previously stopped at its aggregate safety limit. Production capture now uses a version-3 encrypted manifest that retains all scanned message/attachment metadata, counts omitted files explicitly, preserves hashes for fetched bytes and never certifies a partial backup. Budget omission, temporary CDN failures and size mismatches remain observable. Structural source, identity and integrity failures still stop capture. Original files are bounded to 32 MiB each and 96 MiB total; no new paid service or permanent archive. The existing artifact is still temporary and a partial read-back exits nonzero.
+
+The non-destructive 72-hour Convoy archive now checks fresh source identity, current final-status tags and independently re-reads the Discord thread after archiving. It never deletes originals. This does not substitute for real archive delivery proof or Event Team acceptance.

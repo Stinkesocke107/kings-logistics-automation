@@ -3,6 +3,7 @@ const fs = require('fs');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
+const FORUM_ID = process.env.DISCORD_CONVOY_FORUM_ID || '1550619824005062697';
 const REPORT_PATH = 'output/convoy-check-results.json';
 const ARCHIVE_DELAY_HOURS = Number(process.env.CONVOY_ARCHIVE_DELAY_HOURS || 72);
 
@@ -80,8 +81,13 @@ function archiveBaseUnix(item) {
 async function main() {
   const report = JSON.parse(fs.readFileSync(REPORT_PATH, 'utf8'));
 
-  if (report.guildId && report.guildId !== GUILD_ID) {
-    throw new Error(`Report guild ${report.guildId} does not match configured guild ${GUILD_ID}.`);
+  if (report.guildId !== GUILD_ID || report.forumId !== FORUM_ID || !Array.isArray(report.threads)) {
+    throw new Error('Convoy archive source identity unverified');
+  }
+  const generated = Date.parse(report.generatedAt);
+  const finalized = Date.parse(report.finalization?.finalizedAt || report.generatedAt);
+  if (!Number.isFinite(generated) || !Number.isFinite(finalized) || generated > finalized || finalized > Date.now()+60000 || Date.now()-generated>30*60000) {
+    throw new Error('Convoy archive source stale or invalid');
   }
 
   const nowUnix = Math.floor(Date.now() / 1000);
@@ -111,8 +117,9 @@ async function main() {
     try {
       const thread = await discord(`/channels/${item.threadId}`);
 
-      if (thread.guild_id && thread.guild_id !== GUILD_ID) {
-        console.warn(`- ${item.name} | skipped: thread belongs to another guild`);
+      if (thread.id !== item.threadId || thread.guild_id !== GUILD_ID || thread.parent_id !== FORUM_ID) {
+        failed += 1;
+        console.warn('Convoy archive: source identity mismatch');
         continue;
       }
 
@@ -126,16 +133,29 @@ async function main() {
         continue;
       }
 
+      // Refuse to archive when the current forum status no longer matches
+      // the finalized checker result (for example after a Staff correction).
+      const target = report.forum?.statusTagsAvailable?.[item.status]?.id;
+      const statusIds = Object.values(report.forum?.statusTagsAvailable || {}).map(x=>x.id);
+      if (!target || !Array.isArray(thread.applied_tags) || !thread.applied_tags.includes(target) ||
+          thread.applied_tags.filter(id=>statusIds.includes(id)).length!==1) {
+        failed += 1;
+        console.warn('Convoy archive: current final status not verified');
+        continue;
+      }
       await discord(`/channels/${item.threadId}`, {
         method: 'PATCH',
         body: { archived: true }
       });
-
+      const stored = await discord(`/channels/${item.threadId}`);
+      if (stored?.id !== item.threadId || stored.guild_id !== GUILD_ID || stored.parent_id !== FORUM_ID || stored.thread_metadata?.archived !== true) {
+        throw new Error('Convoy archive stored readback unverified');
+      }
       archivedCount += 1;
       console.log(`- ${item.name} | archived automatically`);
     } catch (error) {
       failed += 1;
-      console.warn(`- Archive failed | ${item.name} | ${error.message}`);
+      console.warn('Convoy archive: write or independent readback failed');
     }
   }
 

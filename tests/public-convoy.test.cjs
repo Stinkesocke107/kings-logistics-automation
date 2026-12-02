@@ -178,7 +178,7 @@ test('meeting timezone conversion rejects invalid calendar dates and impossible 
 
 test('finished convoy archives once after 72 hours; failed archive is nonzero',async()=>{
   for(const fail of [false,true]) {
-    const report={guildId:guild,threads:[{threadId:'101',name:'Finished',status:'Completed',eventTimeValid:true,eventUnix:Math.floor(Date.now()/1000)-73*3600}]};
+    const report={guildId:guild,forumId:'1550619824005062697',generatedAt:new Date().toISOString(),forum:{statusTagsAvailable:{Completed:{id:'300'}}},threads:[{threadId:'101',name:'Finished',status:'Completed',eventTimeValid:true,eventUnix:Math.floor(Date.now()/1000)-73*3600}]};
     let archived=false;
     const s=sandbox('convoy-archive.js',{files:{'output/convoy-check-results.json':JSON.stringify(report)},fetch:async(url,opts)=>{
       assert.ok(url.endsWith('/channels/101'));
@@ -186,7 +186,7 @@ test('finished convoy archives once after 72 hours; failed archive is nonzero',a
         if(fail) return new Response('',{status:403});
         assert.deepEqual(JSON.parse(opts.body),{archived:true}); archived=true;
       }
-      return json({guild_id:guild,thread_metadata:{archived}});
+      return json({id:'101',guild_id:guild,parent_id:'1550619824005062697',applied_tags:['300'],thread_metadata:{archived}});
     }});
     await s.run('main()');
     assert.equal(archived,!fail);
