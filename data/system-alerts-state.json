@@ -107,14 +107,14 @@
         "completedAt": "2026-12-02T07:50:25Z"
       },
       "firstAlertedAt": "2026-12-02T07:52:15.624Z"
+    },
+    "workflow-no-runs:final-freeze-verification.yml": {
+      "severity": "warning",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification has no workflow runs.",
+      "details": null,
+      "firstAlertedAt": "2026-12-02T07:56:43.091Z"
     }
   },
-  "pending": {
-    "workflow-no-runs:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T07:55:35.696Z",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has no workflow runs."
-    }
-  }
+  "pending": {}
 }
