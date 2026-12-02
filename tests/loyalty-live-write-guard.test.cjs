@@ -57,3 +57,28 @@ test('production workflow requires independent manual checkbox before role-remov
   assert.match(source,/ensureLiveMutationAuthorized\(plan, register\);/);
   assert.match(source,/MAX_ROLE_REMOVALS_PER_RUN = 5/);
 });
+
+test('blocked aggregate dry-run can be recorded but does not permit live role writes',()=>{
+  const dry=sandbox('driver-loyalty-roles.js',{env:{DRIVER_LOYALTY_ROLE_MODE:'dry-run'}});
+  const live=sandbox('driver-loyalty-roles.js',{env:{DRIVER_LOYALTY_ROLE_MODE:'live'}});
+  const expr=`planDiscordLoyalty(
+    [{user:{id:'driver'},roles:['full']}, ...Array.from({length:6},(_,i)=>({user:{id:'former-'+i},roles:['umbrella']}))],
+    {driver:{id:'full'},ids:['umbrella'],umbrella:{id:'umbrella'},tiers:[]},
+    new Date('2026-12-02T00:00:00Z'), {enabled:true,records:new Map()},
+    {recordBlockedPreview:true})`;
+  const result=dry.run(expr);
+  assert.equal(result.stats.roleRemovals,6);
+  assert.equal(result.reviewRequired,true);
+  assert.throws(()=>live.run(expr),/Unusually large Loyalty role-removal plan/);
+  assert.equal(dry.calls.length,0);
+  assert.equal(live.calls.length,0);
+});
+
+test('blocked dry-run remains a failure after privacy-safe summary persistence',()=>{
+  const source=fs.readFileSync(path.join(root,'driver-loyalty-roles.js'),'utf8');
+  const yaml=fs.readFileSync(path.join(root,'.github','workflows','driver-achievements.yml'),'utf8');
+  assert.match(source,/MANAGEMENT_REVIEW_REQUIRED/);
+  assert.match(source,/writeSummary\(summary\);[\s\S]*if \(plan\.reviewRequired\)[\s\S]*throw new Error/);
+  assert.match(yaml,/steps\.loyalty_mode\.outputs\.mode == 'dry-run' && steps\.loyalty_sync\.outcome == 'failure'/);
+  assert.doesNotMatch(yaml,/continue-on-error:\s*true/);
+});
