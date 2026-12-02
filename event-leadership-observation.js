@@ -152,23 +152,19 @@ function trustedEventRepairQueue(value,observation,nowMs=Date.now()){
   if(value.types.total+value.dates.total>observation.tracked)return null;
   return value;
 }
-function renderEventRepairQueue(state,nowMs=Date.now()){
+function renderEventRepairQueue(state,nowMs=Date.now(),key='types'){
   const queue=trustedEventRepairQueue(state?.eventRepairQueue,state?.eventSourceObservation,nowMs);
   if(!queue)return 'Original Convoy Center repair list unavailable — check the next source refresh.';
-  if(!queue.types.total&&!queue.dates.total)return 'Convoy Center: no observed missing types or unverified UTC departures. Legacy/history checks remain separate.';
-  const lines=['Open originals in Convoy Center; confirm against organiser or Staff evidence.'];
-  for(const [key,label] of [['types','Missing type'],['dates','Missing/invalid UTC departure']]){
-    const g=queue[key];
-    if(!g.total)continue;
-    lines.push(label+' **'+g.total+'**: '+g.ids.map(id=>'<#'+id+'>').join(' ')+
-      (g.total>g.ids.length?' (+'+(g.total-g.ids.length)+' more in Convoy Center)':''));
-  }
-  lines.push('Legacy/history checks remain separate.');
-  const result=lines.join('\n');
-  // The maximum combined pointer count is bounded; if it would not fit a
-  // Discord field, fail explicitly instead of dropping an unknown number.
-  if(result.length>1024)return 'Repair list exceeds one field — '+queue.types.total+
-    ' missing type, '+queue.dates.total+' missing/invalid UTC departure. Review original Convoy Center records.';
+  if(!['types','dates'].includes(key))throw Error('Invalid Event repair group');
+  const g=queue[key];
+  const label=key==='types'?'Missing type':'Missing/invalid UTC departure';
+  if(!g.total)return label+': **0** observed. Legacy/history checks remain separate.';
+  // Archived/private forum threads may not resolve as channel mentions in
+  // Discord clients. Explicit URLs remain clickable and do not change access.
+  const links=g.ids.map((id,i)=>'['+(i+1)+'](https://discord.com/channels/'+CENTER_GUILD+'/'+id+')');
+  const result=label+' **'+g.total+'** — open originals:\n'+links.join(' · ')+
+    (g.total>g.ids.length?' (+'+(g.total-g.ids.length)+' more in Convoy Center)':'');
+  if(result.length>1024)throw Error('Event repair field exceeds Discord limit');
   return result;
 }
 module.exports={buildEventObservation,trustedEventObservation,

@@ -60,3 +60,17 @@ test('Overview refuses to show a fabricated zero backlog if unknown source array
   assert.ok(message.includes('Event-type review backlog UNVERIFIED'));
   assert.ok(!message.includes('Manual Event-type reviews:'));
 });
+
+test('Legacy projection recovers only a matching original TMP departure instant, never meeting time',()=>{
+  const sb=sandbox('convoy-overview.js',{files:{'output/convoy-check-results.json':'{}'}});
+  const valid={departureUnix:Math.floor(Date.parse('2026-10-24T18:00:00Z')/1000),
+    truckersmp:{startAtUtc:'2026-10-24 18:00:00'}};
+  const get=row=>sb.run('legacyDepartureUtc('+JSON.stringify(row)+')');
+  assert.equal(get(valid),'2026-10-24T18:00:00.000Z');
+  assert.equal(get({...valid,truckersmp:{startAtUtc:'2026-10-24T18:00:00.000Z'}}),'2026-10-24T18:00:00.000Z');
+  assert.equal(get({...valid,departureUnix:valid.departureUnix+60}),null);
+  assert.equal(get({...valid,truckersmp:{startAtUtc:'2026-02-30 18:00:00'}}),null);
+  assert.equal(get({eventUnix:valid.departureUnix,eventDate:'2026-10-24'}),null);
+  assert.equal(get({departureUnix:valid.departureUnix}),null);
+  assert.equal(get({departureAtUtc:'2026-10-24T18:00:00Z'}),'2026-10-24T18:00:00Z');
+});

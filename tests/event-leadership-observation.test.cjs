@@ -185,9 +185,11 @@ test('private original-record repair queue targets missing types and dates witho
   assert.equal(trustedEventRepairQueue(queue,obs,NOW),queue);
   const state={eventSourceObservation:obs,eventRepairQueue:queue};
   const text=renderEventRepairQueue(state,NOW);
-  assert.ok(text.includes('<#'+a.threadId+'>'));
-  assert.ok(text.includes('<#'+b.threadId+'>'));
-  assert.match(text,/Legacy\/history checks remain separate/);
+  assert.ok(text.includes('[1](https://discord.com/channels/'+G+'/'+a.threadId+')'));
+  const dates=renderEventRepairQueue(state,NOW,'dates');
+  assert.ok(dates.includes('[1](https://discord.com/channels/'+G+'/'+b.threadId+')'));
+  assert.doesNotMatch(text,/<#/);
+  assert.doesNotMatch(dates,/<#/);
   assert.doesNotMatch(JSON.stringify(queue),/SECRET|synthetic-private/);
   assert.doesNotMatch(JSON.stringify(obs),/777777777777777777/);
   assert.match(renderEventRepairQueue(state,NOW+37*60*60*1000),/unavailable/);
@@ -201,4 +203,19 @@ test('private original-record repair queue targets missing types and dates witho
   const embed=sb.run('buildEvent('+JSON.stringify({eventReports:state})+','+NOW+')');
   const field=embed.fields.find(x=>x.name==='🔧 Original Records to Fix');
   assert.equal(field.value,text);
+  assert.equal(embed.fields.find(x=>x.name==='🔧 Original Records — UTC departure').value,dates);
+});
+
+test('Each repair group displays all twelve clickable links within Discord field limit',()=>{
+  const {renderEventRepairQueue}=require('../event-leadership-observation');
+  const obs={...buildEventObservation(...Object.values(fixture()),NOW),tracked:26};
+  const ids=Array.from({length:24},(_,i)=>'77777777777777777'+String(i).padStart(2,'0'));
+  const state={eventSourceObservation:obs,eventRepairQueue:{version:1,observedAt:obs.observedAt,
+    types:{total:13,ids:ids.slice(0,12)},dates:{total:13,ids:ids.slice(12)}}};
+  for(const key of ['types','dates']){
+    const text=renderEventRepairQueue(state,NOW,key);
+    assert.ok(text.length<=1024);
+    assert.equal((text.match(/https:\/\/discord\.com\/channels\//g)||[]).length,12);
+    assert.match(text,/\+1 more/);
+  }
 });
