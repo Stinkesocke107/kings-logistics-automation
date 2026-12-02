@@ -1,0 +1,134 @@
+'use strict';
+// Existing public Convoy Statistics only. No POST/PATCH/DELETE; no inferred baseline.
+const fs=require('node:fs');
+const {decryptEventState}=require('./event-leadership-state');
+const {validateInventory,participationFromHistory,monthPeriod}=require('./event-durable-history');
+const API='https://discord.com/api/v10',GUILD='1114967437788577792';
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const ID=/^[1-9]\d{16,21}$/;
+function fail(){throw Error('Convoy Statistics source or reconciliation unverified');}
+const plain=x=>String(x??'').replace(/\*\*|__|\x60/g,'').trim();
+const normal=x=>plain(x).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
+const validCount=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000;
+function tuple(t,k,e){
+ const a={total:Number(t),kings:Number(k),external:Number(e)};
+ if(!Object.values(a).every(validCount)||a.total!==a.kings+a.external)fail();
+ return a;
+}
+function sum(rows){return rows.reduce((a,b)=>tuple(a.total+b.total,a.kings+b.kings,a.external+b.external),tuple(0,0,0));}
+function equal(a,b){return a.total===b.total&&a.kings===b.kings&&a.external===b.external;}
+function lines(embed){
+ return [embed.description,...(embed.fields||[]).flatMap(f=>[f.name,f.value])]
+   .flatMap(x=>plain(x).split(/\r?\n/)).map(plain).filter(Boolean);
+}
+function single(rows,re){
+ const found=rows.map(l=>l.match(re)).filter(Boolean);
+ if(found.length!==1)fail();return found[0][1];
+}
+function put(map,key,row){if(Object.hasOwn(map,key))fail();map[key]=row;}
+function parsePanel(message){
+ if(!Array.isArray(message?.embeds)||message.embeds.length<3||message.embeds.length>10)fail();
+ const main=message.embeds.filter(e=>normal(e.title)==='kingslogisticsconvoystatistics');
+ const records=message.embeds.filter(e=>normal(e.title)==='platformsrecords');
+ if(main.length!==1||records.length!==1)fail();
+ const l=lines(main[0]),total=tuple(single(l,/^Total Convoys Attended:\s*(\d+)$/i),
+   single(l,/^Kings Convoys:\s*(\d+)$/i),single(l,/^External Convoys Attended:\s*(\d+)$/i));
+ const years={},months={};
+ for(const line of l){
+  const m=line.match(/^(\d{4})\s*[—–-]\s*(\d+)\s+total\s*·\s*(\d+)\s+Kings\s*·\s*(\d+)\s+external$/i);
+  if(m)put(years,m[1],tuple(...m.slice(2)));
+ }
+ if(!Object.keys(years).length||!equal(total,sum(Object.values(years))))fail();
+ for(const e of message.embeds){
+  const m=plain(e.title).match(/^Convoy Statistics\s*[—–-]\s*(\d{4})$/i);
+  if(!m)continue;
+  const year=m[1],ls=lines(e);
+  if(!years[year]||Object.hasOwn(months,year))fail();
+  const t=tuple(single(ls,/^Total:\s*(\d+)$/i),single(ls,/^Kings:\s*(\d+)$/i),single(ls,/^External:\s*(\d+)$/i));
+  if(!equal(t,years[year]))fail();
+  const data={};
+  for(const line of ls){
+   const q=line.match(/^([A-Za-z]+)\s*[—–-]\s*(\d+)\s+total\s*·\s*(\d+)\s+Kings\s*·\s*(\d+)\s+external$/i);
+   if(!q)continue;
+   const index=MONTHS.findIndex(x=>x.toLowerCase()===q[1].toLowerCase());
+   if(index<0)fail();
+   put(data,year+'-'+String(index+1).padStart(2,'0'),tuple(...q.slice(2)));
+  }
+  if(!Object.keys(data).length||!equal(t,sum(Object.values(data))))fail();
+  months[year]=data;
+ }
+ if(!Object.keys(months).length||message.embeds.length!==2+Object.keys(months).length)fail();
+ const platforms={};
+ for(const line of lines(records[0])){
+  const p=line.match(/^([A-Za-z][A-Za-z0-9 _-]{0,40})\s*[—–-]\s*(\d+)$/);
+  if(p){const v=Number(p[2]);if(!validCount(v))fail();put(platforms,p[1],v);}
+ }
+ if(!Object.keys(platforms).length||Object.values(platforms).reduce((a,b)=>a+b,0)!==total.total)fail();
+ return {total,years,months,platforms};
+}
+function reconciliation(panel,state,monthlyReport,now=Date.now()){
+ const ledger=validateInventory(state.durableEventHistory);
+ if(!Number.isFinite(now)||Date.parse(ledger.observedAt)>now+60000||now-Date.parse(ledger.observedAt)>36*3600000)fail();
+ const rows=state.eventMonthClosures||[];
+ const shown=Object.assign({},...Object.values(panel.months));
+ const knownReports=new Map((monthlyReport.publishedMonths||[]).filter(r=>validCount(r.convoysParticipated)).map(r=>[r.key,r.convoysParticipated]));
+ const latest=Object.keys(shown).sort().at(-1);
+ const result={overlapping:0,overlapConflicts:0,newClosedCandidates:0,unclassifiedCandidates:0,reportConflicts:0,openMonthObserved:null};
+ for(const row of rows){
+  const c=row.claims;
+  if(!c||!validCount(c.participated)||!c.types||!validCount(c.types.kings)||!validCount(c.types.unclassified))fail();
+  if(knownReports.has(row.key)&&knownReports.get(row.key)!==c.participated)result.reportConflicts++;
+  if(shown[row.key]){
+   result.overlapping++;
+   if(shown[row.key].total!==c.participated||shown[row.key].kings!==c.types.kings)result.overlapConflicts++;
+  }else if(row.key>latest&&row.key<new Date(now).toISOString().slice(0,7)){
+   result.newClosedCandidates++;
+   if(c.types.unclassified>0)result.unclassifiedCandidates++;
+  }
+ }
+ for(const [key,value] of knownReports)if(shown[key]&&shown[key].total!==value)result.overlapConflicts++;
+ const current=new Date(now).toISOString().slice(0,7);
+ result.openMonthObserved=participationFromHistory(ledger,monthPeriod(current),now).count;
+ return result;
+}
+async function discover(get){
+ const bot=await get('/users/@me'),channels=await get('/guilds/'+GUILD+'/channels');
+ if(!ID.test(bot?.id)||!Array.isArray(channels))fail();
+ const matches=channels.filter(c=>[0,5].includes(c?.type)&&normal(c.name).endsWith('convoystatistics'));
+ if(matches.length!==1||!ID.test(matches[0].id)||matches[0].guild_id!==GUILD)fail();
+ const channel=matches[0].id;
+ const seen=new Set(),candidates=[];let before=null,complete=false;
+ for(let page=0;page<10;page++){
+  const messages=await get('/channels/'+channel+'/messages?limit=100'+(before?'&before='+before:''));
+  if(!Array.isArray(messages)||messages.length>100)fail();
+  for(const m of messages){
+   if(!ID.test(m?.id)||m.channel_id!==channel||seen.has(m.id)||(before&&BigInt(m.id)>=BigInt(before)))fail();
+   seen.add(m.id);
+   if(m.embeds?.some(e=>normal(e.title)==='kingslogisticsconvoystatistics'))candidates.push(m);
+  }
+  if(messages.length<100){complete=true;break;}
+  before=messages.map(m=>m.id).reduce((a,b)=>BigInt(a)<BigInt(b)?a:b);
+ }
+ if(!complete||candidates.length!==1)fail();
+ const candidate=candidates[0];
+ const message=await get('/channels/'+channel+'/messages/'+candidate.id);
+ if(message?.id!==candidate.id||message.channel_id!==channel||message.author?.id!==candidate.author?.id)fail();
+ return {panel:parsePanel(message),ownerMatches:message.author?.id===bot.id&&!message.webhook_id};
+}
+async function main(){
+ const token=process.env.DISCORD_BOT_TOKEN;
+ if(!token)fail();
+ const get=async route=>{
+  const res=await fetch(API+route,{method:'GET',redirect:'error',headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)});
+  if(!res.ok)fail();return res.json();
+ };
+ const {panel,ownerMatches}=await discover(get);
+ const state=decryptEventState(JSON.parse(fs.readFileSync('data/event-leadership-report-state.json','utf8')),process.env.EVENT_LEADERSHIP_STATE_KEY);
+ const report=JSON.parse(fs.readFileSync('data/monthly-report-state.json','utf8'));
+ const result=reconciliation(panel,state,report);
+ console.log('CONVOY_STATISTICS_EXISTING_PANEL_VERIFIED total='+panel.total.total+' kings='+panel.total.kings+' external='+panel.total.external+' sameBotOwner='+ownerMatches);
+ console.log('CONVOY_STATISTICS_RECONCILIATION '+Object.entries(result).map(([k,v])=>k+'='+v).join(' '));
+ console.log('CONVOY_STATISTICS_READ_ONLY no publication or cleanup authorized');
+}
+if(require.main===module)main().catch(()=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED');process.exitCode=1;});
+module.exports={parsePanel,reconciliation,discover};
