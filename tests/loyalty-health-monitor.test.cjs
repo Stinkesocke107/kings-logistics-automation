@@ -13,7 +13,7 @@ test('scheduled Kings Loyalty stays read-only and refreshes only an aggregated h
   const workflow=fs.readFileSync(path.join(__dirname,
     '../.github/workflows/driver-achievements.yml'),'utf8');
   assert.match(workflow,/if \[ "\$GITHUB_EVENT_NAME" = "schedule" \]; then\s+MODE="dry-run"/);
-  assert.match(workflow,/- name: Save Driver Loyalty summary safely\s+shell: bash/);
+  assert.match(workflow,/- name: Save Driver Loyalty summary safely\s+if: \$\{\{ !cancelled\(\) && \(success\(\) \|\| \(steps\.loyalty_mode\.outputs\.mode == 'dry-run' && steps\.loyalty_sync\.outcome == 'failure'\)\) \}\}\s+shell: bash/);
   assert.match(workflow,/file=data\/driver-loyalty-roles-summary\.json/);
   assert.doesNotMatch(workflow,/git add -A -- data\/driver-loyalty-roles\.json/);
   assert.match(workflow,/if \[ "\$GITHUB_EVENT_NAME" = "workflow_dispatch" \] && \[ "\$REQUESTED_MODE" = "live" \]; then\s+MODE="live"/);
