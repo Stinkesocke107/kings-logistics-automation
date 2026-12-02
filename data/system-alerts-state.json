@@ -53,20 +53,6 @@
       "firstAlertedAt": "2026-11-18T19:38:50.279Z",
       "escalatedAt": "2026-11-18T22:20:21.254Z"
     },
-    "workflow-schedule-late:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 609 minutes after its UTC slot.",
-      "details": {
-        "status": "late",
-        "expectedAt": "2026-11-27T07:17:00.000Z",
-        "actualAt": "2026-11-27T17:26:14.000Z",
-        "delayMinutes": 609,
-        "graceMinutes": 120,
-        "runId": 46041824790
-      },
-      "firstAlertedAt": "2026-11-27T18:05:42.214Z"
-    },
     "workflow-failed:driver-achievements.yml": {
       "severity": "warning",
       "system": "Driver Achievements",
@@ -98,16 +84,6 @@
       },
       "firstAlertedAt": "2026-12-02T07:52:15.624Z"
     },
-    "workflow-failed:staff-leadership-live-overview.yml": {
-      "severity": "warning",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview latest completed run ended with failure.",
-      "details": {
-        "runId": 46835906080,
-        "completedAt": "2026-12-02T07:50:25Z"
-      },
-      "firstAlertedAt": "2026-12-02T07:52:15.624Z"
-    },
     "workflow-no-runs:final-freeze-verification.yml": {
       "severity": "warning",
       "system": "Final Freeze Verification",
@@ -136,5 +112,13 @@
       "firstAlertedAt": "2026-12-02T08:39:49.681Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T11:02:54.233Z",
+      "lastSeenAt": "2026-12-02T11:02:54.233Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
+    }
+  }
 }
