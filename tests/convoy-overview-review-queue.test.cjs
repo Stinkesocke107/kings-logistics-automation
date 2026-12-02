@@ -74,3 +74,38 @@ test('Legacy projection recovers only a matching original TMP departure instant,
   assert.equal(get({departureUnix:valid.departureUnix}),null);
   assert.equal(get({departureAtUtc:'2026-10-24T18:00:00Z'}),'2026-10-24T18:00:00Z');
 });
+
+test('combined display includes unclassified Legacy claims in day totals and spacing warnings without changing original Center advisory',()=>{
+ const {evaluate}=require('../convoy-planning-limits');
+ const rows=[
+  {eventId:'101',threadId:'legacy-101',name:'Legacy event',eventType:'Legacy Calendar',eventDate:'2026-12-02',departureAtUtc:'2026-12-02T18:00:00Z',status:'Scheduled'},
+  {eventId:'102',threadId:'legacy-102',eventDate:'2026-12-02',departureAtUtc:'2026-12-02T19:00:00Z',status:'Scheduled'},
+  {eventId:'103',threadId:'center-103',eventType:'Partner Convoy',eventDate:'2026-12-02',departureAtUtc:'2026-12-02T20:00:00Z',status:'Scheduled'},
+  {eventId:'104',eventDate:'2026-12-02',status:'Cancelled'}
+ ];
+ assert.equal(evaluate(rows).days['2026-12-02'].total,1);
+ const display=evaluate(rows,{includeUnclassified:true});
+ assert.equal(display.days['2026-12-02'].total,3);
+ assert.equal(display.months['2026-12'].unclassified,2);
+ assert.equal(display.months['2026-12'].partner,1);
+ assert.ok(display.warnings.some(w=>w.code==='total-day-threshold'));
+ assert.ok(display.warnings.some(w=>w.code==='departure-under-two-hours'));
+ const data={generatedAt:'2026-12-02T12:00:00Z',months:{'2026-12':{countedConvoys:3,scheduled:3,completed:0,cancelled:0,needsInformation:0,readyForApproval:0}},planning:evaluate(rows),displayPlanning:display,countedConvoys:[],overall:{}};
+ const sb=sandbox('convoy-overview-discord.js',{files:{'output/convoy-overview.json':JSON.stringify(data)}});
+ const text=sb.run('buildMessage('+JSON.stringify(data)+')');
+ assert.match(text,/UTC Today \*\*3\/3 total\*\*/);
+ assert.match(text,/\*\*2\*\* Unclassified/);
+ assert.match(text,/Remaining headroom UNVERIFIED/);
+ assert.match(text,/System Overview/);
+});
+test('long details retain upcoming heading, omitted count and System Overview instead of clipping the bottom',()=>{
+ const generatedAt='2026-12-02T12:00:00Z';
+ const rows=Array.from({length:8},(_,i)=>({eventId:String(i+1),threadId:'legacy-'+i,name:'Long example convoy '+i+' '+ 'X'.repeat(60),legacy:true,eventType:'Legacy Calendar',eventDate:'2026-12-'+String(i+2).padStart(2,'0'),status:'Scheduled',eventTimeValid:true,eventUnix:Date.parse('2026-12-'+String(i+2).padStart(2,'0')+'T17:00:00Z')/1000,departureAtUtc:'2026-12-'+String(i+2).padStart(2,'0')+'T18:00:00Z',confirmedKingsSlot:true,route:'R'.repeat(3000),meetingPoint:'M'.repeat(3000),kingsSlot:'S'.repeat(3000),server:'Server',eventUrl:'https://truckersmp.com/events/42'}));
+ const display=require('../convoy-planning-limits').evaluate(rows,{includeUnclassified:true});
+ const data={generatedAt,months:{},displayPlanning:display,countedConvoys:rows,overall:{legacyActiveConvoys:8}};
+ const sb=sandbox('convoy-overview-discord.js',{files:{'output/convoy-overview.json':JSON.stringify(data)}});
+ const text=sb.run('buildMessage('+JSON.stringify(data)+')');
+ assert.ok(text.length<=1950);assert.match(text,/Upcoming Convoys/);assert.match(text,/System Overview/);
+ assert.match(text,/Upcoming: \*\*8\*\*/);assert.match(text,/and \*\*\d+\*\* more/);
+ assert.doesNotMatch(text,/UTC Today \*\*0\/3/);
+});
