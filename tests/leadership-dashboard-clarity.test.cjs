@@ -103,3 +103,18 @@ test('Event guide refuses a stored pointer to another bot or a dashboard without
  sb.run('guideState.messageIds.event='+JSON.stringify(id));
  await assert.rejects(()=>sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),/pointer unverified/);
 });
+
+test('HR and Management dashboards never count historical channel-command probation as pending ticket actions',()=>{
+ const d=fixture();
+ d.hr.reviews=[{status:'open',openedAt:new Date().toISOString()},{status:'extended',dueAt:'2099-01-01'}];
+ const sb=sandbox('leadership-dashboard.js');
+ const arg=JSON.stringify(d);
+ const hr=sb.run('buildHr('+arg+')');
+ const management=sb.run('buildManagement('+arg+',{}, {}, {}, {})');
+ const plain=JSON.stringify(hr);
+ assert.match(plain,/relevant HR ticket/);
+ assert.match(plain,/no reply, reaction or command/);
+ assert.doesNotMatch(plain,/Open Probation|Probation opened|Probation open|!probation/);
+ assert.match(JSON.stringify(management),/Probation handling: HR tickets only/);
+ assert.doesNotMatch(JSON.stringify(management),/HR open\/extended|Open\/extended probation/);
+});
