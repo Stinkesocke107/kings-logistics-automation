@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for workflow in live-tracker.yml convoy-checker.yml hr-leadership.yml leadership-dashboard.yml milestones.yml driver-management.yml staff-management.yml driver-updates.yml news.yml changelog.yml staff-leadership-live-overview.yml convoy-announcement-verifier.yml self-healing.yml probation.yml system-monitoring.yml news-production-verification.yml driver-achievements.yml; do
+          for workflow in live-tracker.yml convoy-checker.yml hr-leadership.yml leadership-dashboard.yml milestones.yml driver-management.yml staff-management.yml driver-updates.yml driver-register-onboarding.yml news.yml changelog.yml staff-leadership-live-overview.yml convoy-announcement-verifier.yml self-healing.yml probation.yml system-monitoring.yml news-production-verification.yml driver-achievements.yml; do
             state="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}" --jq '.state')"
             echo "${workflow}: ${state}"
             test "$state" = "active"
@@ -279,6 +279,10 @@ jobs:
             # delayed workflow_run callback must not make news verification
             # disappear while the News fetcher continues successfully.
             dispatch_if_due news-production-verification.yml 4500
+            # Daily private registration audit: recover only after 26 hours.
+            # Manual default is read-only personnel review with summary update;
+            # weekly full VTC and private case publication remain separate.
+            dispatch_if_due driver-register-onboarding.yml 93600 '' 1200 3600
             # A missed 10-minute Discord Staff Review cron may be recovered
             # ONLY when the owner already activated the protected source
             # through its private GitHub Actions mode secret. Disabled means
