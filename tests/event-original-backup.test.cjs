@@ -1,0 +1,51 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,attachmentURL}=require('../event-original-backup');
+const {GUILD}=require('../event-invitation-tracker-source');
+const T='1550619824005062101',A='1550619824005062102',SECRET='x'.repeat(32),image=Buffer.from([1,3,5,7,9]);
+function fixture(mode='ok'){
+ const thread={id:T,parent_id:CENTER,guild_id:GUILD,thread_metadata:{archived:true,locked:false,archive_timestamp:'2026-11-20T00:00:00Z'},message_count:1,applied_tags:[]};
+ const attachment={id:A,size:image.length,filename:'private.png',url:'https://'+(mode==='badHost'?'evil.test':'cdn.discordapp.com')+'/attachments/'+T+'/'+A+'/private.png?ex=example'};
+ const message={id:mode==='missingStarter'?String(BigInt(T)+99n):T,channel_id:T,content:'PRIVATE ORIGINAL MESSAGE',attachments:[attachment]};
+ const calls=[];let scans=0;
+ const transport=async(url,opts)=>{
+  calls.push({url,opts});const u=new URL(url),p=u.pathname;
+  if(u.hostname==='cdn.discordapp.com')return new Response(mode==='badBytes'?Buffer.from([0]):image);
+  assert.equal(u.hostname,'discord.com');assert.match(opts.headers.Authorization,/^Bot /);
+  if(p.endsWith('/threads/active'))return Response.json({threads:[]});
+  for(const f of [CENTER,INVITATION]){
+   if(p.endsWith('/channels/'+f))return Response.json({id:f,guild_id:GUILD,type:15,available_tags:[]});
+   if(p.endsWith('/channels/'+f+'/threads/archived/public')){
+    if(f===INVITATION)return Response.json({threads:[],has_more:false});
+    scans++;return Response.json({threads:[mode==='changed'&&scans>1?{...thread,message_count:2}:thread],has_more:false});
+   }
+  }
+  if(p.endsWith('/channels/'+T+'/messages'))return Response.json([message]);
+  throw Error('unexpected GET');
+ };
+ return {transport,calls};
+}
+test('original backup captures actual attachment bytes, authenticates and restores encrypted messages',async()=>{
+ const {transport,calls}=fixture();
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport,now:()=>Date.parse('2026-12-02T00:00:00Z')});
+ assert.deepEqual(validateBackup(data),{threads:1,messages:1,files:1,bytes:5});
+ const sealed=sealBackup(data,SECRET);
+ assert.doesNotMatch(JSON.stringify(sealed),/PRIVATE ORIGINAL MESSAGE|private\.png|1550619824005062101/);
+ const restored=openBackup(sealed,SECRET);assert.deepEqual(restored,data);
+ assert.deepEqual(Buffer.from(restored.forums[0].threads[0].files[0].bytes,'base64'),image);
+ assert.ok(calls.every(c=>c.opts.method==='GET'&&c.opts.redirect==='error'));
+ assert.equal(calls.find(c=>c.url.startsWith('https://cdn.discordapp.com')).opts.headers,undefined);
+ assert.throws(()=>openBackup(sealed,'z'.repeat(32)),/unverified/);
+ assert.throws(()=>openBackup({...sealed,authTag:Buffer.alloc(16).toString('base64')},SECRET),/unverified/);
+ const bad=JSON.parse(JSON.stringify(data));bad.forums[0].threads[0].files[0].bytes=Buffer.alloc(5).toString('base64');
+ assert.throws(()=>sealBackup(bad,SECRET),/unverified/);
+});
+test('refuse missing starter, changed source, invalid attachment length or unauthorized attachment host',async()=>{
+ for(const mode of ['badHost','badBytes','changed','missingStarter']){
+  const {transport,calls}=fixture(mode);
+  await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport}),/unverified|incomplete/);
+  assert.ok(calls.every(c=>!c.url.startsWith('https://evil.test')));
+ }
+ assert.throws(()=>attachmentURL({id:A,size:5,url:'https://cdn.discordapp.com/attachments/'+A+'/'+A+'/x'},T),/unverified/);
+});

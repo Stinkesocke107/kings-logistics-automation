@@ -13,6 +13,7 @@ on:
           - capacity-check
           - integration-check
           - command-proof
+          - original-backup-check
           - daily-preview
           - daily-publish
           - weekly-preview
@@ -28,6 +29,7 @@ on:
       - 'event-durable-history.js'
       - 'event-month-close-observations.js'
       - 'event-original-source-pagination.js'
+      - 'event-original-backup.js'
       - 'event-leadership-state.js'
       - 'convoy-checker.js'
       - 'convoy-overview.js'
@@ -298,6 +300,77 @@ jobs:
           node --check event-operations-authentic-command-proof.js
           node event-operations-authentic-command-proof.js
 
+  event_original_backup:
+    # Existing monthly schedule and explicit GET-only check. On deployment,
+    # only a change to the backup source or its pagination triggers capture.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'schedule' && github.event.schedule == '15 10 1 * *') ||
+       (github.event_name == 'workflow_dispatch' &&
+        (inputs.report == 'original-backup-check' || inputs.report == 'monthly-publish')))
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Determine whether an original backup is required
+        id: gate
+        env:
+          BEFORE: ${{ github.event.before }}
+          KIND: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$KIND" = push ]; then
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- event-original-backup.js event-original-source-pagination.js; then
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: '24'
+      - name: Capture and locally restore encrypted original Discord evidence
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+        run: node event-original-backup.js capture output/event-original-backup.encrypted.json
+      - name: Store encrypted original backup only
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kings-event-original-encrypted-backup-${{ github.run_attempt }}
+          path: output/event-original-backup.encrypted.json
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
+      - name: Independently download and verify the actual stored encrypted backup
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          ARTIFACT_NAME: kings-event-original-encrypted-backup-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          for n in 1 2 3; do
+            mkdir -p "output/restore-$n"
+            if gh run download "$GITHUB_RUN_ID" --name "$ARTIFACT_NAME" --dir "output/restore-$n" >/dev/null 2>&1; then
+              cmp -s output/event-original-backup.encrypted.json "output/restore-$n/event-original-backup.encrypted.json"
+              node event-original-backup.js verify "output/restore-$n/event-original-backup.encrypted.json"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "EVENT_ORIGINAL_BACKUP_STORED_READBACK_UNAVAILABLE"
+          exit 1
+
   report:
     # On main Event code/policy pushes, safely refresh both original source
     # observations (encrypted) and dispatch the existing private dashboard.
@@ -308,7 +381,8 @@ jobs:
       (inputs.report != 'invitation-check' &&
        inputs.report != 'capacity-check' &&
        inputs.report != 'integration-check' &&
-       inputs.report != 'command-proof'))
+       inputs.report != 'command-proof' &&
+       inputs.report != 'original-backup-check'))
     # The existing Leadership message must refresh when the protected Event
     # source changes, otherwise displayed KR command codes become invalid.
     permissions:
