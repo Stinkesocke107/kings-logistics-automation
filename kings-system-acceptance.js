@@ -242,7 +242,7 @@ const namedOperationalSystems=Object.freeze([
       'A same-file Git conflict is detected but a human-safe replay/reconciliation procedure still needs operational review',
       'No Driver Team handover or CEO final acceptance is recorded'
     ]},
-  {id:'HR_PROBATION',name:'HR Leadership — private probation reviews',
+  {id:'HR_PROBATION',name:'HR Leadership — informational probation notices, ticket-only handling',
     workflow:'hr-leadership.yml',
     gates:fullGateList(),
     capabilities:Object.freeze([
@@ -250,19 +250,19 @@ const namedOperationalSystems=Object.freeze([
         [EVIDENCE_ROOT+'actions/runs/45902760787']),
       item('protected_hr_conflict','Real isolated Git race fails rather than silently discarding encrypted HR review status',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45902677492']),
-      item('hr_command_cursor_pagination','HR private command reader paginates back to protected cursor and rejects gaps and bad IDs',VERIFIED,
+      item('hr_command_cursor_pagination','Historical retired command implementation: private cursor pagination rejected gaps and bad IDs',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45903917911',
          EVIDENCE_ROOT+'actions/runs/45904002869']),
-      item('hr_command_actor_authority','Actual guild membership and approved HR roles are required for unedited human commands; outsider or webhook rejected offline',VERIFIED,
+      item('hr_command_actor_authority','Historical retired command implementation: guild membership and approved HR roles were checked; outsider or webhook rejected offline',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45904130702',
          EVIDENCE_ROOT+'actions/runs/45904230707']),
-      item('real_authorized_hr_command','Authorized real probation command is processed and durably stored'),
-      item('hr_leadership_handover','Current HR review, original evidence and private Leadership presentation are reconciled'),
-      item('hr_recovery_confirmed','HR Team validates failed-save recovery and command idempotence')
+      item('real_authorized_hr_command','Ticket-only policy: verify production command handling is disabled and no channel reply or action is requested'),
+      item('hr_leadership_handover','Informational HR presentation agrees with the ticket-only process; actual decisions remain in tickets'),
+      item('hr_recovery_confirmed','HR Team confirms notice deduplication and recovery without a separate command or status workflow')
     ]),
     blockers:[
-      'The successful HR polling run is not evidence that a new human command was processed',
-      'Private Staff decision provenance and a complete source-to-state-to-view live test remain open',
+      'Historical channel command processing is retired by owner instruction; no new channel command or duplicate review is required',
+      'Ticket-based HR decision provenance and genuine informational notice delivery remain to be verified independently',
       'HR operator recovery procedure and CEO signoff remain open'
     ]},
   {id:'STAFF_MANAGEMENT',name:'Staff Management — VTC hierarchy and public Staff updates',
@@ -675,7 +675,7 @@ const namedOperationalSystems=Object.freeze([
       'A real successful permitted internal recovery plus stress/race handling is not yet accepted',
       'Final Team and CEO signoff remain open'
     ]},
-  {id:'DRIVER_PROBATION',name:'Driver Probation — HR-controlled reminder tracking',
+  {id:'DRIVER_PROBATION',name:'Driver Probation — informational seven-day notice tracking',
     workflow:'probation.yml',gates:fullGateList(),
     capabilities:Object.freeze([
       item('real_due_reminder_poll',
@@ -685,9 +685,9 @@ const namedOperationalSystems=Object.freeze([
         'No probation reminders were due and no unnecessary protected state change was written',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45905153729']),
       item('real_due_reminder_delivery',
-        'A genuinely due probation review reaches the authorized HR channel and saved reminder dedupe status'),
+        'A genuinely due seven-day informational notice reaches the authorized HR channel and saves only notification dedupe status'),
       item('real_human_probation_result',
-        'Authentic authorized HR decision, correct preserved audit history, failure retry and operator handover confirmed')
+        'Authentic HR ticket-only handling, preserved notice dedupe history, failure retry and operator handover confirmed')
     ]),
     blockers:[
       'Zero due reminders cannot prove actual reminder or HR-decision delivery',
