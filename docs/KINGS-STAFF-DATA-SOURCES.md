@@ -54,3 +54,7 @@ Als erste sichere Phase sollte eine vollständige **private Staff-Appointment-Qu
 **Nie versuchen, ein originales Kings-Beitrittsdatum aus dem Staff-Eintritt oder ein Staff-Ernennungsdatum aus einem VTC-/Discord-Join zu rekonstruieren.**
 
 Der zentrale [Kings Data Sources Masterplan](KINGS-DATA-SOURCES-MASTERPLAN.md) enthält die übergreifende Reihenfolge und Datenschutzgrenzen.
+
+## 2. Dezember 2026 — Vollständigkeit des Discord Staff-Bestands
+
+Live Role Overview und öffentliche Staff Updates verwenden dieselbe begrenzte, strikt geprüfte Discord-Mitgliederpagination. Eine unvollständige, wiederholte oder ungültige Seite, eine nicht fortschreitende Snowflake-Grenze oder ein erreichter Seitenhöchstwert führt zu einem Fehler vor Veröffentlichung oder Fortschreiben des Staff-Bestands. Fehlende/mehrfach vorhandene Rollenreferenzen und eine unvollständige Staff-Hierarchie blockieren ebenfalls die Veröffentlichung. Eine echte Teilseite (auch leer nach einer vollen letzten Seite) beendet die Abfrage. Bots werden erst nach Identitätsprüfung ausgeschlossen. Keine Rollenänderung, kein neuer HR-Ernennungsnachweis und keine Personalentscheidung. Der fehlende private Appointment Register sowie echte Produktionsnachweise bleiben offen.

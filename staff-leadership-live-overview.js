@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const {currentStaffRoleSnapshot}=require('./kings-staff-role-source');
+const {currentStaffRoleSnapshot,fetchCompleteStaffGuildMembers}=require('./kings-staff-role-source');
 const API = 'https://discord.com/api/v10';
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -25,17 +25,11 @@ async function discord(route, method='GET', body) {
   catch{throw Error('Discord API returned invalid JSON (body withheld)');}
 }
 async function allMembers() {
-  const result = []; let after = '';
-  for(let i=0;i<20;i++) {
-    const q = new URLSearchParams({limit:'1000'}); if(after) q.set('after',after);
-    const page = await discord('/guilds/'+GUILD+'/members?'+q);
-    if(!Array.isArray(page)) throw Error('Invalid Discord members');
-    result.push(...page);
-    if(page.length<1000) return result.filter(m=>m.user?.id && !m.user.bot);
-    after=page.at(-1)?.user?.id;
-    if(!after) throw Error('Missing Discord pagination cursor');
-  }
-  throw Error('Discord member pagination limit reached; refusing incomplete counts');
+  return fetchCompleteStaffGuildMembers((after,limit)=>{
+    const q=new URLSearchParams({limit:String(limit)});
+    if(after)q.set('after',after);
+    return discord('/guilds/'+GUILD+'/members?'+q);
+  });
 }
 async function channel() {
   const channels = await discord('/guilds/'+GUILD+'/channels');
