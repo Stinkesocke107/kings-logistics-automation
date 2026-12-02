@@ -6,7 +6,7 @@ const { syncTextMessage } = require('./leadership-message-sync');
 const { encryptEventState, decryptEventState } = require('./event-leadership-state');
 const {appendPrivateLeadershipReview} = require('./event-history-leadership-bridge');
 const {buildEventObservation,buildEventRepairQueue} = require('./event-leadership-observation');
-const {readInvitationTracker} = require('./event-invitation-tracker-source');
+const {readInvitationTracker,trustedInvitationRepairQueue} = require('./event-invitation-tracker-source');
 const {mergeHistory,cleanupPreview} = require('./event-durable-history');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
@@ -604,10 +604,13 @@ async function main() {
     const queue=buildEventRepairQueue(report,event);
     const history=mergeHistory(state.durableEventHistory,report,overview);
     const cleanup={observedAt:history.observedAt,...cleanupPreview(history,report)};
+    let invitationRepair=null;
     const invitation=await readInvitationTracker({
       token:DISCORD_BOT_TOKEN,centerReport:report,
-      tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null
+      tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null,
+      onPrivateReview:queue=>{invitationRepair=queue;}
     });
+    if(!trustedInvitationRepairQueue(invitationRepair,invitation))throw Error('Invitation repair source unverified');
     if(invitation?.sourceForumVerified!==true||
        invitation?.tagSchemaVerified!==true||
        invitation?.readOnly!==true||
@@ -620,6 +623,7 @@ async function main() {
     state.durableEventHistory=history;
     state.eventCleanupPreview=cleanup;
     state.invitationSourceObservation=invitation;
+    state.invitationRepairQueue=invitationRepair;
     saveState(state);
     console.log('Kings Event protected source: BOTH_SOURCE_OBSERVATIONS_REFRESHED');
     console.log('Kings durable Event history: ENCRYPTED_SOURCE_INVENTORY_SAVED');
@@ -633,10 +637,15 @@ async function main() {
     try {
       // The independent Convoy Center snapshot must reconcile first.
       buildEventObservation(report,overview);
-      state.invitationSourceObservation=await readInvitationTracker({
+      let invitationRepair=null;
+      const invitation=await readInvitationTracker({
         token:DISCORD_BOT_TOKEN,centerReport:report,
-        tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null
+        tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null,
+        onPrivateReview:queue=>{invitationRepair=queue;}
       });
+      if(!trustedInvitationRepairQueue(invitationRepair,invitation))throw Error('Invitation repair source unverified');
+      state.invitationSourceObservation=invitation;
+      state.invitationRepairQueue=invitationRepair;
       invitationUpdated=true;
     } catch {
       console.warn('Kings Event Invitation Tracker: SOURCE_UNAVAILABLE; existing observations not refreshed.');
