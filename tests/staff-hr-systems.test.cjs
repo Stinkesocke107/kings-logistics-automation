@@ -91,16 +91,16 @@ test('Failed Probation Discord reminder is retried because it is never persisted
         return json({ response: { members: [{ user_id: 456, username: 'Retry Driver', joinDate: joinedAt }] } });
       }
       if (url.endsWith('/guilds/1114967437788577792/channels')) {
-        return json([{ id:'10', type:0, name:'hr-leadership' }]);
+        return json([{ id:'900000000000000010', type:0, name:'hr-leadership' }]);
       }
-      if (url.endsWith('/channels/10/messages') && String(options.method).toUpperCase() === 'POST') {
+      if (url.endsWith('/channels/900000000000000010/messages') && String(options.method).toUpperCase() === 'POST') {
         return new Response('temporary failure', { status:500 });
       }
       throw new Error(`Unexpected URL ${url}`);
     }
   });
 
-  await assert.rejects(s.run('checkProbations()'), /Discord API 500/);
+  await assert.rejects(s.run('checkProbations()'), /Probation Discord request failed \(HTTP 500, POST\)/);
   assert.equal(s.files.get('data/probation-state.json'), initial);
 });
 
@@ -233,8 +233,8 @@ test('seven-day probation notice is informational, mention-free and ticket-only'
   const sent=[];
   const s=sandbox('probation.js',{files:{'data/probation-state.json':initial},fetch:async(url,options)=>{
     if(url.includes('/vtc/64284/members'))return json({response:{members:[{user_id:456,username:'Synthetic Driver',joinDate:joinedAt}]}});
-    if(url.endsWith('/guilds/1114967437788577792/channels'))return json([{id:'10',type:0,name:'hr-leadership'}]);
-    if(url.endsWith('/channels/10/messages')&&options.method==='POST'){
+    if(url.endsWith('/guilds/1114967437788577792/channels'))return json([{id:'900000000000000010',type:0,name:'hr-leadership'}]);
+    if(url.endsWith('/channels/900000000000000010/messages')&&options.method==='POST'){
       sent.push(JSON.parse(options.body));return json({id:'123456789123456789'});
     }
     throw Error('Unexpected mocked route');
