@@ -179,6 +179,10 @@ jobs:
         run: node system-monitor-discord.js
 
       - name: Process Kings System Alerts
+        # A missing fixed monitor message must not suppress independent incident alerts.
+        # Only use a successfully generated and permission-audited health report.
+        # The earlier monitor delivery failure remains a failed job.
+        if: ${{ !cancelled() && steps.health.outcome == 'success' && steps.discord_permissions.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
