@@ -3,6 +3,7 @@
 // This source NEVER chooses winners, stores candidate identities, changes
 // Discord roles or publishes awards. Private nominations stay with Staff.
 const catalog=require('./data/awards-catalog.json');
+const {previousClosedUtcMonth}=require('./kings-non-event-contracts');
 const EXPECTED=Object.freeze([
   'driver-of-the-month','staff-of-the-month',
   'recruiter-of-the-month','photo-of-the-month'
@@ -79,7 +80,7 @@ function renderReview(month){
   return lines.join('\n')+'\n';
 }
 if(require.main===module){
-  try{process.stdout.write(renderReview(process.argv[2]||new Date().toISOString().slice(0,7)));}
+  try{process.stdout.write(renderReview(process.argv[2]||previousClosedUtcMonth()));}
   catch{console.error('Kings Monthly Awards: REVIEW_UNAVAILABLE');process.exitCode=1;}
 }
 module.exports={EXPECTED,STAGES,assertCatalog,monthBounds,monthlyAwardsReview,renderReview};
