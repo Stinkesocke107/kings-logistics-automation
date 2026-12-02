@@ -11,13 +11,20 @@ function fail(){throw Error('Convoy Statistics source or reconciliation unverifi
 const plain=x=>String(x??'').replace(/\*\*|__|\x60/g,'').trim();
 const normal=x=>plain(x).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
 const validCount=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000;
-function tuple(t,k,e){
+function tuple(t,k,e,o=0){
  const a={total:Number(t),kings:Number(k),external:Number(e)};
- if(!Object.values(a).every(validCount)||a.total!==a.kings+a.external)fail();
+ const other=Number(o);
+ if(![...Object.values(a),other].every(validCount)||a.total!==a.kings+a.external+other)fail();
+ if(other)a.other=other;
  return a;
 }
-function sum(rows){return rows.reduce((a,b)=>tuple(a.total+b.total,a.kings+b.kings,a.external+b.external),tuple(0,0,0));}
-function equal(a,b){return a.total===b.total&&a.kings===b.kings&&a.external===b.external;}
+function sum(rows){return rows.reduce((a,b)=>tuple(a.total+b.total,a.kings+b.kings,a.external+b.external,(a.other||0)+(b.other||0)),tuple(0,0,0));}
+function equal(a,b){return a.total===b.total&&a.kings===b.kings&&a.external===b.external&&(a.other||0)===(b.other||0);}
+function optionalCount(rows,re){
+ const found=rows.map(l=>l.match(re)).filter(Boolean);
+ if(found.length>1)fail();
+ return found.length?found[0][1]:0;
+}
 function lines(embed){
  return [embed.description,...(embed.fields||[]).flatMap(f=>[f.name,f.value])]
    .flatMap(x=>plain(x).split(/\r?\n/)).map(plain).filter(Boolean);
@@ -33,10 +40,10 @@ function parsePanel(message){
  const records=message.embeds.filter(e=>normal(e.title)==='platformsrecords');
  if(main.length!==1||records.length!==1)fail();
  const l=lines(main[0]),total=tuple(single(l,/^Total Convoys Attended:\s*(\d+)$/i),
-   single(l,/^Kings Convoys:\s*(\d+)$/i),single(l,/^External Convoys Attended:\s*(\d+)$/i));
+   single(l,/^Kings Convoys:\s*(\d+)$/i),single(l,/^External Convoys Attended:\s*(\d+)$/i),optionalCount(l,/^Other Convoys Attended:\s*(\d+)$/i));
  const years={},months={};
  for(const line of l){
-  const m=line.match(/^(\d{4})\s*[—–-]\s*(\d+)\s+total\s*·\s*(\d+)\s+Kings\s*·\s*(\d+)\s+external$/i);
+  const m=line.match(/^(\d{4})\s*[—–-]\s*(\d+)\s+total\s*·\s*(\d+)\s+Kings\s*·\s*(\d+)\s+external(?:\s*·\s*(\d+)\s+other)?$/i);
   if(m)put(years,m[1],tuple(...m.slice(2)));
  }
  if(!Object.keys(years).length||!equal(total,sum(Object.values(years))))fail();
@@ -45,11 +52,11 @@ function parsePanel(message){
   if(!m)continue;
   const year=m[1],ls=lines(e);
   if(!years[year]||Object.hasOwn(months,year))fail();
-  const t=tuple(single(ls,/^Total:\s*(\d+)$/i),single(ls,/^Kings:\s*(\d+)$/i),single(ls,/^External:\s*(\d+)$/i));
+  const t=tuple(single(ls,/^Total:\s*(\d+)$/i),single(ls,/^Kings:\s*(\d+)$/i),single(ls,/^External:\s*(\d+)$/i),optionalCount(ls,/^Other:\s*(\d+)$/i));
   if(!equal(t,years[year]))fail();
   const data={};
   for(const line of ls){
-   const q=line.match(/^([A-Za-z]+)\s*[—–-]\s*(\d+)\s+total\s*·\s*(\d+)\s+Kings\s*·\s*(\d+)\s+external$/i);
+   const q=line.match(/^([A-Za-z]+)\s*[—–-]\s*(\d+)\s+total\s*·\s*(\d+)\s+Kings\s*·\s*(\d+)\s+external(?:\s*·\s*(\d+)\s+other)?$/i);
    if(!q)continue;
    const index=MONTHS.findIndex(x=>x.toLowerCase()===q[1].toLowerCase());
    if(index<0)fail();
@@ -125,8 +132,8 @@ function confirmedMonthPreview(panel,document,now=Date.now()){
   if(years[year]&&!panel.months[year])fail();
   const oldYear=years[year]||tuple(0,0,0);
   if(!months[row.key]&&Object.keys(months).some(k=>k.slice(0,4)===year&&k>row.key))fail();
-  years[year]=tuple(oldYear.total-prior.total+next.total,oldYear.kings-prior.kings+next.kings,oldYear.external-prior.external+next.external);
-  total=tuple(total.total-prior.total+next.total,total.kings-prior.kings+next.kings,total.external-prior.external+next.external);
+  years[year]=tuple(oldYear.total-prior.total+next.total,oldYear.kings-prior.kings+next.kings,oldYear.external-prior.external+next.external,(oldYear.other||0)-(prior.other||0));
+  total=tuple(total.total-prior.total+next.total,total.kings-prior.kings+next.kings,total.external-prior.external+next.external,(total.other||0)-(prior.other||0));
   months[row.key]=next;
   pending.push({key:row.key,previous:prior.total,confirmed:next.total,delta:next.total-prior.total,platformReconciliationRequired:!equal(prior,next),confirmedAdditiveCorrection});
  }
@@ -172,8 +179,8 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
   }
  }
  if(Object.values(platforms).reduce((a,b)=>a+b,0)!==preview.total.total)fail();
- const fmt=(label,r)=>'**'+label+'** — '+r.total+' total · '+r.kings+' Kings · '+r.external+' external';
- const totals=r=>'**Total:** '+r.total+'\n**Kings:** '+r.kings+'\n**External:** '+r.external;
+ const fmt=(label,r)=>'**'+label+'** — '+r.total+' total · '+r.kings+' Kings · '+r.external+' external'+(r.other?' · '+r.other+' other':'');
+ const totals=r=>'**Total:** '+r.total+'\n**Kings:** '+r.kings+'\n**External:** '+r.external+(r.other?'\n**Other:** '+r.other:'');
  const color=0x182DFF;
  const conflicts=[];
  for(const row of report.publishedMonths||[]){
@@ -182,10 +189,11 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
   }
  }
  const status=conflicts.length?'Owner-confirmed statistics; earlier report differs: '+conflicts.join('; ')+'. Historical report reconciliation pending.':'Confirmed month totals; historic source coverage not independently certified.';
+ const note=(preview.liveNote?' '+preview.liveNote:'')+(preview.total.other?' Other = registered convoys awaiting category classification.':'');
  const main={title:'Kings Logistics — Convoy Statistics',color,
-  description:'Official convoy history and participation statistics for Kings Logistics.\n\n**Total Convoys Attended:** '+preview.total.total+'\n**Kings Convoys:** '+preview.total.kings+'\n**External Convoys Attended:** '+preview.total.external,
+  description:'Official convoy history and participation statistics for Kings Logistics.\n\n**Total Convoys Attended:** '+preview.total.total+'\n**Kings Convoys:** '+preview.total.kings+'\n**External Convoys Attended:** '+preview.total.external+(preview.total.other?'\n**Other Convoys Attended:** '+preview.total.other:''),
   fields:[{name:'By Year',value:Object.keys(preview.years).sort().map(y=>fmt(y,preview.years[y])).join('\n'),inline:false}],
-  footer:{text:'Kings Logistics • '+status},timestamp:new Date(now).toISOString()};
+  footer:{text:'Kings Logistics • '+status+note},timestamp:new Date(now).toISOString()};
  const years=Object.keys(grouped).sort().map(y=>({title:'Convoy Statistics — '+y,color,description:totals(preview.years[y]),fields:[{name:'Monthly Statistics',value:Object.entries(grouped[y]).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>fmt(MONTHS[Number(k.slice(5))-1],v)).join('\n'),inline:false}]}));
  const rank=arr=>arr.sort((a,b)=>b[1].total-a[1].total||a[0].localeCompare(b[0]))[0];
  const bestYear=rank(Object.entries(preview.years)),bestMonth=rank(Object.entries(preview.months));
@@ -205,11 +213,9 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
 function stableEmbed(e){
  return {title:e.title,description:e.description||'',color:e.color??null,fields:(e.fields||[]).map(f=>({name:f.name,value:f.value,inline:!!f.inline})),footer:e.footer?.text||''};
 }
-async function publishConfirmed({get,patch,document,report,now=Date.now()}){
- const target=await discover(get);
+async function publishProjection({get,patch,target,preview,report,baseline=target.panel,now=Date.now()}){
  if(!target.ownerMatches)fail();
- const preview=confirmedMonthPreview(target.panel,document,now);
- const embeds=renderEmbeds(target.panel,preview,report,now);
+ const embeds=renderEmbeds(baseline,preview,report,now);
  const route='/channels/'+target.channel+'/messages/'+target.message.id;
  const before=await get(route);
  if(before?.id!==target.message.id||before.channel_id!==target.channel||before.author?.id!==target.botId||before.webhook_id||
@@ -222,7 +228,12 @@ async function publishConfirmed({get,patch,document,report,now=Date.now()}){
  stored.content!==before.content||JSON.stringify(stored.embeds.map(stableEmbed))!==expected)fail();
  const actual=parsePanel(stored);
  if(!equal(actual.total,preview.total))fail();
- return {total:actual.total,unchanged,monthCount:document.months.length};
+ return {total:actual.total,unchanged};
+}
+async function publishConfirmed({get,patch,document,report,now=Date.now()}){
+ const target=await discover(get);
+ const preview=confirmedMonthPreview(target.panel,document,now);
+ return {...await publishProjection({get,patch,target,preview,report,now}),monthCount:document.months.length};
 }
 async function main(){
  const token=process.env.DISCORD_BOT_TOKEN;
@@ -255,4 +266,4 @@ async function main(){
  console.log('CONVOY_STATISTICS_READ_ONLY no publication or cleanup authorized');
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED');process.exitCode=1;});
-module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed};
+module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishProjection,tuple,sum,equal};
