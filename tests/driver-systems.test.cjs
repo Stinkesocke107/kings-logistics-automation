@@ -942,3 +942,24 @@ test('existing invalid encrypted LOA and Driver Management states fail closed',a
     assert.equal(m.calls.length,0);
   }
 });
+
+test('Driver updates enrich only Management register IDs present in current official VTC',()=>{
+  const s=sandbox('driver-updates.js');
+  const at='2024-02-02T00:00:00.000Z',id='123456789012345678',other='123456789012345679';
+  const expr=`(()=>{const date=new Date('${at}');const register={enabled:true,
+    records:new Map([['${id}',date]]),identities:new Map([['${id}',{userId:'${id}',joinedAt:date,platformIds:{truckersmp:'123'}}]])};
+    return buildRegisterTmpEnrichment([{tmpId:123,username:'Different Name'},{tmpId:456,username:'ExactNickname'}],
+      register,[{user:{id:'${id}',username:'DifferentDiscord'}},{user:{id:'${other}',username:'ExactNickname'}}]);})()`;
+  const result=s.run(expr);
+  assert.equal(result.size,1);assert.equal(result.get(id).tmpId,123);
+  assert.equal(result.get(id).matchSource,'management-private-register');
+  assert.equal(result.has(other),false);
+});
+test('Driver Updates production path no longer uses cached or name-based account matching',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const code=fs.readFileSync(path.join(__dirname,'..','driver-updates.js'),'utf8');
+  const body=code.slice(code.indexOf('async function getDiscordAuthoritativeDrivers'),code.indexOf('function compareDiscordDrivers'));
+  assert.match(body,/loadRegister\(discordGet/);
+  assert.match(body,/buildRegisterTmpEnrichment/);
+  assert.doesNotMatch(body,/buildTmpEnrichment\(|loadLoyaltyMappings\(/);
+});
