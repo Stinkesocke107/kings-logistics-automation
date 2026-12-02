@@ -755,8 +755,8 @@ test('Private Kings register allows only Management channel access and staff-aut
   assert.equal(good.records.get(driver).toISOString(),'2020-02-02T00:00:00.000Z');
   msgs=[{...msgs[0],author:{id:outsider}}];
   await assert.rejects(read(),/non-Management/);
-  msgs=[{id:'999000000000000097',author:{id:manager},content:'id: '+driver+'\ndatum: 2.2.2020'},
-        {id:'999000000000000098',author:{id:manager},content:'id: '+driver+'\ndatum: 3.2.2020'}];
+  msgs=[{id:'999000000000000098',author:{id:manager},content:'id: '+driver+'\ndatum: 3.2.2020'},
+        {id:'999000000000000097',author:{id:manager},content:'id: '+driver+'\ndatum: 2.2.2020'}];
   await assert.rejects(read(),/Duplicate Loyalty/);
   msgs=[];
   channel.permission_overwrites[0].deny='0';

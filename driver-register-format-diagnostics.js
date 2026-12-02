@@ -5,7 +5,7 @@
 const {
   parseDriverIdentityRecords, createPlatformIndex, addIdentityToIndex
 } = require('./driver-identity-register');
-const {assertPrivateChannel,authorizedManager}=require('./driver-loyalty-register');
+const {assertPrivateChannel,authorizedRegisterMessage,validateRegisterPage}=require('./driver-loyalty-register');
 
 const GUILD='1114967437788577792';
 const CHANNEL='1572736232969084948';
@@ -45,7 +45,7 @@ async function inspectRegisterMessages(discord,roles,members,botId){
     const qs=new URLSearchParams({limit:'100'});
     if(before)qs.set('before',before);
     const batch=await discord('/channels/'+CHANNEL+'/messages?'+qs);
-    if(!Array.isArray(batch))throw Error('Cannot read private register message page.');
+    const nextBefore=validateRegisterPage(batch,before);
     for(const message of batch){
       scanned++;
       if(!isSnowflake(message?.id))throw Error('Invalid private register message cursor.');
@@ -56,11 +56,20 @@ async function inspectRegisterMessages(discord,roles,members,botId){
             throw Error('Invalid Kings Driver identity record field or line.');
           continue;
         }
-        if(!authorizedManager(message.author?.id,members,roles,guild.owner_id))
+        if(!authorizedRegisterMessage(message,members,roles,guild.owner_id))
           throw Error('Loyalty record was posted by a non-Management member.');
+        // A rejected multi-entry message must not poison the subsequent
+        // diagnostics with partial records or platform-index mutations.
+        const tentativeUsers=new Set(seenUsers);
+        const tentativeIndex=Object.fromEntries(
+          Object.entries(platformIndex).map(([platform,index])=>[platform,new Map(index)]));
         for(const entry of parsed){
-          if(seenUsers.has(entry.userId))
+          if(tentativeUsers.has(entry.userId))
             throw Error('Duplicate register Discord ID.');
+          addIdentityToIndex(tentativeIndex,entry);
+          tentativeUsers.add(entry.userId);
+        }
+        for(const entry of parsed){
           addIdentityToIndex(platformIndex,entry);
           seenUsers.add(entry.userId);
           validEntries++;
@@ -70,7 +79,7 @@ async function inspectRegisterMessages(discord,roles,members,botId){
       }
     }
     if(batch.length<100)return {issues,scanned,validEntries};
-    before=String(batch.at(-1)?.id||'');
+    before=nextBefore;
     if(!isSnowflake(before))throw Error('Invalid private register message pagination.');
   }
   throw Error('Private register exceeds safe 2000-message diagnostic scan.');
