@@ -355,6 +355,15 @@ async function readInvitationTracker({token,transport=fetch,
         (beforeId?'&before='+encodeURIComponent(beforeId):'');
       const messages=await get(route);
       if(!Array.isArray(messages)||messages.length>100)refuse('MESSAGE_PAGE_INCOMPLETE');
+      let cursor=beforeId;
+      for(const message of messages){
+        if(!ID.test(String(message?.id||''))||
+          (beforeId!==null&&BigInt(message.id)>=BigInt(beforeId))||
+          (messages.length===100&&cursor!==null&&BigInt(message.id)>=BigInt(cursor))||
+          (message.channel_id!=null&&String(message.channel_id)!==String(t.id)))
+          refuse('MESSAGE_PAGE_INCOMPLETE');
+        cursor=String(message.id);
+      }
       all=all.concat(messages);
       if(all.length>MAX_MESSAGES)refuse();
       if(messages.length<100){done=true;break;}

@@ -8,6 +8,7 @@ const {appendPrivateLeadershipReview} = require('./event-history-leadership-brid
 const {buildEventObservation,buildEventRepairQueue} = require('./event-leadership-observation');
 const {readInvitationTracker,trustedInvitationRepairQueue} = require('./event-invitation-tracker-source');
 const {mergeHistory,cleanupPreview} = require('./event-durable-history');
+const {nextMonthClosures,nextInvitationMonths}=require('./event-month-close-observations');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -445,6 +446,8 @@ function updateSourceObservation(state,report,overview) {
     const queue=buildEventRepairQueue(report,observation);
     const history=mergeHistory(state.durableEventHistory,report,overview);
     const cleanup={observedAt:history.observedAt,...cleanupPreview(history,report)};
+    const monthClosures=nextMonthClosures(state.eventMonthClosures,history);
+    state.eventMonthClosures=monthClosures;
     state.eventSourceObservation=observation;
     state.eventRepairQueue=queue;
     state.durableEventHistory=history;
@@ -617,7 +620,11 @@ async function main() {
        invitation?.bookingsCreated!==0||
        invitation?.staffApprovalsVerified!==false)
       throw Error('Kings Event source refresh not fully reconciled');
+    const monthClosures=nextMonthClosures(state.eventMonthClosures,history);
+    const invitationMonths=nextInvitationMonths(state.invitationMonthObservations,invitation);
     // Atomic in-memory assignment: never persist a half-refreshed state.
+    state.eventMonthClosures=monthClosures;
+    state.invitationMonthObservations=invitationMonths;
     state.eventSourceObservation=event;
     state.eventRepairQueue=queue;
     state.durableEventHistory=history;
@@ -644,6 +651,8 @@ async function main() {
         onPrivateReview:queue=>{invitationRepair=queue;}
       });
       if(!trustedInvitationRepairQueue(invitationRepair,invitation))throw Error('Invitation repair source unverified');
+      const invitationMonths=nextInvitationMonths(state.invitationMonthObservations,invitation);
+      state.invitationMonthObservations=invitationMonths;
       state.invitationSourceObservation=invitation;
       state.invitationRepairQueue=invitationRepair;
       invitationUpdated=true;
