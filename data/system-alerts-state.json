@@ -101,27 +101,6 @@
       },
       "firstAlertedAt": "2026-12-02T08:39:49.681Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 287,
-        "latestCount": 34
-      },
-      "firstAlertedAt": "2026-12-02T15:48:55.895Z"
-    },
-    "stale-data:data/driver-management-summary.json": {
-      "severity": "critical",
-      "system": "Driver Management data",
-      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
-      "details": {
-        "updatedAt": "2026-12-02T11:02:58.526Z",
-        "ageMinutes": 285,
-        "maxAgeMinutes": 160
-      },
-      "firstAlertedAt": "2026-12-02T15:48:55.895Z"
-    },
     "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -135,7 +114,62 @@
         "latestScheduledAt": "2026-12-02T04:24:10.000Z"
       },
       "firstAlertedAt": "2026-12-02T15:48:55.895Z"
+    },
+    "workflow-overdue:central-scheduler.yml": {
+      "severity": "critical",
+      "system": "Central Scheduler",
+      "message": "Central Scheduler has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T16:20:01Z",
+        "ageMinutes": 34,
+        "maxAgeMinutes": 20
+      },
+      "firstAlertedAt": "2026-12-02T16:55:28.406Z"
+    },
+    "workflow-overdue:driver-updates.yml": {
+      "severity": "critical",
+      "system": "Driver Updates",
+      "message": "Driver Updates has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T16:19:58Z",
+        "ageMinutes": 35,
+        "maxAgeMinutes": 30
+      },
+      "firstAlertedAt": "2026-12-02T16:55:28.406Z"
+    },
+    "workflow-overdue:live-tracker.yml": {
+      "severity": "critical",
+      "system": "Live Tracker / Statistics",
+      "message": "Live Tracker / Statistics has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T16:19:53Z",
+        "ageMinutes": 35,
+        "maxAgeMinutes": 30
+      },
+      "firstAlertedAt": "2026-12-02T16:55:28.406Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T16:55:28.406Z",
+      "lastSeenAt": "2026-12-02T16:55:28.406Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:milestones.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T16:55:28.406Z",
+      "lastSeenAt": "2026-12-02T16:55:28.406Z",
+      "system": "VTC Milestones",
+      "message": "VTC Milestones has not run within the expected time window."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T16:55:28.406Z",
+      "lastSeenAt": "2026-12-02T16:55:28.406Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
