@@ -82,7 +82,7 @@ test('missing, duplicate, reordered and oversized Discord pages cannot advance p
     fetchPage:async()=>{calls++;return []}}),/cursor unverified/);
   assert.equal(calls,0);
 });
-test('HR Probation and Driver LOA use the same paginated fail-closed history reader',()=>{
+test('Driver LOA and retired HR command implementation retain fail-closed history reader',()=>{
   for(const name of ['hr-probation','driver-loa']){
     const script=fs.readFileSync(path.join(__dirname,'..',name+'.js'),'utf8');
     assert.match(script,/require\(['"]\.\/discord-command-cursor['"]\)/);
@@ -92,7 +92,7 @@ test('HR Probation and Driver LOA use the same paginated fail-closed history rea
     assert.match(script,/lastProcessedMessageId=history\.newestId/);
     // Other unrelated Discord message readers may legitimately use one page.
     // Verify only that the protected command consumer selects the new reader.
-    const commandBody=script.slice(script.indexOf('async function processCommands('));
+    const commandBody=script.slice(script.indexOf(name==='hr-probation' ? 'async function processLegacyCommands(' : 'async function processCommands('));
     assert.match(commandBody,/const history=await readNewCommands\(/);
   }
 });
