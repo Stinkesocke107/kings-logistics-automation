@@ -35,16 +35,23 @@ test('monitor/convoy audits reject stale or duplicate bot messages while omittin
  assert.equal(a.verifyMonitor([monitor],bot,now),null);
  assert.equal(a.verifyMonitor([{...monitor,content:monitor.content.replace('👑','<:Kings_Logistics_Logo:1545254529648431124>')}],bot,now),null);
  assert.equal(a.verifyMonitor([monitor,monitor],bot,now),'monitor-duplicate-visible');
+ const pinned={...monitor,id:a.MONITOR_FIXED_MESSAGE_ID};
+ assert.equal(a.verifyMonitor([pinned],bot,now,a.MONITOR_FIXED_MESSAGE_ID),null);
+ assert.equal(a.verifyMonitor([{...pinned,id:'123456789123456789'}],bot,now,a.MONITOR_FIXED_MESSAGE_ID),'monitor-fixed-message-identity-mismatch');
+ assert.equal(a.verifyMonitor([{...pinned,content:'Unrelated message\n'+monitor.content}],bot,now,a.MONITOR_FIXED_MESSAGE_ID),'monitor-message-missing');
+ assert.equal(a.verifyMonitor([{...pinned,content:monitor.content.replace(/<t:\d+:F>/,'<t:99999999999999999999999999:F>')}],bot,now,a.MONITOR_FIXED_MESSAGE_ID),'monitor-check-timestamp-stale');
  const convoy={author:{id:bot},content:'👑 **Kings Logistics | Convoy Overview**\nLatest Kings Convoy Center snapshot <t:'+Math.floor((now-600000)/1000)+':R>\nConvoy Planning\nSystem Overview'};
  assert.equal(a.verifyConvoyOverview([convoy],bot,now),null);
  assert.equal(a.verifyConvoyOverview([{...convoy,content:convoy.content.replace('👑','<:Kings_Logistics_Logo:1545254529648431124>')}],bot,now),null);
  assert.equal(a.verifyConvoyOverview([convoy,convoy],bot,now),'convoy-overview-duplicate-visible');
 });
 test('publisher-observed IDs allow direct lookup for updated messages older than latest 100',()=>{
- assert.equal(a.MONITOR_FIXED_MESSAGE_ID,'1551779478269599746');
+ assert.equal(a.MONITOR_FIXED_MESSAGE_ID,'1576078548131913839');
+ assert.equal(a.configuredMonitorMessageId({}),'1576078548131913839');
+ assert.equal(a.configuredMonitorMessageId({SYSTEM_MONITOR_MESSAGE_ID:'123456789123456789'}),'123456789123456789');
  assert.equal(a.CONVOY_FIXED_MESSAGE_ID,'1550990101838954508');
  const code=fs.readFileSync(path.join(__dirname,'../discord-publication-content-audit.js'),'utf8');
- assert.match(code,/ownedFixedAndRecent\(monitorId,MONITOR_FIXED_MESSAGE_ID/);
+ assert.match(code,/ownedFixedAndRecent\(monitorId,target,readOnly\)/);
  assert.match(code,/ownedFixedAndRecent\(CONVOY_CHANNEL,CONVOY_FIXED_MESSAGE_ID/);
  assert.match(code,/recent\.filter\(m=>String\(m\?\.id\|\|''\)!==String\(fixed\.id\)\)/);
 });
@@ -56,4 +63,14 @@ test('webhook URLs are validated and never logged; audit uses GET only',()=>{
  assert.doesNotMatch(code,/method:\s*['"](?:POST|PATCH|PUT|DELETE)['"]/);
  assert.doesNotMatch(code,/console\.log\([^\n]*message\.content/);
  assert.match(code,/if\(verified!==total\)throw/);
+});
+
+test('monitor audit and writer share the same configured fixed-message target',()=>{
+ const writer=fs.readFileSync(path.join(__dirname,'../.github/workflows/system-monitoring.yml'),'utf8');
+ const audit=fs.readFileSync(path.join(__dirname,'../.github/workflows/leadership-dashboard-verification.yml'),'utf8');
+ const expected="SYSTEM_MONITOR_MESSAGE_ID: ${{ secrets.SYSTEM_MONITOR_MESSAGE_ID || '1576078548131913839' }}";
+ assert.ok(writer.includes(expected));
+ assert.ok(audit.includes(expected));
+ assert.match(audit,/id: verify_scripts/);
+ assert.match(audit,/name: Audit protected Kings Driver register[^\n]*\n\s+if:.*steps\.verify_scripts\.outcome == 'success'/);
 });
