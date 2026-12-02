@@ -335,3 +335,23 @@ test('pre-approval preview warns about under-two-hour gaps and unknown source cl
   assert.equal(result.dailyClaimHeadroom,1);
   assert.equal(result.freeSlotsCertified,false);
 });
+
+test('pre-approval monthly headroom is unverified when a different day in that UTC month has an unknown type',()=>{
+  const {reviewCandidate}=require('../convoy-planning-limits');
+  const candidate=entry(101,'Partner Convoy','2027-08-03','2027-08-03T18:00:00Z','Ready for Approval');
+  const other={...entry(102,'External Convoy','2027-08-20','2027-08-20T18:00:00Z'),eventType:'Unknown',
+    validation:{parsed:{eventType:'Unknown',eventDate:'2027-08-20'}}};
+  const v=reviewCandidate([candidate,other],candidate);
+  assert.equal(v.status,'STAFF_REVIEW_REQUIRED');
+  assert.equal(v.dailyArithmeticComplete,true);
+  assert.equal(v.monthlyArithmeticComplete,false);
+  assert.ok(v.reasonCodes.includes('SOURCE_REVIEW_REQUIRED'));
+  assert.equal(v.freeSlotsCertified,false);
+  assert.equal(v.approvalGranted,false);
+  const next={...other,departureAtUtc:'2027-09-20T18:00:00Z',
+    validation:{parsed:{eventType:'Unknown',eventDate:'2027-09-20'}}};
+  const complete=reviewCandidate([candidate,next],candidate);
+  assert.equal(complete.monthlyArithmeticComplete,true);
+  assert.equal(complete.status,'PLANNING_ADVISORY');
+  assert.equal(complete.freeSlotsCertified,false);
+});
