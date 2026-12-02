@@ -6,6 +6,7 @@ const {validateInventory,participationFromHistory,monthPeriod}=require('./event-
 const API='https://discord.com/api/v10',GUILD='1114967437788577792';
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const ID=/^[1-9]\d{16,21}$/;
+const PLATFORM_FOOTER='External includes Partner convoys. Platform counts show recorded assignments only.';
 function fail(){throw Error('Convoy Statistics source or reconciliation unverified');}
 const plain=x=>String(x??'').replace(/\*\*|__|\x60/g,'').trim();
 const normal=x=>plain(x).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -63,7 +64,14 @@ function parsePanel(message){
   const p=line.match(/^([A-Za-z][A-Za-z0-9 _-]{0,40})\s*[—–-]\s*(\d+)$/);
   if(p){const v=Number(p[2]);if(!validCount(v))fail();put(platforms,p[1].trim(),v);}
  }
- if(!Object.keys(platforms).length||Object.values(platforms).reduce((a,b)=>a+b,0)!==total.total)fail();
+ const platformSum=Object.values(platforms).reduce((a,b)=>a+b,0);
+ if(!Object.keys(platforms).length||platformSum>total.total)fail();
+ // Only the explicit presentation contract allows a hidden residual. Older
+ // panels still require exact sums. Never relabel that residual as TruckersMP.
+ if(platformSum<total.total){
+  if(records[0].footer?.text!==PLATFORM_FOOTER||Object.hasOwn(platforms,'Unverified'))fail();
+  platforms.Unverified=total.total-platformSum;
+ }
  return {total,years,months,platforms};
 }
 function reconciliation(panel,state,monthlyReport,now=Date.now()){
@@ -181,10 +189,12 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
  const years=Object.keys(grouped).sort().map(y=>({title:'Convoy Statistics — '+y,color,description:totals(preview.years[y]),fields:[{name:'Monthly Statistics',value:Object.entries(grouped[y]).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>fmt(MONTHS[Number(k.slice(5))-1],v)).join('\n'),inline:false}]}));
  const rank=arr=>arr.sort((a,b)=>b[1].total-a[1].total||a[0].localeCompare(b[0]))[0];
  const bestYear=rank(Object.entries(preview.years)),bestMonth=rank(Object.entries(preview.months));
+ const visiblePlatforms=Object.entries(platforms).filter(([k])=>k!=='Unverified');
+ if(!visiblePlatforms.length)fail();
  const records={title:'Platforms & Records',color,fields:[
-  {name:'Platforms',value:Object.entries(platforms).map(([k,v])=>'**'+k+'** — '+v).join('\n'),inline:true},
+  {name:'Platforms',value:visiblePlatforms.map(([k,v])=>'**'+k+'** — '+v).join('\n'),inline:true},
   {name:'Records',value:'🏆 Most Active Year: '+bestYear[0]+' — '+bestYear[1].total+' convoys\n📅 Most Active Recorded Month: '+bestMonth[0]+' — '+bestMonth[1].total+' convoys',inline:true}],
-  footer:{text:'External includes Partner convoys. Unverified platform allocation is not inferred from game labels.'}};
+  footer:{text:PLATFORM_FOOTER}};
  const embeds=[main,...years,records];
  const chars=e=>e.title.length+(e.description||'').length+(e.footer?.text||'').length+(e.fields||[]).reduce((n,f)=>n+f.name.length+f.value.length,0);
  if(embeds.length>10||embeds.reduce((n,e)=>n+chars(e),0)>6000||embeds.some(e=>e.title.length>256||(e.description||'').length>4096||(e.footer?.text||'').length>2048||e.fields.some(f=>f.value.length>1024||f.name.length>256)))fail();
