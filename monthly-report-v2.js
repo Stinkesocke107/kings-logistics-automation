@@ -369,14 +369,19 @@ async function discordGet(pathname) {
 
 async function findExistingDiscordReport(period) {
   const webhook = await fetchWebhookMetadata();
-  if (!webhook?.id) throw new Error('Monthly Report webhook metadata did not include a webhook ID.');
+  if (!/^\d{17,22}$/.test(String(webhook?.id || ''))) throw new Error('Monthly Report webhook metadata did not include a valid webhook ID.');
   const configured = new URL(WEBHOOK_URL);
   const targetChannelId = configured.searchParams.get('thread_id') || webhook.channel_id;
-  if (!targetChannelId) throw new Error('Monthly Report webhook target channel could not be resolved.');
+  if (!/^\d{17,22}$/.test(String(targetChannelId || ''))) throw new Error('Monthly Report webhook target channel could not be resolved.');
 
   const messages = await discordGet(`/channels/${targetChannelId}/messages?limit=100`);
   const marker = reportMarker(period);
-  if (!Array.isArray(messages)) throw new Error('Monthly Report history unavailable; publication blocked.');
+  if (!Array.isArray(messages) || messages.length > 100 || messages.some(m=>!m || typeof m !== 'object')) throw new Error('Monthly Report history unavailable; publication blocked.');
+  // The official previous-month publication cannot predate month close.
+  // A full recent page not covering that boundary cannot establish uniqueness.
+  if (messages.length === 100 && !messages.some(m=>Number.isFinite(Date.parse(m.timestamp)) && Date.parse(m.timestamp) < period.end.getTime())) {
+    throw new Error('Monthly Report history does not cover month close; publication blocked pending review.');
+  }
   const matches = messages.filter((message) =>
     String(message.webhook_id || '') === String(webhook.id) &&
     String(message.content || '').includes(marker) &&
@@ -583,14 +588,15 @@ async function createMonthlyReport() {
   if (!PREVIEW_MODE) {
     discordState = await findExistingDiscordReport(period);
     if (discordState.existing) {
-      console.log(`Existing Discord Monthly Report found (${discordState.existing.id}). Reconstructing missing publication state without reposting.`);
+      const verifiedExisting = await verifySentMonthlyReport(discordState.existing, discordState, period, content);
+      console.log(`Existing Discord Monthly Report found (${verifiedExisting.id}). Reconstructing missing publication state without reposting.`);
       reportState.publishedMonths.push(makeStateEntry(
         period,
         statistics,
         activity,
         movement,
         milestones,
-        discordState.existing,
+        verifiedExisting,
         { recoveredFromDiscord: true, convoysParticipated: convoys.count, convoysWithConfirmedSlot: convoys.confirmedSlotCount, convoyParticipationSource: convoys.source }
       ));
       saveReportState(reportState);
