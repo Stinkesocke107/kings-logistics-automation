@@ -82,12 +82,14 @@ test('source writer and integrated GET-only retry both read current protected ma
 });
 
 
-test('push-only Event source refresh suppresses private original Forum details in public Actions logs',()=>{
+test('all Event source refresh and report modes suppress private original Forum details in public Actions logs and summaries',()=>{
   const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/event-leadership-reports.yml'),'utf8');
   const report=workflow.split('\n  report:\n').at(-1)||'';
   const step=report.split('- name: Build fresh read-only Event Leadership data')[1]
     ?.split('- name: Create Event Leadership report')[0]||'';
-  assert.match(step,/source-refresh/);
+  assert.match(step,/unset GITHUB_STEP_SUMMARY/);
+  assert.doesNotMatch(step,/^\s*node convoy-checker\.js\s*$/m);
+  assert.doesNotMatch(step,/^\s*if .*source-refresh/m);
   assert.match(step,/node "\$script" >\/dev\/null 2>&1/);
   assert.match(step,/ORIGINAL_SOURCE_UNAVAILABLE/);
   assert.match(step,/set -euo pipefail/);
