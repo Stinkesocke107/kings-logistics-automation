@@ -87,17 +87,38 @@
         "runId": 46041824790
       },
       "firstAlertedAt": "2026-11-27T18:05:42.214Z"
-    },
-    "workflow-failed:staff-leadership-live-overview.yml": {
-      "severity": "warning",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview latest completed run ended with failure.",
-      "details": {
-        "runId": 46101627471,
-        "completedAt": "2026-11-28T03:11:47Z"
-      },
-      "firstAlertedAt": "2026-11-28T03:14:00.077Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "stale-data:data/driver-loyalty-roles-summary.json": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "system": "Driver Loyalty register data",
+      "message": "Driver Loyalty register data is stale or has no valid updatedAt timestamp."
+    },
+    "workflow-failed:driver-achievements.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "system": "Driver Achievements",
+      "message": "Driver Achievements latest completed run ended with failure."
+    },
+    "workflow-failed:system-monitoring.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "system": "System Monitoring",
+      "message": "System Monitoring latest completed run ended with failure."
+    },
+    "workflow-overdue:driver-achievements.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "system": "Driver Achievements",
+      "message": "Driver Achievements has not run within the expected time window."
+    },
+    "workflow-overdue:system-monitoring.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T04:50:49.548Z",
+      "system": "System Monitoring",
+      "message": "System Monitoring has not run within the expected time window."
+    }
+  }
 }
