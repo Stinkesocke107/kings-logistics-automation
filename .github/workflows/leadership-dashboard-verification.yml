@@ -36,15 +36,23 @@ on:
       - 'weekly-reports-verifier-v2.js'
       - '.github/workflows/leadership-dashboard-verification.yml'
 
+  # Verify the actual stored dashboards AFTER the producer finishes, not only
+  # concurrently with the code push that changed their content contract.
+  workflow_run:
+    workflows: ["Kings Consolidated Leadership Dashboard"]
+    types: [completed]
+    branches: [main]
+
 permissions:
   contents: read
 
 concurrency:
-  group: kings-leadership-dashboard-verification
+  group: ${{ github.event_name == 'workflow_run' && 'kings-leadership-post-publication-readback' || 'kings-leadership-dashboard-verification' }}
   cancel-in-progress: true
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -192,3 +200,25 @@ jobs:
         run: |
           node --test tests/discord-admin-assignment-audit.test.cjs
           node discord-admin-assignment-audit.js
+
+  post-publication-readback:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted current main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+
+      - name: Verify current stored non-Event Leadership dashboards after publication (GET only)
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_LEADERSHIP_AUDIT_SCOPE: non-event
+        run: node discord-leadership-content-audit.js
