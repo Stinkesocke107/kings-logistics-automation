@@ -425,7 +425,7 @@ async function authorizedHrCommandActors(messages){
   return authorized;
 }
 
-async function processCommands(channel, driverState, hrState) {
+async function processLegacyCommands(channel, driverState, hrState) {
   const history=await readNewCommands({
     channelId:String(channel.id),cursor:hrState.lastProcessedMessageId,
     fetchPage:before=>discord(`/channels/${channel.id}/messages?limit=100`+
@@ -468,24 +468,14 @@ async function processCommands(channel, driverState, hrState) {
   return processed;
 }
 
+// Retired channel interface: even direct calls cannot process ticket decisions.
+async function processCommands() { return 0; }
+
+// Historical review records remain intact. The ticket is now the sole
+// operational authority; no channel commands, replies, or open cases.
 async function main() {
-  const driverState = readDriverState();
-  const probationState = readJson(PROBATION_STATE_FILE, { notified: [] });
-  const hrState = readHrState();
-
-  const synced = syncReviews(driverState, probationState, hrState);
-  if (synced) writeHrState(hrState);
-
-  const channel = await resolveHrChannel();
-  const processed = await processCommands(channel, driverState, hrState);
-
-  const open = hrState.reviews.filter((review) => review.status === 'open').length;
-  const extended = hrState.reviews.filter((review) => review.status === 'extended').length;
-  const completed = hrState.reviews.filter((review) => review.status === 'completed').length;
-
-  console.log(`Kings HR Probation updated successfully. Commands processed: ${processed}.`);
-  console.log(`Reviews — Open: ${open}, Extended: ${extended}, Completed: ${completed}`);
-  console.log('Safety: No automatic personnel actions are implemented.');
+  console.log('HR probation: information-only notices; all handling takes place in HR tickets.');
+  console.log('Legacy review state preserved. No commands processed, no review records or Discord roles changed.');
 }
 
 main().catch((error) => {

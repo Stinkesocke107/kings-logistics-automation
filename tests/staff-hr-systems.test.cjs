@@ -226,3 +226,26 @@ test('Staff Management validates decrypted journal shape and refuses broken publ
   assert.throws(()=>broken.run('readJson(SUMMARY_FILE, null)'),/refusing to reset existing state/);
   assert.equal(broken.files.get(summary),'{bad');
 });
+
+test('seven-day probation notice is informational, mention-free and ticket-only', async () => {
+  const joinedAt=daysAgo(7.5);
+  const initial=JSON.stringify({version:3,initializedAt:daysAgo(20),updatedAt:daysAgo(1),notified:[]});
+  const sent=[];
+  const s=sandbox('probation.js',{files:{'data/probation-state.json':initial},fetch:async(url,options)=>{
+    if(url.includes('/vtc/64284/members'))return json({response:{members:[{user_id:456,username:'Synthetic Driver',joinDate:joinedAt}]}});
+    if(url.endsWith('/guilds/1114967437788577792/channels'))return json([{id:'10',type:0,name:'hr-leadership'}]);
+    if(url.endsWith('/channels/10/messages')&&options.method==='POST'){
+      sent.push(JSON.parse(options.body));return json({id:'123456789123456789'});
+    }
+    throw Error('Unexpected mocked route');
+  }});
+  await s.run('checkProbations()');
+  await s.run('checkProbations()');
+  assert.equal(sent.length,1);
+  assert.match(sent[0].content,/Driver Probation — 7 Days Reached/);
+  assert.match(sent[0].content,/No reply, reaction or command is required/);
+  assert.match(sent[0].content,/relevant HR ticket/);
+  assert.doesNotMatch(sent[0].content,/!probation|Review Required|Please complete/i);
+  assert.deepEqual(sent[0].allowed_mentions,{parse:[]});
+  assert.equal(JSON.parse(s.files.get('data/probation-state.json')).notified.length,1);
+});
