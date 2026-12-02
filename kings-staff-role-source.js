@@ -16,27 +16,71 @@ function normalizeRole(value){
     .replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
 }
 
+
+function validateMember(member, seen){
+  const id=member?.user?.id;
+  if(typeof id!=='string'||!ID.test(id)||seen.has(id)||
+      !Array.isArray(member.roles)||member.roles.some(r=>typeof r!=='string'||!ID.test(r))||
+      new Set(member.roles).size!==member.roles.length||
+      (member.user.bot!==undefined&&typeof member.user.bot!=='boolean')){
+    throw new Error('Kings Staff member roster contains missing or duplicate verified identities or invalid roles.');
+  }
+  seen.add(id);
+  return id;
+}
+
+// The Discord list endpoint is snowflake-cursor paginated. Never return a
+// partial roster: an apparent missing member could trigger a public departure.
+async function fetchCompleteStaffGuildMembers(fetchPage,{pageSize=1000,maxPages=20}={}){
+  if(typeof fetchPage!=='function'||!Number.isInteger(pageSize)||pageSize<1||pageSize>1000||
+      !Number.isInteger(maxPages)||maxPages<1||maxPages>20)
+    throw new Error('Invalid Staff roster pagination configuration.');
+  const result=[], seen=new Set();
+  let after=null;
+  for(let pageIndex=0;pageIndex<maxPages;pageIndex++){
+    const page=await fetchPage(after,pageSize);
+    if(!Array.isArray(page)||page.length>pageSize)
+      throw new Error('Invalid Discord Staff member page.');
+    let highest=after;
+    for(const member of page){
+      const id=validateMember(member,seen);
+      if(after!==null&&BigInt(id)<=BigInt(after))
+        throw new Error('Discord Staff member pagination cursor did not advance.');
+      if(highest===null||BigInt(id)>BigInt(highest))highest=id;
+      result.push(member);
+    }
+    if(page.length<pageSize){
+      if(!result.some(member=>!member.user.bot))
+        throw new Error('Discord Staff member roster has no verified human members.');
+      return result;
+    }
+    after=highest;
+  }
+  throw new Error('Discord Staff member pagination limit reached; refusing incomplete roster.');
+}
+
+function validateStaffGuildRoleReferences(members,roles){
+  if(!Array.isArray(members)||!Array.isArray(roles)||!members.length||!roles.length)
+    throw new Error('Kings Staff Discord role source is incomplete.');
+  const memberIds=new Set(),roleIds=new Set();
+  for(const role of roles){
+    if(typeof role?.id!=='string'||!ID.test(role.id)||roleIds.has(role.id))
+      throw new Error('Kings Staff role source contains invalid or duplicate role IDs.');
+    roleIds.add(role.id);
+  }
+  for(const member of members){
+    validateMember(member,memberIds);
+    if(member.roles.some(id=>!roleIds.has(id)))
+      throw new Error('Kings Staff member references an unknown guild role; retry complete snapshot.');
+  }
+}
+
 function currentStaffRoleSnapshot(members,roles,at=new Date()){
   if(!Array.isArray(members)||!Array.isArray(roles)||
       !(at instanceof Date)||!Number.isFinite(at.getTime())||
       !roles.length||!members.length)throw new Error('Kings Staff Discord role source is incomplete.');
-  const memberIds=new Set();
-  const active=[];
-  for(const member of members){
-    const id=String(member?.user?.id||'');
-    if(!ID.test(id)||memberIds.has(id)||!Array.isArray(member?.roles)){
-      throw new Error('Kings Staff member roster contains missing or duplicate verified identities.');
-    }
-    memberIds.add(id);
-    if(!member.user.bot)active.push(member);
-  }
-  const roleIds=new Set();
-  for(const role of roles){
-    if(!ID.test(String(role?.id||''))||roleIds.has(String(role.id))){
-      throw new Error('Kings Staff role source contains invalid or duplicate role IDs.');
-    }
-    roleIds.add(String(role.id));
-  }
+  validateStaffGuildRoleReferences(members,roles);
+  const active=members.filter(member=>!member.user.bot);
   const selected=HIERARCHY.map(label=>{
     const matched=roles.filter(r=>normalizeRole(r.name)===normalizeRole(label))
       .map(r=>({
@@ -77,4 +121,4 @@ function currentStaffRoleSnapshot(members,roles,at=new Date()){
   });
 }
 
-module.exports={HIERARCHY,normalizeRole,currentStaffRoleSnapshot};
+module.exports={HIERARCHY,normalizeRole,currentStaffRoleSnapshot,fetchCompleteStaffGuildMembers,validateStaffGuildRoleReferences};

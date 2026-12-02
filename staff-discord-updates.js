@@ -3,6 +3,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {fetchCompleteStaffGuildMembers,validateStaffGuildRoleReferences}=require('./kings-staff-role-source');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -180,24 +181,12 @@ async function discord(pathname, options = {}) {
 }
 
 async function listGuildMembers() {
-  const members = [];
-  let after = null;
-
-  for (let page = 0; page < 20; page += 1) {
-    const query = new URLSearchParams({ limit: '1000' });
-    if (after) query.set('after', after);
-
-    const batch = await discord(`/guilds/${DISCORD_GUILD_ID}/members?${query.toString()}`);
-    if (!Array.isArray(batch)) throw new Error('Discord guild member response is invalid.');
-
-    members.push(...batch);
-    if (batch.length < 1000) break;
-
-    after = batch[batch.length - 1]?.user?.id || null;
-    if (!after) throw new Error('Discord guild member pagination cursor is missing.');
-  }
-
-  return members.filter((member) => member?.user?.id && !member.user.bot);
+  const members=await fetchCompleteStaffGuildMembers((after,limit)=>{
+    const query=new URLSearchParams({limit:String(limit)});
+    if(after)query.set('after',after);
+    return discord(`/guilds/${DISCORD_GUILD_ID}/members?${query.toString()}`);
+  });
+  return members.filter(member=>!member.user.bot);
 }
 
 function memberIdentityValues(member) {
@@ -850,7 +839,10 @@ async function main() {
     throw new Error('Configured public Staff Updates channel does not belong to Kings Logistics.');
   }
 
+  validateStaffGuildRoleReferences(members,roles);
   const hierarchyRoles = resolveHierarchyRoles(roles, members);
+  if(hierarchyRoles.size!==HIERARCHY.length)
+    throw new Error('Discord Staff hierarchy snapshot is incomplete; refusing public Staff updates.');
   const roleById = new Map((roles || []).map((role) => [String(role.id), role]));
   const discordStaff = members
     .map((member) => memberStaffSnapshot(member, hierarchyRoles, roleById))
