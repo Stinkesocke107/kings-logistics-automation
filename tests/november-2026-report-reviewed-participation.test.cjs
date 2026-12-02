@@ -27,5 +27,6 @@ test('monthly report uses confirmed November evidence before live calendar count
  const s=fs.readFileSync(path.join(__dirname,'../monthly-report-v2.js'),'utf8');
  assert.ok(s.indexOf('const reviewed=reviewedNovemberParticipation(period)')<s.indexOf('const overview = readJson(CONVOY_OVERVIEW_FILE'));
  assert.ok(s.indexOf('MONTHLY_REPORT_INCOMPLETE_UTC_COVERAGE')<s.indexOf('const convoys = loadConvoyParticipation(period);',s.indexOf('async function createMonthlyReport()')));
- assert.match(s,/confirmedSlotCount \?\? 'Unavailable \/ not fully verified'/);
+ assert.match(s,/confirmedSlotCount == null/);
+ assert.match(s,/With Confirmed Kings Slot: \*\*Unavailable \/ not fully verified\*\*/);
 });

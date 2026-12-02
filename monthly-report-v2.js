@@ -329,7 +329,8 @@ function buildReport(period, statistics, activity, movement, milestones, convoys
   }
   lines.push('', '**Convoy Participation**');
   lines.push(`Convoys Participated: **${convoys.count}**`);
-  lines.push(`With Confirmed Kings Slot: **${convoys.confirmedSlotCount ?? 'Unavailable / not fully verified'}**`);
+  if (convoys.confirmedSlotCount == null) lines.push('With Confirmed Kings Slot: **Unavailable / not fully verified**');
+  else lines.push(`With Confirmed Kings Slot: **${convoys.confirmedSlotCount}**`);
   if(convoys.source==='ceo-confirmed-november-convoy-list') lines.push('*Participation confirmed by Kings leadership from the November convoy list.*');
   lines.push('', '**Milestones**');
   if (!milestones.length) lines.push('No new 50-member milestone was reached this month.');
