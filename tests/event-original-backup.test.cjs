@@ -29,7 +29,7 @@ function fixture(mode='ok'){
 test('original backup captures actual attachment bytes, authenticates and restores encrypted messages',async()=>{
  const {transport,calls}=fixture();
  const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport,now:()=>Date.parse('2026-12-02T00:00:00Z')});
- assert.deepEqual(validateBackup(data),{threads:1,messages:1,files:1,bytes:5});
+ assert.deepEqual(validateBackup(data),{threads:1,messages:1,files:1,bytes:5,mismatched:0});
  const sealed=sealBackup(data,SECRET);
  assert.doesNotMatch(JSON.stringify(sealed),/PRIVATE ORIGINAL MESSAGE|private\.png|1550619824005062101/);
  const restored=openBackup(sealed,SECRET);assert.deepEqual(restored,data);
@@ -41,8 +41,8 @@ test('original backup captures actual attachment bytes, authenticates and restor
  const bad=JSON.parse(JSON.stringify(data));bad.forums[0].threads[0].files[0].bytes=Buffer.alloc(5).toString('base64');
  assert.throws(()=>sealBackup(bad,SECRET),/unverified/);
 });
-test('refuse missing starter, changed source, invalid attachment length or unauthorized attachment host',async()=>{
- for(const mode of ['badHost','badBytes','changed','missingStarter']){
+test('refuse missing starter, changed source, unauthorized attachment host',async()=>{
+ for(const mode of ['badHost','changed','missingStarter']){
   const {transport,calls}=fixture(mode);
   await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport}),/unverified|incomplete/);
   assert.ok(calls.every(c=>!c.url.startsWith('https://evil.test')));
@@ -66,4 +66,19 @@ test('attachment transport Content-Length may differ but actual decoded bytes mu
  const oversize=async(url,opts)=>url.startsWith('https://cdn.discordapp.com')?new Response(image,{headers:{'content-length':'999999999'}}):transport(url,opts);
  await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:oversize}),e=>e.backupCode==='ATTACHMENT_BODY_LIMIT');
  await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:async()=>new Response('{}',{headers:{'content-length':'999999999'}})}),e=>e.backupCode==='API_BODY_LIMIT');
+});
+
+test('mismatched source bytes are retained only as explicitly partial evidence',async()=>{
+ const {transport}=fixture('badBytes');const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport});
+ assert.equal(data.completeOriginalBytes,false);assert.equal(data.counts.mismatched,1);
+ const f=data.forums[0].threads[0].files[0];assert.equal(f.declaredSize,5);assert.equal(f.size,1);assert.equal(f.originalSizeMatches,false);
+ assert.deepEqual(openBackup(sealBackup(data,SECRET),SECRET),data);
+ assert.throws(()=>sealBackup({...data,completeOriginalBytes:true},SECRET),/unverified/);
+ f.originalSizeMatches=true;assert.throws(()=>sealBackup(data,SECRET),/unverified/);
+});
+test('legacy v1 full archives remain readable',async()=>{
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:fixture().transport});
+ data.version=1;delete data.completeOriginalBytes;delete data.counts.mismatched;
+ for(const row of data.forums[0].threads)for(const f of row.files){delete f.declaredSize;delete f.originalSizeMatches;}
+ assert.deepEqual(openBackup(sealBackup(data,SECRET),SECRET),data);
 });
