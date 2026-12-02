@@ -114,3 +114,21 @@ test('publisher refuses foreign owner, changed original and failed stored readba
  }}),/unverified/);
  assert.equal(g.writes(),0);
 });
+
+test('owner October correction adds 22 exactly once, retains November, and keeps unknown platform allocation honest',async()=>{
+ const now=Date.parse('2026-12-02T08:00:00Z'),f=publishFixture();
+ await publishConfirmed({...f,document:confirmedDoc,report:publishedReport,now});
+ const doc={version:1,months:[{key:'2026-10',total:36,kings:1,external:35,authority:'ceo-confirmed-participation',platformBreakdown:null,previousConfirmedBaseline:{total:14,kings:1,external:13}},...confirmedDoc.months]};
+ const args={...f,document:doc,report:publishedReport,now};
+ const first=await publishConfirmed(args);
+ assert.deepEqual(first.total,{total:439,kings:16,external:423});
+ const read=await discover(f.get);
+ assert.deepEqual(read.panel.years['2026'],{total:296,kings:13,external:283});
+ assert.equal(read.panel.months['2026']['2026-10'].total,36);
+ assert.equal(read.panel.months['2026']['2026-11'].total,22);
+ assert.deepEqual(read.panel.platforms,{TruckersMP:395,Unverified:44});
+ const second=await publishConfirmed(args);
+ assert.equal(second.unchanged,true);assert.equal(f.writes(),2);
+ const wrong={...doc,months:[{...doc.months[0],previousConfirmedBaseline:{total:29,kings:1,external:28},total:51,external:50}]};
+ assert.throws(()=>confirmedMonthPreview(read.panel,wrong,now),/unverified/);
+});
