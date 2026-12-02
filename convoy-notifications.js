@@ -124,12 +124,16 @@ function capacityPreReviewLines(report,item) {
   const lines=[
     '📊 **Capacity pre-review (UTC+0; unapproved source claims only)**',
     '**'+review.utcDay+':** '+review.dailySourceClaims+'/'+review.dailyLimit+
-      ' combined · '+review.dailyClaimHeadroom+' possible daily headroom by arithmetic only.',
+      ' combined · '+(review.dailyArithmeticComplete
+        ? review.dailyClaimHeadroom+' possible daily headroom by arithmetic only.'
+        : 'Daily headroom UNVERIFIED — check original records.'),
     review.monthlyLimit===null
       ? '**'+review.utcMonth+' Kings:** '+review.monthlySourceClaims+' claims · no Kings monthly cap.'
       : '**'+review.utcMonth+' '+(review.eventType==='Partner Convoy'?'Partner':'External')+
         ':** '+review.monthlySourceClaims+'/'+review.monthlyLimit+
-        ' · '+review.monthlyClaimHeadroom+' possible monthly headroom by arithmetic only.'
+        ' · '+(review.monthlyArithmeticComplete
+          ? review.monthlyClaimHeadroom+' possible monthly headroom by arithmetic only.'
+          : 'Monthly headroom UNVERIFIED — check original records.')
   ];
   if(review.reasonCodes.length)lines.push(
     '⚠️ **Staff review required:** '+review.reasonCodes.join(', ').replaceAll('_',' ').toLowerCase()+'.'
