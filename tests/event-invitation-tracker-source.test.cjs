@@ -533,3 +533,26 @@ test('invalid archived Discord cursor fails closed before reading private Invita
   }),e=>e.sourceReason==='ARCHIVE_PAGE_INCOMPLETE');
   assert.ok(!calls.some(url=>url.includes('/messages?')));
 });
+
+test('Private invitation repair links are bounded, source-matched and excluded from aggregate observation',()=>{
+  const {trustedInvitationRepairQueue,renderInvitationRepairQueue}=require('../event-invitation-tracker-source');
+  const f=fixture();
+  let queue;
+  const observation=summarizeTracker({...f,onPrivateReview:value=>{queue=value;}});
+  assert.equal(trustedInvitationRepairQueue(queue,observation,NOW),queue);
+  assert.deepEqual(queue.eventLinksMissing,[{threadId:B,messageId:B}]);
+  assert.deepEqual(queue.malformedReplies,[{threadId:A,messageId:'555555555555555554'}]);
+  const state={invitationSourceObservation:observation,invitationRepairQueue:queue};
+  const text=renderInvitationRepairQueue(state,NOW);
+  assert.ok(text.includes('https://discord.com/channels/'+GUILD+'/'+B+'/'+B));
+  assert.ok(text.includes('https://discord.com/channels/'+GUILD+'/'+A+'/555555555555555554'));
+  assert.doesNotMatch(JSON.stringify(observation),/888888888888888888|555555555555555554/);
+  assert.doesNotMatch(JSON.stringify(queue),/irrelevant conversation|First VTC/);
+  assert.equal(trustedInvitationRepairQueue({...queue,observedAt:'2026-01-01T00:00:00Z'},observation,NOW),null);
+  assert.match(renderInvitationRepairQueue(state,NOW+37*3600000),/unavailable/);
+  const {encryptEventState,decryptEventState}=require('../event-leadership-state');
+  const encrypted=encryptEventState({version:1,lastSnapshot:null,changeLog:[],
+    publishedDailyKeys:[],publishedWeeklyKeys:[],publishedMonthlyKeys:[],weeklyReports:[],monthlyReports:[],...state},'x'.repeat(32));
+  assert.doesNotMatch(JSON.stringify(encrypted),/888888888888888888|555555555555555554/);
+  assert.deepEqual(decryptEventState(encrypted,'x'.repeat(32)).invitationRepairQueue,queue);
+});
