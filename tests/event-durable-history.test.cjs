@@ -89,3 +89,17 @@ test('Closed period dashboard is fresh, independent of publication keys and encr
   assert.deepEqual(decryptEventState(sealed,'x'.repeat(32)),state);
   assert.throws(()=>encryptEventState({...state,durableEventHistory:{...ledger,attendanceVerified:true}},'x'.repeat(32)),/unverified/);
 });
+
+test('Cleanup preview never grants deletion, even when archived past records match stored copies',()=>{
+  const {cleanupPreview}=require('../event-durable-history');
+  const a=row(1,'2026-11-11'),b=row(2,'2026-11-12','Scheduled'),c=row(3,'2026-12-01');
+  const {report,overview}=source([a,b,c]);
+  for(const thread of report.threads)thread.archived=true;
+  const ledger=mergeHistory(null,report,overview,NOW);
+  const preview=cleanupPreview(ledger,report,NOW);
+  assert.deepEqual(preview,{candidates:1,unresolved:1,deletionAuthorized:false,
+    fullOriginalBackupVerified:false,sourceClaimsOnly:true});
+  report.threads[0].locked=true;
+  assert.equal(cleanupPreview(ledger,report,NOW).candidates,0);
+  assert.throws(()=>cleanupPreview(ledger,report,NOW+3600000),/unverified/);
+});
