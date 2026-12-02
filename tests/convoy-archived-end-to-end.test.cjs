@@ -4,7 +4,7 @@ const {test}=require('node:test');
 const {sandbox}=require('./sandbox.cjs');
 
 const guild='1114967437788577792',forum='1550619824005062697';
-const threadId='101',eventId='36859',driverRole='400',channelId='500';
+const threadId='1550619824005062101',eventId='36859',driverRole='400',channelId='500';
 const eventTeamRole='1114967608920395866';
 const j=x=>new Response(JSON.stringify(x));
 function harness({locked=false,noImage=false,approved=true,cancelled=false}={}){
@@ -26,10 +26,10 @@ function harness({locked=false,noImage=false,approved=true,cancelled=false}={}){
    'Meeting Point: Berlin'
   ].join('\n'),
   attachments:noImage?[]:[{id:'501',filename:'kings-slot.png',content_type:'image/png',
-   url:'https://cdn.discordapp.com/attachments/101/501/kings-slot.png'}]
+   url:'https://cdn.discordapp.com/attachments/1550619824005062101/501/kings-slot.png'}]
  };
  const messages=[starter,{
-  id:'102',author:{id:'staff'},member:{roles:approved?[eventTeamRole]:[]},
+  id:'1550619824005062102',author:{id:'staff'},member:{roles:approved?[eventTeamRole]:[]},
   timestamp:new Date(now-10000).toISOString(),content:'Approved'
  }];
  let tmpEvent={id:Number(eventId),name:'SHL Partner Convoy',meetup_at:meetup,start_at:start,
@@ -49,7 +49,7 @@ function harness({locked=false,noImage=false,approved=true,cancelled=false}={}){
   if(pathname.endsWith('/guilds/'+guild+'/members/staff'))return j({roles:[]});
   if(pathname.endsWith('/events/'+eventId))return j({response:tmpEvent});
   if(pathname.endsWith('/channels/'+threadId))return j(thread);
-  const match=pathname.match(/\/channels\/(101|500)\/messages(?:\/(\d+))?$/);
+  const match=pathname.match(/\/channels\/(1550619824005062101|500)\/messages(?:\/(\d+))?$/);
   if(match){
    const list=match[1]===threadId?messages:reminders;
    if(method==='GET')return j(match[2] ? (list.find(m=>m.id===match[2])||{}) : [...list].reverse());
@@ -89,7 +89,7 @@ test('ARCHIVED staff-approved future SHL is finalized read-only then receives ON
  assert.equal(item.discordStatusSync.action,'skipped');
  assert.equal(item.forumTagSync.action,'skipped');
  assert.equal(h.thread.thread_metadata.archived,true);
- assert.equal(h.operations.some(x=>/PATCH .*\/channels\/101|POST .*\/channels\/101/.test(x)),false);
+ assert.equal(h.operations.some(x=>/PATCH .*\/channels\/1550619824005062101|POST .*\/channels\/1550619824005062101/.test(x)),false);
  await h.stage('convoy-driver-reminders.js');
  assert.equal(h.reminders.length,1);
  assert.match(h.reminders[0].content,/Kings Driver Convoy Reminder — 1 Hour/);
