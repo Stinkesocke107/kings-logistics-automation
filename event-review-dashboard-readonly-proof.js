@@ -8,6 +8,7 @@ const {decryptEventState}=require('./event-leadership-state');
 const {renderReviewSummary}=require('./event-operations-manual-review-state');
 const {renderInvitationDashboardSource,trustedInvitationObservation}=require('./event-invitation-tracker-source');
 const {trustedEventObservation}=require('./event-leadership-observation');
+const {periodDashboard}=require('./event-durable-history');
 const ROOT=__dirname;
 const EVENT=path.join(ROOT,'data/event-leadership-report-state.json');
 const DASH=path.join(ROOT,'data/leadership-dashboard-state.json');
@@ -24,7 +25,7 @@ const SAFE_REASONS=new Set([
   'FRESH_EVENT_SOURCE_UNVERIFIED','FRESH_INVITATION_SOURCE_UNVERIFIED',
   'DASHBOARD_POINTER_UNVERIFIED','DISCORD_GET_UNVERIFIED',
   'BOT_OR_MESSAGE_UNVERIFIED','STAFF_FIELD_MISMATCH',
-  'INVITATION_FIELD_MISMATCH','UNVERIFIED'
+  'INVITATION_FIELD_MISMATCH','PERIOD_FIELD_MISMATCH','UNVERIFIED'
 ]);
 function fail(reason='UNVERIFIED'){
   const error=Error('Kings private Event dashboard delivery unverified');
@@ -99,6 +100,17 @@ async function run({env=process.env,read=fs.readFileSync,
      invitation[0].value!==renderInvitationDashboardSource(
        privateState.invitationSourceObservation,nowMs))
     fail('INVITATION_FIELD_MISMATCH');
+  if(privateState.durableEventHistory){
+    const periods=periodDashboard(privateState,nowMs);
+    const unavailable='Current period source unavailable or stale.';
+    for(const [name,value] of [
+      ['🟣 Last Completed Week',periods?.week||unavailable],
+      ['👑 Last Completed Month',periods?.month||unavailable]
+    ]){
+      const fields=message.embeds[0].fields.filter(x=>x?.name===name);
+      if(fields.length!==1||fields[0].value!==value)fail('PERIOD_FIELD_MISMATCH');
+    }
+  }
   return Object.freeze({status:'VERIFIED',readOnlyDiscord:true,
     encryptedSource:true,staffCommandsExecuted:0,discordWrites:0,
     originalStaffApprovalsVerified:false,bookingsCreated:0});
