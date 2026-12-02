@@ -382,7 +382,6 @@ jobs:
       DISCORD_WRITE_MODE: 'false'
       CONVOY_FINALIZE_WRITE_MODE: 'false'
       KINGS_VTC_NAME: 'Kings Logistics'
-      KINGS_API_HEALTH_DIR: ${{ runner.temp }}/convoy-statistics-api-health
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -408,6 +407,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_API_HEALTH_DIR: ${{ runner.temp }}/convoy-statistics-api-health
         run: |
           set -euo pipefail
           unset GITHUB_STEP_SUMMARY
