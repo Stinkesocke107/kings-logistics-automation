@@ -16,6 +16,21 @@ on:
         required: false
         default: false
         type: boolean
+      bounded_batch:
+        description: 'Apply one reviewed batch (maximum five removals); re-run manually for remainder.'
+        required: false
+        default: false
+        type: boolean
+      approved_additions:
+        description: 'Maximum total pending additions reviewed for this plan.'
+        required: false
+        default: 0
+        type: number
+      approved_removals:
+        description: 'Maximum total pending removals reviewed for this plan.'
+        required: false
+        default: 0
+        type: number
 
   push:
     branches: [main]
@@ -84,6 +99,10 @@ jobs:
           DISCORD_GUILD_ID: '1114967437788577792'
           DRIVER_LOYALTY_REGISTER_CHANNEL_ID: '1572736232969084948'
           DRIVER_LOYALTY_ROLE_MODE: dry-run
+          DRIVER_LOYALTY_BATCH_PREFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.bounded_batch == true && 'confirmed' || '' }}
+          DRIVER_LOYALTY_ROLE_REMOVALS_CONFIRMATION: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_role_removals == true && 'confirmed' || '' }}
+          DRIVER_LOYALTY_APPROVED_ADDITIONS: ${{ inputs.approved_additions }}
+          DRIVER_LOYALTY_APPROVED_REMOVALS: ${{ inputs.approved_removals }}
         run: node driver-loyalty-roles.js
 
       - name: Sync Driver Loyalty Discord roles
@@ -94,6 +113,9 @@ jobs:
           DISCORD_GUILD_ID: '1114967437788577792'
           DRIVER_LOYALTY_REGISTER_CHANNEL_ID: '1572736232969084948'
           DRIVER_LOYALTY_ROLE_MODE: ${{ steps.loyalty_mode.outputs.mode }}
+          DRIVER_LOYALTY_BATCH_APPROVAL: ${{ github.event_name == 'workflow_dispatch' && inputs.role_sync_mode == 'live' && inputs.bounded_batch == true && 'confirmed' || '' }}
+          DRIVER_LOYALTY_APPROVED_ADDITIONS: ${{ inputs.approved_additions }}
+          DRIVER_LOYALTY_APPROVED_REMOVALS: ${{ inputs.approved_removals }}
           DRIVER_LOYALTY_ROLE_REMOVALS_CONFIRMATION: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_role_removals == true && 'confirmed' || '' }}
         run: node driver-loyalty-roles.js
 
@@ -144,6 +166,8 @@ jobs:
           console.log(`- Joining-date authority: **${s.source}**`);
           console.log(`- Role additions / removals: **${s.roleAdditions} / ${s.roleRemovals}**`);
           console.log(`- Last recorded plan: **${s.planStatus || 'LEGACY / NOT RECORDED'}**`);
+          console.log(`- Verified applied additions / removals: **${s.verifiedAppliedRoleAdditions ?? 'unknown'} / ${s.verifiedAppliedRoleRemovals ?? 'unknown'}**`);
+          console.log(`- Remaining additions / removals: **${s.remainingRoleAdditions ?? 'unknown'} / ${s.remainingRoleRemovals ?? 'unknown'}**`);
           console.log(`- Last recorded preview: **${s.updatedAt || 'unknown'}**`);
           NODE
           fi
