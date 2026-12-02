@@ -39,6 +39,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  overview-repair:
+    # Scoped deployment: no notifications, reminders, thread changes or new posts.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[overview-live]')
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      DISCORD_GUILD_ID: '1114967437788577792'
+      DISCORD_CONVOY_FORUM_ID: '1550619824005062697'
+      DISCORD_CONVOY_OVERVIEW_CHANNEL_ID: '1550619865805754378'
+      DISCORD_WRITE_MODE: 'false'
+      CONVOY_FINALIZE_WRITE_MODE: 'false'
+      CONVOY_OVERVIEW_EXISTING_ONLY: 'true'
+      KINGS_VTC_NAME: 'Kings Logistics'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Reconcile fresh original sources without Discord writes
+        run: |
+          set -euo pipefail
+          unset GITHUB_STEP_SUMMARY
+          for script in convoy-checker.js convoy-truckersmp-sync.js convoy-finalize.js convoy-completeness.js convoy-overview.js; do
+            if ! node "$script" >/dev/null 2>&1; then
+              echo "CONVOY_OVERVIEW_REPAIR_SOURCE_FAILED $script"
+              exit 1
+            fi
+          done
+      - name: Update only the existing Convoy Overview and verify stored content
+        run: node convoy-overview-discord.js
+
   check-convoys:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
