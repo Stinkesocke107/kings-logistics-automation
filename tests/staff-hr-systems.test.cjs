@@ -56,7 +56,7 @@ test('Probation baseline stores only keyed memberships and sends no historical r
   const s = sandbox('probation.js', {
     fetch: async url => {
       if (url.includes('/vtc/64284/members')) {
-        return json({ response: { members: [{ user_id: 123, username: 'Baseline Driver', joinDate: joinedAt }] } });
+        return json({ error:false, response: { members: [{ user_id: 123, username: 'Baseline Driver', joinDate: joinedAt }] } });
       }
       throw new Error(`Unexpected URL ${url}`);
     }
@@ -88,7 +88,7 @@ test('Failed Probation Discord reminder is retried because it is never persisted
     files: { 'data/probation-state.json': initial },
     fetch: async (url, options) => {
       if (url.includes('/vtc/64284/members')) {
-        return json({ response: { members: [{ user_id: 456, username: 'Retry Driver', joinDate: joinedAt }] } });
+        return json({ error:false, response: { members: [{ user_id: 456, username: 'Retry Driver', joinDate: joinedAt }] } });
       }
       if (url.endsWith('/guilds/1114967437788577792/channels')) {
         return json([{ id:'900000000000000010', type:0, name:'hr-leadership' }]);
@@ -232,7 +232,7 @@ test('seven-day probation notice is informational, mention-free and ticket-only'
   const initial=JSON.stringify({version:3,initializedAt:daysAgo(20),updatedAt:daysAgo(1),notified:[]});
   const sent=[];
   const s=sandbox('probation.js',{files:{'data/probation-state.json':initial},fetch:async(url,options)=>{
-    if(url.includes('/vtc/64284/members'))return json({response:{members:[{user_id:456,username:'Synthetic Driver',joinDate:joinedAt}]}});
+    if(url.includes('/vtc/64284/members'))return json({error:false,response:{members:[{user_id:456,username:'Synthetic Driver',joinDate:joinedAt}]}});
     if(url.endsWith('/guilds/1114967437788577792/channels'))return json([{id:'900000000000000010',type:0,name:'hr-leadership'}]);
     if(url.endsWith('/channels/900000000000000010/messages')&&options.method==='POST'){
       sent.push(JSON.parse(options.body));return json({id:'123456789123456789'});
@@ -242,7 +242,7 @@ test('seven-day probation notice is informational, mention-free and ticket-only'
   await s.run('checkProbations()');
   await s.run('checkProbations()');
   assert.equal(sent.length,1);
-  assert.match(sent[0].content,/Driver Probation — 7 Days Reached/);
+  assert.match(sent[0].content,/Driver Probation — 7 Days Reached in TruckersMP VTC/);
   assert.match(sent[0].content,/No reply, reaction or command is required/);
   assert.match(sent[0].content,/relevant HR ticket/);
   assert.doesNotMatch(sent[0].content,/!probation|Review Required|Please complete/i);

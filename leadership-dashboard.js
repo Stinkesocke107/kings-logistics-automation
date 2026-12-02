@@ -3,6 +3,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {parseVtcJoinDate}=require('./kings-vtc-register-contract');
 const { syncEmbedMessage } = require('./leadership-message-sync');
 const {decryptEventState}=require('./event-leadership-state');
 const {trustedEventObservation,renderEventRepairQueue}=require('./event-leadership-observation');
@@ -257,10 +258,14 @@ function buildHr(data, now = Date.now()) {
   const start = now - DAY_MS;
   const drivers = (data.driver.drivers || []).filter((d) => d.current);
   const leaves = data.loa.leaves || [];
-  const first7 = drivers.filter((d) => {
-    const days = ageDays(d.joinDate || d.firstObservedAt, now);
-    return days !== null && days < 7;
+  // A first observation or an invalid/future VTC date is not a join date.
+  // Keep the VTC advisory metric distinct from the HR ticket's real start.
+  const vtcDates = drivers.map(d => {
+    try { return parseVtcJoinDate(d.joinDate,new Date(now)).getTime(); }
+    catch { return null; }
   });
+  const first7 = vtcDates.filter(t => t!==null && now-t<7*DAY_MS);
+  const unknownVtcDates = vtcDates.filter(t=>t===null).length;
   const hrReviews = drivers.filter((d) => d.activityLevel === 'HR Review');
   const activeLoa = leaves.filter((l) => leaveStatus(l, now) === 'active');
   const scheduledLoa = leaves.filter((l) => leaveStatus(l, now) === 'scheduled');
@@ -274,10 +279,10 @@ function buildHr(data, now = Date.now()) {
     : 'Verified Kings Driver registration **Unavailable / stale**. Do not infer a joining date or treat missing data as zero. Consult the private Driver Leadership register queue.';
   return {
     title: '👥 Kings HR Leadership Dashboard',
-    description: 'One fixed HR dashboard. Information only — all HR and personnel decisions remain human. Probation handling takes place exclusively in the relevant HR ticket; no reply, reaction or command is required here.',
+    description: 'One fixed HR dashboard. Information only — all HR and personnel decisions remain human. Probation handling takes place exclusively in the relevant HR ticket; no reply, reaction or command is required here. VTC dates are not original Kings dates or confirmed probation starts.',
     color: KINGS_BLUE,
     fields: [
-      field('🔵 VTC Driver & HR Overview', `VTC Drivers **${drivers.length}** • First 7d **${first7.length}** • 30d HR Reviews **${hrReviews.length}** • LOA active/scheduled **${activeLoa.length}/${scheduledLoa.length}**`),
+      field('🔵 VTC Driver & HR Overview', `VTC Drivers **${drivers.length}** • First 7d (VTC date only) **${first7.length}** • VTC join date unavailable **${unknownVtcDates}** • 30d HR Reviews **${hrReviews.length}** • LOA active/scheduled **${activeLoa.length}/${scheduledLoa.length}**`),
       field('🎯 Next HR Review', 'HR-flagged Drivers **'+
         hrReviews.length+'** • Driver registration **'+
         ((register.status==='complete'||register.status==='incomplete')?
