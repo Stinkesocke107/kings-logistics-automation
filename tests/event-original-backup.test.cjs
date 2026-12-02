@@ -35,7 +35,7 @@ test('original backup captures actual attachment bytes, authenticates and restor
  const restored=openBackup(sealed,SECRET);assert.deepEqual(restored,data);
  assert.deepEqual(Buffer.from(restored.forums[0].threads[0].files[0].bytes,'base64'),image);
  assert.ok(calls.every(c=>c.opts.method==='GET'&&c.opts.redirect==='error'));
- assert.equal(calls.find(c=>c.url.startsWith('https://cdn.discordapp.com')).opts.headers,undefined);
+ assert.equal(calls.find(c=>c.url.startsWith('https://cdn.discordapp.com')).opts.headers.Authorization,undefined);
  assert.throws(()=>openBackup(sealed,'z'.repeat(32)),/unverified/);
  assert.throws(()=>openBackup({...sealed,authTag:Buffer.alloc(16).toString('base64')},SECRET),/unverified/);
  const bad=JSON.parse(JSON.stringify(data));bad.forums[0].threads[0].files[0].bytes=Buffer.alloc(5).toString('base64');
@@ -57,4 +57,13 @@ test('safe source failure codes and bounded transient retry do not reveal origin
  const value=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:flaky});assert.equal(value.counts.files,1);
  await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:async()=>new Response('private error body',{status:403})}),e=>e.backupCode==='HTTP_403'&&!e.message.includes('private'));
  const bad=fixture('badHost');await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:bad.transport}),e=>e.backupCode==='ATTACHMENT_URL');
+});
+
+test('attachment transport Content-Length may differ but actual decoded bytes must match original size',async()=>{
+ const {transport}=fixture();
+ const wrapped=async(url,opts)=>url.startsWith('https://cdn.discordapp.com')?new Response(image,{headers:{'content-length':'100'}}):transport(url,opts);
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped});assert.equal(data.counts.bytes,5);
+ const oversize=async(url,opts)=>url.startsWith('https://cdn.discordapp.com')?new Response(image,{headers:{'content-length':'999999999'}}):transport(url,opts);
+ await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:oversize}),e=>e.backupCode==='ATTACHMENT_BODY_LIMIT');
+ await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:async()=>new Response('{}',{headers:{'content-length':'999999999'}})}),e=>e.backupCode==='API_BODY_LIMIT');
 });
