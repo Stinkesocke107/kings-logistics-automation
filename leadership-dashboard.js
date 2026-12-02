@@ -7,7 +7,7 @@ const { syncEmbedMessage } = require('./leadership-message-sync');
 const {decryptEventState}=require('./event-leadership-state');
 const {trustedEventObservation,renderEventRepairQueue}=require('./event-leadership-observation');
 const {periodDashboard}=require('./event-durable-history');
-const {trustedInvitationObservation,renderInvitationDashboardSource}=require('./event-invitation-tracker-source');
+const {trustedInvitationObservation,renderInvitationDashboardSource,renderInvitationRepairQueue}=require('./event-invitation-tracker-source');
 const {observeOperations,renderOperationsReview,operationsWorklist,renderOperationsWorklist,WORK_LABELS}=require('./event-operations-staff-triage');
 const {reviewSummary,renderReviewSummary,renderPrivateReviewTokens}=require('./event-operations-manual-review-state');
 const {renderReviewAgenda,CODES}=require('./event-history-review-agenda');
@@ -400,6 +400,7 @@ function buildEvent(data, now = Date.now()) {
         observed?renderReviewAgenda(observed.reviewAgenda):
           'Unavailable — a fresh reconciled Event source is required.'),
       field('✉️ Invitation Tracker — Source Review',invitationLine),
+      ...(state.invitationRepairQueue?[field('🔧 Invitation Records to Fix',renderInvitationRepairQueue(state,now))]:[]),
       compactField('🟣 Last Completed Week', periods?.week || (state.durableEventHistory ? 'Current period source unavailable or stale.' : w ? fmtKey(w.key)+'\nTracked **'+w.realConvoys+'** · Scheduled **'+w.scheduled+'** · Ready **'+w.ready+'** · Needs info **'+w.needsInfo+'** · Changes **'+w.changes+'**' : 'No verified weekly report yet.')),
       compactField('👑 Last Completed Month', periods?.month || (state.durableEventHistory ? 'Current period source unavailable or stale.' : m ? fmtKey(m.key)+'\nCounted **'+m.counted+'** · Completed **'+m.completed+'** · Cancelled **'+m.cancelled+'** · Scheduled **'+m.scheduled+'** · Needs info **'+m.needsInfo+'**' : 'No verified monthly report yet.'))
     ],
