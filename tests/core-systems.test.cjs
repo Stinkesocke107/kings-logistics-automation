@@ -119,10 +119,10 @@ for (const mode of ['empty-servers','all-server-failures','discord-failure','suc
   test(`tracker→Discord→snapshot: ${mode}`, async () => {
     const prior='{"discordMessageId":"123","updatedAt":"2020-01-01","online":7}';
     const s=sandbox('tracker.js',{env:{DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/123/fake'},files:{'data/live-tracker-snapshot.json':prior},fetch:async url=>{
-      if(url.includes('/members')) return json({response:{members:[{id:1}]}});
+      if(url.includes('/members')) return json({error:false,response:{members:[{id:1,user_id:123}]}});
       if(url.includes('locations_')) return json([]);
-      if(url.endsWith('/servers')) return json({response:mode==='empty-servers'?[]:[{name:'Simulation 1',online:true,mapid:1,game:'ETS2'}]});
-      if(url.includes('ets2map.com')) return mode==='all-server-failures'?new Response('unavailable',{status:403}):json({Success:true,Data:[]});
+      if(url.endsWith('/servers')) return json({error:false,response:mode==='empty-servers'?[]:[{name:'Simulation 1',online:true,mapid:1,game:'ETS2',players:1}]});
+      if(url.includes('ets2map.com')) return mode==='all-server-failures'?new Response('unavailable',{status:403}):json({Success:true,Data:[{MpId:987,VtcId:0,Name:'Other'}]});
       if(url.includes('discord.com')) return mode==='discord-failure'?new Response('forbidden',{status:403}):json({id:'123'});
       throw new Error(`Unexpected URL ${url}`);
     }});
@@ -144,13 +144,13 @@ test('Live Tracker rejects partial server coverage instead of publishing a false
     env:{DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/123/fake'},
     files:{'data/live-tracker-snapshot.json':prior},
     fetch:async url=>{
-      if(url.includes('/vtc/') && url.endsWith('/members'))return json({response:{members:[{id:1}]}});
+      if(url.includes('/vtc/') && url.endsWith('/members'))return json({error:false,response:{members:[{id:1,user_id:123}]}});
       if(url.includes('locations_'))return json([]);
-      if(url.endsWith('/servers'))return json({response:[
-        {name:'Simulation 1',online:true,mapid:1,game:'ETS2'},
-        {name:'Simulation 2',online:true,mapid:2,game:'ETS2'}
+      if(url.endsWith('/servers'))return json({error:false,response:[
+        {name:'Simulation 1',online:true,mapid:1,game:'ETS2',players:1},
+        {name:'Simulation 2',online:true,mapid:2,game:'ETS2',players:1}
       ]});
-      if(url.includes('ets2map.com') && url.includes('server=1'))return json({Success:true,Data:[]});
+      if(url.includes('ets2map.com') && url.includes('server=1'))return json({Success:true,Data:[{MpId:987,VtcId:0,Name:'Other'}]});
       if(url.includes('ets2map.com') && url.includes('server=2'))return new Response('unavailable',{status:403});
       if(url.includes('discord.com'))throw Error('No Discord write allowed for incomplete server coverage');
       throw Error('Unexpected request '+url);
@@ -167,12 +167,12 @@ test('Kings Tracker stops on the first failed server and saves no partial snapsh
     env:{DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/123/fake'},
     files:{'data/live-tracker-snapshot.json':prior},
     fetch:async (url,options)=>{
-      if(url.includes('/members'))return json({response:{members:[{id:1}]}});
+      if(url.includes('/members'))return json({error:false,response:{members:[{id:1,user_id:123}]}});
       if(url.includes('locations_'))return json([]);
-      if(url.endsWith('/servers'))return json({response:[
-        {name:'Simulation 1',online:true,mapid:1,game:'ETS2'},
-        {name:'Simulation 2',online:true,mapid:2,game:'ETS2'},
-        {name:'Simulation 3',online:true,mapid:3,game:'ETS2'}
+      if(url.endsWith('/servers'))return json({error:false,response:[
+        {name:'Simulation 1',online:true,mapid:1,game:'ETS2',players:1},
+        {name:'Simulation 2',online:true,mapid:2,game:'ETS2',players:1},
+        {name:'Simulation 3',online:true,mapid:3,game:'ETS2',players:1}
       ]});
       if(url.includes('tracker.ets2map.com'))return new Response('Unavailable',{status:503});
       if(url.includes('discord.com'))throw Error('No Discord write should happen during failed map coverage');
