@@ -110,5 +110,12 @@
       "firstAlertedAt": "2026-12-02T04:52:28.569Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:event-operations-discord-review.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T05:17:08.728Z",
+      "system": "Event Operations Discord Staff Review",
+      "message": "Event Operations Discord Staff Review latest completed run ended with failure."
+    }
+  }
 }
