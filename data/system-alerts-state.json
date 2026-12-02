@@ -88,17 +88,6 @@
       },
       "firstAlertedAt": "2026-11-27T18:05:42.214Z"
     },
-    "stale-data:data/driver-loyalty-roles-summary.json": {
-      "severity": "warning",
-      "system": "Driver Loyalty register data",
-      "message": "Driver Loyalty register data is stale or has no valid updatedAt timestamp.",
-      "details": {
-        "updatedAt": "2026-11-28T17:38:23.246Z",
-        "ageMinutes": 4994,
-        "maxAgeMinutes": 2400
-      },
-      "firstAlertedAt": "2026-12-02T04:52:28.569Z"
-    },
     "workflow-failed:driver-achievements.yml": {
       "severity": "warning",
       "system": "Driver Achievements",
@@ -106,16 +95,6 @@
       "details": {
         "runId": 46529609913,
         "completedAt": "2026-11-30T22:42:03Z"
-      },
-      "firstAlertedAt": "2026-12-02T04:52:28.569Z"
-    },
-    "workflow-failed:system-monitoring.yml": {
-      "severity": "warning",
-      "system": "System Monitoring",
-      "message": "System Monitoring latest completed run ended with cancelled.",
-      "details": {
-        "runId": 46812880888,
-        "completedAt": "2026-12-02T04:51:54Z"
       },
       "firstAlertedAt": "2026-12-02T04:52:28.569Z"
     },
