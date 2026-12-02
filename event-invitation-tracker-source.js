@@ -117,7 +117,7 @@ function approvedTags(forum,tagIds=null){
       .map(tag=>[tag.id,tag.label])):new Map();
   return {knownTags,guideTagIds,tagSchemaVerified};
 }
-function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowMs=Date.now(),tagIds=null}={}){
+function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowMs=Date.now(),tagIds=null,onPrivateReview=null}={}){
   if(!Number.isSafeInteger(nowMs)||nowMs<1||
     forum?.id!==FORUM||forum?.guild_id!==GUILD||Number(forum?.type)!==15||
     !Array.isArray(forum.available_tags)||!Array.isArray(threads)||
@@ -134,6 +134,10 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
       !x.testThread&&x.eventId).map(x=>String(x.eventId))):new Set();
   const count=Object.fromEntries(FIELD_NAMES.map(k=>[k,0]));
   const seenThreads=new Set(),seenEvents=new Set();
+  const pointers={eventLinksMissing:[],malformedReplies:[]};
+  const remember=(kind,threadId,messageId)=>{
+    if(pointers[kind].length<5)pointers[kind].push({threadId:String(threadId),messageId:String(messageId)});
+  };
   for(const thread of threads){
     if(!ID.test(String(thread?.id||''))||
       String(thread.parent_id)!==FORUM||
@@ -173,7 +177,10 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
       if(seenEvents.has(eventId))count.duplicateConvoyEvents++;
       seenEvents.add(eventId);
       if(centerIds.has(eventId))count.linkedToCenter++;
-    } else count.eventLinksMissing++;
+    } else {
+      count.eventLinksMissing++;
+      remember('eventLinksMissing',thread.id,source.id);
+    }
     const seenVtcs=new Set();
     for(const message of messages){
       if(String(message.id)===String(source.id)||message.author?.bot===true)continue;
@@ -182,10 +189,10 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
       // invitation reply. Flag it for human review, never count an RSVP.
       if(!ID.test(String(message.author?.id||''))||
          message.webhook_id!=null){
-        count.malformedReplies++;continue;
+        count.malformedReplies++;remember('malformedReplies',thread.id,message.id);continue;
       }
       const entry=readEntry(message.content||'');
-      if(!entry){count.malformedReplies++;continue;}
+      if(!entry){count.malformedReplies++;remember('malformedReplies',thread.id,message.id);continue;}
       if(seenVtcs.has(entry.vtcId)){count.duplicateVtcReplies++;continue;}
       seenVtcs.add(entry.vtcId);
       count.invitedVtcs++;
@@ -203,6 +210,7 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
     ...count
   });
   if(!trustedInvitationObservation(result,nowMs))refuse();
+  if(typeof onPrivateReview==='function')onPrivateReview({version:1,observedAt:result.observedAt,...pointers});
   return result;
 }
 function trustedInvitationObservation(x,nowMs=Date.now()){
@@ -289,7 +297,7 @@ function createDiscordReader({token,transport=fetch}={}){
   return {get};
 }
 async function readInvitationTracker({token,transport=fetch,
-  centerReport=null,nowMs=Date.now(),tagIds=null}={}){
+  centerReport=null,nowMs=Date.now(),tagIds=null,onPrivateReview=null}={}){
   const {get}=createDiscordReader({token,transport});
   const forum=await get('/channels/'+FORUM);
   if(forum?.id!==FORUM||forum?.guild_id!==GUILD||Number(forum?.type)!==15)refuse('FORUM_MISMATCH');
@@ -358,8 +366,47 @@ async function readInvitationTracker({token,transport=fetch,
     messagesByThread.set(String(t.id),all);
   }
   return summarizeTracker({forum,threads:[...collected.values()],
-    messagesByThread,centerReport,nowMs,tagIds});
+    messagesByThread,centerReport,nowMs,tagIds,onPrivateReview});
+}
+// Optional private repair pointers are never part of the public/aggregate
+// observation. Render only in the existing protected Event Leadership channel.
+function trustedInvitationRepairQueue(queue,observation,nowMs=Date.now()){
+  const source=trustedInvitationObservation(observation,nowMs);
+  if(!source||!queue||Object.keys(queue).sort().join(',')!==
+    'eventLinksMissing,malformedReplies,observedAt,version'||
+    queue.version!==1||queue.observedAt!==source.observedAt)return null;
+  const seen=new Set();
+  for(const kind of ['eventLinksMissing','malformedReplies']){
+    const refs=queue[kind];
+    if(!Array.isArray(refs)||refs.length!==Math.min(5,source[kind]))return null;
+    for(const ref of refs){
+      if(!ref||Object.keys(ref).sort().join(',')!=='messageId,threadId'||
+        typeof ref.threadId!=='string'||typeof ref.messageId!=='string'||
+        !ID.test(ref.threadId)||!ID.test(ref.messageId)||
+        (kind==='eventLinksMissing'&&ref.threadId!==ref.messageId)||
+        (kind==='malformedReplies'&&ref.threadId===ref.messageId)||
+        seen.has(ref.messageId))return null;
+      seen.add(ref.messageId);
+    }
+  }
+  return queue;
+}
+function renderInvitationRepairQueue(state,nowMs=Date.now()){
+  const source=state?.invitationSourceObservation;
+  const queue=trustedInvitationRepairQueue(state?.invitationRepairQueue,source,nowMs);
+  if(!queue)return 'Original invitation repair links unavailable — use the existing Invitation Tracker forum.';
+  const lines=[];
+  for(const [kind,label] of [['eventLinksMissing','Missing event link'],['malformedReplies','Invalid reply format']]){
+    const refs=queue[kind];
+    if(!refs.length)continue;
+    lines.push(label+' **'+source[kind]+'**: '+refs.map((ref,i)=>
+      '['+(i+1)+'](https://discord.com/channels/'+GUILD+'/'+ref.threadId+'/'+ref.messageId+')').join(' · ')+
+      (source[kind]>refs.length?' (+'+(source[kind]-refs.length)+' more in forum)':''));
+  }
+  if(!lines.length)return 'No observed missing event links or invalid replies.';
+  return lines.join('\n');
 }
 module.exports={GUILD,FORUM,MODES,GUIDE_TAG,canonicalTagName,
   archiveCursorInstant,readEntry,eventIdFrom,approvedTags,summarizeTracker,
-  trustedInvitationObservation,renderInvitationDashboardSource,readInvitationTracker};
+  trustedInvitationObservation,renderInvitationDashboardSource,readInvitationTracker,
+  trustedInvitationRepairQueue,renderInvitationRepairQueue};
