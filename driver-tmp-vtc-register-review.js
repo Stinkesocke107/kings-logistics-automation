@@ -2,6 +2,7 @@
 const { selectChannel,assertPrivateLeadershipChannel,currentDrivers } =
   require('./driver-welcome-register-review');
 const { syncTextMessage } = require('./leadership-message-sync');
+const {publishRegistrationOverview}=require('./driver-registration-overview');
 const {VTC_ID,parseRoster,readPublicProfile,matchProfiles,attachManualNameHints,reportPages} =
   require('./kings-vtc-register-contract');
 const {loadVerifiedLegacyMappings}=require('./driver-legacy-verified-mappings');
@@ -305,7 +306,13 @@ async function main(){
     console.log('PREVIEW: no Discord writes, no register entries and no Loyalty role changes.');
     return;
   }
-  for(const page of result.pages){
+  const consolidated=['audit','audit-diagnostics','audit-driver-only'].includes(result.type);
+  if(consolidated){
+    const confirmed=await publishRegistrationOverview({token,channelId:result.channelId,result});
+    console.log('Combined private Driver Registration & Verification embed read-back verified; '+confirmed.removed+' obsolete summary messages removed.');
+  }
+  const detailPages=consolidated?result.pages.slice(1):result.pages;
+  for(const page of detailPages){
     const sync=await syncTextMessage({
       token,channelId:result.channelId,marker:page.marker,
       content:page.content,
@@ -315,7 +322,7 @@ async function main(){
   }
   if(['audit','audit-diagnostics','audit-driver-only'].includes(result.type)){
     const deleted=await cleanupObsoleteAuditPages({token,channelId:result.channelId,
-      markers:result.pages.map(page=>page.marker),
+      markers:detailPages.map(page=>page.marker),
       prefix:result.type==='audit-driver-only'?QUEUE_PREFIX:REPORT_PREFIX});
     console.log('Private Kings Driver Register audit published ('+result.type+'); '+
       deleted+' outdated bot-owned audit pages removed. No register or role writes.');

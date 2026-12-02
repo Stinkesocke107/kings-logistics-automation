@@ -15,5 +15,7 @@ test('daily Driver onboarding review uses only the private, idempotent Discord a
   assert.match(source,/group: kings-tmp-vtc-driver-date-review/);
   assert.match(source,/KINGS_TMP_VTC_REVIEW_MODE: audit-driver-only-publish/);
   assert.match(source,/DISCORD_BOT_TOKEN: \$\{\{ secrets.DISCORD_BOT_TOKEN \}\}/);
-  assert.doesNotMatch(source,/DRIVER_LOYALTY_ROLE_MODE|audit-publish|git push|contents: write/);
+  assert.doesNotMatch(source,/DRIVER_LOYALTY_ROLE_MODE|git push|contents: write/);
+  assert.match(source,/github.event.schedule == '47 8 \* \* 0'/);
+  assert.match(source,/KINGS_TMP_VTC_REVIEW_MODE: audit-publish/);
 });
