@@ -1,7 +1,7 @@
 'use strict';
 // Private, aggregate-only Kings Event Center -> Calendar/History observation.
 // This is NOT an Invitation Tracker, a booking engine or an approval source.
-const {summarizeOperations}=require('./event-history-leadership-bridge');
+const {summarizeOperations,utcInstant}=require('./event-history-leadership-bridge');
 const {trustedReviewAgenda}=require('./event-history-review-agenda');
 const MAX_AGE_MS=36*60*60*1000;
 const MAX_CLOCK_SKEW_MS=5*60*1000;
@@ -119,7 +119,10 @@ function buildEventRepairQueue(report,observation,nowMs=Date.now()){
     if(!eligible(row))continue;
     const id=String(row.threadId||'');
     const result=evaluate([row]);
-    const kind=result.undatedSourceClaims?'dates':result.unknownTypes.length?'types':null;
+    // Match the History source's UTC definition even for cancelled originals
+    // or rows with a tentative display date but no verified departure.
+    const kind=utcInstant(row.validation?.parsed?.departureAtUtc||row.departureAtUtc)===null
+      ?'dates':result.unknownTypes.length?'types':null;
     if(!kind)continue;
     if(!THREAD_ID.test(id)||seen.has(id))throw Error('Event repair source identity unverified');
     seen.add(id);
@@ -152,9 +155,9 @@ function trustedEventRepairQueue(value,observation,nowMs=Date.now()){
 function renderEventRepairQueue(state,nowMs=Date.now()){
   const queue=trustedEventRepairQueue(state?.eventRepairQueue,state?.eventSourceObservation,nowMs);
   if(!queue)return 'Original Convoy Center repair list unavailable — check the next source refresh.';
-  if(!queue.types.total&&!queue.dates.total)return 'Convoy Center: no observed missing types or undated active claims. Legacy/history checks remain separate.';
+  if(!queue.types.total&&!queue.dates.total)return 'Convoy Center: no observed missing types or unverified UTC departures. Legacy/history checks remain separate.';
   const lines=['Open originals in Convoy Center; confirm against organiser or Staff evidence.'];
-  for(const [key,label] of [['types','Missing type'],['dates','Missing UTC date']]){
+  for(const [key,label] of [['types','Missing type'],['dates','Missing/invalid UTC departure']]){
     const g=queue[key];
     if(!g.total)continue;
     lines.push(label+' **'+g.total+'**: '+g.ids.map(id=>'<#'+id+'>').join(' ')+
@@ -165,7 +168,7 @@ function renderEventRepairQueue(state,nowMs=Date.now()){
   // The maximum combined pointer count is bounded; if it would not fit a
   // Discord field, fail explicitly instead of dropping an unknown number.
   if(result.length>1024)return 'Repair list exceeds one field — '+queue.types.total+
-    ' missing type, '+queue.dates.total+' missing UTC date. Review original Convoy Center records.';
+    ' missing type, '+queue.dates.total+' missing/invalid UTC departure. Review original Convoy Center records.';
   return result;
 }
 module.exports={buildEventObservation,trustedEventObservation,
