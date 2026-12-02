@@ -51,10 +51,14 @@ jobs:
           CONVOY_FINALIZE_WRITE_MODE: 'false'
           KINGS_VTC_NAME: 'Kings Logistics'
         run: |
-          node convoy-checker.js
-          node convoy-truckersmp-sync.js
-          node convoy-finalize.js
-          node convoy-overview.js
+          set -euo pipefail
+          unset GITHUB_STEP_SUMMARY
+          for script in convoy-checker.js convoy-truckersmp-sync.js convoy-finalize.js convoy-overview.js; do
+            if ! node "$script" >/dev/null 2>&1; then
+              echo 'MONTHLY_REPORT_CONVOY_SOURCE_UNAVAILABLE'
+              exit 1
+            fi
+          done
 
       - name: Create Kings Monthly Report
         env:
