@@ -1,4 +1,5 @@
-require('./kings-branding').installDiscordBranding();
+const { installDiscordBranding, brandMessageContent, replaceBrandText } = require('./kings-branding');
+installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
 
@@ -8,6 +9,12 @@ const CHANNEL_NAME = process.env.SYSTEM_MONITOR_CHANNEL_NAME || 'system-monitor'
 const HEALTH_FILE = path.join(__dirname, 'data', 'system-health.json');
 const MARKER = '👑 **Kings Systems — Live Monitor**';
 const MESSAGE_TEXT = 'Kings Systems — Live Monitor';
+
+// Discord stores the branded logo rather than the legacy crown. Compare only
+// the exact normalized first line and still require the authenticated author.
+function isMonitorMessage(content) {
+  return replaceBrandText(String(content || '').split(/\r?\n/, 1)[0]) === replaceBrandText(MARKER);
+}
 const API = 'https://discord.com/api/v10';
 
 if (!TOKEN) {
@@ -294,7 +301,7 @@ async function main() {
     existing = await discord(`/channels/${channel.id}/messages/${pinnedId}`);
     if (String(existing?.id || '') !== pinnedId ||
         existing?.author?.id !== bot.id ||
-        !String(existing?.content || '').startsWith(MARKER)) {
+        !isMonitorMessage(existing?.content)) {
       throw new Error('Pinned System Monitor message is missing or not bot-owned; no Discord write performed.');
     }
   } else {
@@ -302,7 +309,7 @@ async function main() {
     if (!Array.isArray(messages)) throw new Error('System Monitor message history is invalid.');
     const matches = messages.filter((message) =>
       message.author?.id === bot.id &&
-      String(message.content || '').startsWith(MARKER)
+      isMonitorMessage(message.content)
     );
     // Never create or delete a monitor status message. Operators can pin the
     // original ID if it no longer occurs in the latest 100 channel messages.
@@ -315,7 +322,9 @@ async function main() {
     existing = matches[0];
   }
 
-  const content = buildMessage(health);
+  // Match the exact representation the transport sends and Discord stores.
+  const content = brandMessageContent(buildMessage(health));
+  if (content.length > 2000) throw new Error('Branded monitor exceeds Discord message limit.');
   const body = { content, allowed_mentions: { parse: [] } };
 
   let wrote = false;
