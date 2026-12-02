@@ -103,3 +103,25 @@ test('Cleanup preview never grants deletion, even when archived past records mat
   assert.equal(cleanupPreview(ledger,report,NOW).candidates,0);
   assert.throws(()=>cleanupPreview(ledger,report,NOW+3600000),/unverified/);
 });
+
+test('Annual and all-observed rollups count distinct past registrations only, not future or cancelled events',()=>{
+  const {participationRollups}=require('../event-durable-history');
+  const ledger=refresh(null,[
+    row(1,'2025-11-25'),
+    row(2,'2026-10-10','Completed',{confirmedKingsSlot:false,eventType:'External Convoy'}),
+    row(3,'2026-11-21','Cancelled'),
+    row(4,'2026-12-01','Completed',{eventType:'Kings Convoy'}),
+    row(5,'2026-12-10','Scheduled'),
+    row(6,'2026-11-29','Completed',{eventType:'Partner Convoy'})
+  ]);
+  const result=participationRollups(ledger,NOW);
+  assert.deepEqual(result.years,{'2025':{participated:1,confirmedSlots:1},
+    '2026':{participated:3,confirmedSlots:2}});
+  assert.equal(result.allObserved,4);
+  assert.equal(result.allConfirmedSlots,3);
+  assert.equal(result.historyComplete,false);
+  const dashboard=periodDashboard({durableEventHistory:ledger},NOW);
+  assert.match(dashboard.month,/Partner \*\*1\*\*/);
+  assert.match(dashboard.month,/2026 YTD \*\*3\*\*/);
+  assert.match(dashboard.month,/All observed \*\*4\*\*/);
+});

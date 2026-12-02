@@ -2,7 +2,7 @@
 // Private source inventory. Retains observed historical records, NOT proof
 // of attendance, approval, a complete archive, or permission to delete.
 // All rows are persisted only inside the existing AES Event state.
-const {attendedRegisteredConvoysForPeriod}=require('./convoy-participation');
+const {attendedRegisteredConvoysForPeriod,eventDateInMonth}=require('./convoy-participation');
 const {reconcileSourceInventory}=require('./event-capacity-pilot-reconcile');
 const {utcInstant}=require('./event-history-leadership-bridge');
 const MAX_ROWS=20000;
@@ -181,6 +181,40 @@ function summarizePeriod(ledger,period,nowMs=Date.now()){
     undatedRegistered:result.undatedRegistered,cancelled,retained,types,
     historyComplete:false,attendanceVerified:false};
 }
+// Group actual dated claims into unique UTC reporting months, including the
+// existing conservative Completed-thread date recovery. Do not extrapolate
+// missing months or treat the totals as verified historical coverage.
+function participationRollups(ledger,nowMs=Date.now()){
+  const groups=new Map();
+  const currentMonth=new Date(nowMs).toISOString().slice(0,7);
+  for(const row of retainedParticipationRows(ledger)){
+    let key=validDate(row.eventDate)?.slice(0,7)||null;
+    if(!key&&!row.legacy&&row.status==='Completed'){
+      try{
+        const id=BigInt(row.threadId);
+        if(id<=0n)continue;
+        const created=new Date(Number((id>>22n)+1420070400000n));
+        const candidate=created.toISOString().slice(0,7);
+        if(eventDateInMonth(row,monthPeriod(candidate)))key=candidate;
+      }catch{continue;}
+    }
+    if(!key||key>currentMonth)continue;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
+  const years={};let all=0,allConfirmed=0;
+  for(const [key,rows] of groups){
+    const value=attendedRegisteredConvoysForPeriod({registeredConvoys:rows,
+      overall:{convoyReadErrors:0}},monthPeriod(key),new Date(nowMs));
+    const year=key.slice(0,4);
+    const target=years[year]||={participated:0,confirmedSlots:0};
+    target.participated+=value.count;
+    target.confirmedSlots+=value.confirmedSlotCount;
+    all+=value.count;allConfirmed+=value.confirmedSlotCount;
+  }
+  return {years,allObserved:all,allConfirmedSlots:allConfirmed,historyComplete:false,
+    attendanceVerified:false};
+}
 function completedPeriods(ledger,nowMs=Date.now()){
   validateInventory(ledger);
   const now=new Date(nowMs);
@@ -204,6 +238,9 @@ function periodDashboard(state,nowMs=Date.now()){
     if(age< -60000||age>36*3600000)return null;
     const periods=completedPeriods(ledger,nowMs);
     const month=periods.months.at(-1),week=periods.week;
+    const rollups=participationRollups(ledger,nowMs);
+    const year=new Date(nowMs).getUTCFullYear();
+    const yearCount=rollups.years[String(year)]?.participated||0;
     const render=p=>p.key+' · Registered past **'+p.participated+
       '** · Confirmed slot **'+p.confirmedSlots+'** · Cancelled **'+p.cancelled+
       '**\n'+(p.retained?'Retained source claims **'+p.retained+'** · ':'')+
@@ -212,8 +249,11 @@ function periodDashboard(state,nowMs=Date.now()){
     const validCleanup=cleanup?.observedAt===ledger.observedAt&&
       cleanup.deletionAuthorized===false&&cleanup.fullOriginalBackupVerified===false&&
       Number.isSafeInteger(cleanup.candidates)&&cleanup.candidates>=0;
-    return {week:render(week),month:render(month)+(validCleanup?
+    const monthTypes='\nKings **'+month.types.kings+'** · Partner **'+month.types.partner+
+      '** · External **'+month.types.external+'** · Unclassified **'+month.types.unclassified+'**';
+    const totals='\n'+year+' YTD **'+yearCount+'** · All observed **'+rollups.allObserved+'**';
+    return {week:render(week),month:render(month)+monthTypes+totals+(validCleanup?
       '\nCleanup preview: **'+cleanup.candidates+'** archived candidates; deletion disabled.':'')};
   }catch{return null;}
 }
-module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview};
+module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview,participationRollups};
