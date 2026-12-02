@@ -86,3 +86,33 @@ test('auditor cannot write or log private user data and exposes no message body'
  assert.equal(reason,null);
  assert.ok(!JSON.stringify({key:def.key,status:'VERIFIED',reason}).includes('PRIVATE-DRIVER-NAME'));
 });
+
+test('post-publication non-Event audit reads exactly four current stored dashboards',async()=>{
+ const calls=[];
+ const transport=async(url,init)=>{
+  calls.push({url,method:init.method});
+  if(url.endsWith('/users/@me'))return new Response(JSON.stringify({id:botId}),{status:200});
+  const def=CONTRACTS.find(d=>url.includes('/channels/'+d.channel+'/messages/'+ids[d.key]));
+  return new Response(JSON.stringify(def?msg(def):{}),{status:def?200:404});
+ };
+ const rows=await audit(transport,ids,'non-event');
+ assert.deepEqual(rows.map(x=>x.key),['driver','hr','staff','management']);
+ assert.ok(rows.every(x=>x.status==='VERIFIED'));
+ assert.equal(calls.length,5);
+ assert.ok(calls.every(x=>x.method==='GET'&&!x.url.includes(CONTRACTS.find(d=>d.key==='event').channel)));
+ await assert.rejects(()=>audit(transport,ids,'unknown'),/dashboard-audit-scope-invalid/);
+ assert.equal(calls.length,5);
+});
+test('post-publication workflow uses only successful trusted main producer and never cancels separate full audit',()=>{
+ const yaml=fs.readFileSync(path.join(__dirname,'../.github/workflows/leadership-dashboard-verification.yml'),'utf8');
+ assert.match(yaml,/workflow_run:\s*\n\s*workflows: \["Kings Consolidated Leadership Dashboard"\]/);
+ const section=yaml.slice(yaml.indexOf('  post-publication-readback:'));
+ assert.match(section,/conclusion == 'success'/);
+ assert.match(section,/head_branch == 'main'/);
+ assert.match(section,/head_repository.full_name == github.repository/);
+ assert.match(section,/ref: main/);
+ assert.match(section,/persist-credentials: false/);
+ assert.match(section,/KINGS_LEADERSHIP_AUDIT_SCOPE: non-event/);
+ assert.match(yaml,/kings-leadership-post-publication-readback' \|\| 'kings-leadership-dashboard-verification'/);
+ assert.match(yaml,/verify:\s*\n\s*if: github.event_name != 'workflow_run'/);
+});

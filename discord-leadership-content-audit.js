@@ -70,14 +70,20 @@ async function json(route,transport=fetch){
  if(!doc||typeof doc!=='object')throw Error('discord-get-invalid');
  return doc;
 }
-async function audit(transport=fetch,ids=stateIds()){
+function contractsForScope(scope='all'){
+ if(scope==='all')return CONTRACTS;
+ if(scope==='non-event')return CONTRACTS.filter(def=>def.key!=='event');
+ throw Error('dashboard-audit-scope-invalid');
+}
+async function audit(transport=fetch,ids=stateIds(),scope='all'){
+ const contracts=contractsForScope(scope);
  if(!TOKEN)throw Error('bot-read-configuration-missing');
  if(!ids)throw Error('dashboard-state-not-readable');
  let botId;
  try{botId=(await json('/users/@me',transport)).id;}catch{throw Error('bot-identity-unverified');}
  if(!validId(botId))throw Error('bot-identity-unverified');
  const results=[];
- for(const def of CONTRACTS){
+ for(const def of contracts){
   let reason;
   const msgId=ids[def.key];
   if(!validId(msgId))reason='stored-id-unavailable';
@@ -91,7 +97,7 @@ async function audit(transport=fetch,ids=stateIds()){
  return results;
 }
 async function main(){
- const results=await audit();
+ const results=await audit(fetch,stateIds(),process.env.KINGS_LEADERSHIP_AUDIT_SCOPE||'all');
  for(const item of results)
   console.log('[Kings Leadership Content] '+item.key+': '+item.status+' ('+item.reason+')');
  const count=results.filter(x=>x.status==='VERIFIED').length;
@@ -103,4 +109,4 @@ if(require.main===module)main().catch(()=>{
  console.error('Kings Leadership content read-only audit incomplete (no Discord write attempted)');
  process.exitCode=1;
 });
-module.exports={CONTRACTS,validId,stateIds,verifyEmbed,audit};
+module.exports={CONTRACTS,validId,stateIds,verifyEmbed,audit,contractsForScope};
