@@ -46,11 +46,11 @@ function setup({author=APPROVER,roles=[HR_ROLE],edited=false,webhook=false,failR
     }]
   };
   s.run('var TEST_DRIVER='+JSON.stringify(driver)+'; var TEST_HR='+JSON.stringify(hr)+';');
-  return {s,calls,execute:()=>s.run('processCommands({id:'+JSON.stringify(CHANNEL)+'},TEST_DRIVER,TEST_HR)'),
+  return {s,calls,execute:()=>s.run('processLegacyCommands({id:'+JSON.stringify(CHANNEL)+'},TEST_DRIVER,TEST_HR)'),
     status:()=>s.run('TEST_HR.reviews[0].status'),
     cursor:()=>s.run('TEST_HR.lastProcessedMessageId')};
 }
-test('real-guild-approved HR Manager human command changes internal review and writes protected cursor',async()=>{
+test('historical isolated command contract: approved HR actor changes internal review',async()=>{
   const t=setup();
   assert.equal(await t.execute(),1);
   assert.equal(t.status(),'completed');
@@ -92,4 +92,17 @@ test('HR Probation only checks trusted guild membership, never mutates Discord r
   assert.match(s,/\/guilds\/\$\{DISCORD_GUILD_ID\}\/members\/\$\{actor\}/);
   assert.match(s,/actorAllowed\.get/);
   assert.doesNotMatch(s,/\/guilds\/\$\{DISCORD_GUILD_ID\}\/members\/\$\{actor\}.*method:\s*'PATCH'/);
+});
+
+test('current production HR probation entrypoint never reads commands, opens reviews or changes historical state',async()=>{
+ const s=sandbox('hr-probation.js',{files:{'data/hr-probation.json':'historical-protected-state'}});
+ await s.run('main()');
+ assert.equal(s.calls.length,0);
+ assert.equal(s.files.get('data/hr-probation.json'),'historical-protected-state');
+ const t=setup();
+ assert.equal(await t.s.run('processCommands({id:"synthetic"},TEST_DRIVER,TEST_HR)'),0);
+ assert.equal(t.calls.length,0);
+ assert.equal(t.status(),'open');
+ assert.equal(t.cursor(),OLD);
+ assert.equal(t.s.files.has('data/hr-probation.json'),false);
 });
