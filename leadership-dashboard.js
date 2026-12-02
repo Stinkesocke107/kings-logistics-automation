@@ -256,19 +256,14 @@ function buildDriver(data, now = Date.now()) {
 function buildHr(data, now = Date.now()) {
   const start = now - DAY_MS;
   const drivers = (data.driver.drivers || []).filter((d) => d.current);
-  const reviews = data.hr.reviews || [];
   const leaves = data.loa.leaves || [];
   const first7 = drivers.filter((d) => {
     const days = ageDays(d.joinDate || d.firstObservedAt, now);
     return days !== null && days < 7;
   });
-  const open = reviews.filter((r) => reviewStatus(r, now) === 'open');
-  const extended = reviews.filter((r) => reviewStatus(r, now) === 'extended');
   const hrReviews = drivers.filter((d) => d.activityLevel === 'HR Review');
   const activeLoa = leaves.filter((l) => leaveStatus(l, now) === 'active');
   const scheduledLoa = leaves.filter((l) => leaveStatus(l, now) === 'scheduled');
-  const opened24 = reviews.filter((r) => recent(r.openedAt, start));
-  const completed24 = reviews.filter((r) => recent(r.completedAt, start));
   const hrStarted24 = drivers.filter((d) => d.activityLevel === 'HR Review' && recent(d.activityLevelSince, start));
   const loa24 = leaves.filter((l) => recent(l.createdAt, start));
   const w = latest(data.hrWeekly.publishedWeeks);
@@ -279,22 +274,21 @@ function buildHr(data, now = Date.now()) {
     : 'Verified Kings Driver registration **Unavailable / stale**. Do not infer a joining date or treat missing data as zero. Consult the private Driver Leadership register queue.';
   return {
     title: '👥 Kings HR Leadership Dashboard',
-    description: 'One fixed HR dashboard. Information only — all HR and personnel decisions remain human.',
+    description: 'One fixed HR dashboard. Information only — all HR and personnel decisions remain human. Probation handling takes place exclusively in the relevant HR ticket; no reply, reaction or command is required here.',
     color: KINGS_BLUE,
     fields: [
-      field('🔵 VTC Driver & HR Overview', `VTC Drivers **${drivers.length}** • First 7d **${first7.length}** • Open Probation **${open.length}** • Extended **${extended.length}** • 30d HR Reviews **${hrReviews.length}** • LOA active/scheduled **${activeLoa.length}/${scheduledLoa.length}**`),
-      field('🎯 Next HR Review', 'Open probation **'+open.length+
-        '** • Extended **'+extended.length+'** • HR-flagged Drivers **'+
+      field('🔵 VTC Driver & HR Overview', `VTC Drivers **${drivers.length}** • First 7d **${first7.length}** • 30d HR Reviews **${hrReviews.length}** • LOA active/scheduled **${activeLoa.length}/${scheduledLoa.length}**`),
+      field('🎯 Next HR Review', 'HR-flagged Drivers **'+
         hrReviews.length+'** • Driver registration **'+
         ((register.status==='complete'||register.status==='incomplete')?
           register.missing:'Unavailable')+
         '** pending source review. Human HR/Management confirmation is required.'),
       field('🗂️ Kings Driver Registration — HR Review', registerStatus),
-      field('🟢 Last 24 Hours', `Probation opened **${opened24.length}** • Completed **${completed24.length}** • New HR Reviews **${hrStarted24.length}** • LOA approved **${loa24.length}**`),
-      field('🟣 Last Completed Week', w ? `${fmtKey(w.key)} • Drivers **${w.currentDrivers}** • Joined **${w.joined}** • Left **${w.left}** • Net **${signed(w.netGrowth)}** • Probation open **${w.openProbation ?? 0}** • HR Reviews **${w.hrReviews30d ?? 0}**` : 'No completed weekly report yet.'),
-      field('👑 Last Completed Month', m ? `${fmtKey(m.key)} • Start **${m.startDrivers}** → End **${m.endDrivers}** • Joined **${m.joined}** • Left **${m.left}** • Retention **${pct(m.retention)}** • Probation opened/completed **${m.probationOpened}/${m.probationCompleted}**` : 'No completed monthly report yet.')
+      field('🟢 Last 24 Hours', `New HR Reviews **${hrStarted24.length}** • LOA approved **${loa24.length}**`),
+      field('🟣 Last Completed Week', w ? `${fmtKey(w.key)} • Drivers **${w.currentDrivers}** • Joined **${w.joined}** • Left **${w.left}** • Net **${signed(w.netGrowth)}** • HR Reviews **${w.hrReviews30d ?? 0}**` : 'No completed weekly report yet.'),
+      field('👑 Last Completed Month', m ? `${fmtKey(m.key)} • Start **${m.startDrivers}** → End **${m.endDrivers}** • Joined **${m.joined}** • Left **${m.left}** • Retention **${pct(m.retention)}**` : 'No completed monthly report yet.')
     ],
-    footer: { text: 'Kings Logistics • HR Leadership • Human review required' },
+    footer: { text: 'Kings Logistics • HR Leadership • Information only' },
     timestamp: nowISO()
   };
 }
@@ -431,8 +425,9 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
     :'Unavailable or no specifically flagged source month';
   const eventNeeds=eventSource?.needsInformation||0;
   const eventReady=eventSource?.readyForApproval||0;
-  const hrOpen = (data.hr.reviews || []).filter((r) => reviewStatus(r) !== 'completed').length;
-  const attention = (ds.activity?.attention14Days || 0) + (ds.activity?.hrReview30Days || 0) + hrOpen + eventNeeds + eventReady;
+  // Probation ticket outcomes are not available to the dashboard. Do not
+  // count historical channel-command reviews as outstanding HR actions.
+  const attention = (ds.activity?.attention14Days || 0) + (ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
     title: '👑 Kings Management Leadership Dashboard',
     description: `One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff count uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
@@ -440,11 +435,11 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
     fields: [
       field('🎯 Management — Next Review',
         'Driver attention **'+(ds.activity?.attention14Days ?? 'Unavailable')+
-        '** • HR open/extended **'+hrOpen+'** • Event action flags **'+
+        '** • HR activity review **'+(ds.activity?.hrReview30Days ?? 'Unavailable')+'** • Event action flags **'+
         (eventSource ? eventReady+eventNeeds : 'Unavailable')+'**. '+
         'Event counts require source reconciliation; no automatic personnel decisions or Event approvals.'),
       field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
-      field('👥 HR — Live', `Open/extended probation **${hrOpen}** • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
+      field('👥 HR — Live', `Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
       field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
       field('🧾 Event History — Evidence Gaps', eventSource
         ? `Historical outcomes unclear **${eventSource.historyPastCenterOutcomeUnresolved}** · frozen Legacy claims needing original records **${eventSource.historyLegacyEvidencePending}** · future Legacy dated holds to review **${eventSource.historyFutureLegacyHoldReview}**. Priority month: ${historyAgendaSummary}. No original Staff decisions independently verified.`
