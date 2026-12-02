@@ -27,23 +27,23 @@ function assessDailyUtcSchedule(runs, {
     .filter(run => run?.event === 'schedule' && typeof run.created_at === 'string')
     .map(run => ({id:run.id || null, timestamp:Date.parse(run.created_at)}))
     .filter(run => Number.isFinite(run.timestamp) && run.timestamp <= nowMs)
-    .sort((a,b)=>b.timestamp-a.timestamp);
+    .sort((a,b)=>a.timestamp-b.timestamp);
 
   // A run is assigned to the expected UTC calendar day's scheduled slot,
   // with 5 minutes allowance for a GitHub clock timestamp preceding the slot.
   const match = scheduledRuns.find(run =>
-    run.timestamp >= expectedMs - 5 * 60000 && run.timestamp < expectedMs + 86400000
+    run.timestamp >= expectedMs - 5 * 60000 && run.timestamp < expectedMs + 86400000 - 5 * 60000
   );
   if (!match) {
     return {
       status:'missing', expectedAt:dueAt, actualAt:null,
       delayMinutes:null, graceMinutes,
-      latestScheduledAt:scheduledRuns.length ? new Date(scheduledRuns[0].timestamp).toISOString() : null
+      latestScheduledAt:scheduledRuns.length ? new Date(scheduledRuns[scheduledRuns.length - 1].timestamp).toISOString() : null
     };
   }
   const delayMinutes = Math.max(0, Math.floor((match.timestamp - expectedMs) / 60000));
   return {
-    status:delayMinutes > graceMinutes ? 'late' : 'on-time',
+    status:match.timestamp - expectedMs > graceMinutes * 60000 ? 'late' : 'on-time',
     expectedAt:dueAt, actualAt:new Date(match.timestamp).toISOString(),
     delayMinutes, graceMinutes, runId:match.id
   };
