@@ -125,3 +125,30 @@ test('Annual and all-observed rollups count distinct past registrations only, no
   assert.match(dashboard.month,/2026 YTD \*\*3\*\*/);
   assert.match(dashboard.month,/All observed \*\*4\*\*/);
 });
+
+test('current month projection counts only elapsed registered occurrences, preserves classifications and does not authorize publication or deletion',()=>{
+ const {currentMonthParticipation}=require('../event-durable-history');
+ const ledger=refresh(null,[
+   row(1,'2026-11-30'),
+   row(2,'2026-12-01','Completed',{eventType:'Kings Convoy'}),
+   row(3,'2026-12-01','Scheduled',{eventType:'Partner Convoy',confirmedKingsSlot:false}),
+   row(4,'2026-12-01','Scheduled',{eventType:'External Convoy'}),
+   row(5,'2026-12-01','Legacy Past',{source:'legacy-calendar',eventType:null}),
+   row(6,'2026-12-01','Cancelled'),
+   row(7,'2026-12-02','Scheduled'),
+   row(8,'2026-12-03','Scheduled')
+ ]);
+ const p=currentMonthParticipation(ledger,NOW);
+ assert.deepEqual({key:p.key,participated:p.participated,kings:p.kings,external:p.external,unclassified:p.unclassified},
+  {key:'2026-12',participated:4,kings:1,external:2,unclassified:1});
+ assert.equal(p.classificationComplete,false);
+ assert.equal(p.closed,false);assert.equal(p.publicationAuthorized,false);assert.equal(p.deletionAuthorized,false);
+ assert.throws(()=>currentMonthParticipation(ledger,NOW+37*3600000),/unverified/);
+ assert.equal(summarizePeriod(ledger,monthPeriod('2026-11'),NOW).participated,1);
+});
+test('current month projection does not add a removed future original as a participation',()=>{
+ const {currentMonthParticipation}=require('../event-durable-history');
+ const first=refresh(null,[row(9,'2026-12-03','Scheduled')]);
+ const later=refresh(first,[],NOW+3*DAY());
+ assert.equal(currentMonthParticipation(later,NOW+3*DAY()).participated,0);
+});
