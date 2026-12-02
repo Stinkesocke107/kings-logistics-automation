@@ -25,12 +25,45 @@ function json(value, status = 200) {
   });
 }
 
-function discordMessage(id, channelId = '999') {
-  return json({ id: String(id), channel_id: String(channelId) });
+const WEBHOOK='123456789123456789',CHANNEL='123456789123456788';
+const NEWS_WEBHOOK='https://discord.com/api/webhooks/'+WEBHOOK+'/synthetic-token';
+const fullId=id=>String(100000000000000000n+BigInt(id));
+function discordMessage(id) {
+  return json({ id:fullId(id), channel_id:CHANNEL });
 }
 
 function isDiscordWebhook(url) {
-  return String(url).startsWith('https://discord.test/webhook') && String(url).includes('wait=true');
+  return String(url).startsWith(NEWS_WEBHOOK) && String(url).includes('wait=true');
+}
+function newsSandbox(options={}){
+ const messages=[...(options.previousMessages||[])];
+ const instance=sandbox('news.js',{...options,env:{...options.env,NEWS_DISCORD_WEBHOOK_URL:NEWS_WEBHOOK},fetch:async(url,init={})=>{
+   const method=init.method||'GET';
+   if(url===NEWS_WEBHOOK&&method==='GET')
+     return json({id:WEBHOOK,guild_id:'1114967437788577792',channel_id:CHANNEL});
+   if(url.startsWith('https://discord.com/api/v10/channels/'+CHANNEL+'/messages?')){
+     if(options.badHistory)return json({error:true});
+     const before=new URL(url).searchParams.get('before');
+     return json(messages.filter(m=>!before||BigInt(m.id)<BigInt(before)).slice(0,100));
+   }
+   if(url.startsWith('https://discord.com/api/v10/channels/'+CHANNEL+'/messages/')){
+     const message=messages.find(m=>m.id===url.split('/').at(-1));
+     if(!message||options.failReadback)return json({},404);
+     return json(message);
+   }
+   if(!options.fetch)throw Error('Unexpected mocked route');
+   const response=await options.fetch(url,init);
+   if(isDiscordWebhook(url)&&method==='POST'&&response.ok){
+     let body;
+     try{body=await response.clone().json();}catch{}
+     if(body?.id&&!options.dropDelivery){
+       const payload=JSON.parse(init.body);
+       messages.unshift({...body,webhook_id:WEBHOOK,embeds:payload.embeds,timestamp:'2026-09-30T14:00:00.000Z'});
+     }
+   }
+   return response;
+ }});
+ return {...instance,messages};
 }
 
 test('News state corruption and invalid schemas fail closed without replacing dedupe state', () => {
@@ -43,14 +76,14 @@ test('News state corruption and invalid schemas fail closed without replacing de
   ];
 
   for (const raw of badStates) {
-    const s = sandbox('news.js', { files: { 'data/last-news.json': raw } });
+    const s = newsSandbox({ files: { 'data/last-news.json': raw } });
     assert.throws(() => s.run('loadState()'), /refusing to reset/);
     assert.equal(s.files.get('data/last-news.json'), raw);
   }
 });
 
 test('News first run establishes a baseline and does not replay historical posts', async () => {
-  const s = sandbox('news.js', {
+  const s = newsSandbox({
     env: { NEWS_DISCORD_WEBHOOK_URL: 'https://discord.test/webhook' },
     fetch: async url => {
       if (url.includes('/vtc/64284/news')) {
@@ -71,7 +104,7 @@ test('News first run establishes a baseline and does not replay historical posts
 
 test('News sends unseen articles oldest to newest and checkpoints every successful Discord message', async () => {
   let discordAttempt = 0;
-  const s = sandbox('news.js', {
+  const s = newsSandbox({
     env: { NEWS_DISCORD_WEBHOOK_URL: 'https://discord.test/webhook' },
     files: { 'data/last-news.json': validState(1) },
     fetch: async (url, options = {}) => {
@@ -95,8 +128,8 @@ test('News sends unseen articles oldest to newest and checkpoints every successf
   assert.equal(JSON.parse(s.files.get('data/last-news.json')).lastId, 2);
   let evidence = JSON.parse(s.files.get('data/news-publication-state.json'));
   assert.equal(evidence.articleId, 2);
-  assert.equal(evidence.discordMessageId, '2002');
-  assert.equal(evidence.discordChannelId, '555');
+  assert.equal(evidence.discordMessageId, fullId('2002'));
+  assert.equal(evidence.discordChannelId, CHANNEL);
 
   const resumed = await s.run('checkNews()');
   assert.equal(resumed.sent, 1);
@@ -104,7 +137,7 @@ test('News sends unseen articles oldest to newest and checkpoints every successf
   assert.equal(JSON.parse(s.files.get('data/last-news.json')).lastId, 3);
   evidence = JSON.parse(s.files.get('data/news-publication-state.json'));
   assert.equal(evidence.articleId, 3);
-  assert.equal(evidence.discordMessageId, '3003');
+  assert.equal(evidence.discordMessageId, fullId('3003'));
 
   const discordCalls = s.calls.filter(call => isDiscordWebhook(call.url));
   assert.equal(discordCalls.length, 3);
@@ -114,7 +147,7 @@ test('News sends unseen articles oldest to newest and checkpoints every successf
 
 test('News no-change run never posts to Discord or rewrites state', async () => {
   const original = validState(7);
-  const s = sandbox('news.js', {
+  const s = newsSandbox({
     env: { NEWS_DISCORD_WEBHOOK_URL: 'https://discord.test/webhook' },
     files: { 'data/last-news.json': original },
     fetch: async url => {
@@ -132,7 +165,7 @@ test('News no-change run never posts to Discord or rewrites state', async () => 
 });
 
 test('News missing prior API article sends only current latest to prevent replay spam', async () => {
-  const s = sandbox('news.js', {
+  const s = newsSandbox({
     env: { NEWS_DISCORD_WEBHOOK_URL: 'https://discord.test/webhook' },
     files: { 'data/last-news.json': validState(1) },
     fetch: async (url, options = {}) => {
@@ -155,10 +188,10 @@ test('News missing prior API article sends only current latest to prevent replay
 });
 
 test('News formatting strips HTML, respects Discord limits, disables mentions and captures message evidence', async () => {
-  const s = sandbox('news.js', {
+  const s = newsSandbox({
     env: { NEWS_DISCORD_WEBHOOK_URL: 'https://discord.test/webhook?existing=1' },
     fetch: async (url, options = {}) => {
-      if (String(url).startsWith('https://discord.test/webhook') && String(url).includes('wait=true')) return discordMessage('5555', '777');
+      if (isDiscordWebhook(url)) return discordMessage('5555', '777');
       throw new Error(`Unexpected network request: ${url}`);
     }
   });
@@ -176,7 +209,7 @@ test('News formatting strips HTML, respects Discord limits, disables mentions an
     url:'https://truckersmp.com/vtc/64284/news/55'
   })`);
 
-  assert.equal(message.id, '5555');
+  assert.equal(message.id, fullId('5555'));
   const call = s.calls.find(call => String(call.url).includes('wait=true'));
   const body = JSON.parse(call.options.body);
   assert.deepEqual(body.allowed_mentions, { parse: [] });
@@ -187,7 +220,7 @@ test('News formatting strips HTML, respects Discord limits, disables mentions an
 
 test('News refuses to advance dedupe state when Discord does not return message evidence', async () => {
   const original = validState(1);
-  const s = sandbox('news.js', {
+  const s = newsSandbox({
     env: { NEWS_DISCORD_WEBHOOK_URL: 'https://discord.test/webhook' },
     files: { 'data/last-news.json': original },
     fetch: async url => {
@@ -200,4 +233,33 @@ test('News refuses to advance dedupe state when Discord does not return message 
   await assert.rejects(s.run('checkNews()'), /did not return message evidence/);
   assert.equal(s.files.get('data/last-news.json'), original);
   assert.equal(s.files.has('data/news-publication-state.json'), false);
+});
+
+test('News recovers stored delivery after Git checkpoint loss without reposting',async()=>{
+ const original=validState(1);
+ const s=newsSandbox({files:{'data/last-news.json':original},fetch:async(url,init)=>{
+   if(url.includes('/vtc/64284/news'))return json({response:{news:[newsItem(2,'2026-09-30T13:00:00Z'),newsItem(1,'2026-09-30T12:00:00Z')]}});
+   if(isDiscordWebhook(url))return discordMessage(2002);
+   throw Error('Unexpected route');
+ }});
+ assert.equal((await s.run('checkNews()')).sent,1);
+ s.files.set('data/last-news.json',original);
+ s.files.delete('data/news-publication-state.json');
+ assert.equal((await s.run('checkNews()')).sent,0);
+ assert.equal(JSON.parse(s.files.get('data/last-news.json')).lastId,2);
+ assert.equal(s.calls.filter(c=>isDiscordWebhook(c.url)).length,1);
+});
+test('News invalid history blocks POST; failed stored-message readback blocks checkpoint',async()=>{
+ for(const config of [{badHistory:true},{dropDelivery:true},{failReadback:true}]){
+   const original=validState(1);
+   const s=newsSandbox({...config,files:{'data/last-news.json':original},fetch:async url=>{
+     if(url.includes('/vtc/64284/news'))return json({response:{news:[newsItem(2,'2026-09-30T13:00:00Z'),newsItem(1,'2026-09-30T12:00:00Z')]}});
+     if(isDiscordWebhook(url))return discordMessage(2002);
+     throw Error('Unexpected route');
+   }});
+   await assert.rejects(s.run('checkNews()'),/history unverified|readback unavailable/);
+   assert.equal(s.files.get('data/last-news.json'),original);
+   assert.equal(s.files.has('data/news-publication-state.json'),false);
+   assert.equal(s.calls.filter(c=>isDiscordWebhook(c.url)).length,config.badHistory?0:1);
+ }
 });

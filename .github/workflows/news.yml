@@ -36,6 +36,7 @@ jobs:
       - name: Check TruckersMP News
         env:
           NEWS_DISCORD_WEBHOOK_URL: ${{ secrets.NEWS_DISCORD_WEBHOOK_URL }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: node news.js
 
       - name: Save News Dedupe, Publication Evidence and API Health Together
