@@ -425,7 +425,7 @@ async function authorizedHrCommandActors(messages){
   return authorized;
 }
 
-async function processCommands(channel, driverState, hrState) {
+async function processLegacyCommands(channel, driverState, hrState) {
   const history=await readNewCommands({
     channelId:String(channel.id),cursor:hrState.lastProcessedMessageId,
     fetchPage:before=>discord(`/channels/${channel.id}/messages?limit=100`+
@@ -467,6 +467,9 @@ async function processCommands(channel, driverState, hrState) {
   writeHrState(hrState);
   return processed;
 }
+
+// Retired channel interface: even direct calls cannot process ticket decisions.
+async function processCommands() { return 0; }
 
 // Historical review records remain intact. The ticket is now the sole
 // operational authority; no channel commands, replies, or open cases.
