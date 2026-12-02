@@ -6,7 +6,7 @@ const CENTER='1550619824005062697',FORUMS=[CENTER,INVITATION];
 const API='https://discord.com/api/v10',DOMAIN='kings-event-original-evidence-backup-v1';
 const MiB=1024*1024,MAX_FILE=32*MiB,MAX_BYTES=96*MiB,MAX_META=24*MiB,MAX_ENVELOPE=220*MiB;
 const ID=/^[1-9]\d{16,21}$/;
-const SAFE_CODES=new Set(['INVALID','KEY','LIMIT','ATTACHMENT_URL','ATTACHMENT_SIZE','BODY_LIMIT','HTTP_401','HTTP_403','HTTP_404','HTTP_429','HTTP_5XX','HTTP_OTHER','TRANSPORT','JSON','FORUM','INVENTORY','MESSAGE_SCAN','MESSAGE_SHAPE','SOURCE_CHANGED','RESTORE']);
+const SAFE_CODES=new Set(['INVALID','KEY','LIMIT','ATTACHMENT_URL','ATTACHMENT_SIZE','BODY_LIMIT','API_BODY_LIMIT','ATTACHMENT_BODY_LIMIT','HTTP_401','HTTP_403','HTTP_404','HTTP_429','HTTP_5XX','HTTP_OTHER','TRANSPORT','JSON','FORUM','INVENTORY','MESSAGE_SCAN','MESSAGE_SHAPE','SOURCE_CHANGED','RESTORE']);
 function fail(code='INVALID'){const e=Error('Protected original Event backup unverified');e.backupCode=SAFE_CODES.has(code)?code:'INVALID';throw e;}
 function safeCode(e,fallback='INVALID'){return SAFE_CODES.has(e?.backupCode)?e.backupCode:fallback;}
 const id=x=>typeof x==='string'&&ID.test(x);
@@ -32,17 +32,17 @@ function attachmentURL(a,t,forum=null){
    p.length!==5||p[1]!=='attachments'||(p[2]!==t&&!(FORUMS.includes(forum)&&p[2]===forum))||p[3]!==a.id||!p[4])fail('ATTACHMENT_URL');
  return u.href;
 }
-async function boundedBody(response,limit){
+async function boundedBody(response,limit,code){
  if(!response||response.ok!==true||response.status!==200){
   const n=response?.status;
   fail([401,403,404,429].includes(n)?'HTTP_'+n:n>=500&&n<600?'HTTP_5XX':'HTTP_OTHER');
  }
  const length=response.headers?.get('content-length');
- if(length!=null&&(!/^\d+$/.test(length)||Number(length)>limit))fail('BODY_LIMIT');
+ if(length!=null&&(!/^\d+$/.test(length)||Number(length)>limit))fail(code);
  const reader=response.body?.getReader();if(!reader)fail();
  const chunks=[];let total=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;
-  total+=value.byteLength;if(total>limit)fail('BODY_LIMIT');chunks.push(Buffer.from(value));
+  total+=value.byteLength;if(total>limit)fail(code);chunks.push(Buffer.from(value));
  }}finally{try{await reader.cancel();}catch{}reader.releaseLock();}
  return Buffer.concat(chunks,total);
 }
@@ -69,13 +69,15 @@ function reader(token,transport){
   async get(route){
    if(!/^\/(?:channels\/[1-9]\d{16,21}(?:\/threads\/archived\/public\?[^#]*|\/messages\?[^#]*)?|guilds\/[1-9]\d{16,21}\/threads\/active)$/.test(route))fail();
    const b=await boundedBody(await request(transport,API+route,()=>({method:'GET',redirect:'error',
-    headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)})),4*MiB);
+    headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)})),12*MiB,'API_BODY_LIMIT');
    try{return JSON.parse(b.toString('utf8'));}catch{fail('JSON');}
   },
   async file(a,t,forum){
    // No token forwarded to the allowlisted CDN; no external embeds or links.
    const b=await boundedBody(await request(transport,attachmentURL(a,t,forum),()=>({method:'GET',redirect:'error',
-    signal:AbortSignal.timeout(60000)})),a.size);
+    headers:{'Accept-Encoding':'identity'},signal:AbortSignal.timeout(60000)})),MAX_FILE,'ATTACHMENT_BODY_LIMIT');
+   // Content-Length is the transport length, not necessarily decoded bytes.
+   // Enforce the global bound, then independently compare actual original bytes.
    if(b.length!==a.size)fail('ATTACHMENT_SIZE');return b;
   }
  };
