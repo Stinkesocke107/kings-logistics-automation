@@ -379,9 +379,10 @@ async function main() {
   // Fail before the first PUT/DELETE if the original Kings join-date register
   // is missing or a role removal has not been separately confirmed.
   ensureLiveMutationAuthorized(plan, register);
+  if (BATCH_PREFLIGHT) ensureLiveMutationAuthorized(plan, register, 'live');
   const hierarchy = botCanManageRoles(botMember, roles, managed);
 
-  if (SYNC_MODE === 'live' && (!hierarchy.hasManageRoles || hierarchy.blocked.length)) {
+  if ((SYNC_MODE === 'live' || BATCH_PREFLIGHT) && (!hierarchy.hasManageRoles || hierarchy.blocked.length)) {
     throw new Error('Discord role writes blocked: missing Manage Roles or bot hierarchy too low: ' +
       hierarchy.blocked.join(', '));
   }
@@ -409,8 +410,8 @@ async function main() {
     mode: SYNC_MODE,
     planStatus: plan.reviewRequired ? 'MANAGEMENT_REVIEW_REQUIRED' :
       (plan.remainingRoleRemovals || plan.remainingRoleAdditions) ? 'BOUNDED_BATCH_REMAINDER' : 'WITHIN_REMOVAL_LIMIT',
-    remainingRoleAdditions: plan.remainingRoleAdditions ?? 0,
-    remainingRoleRemovals: plan.remainingRoleRemovals ?? 0,
+    remainingRoleAdditions: SYNC_MODE === 'dry-run' ? fullPlan.stats.roleAdditions : (plan.remainingRoleAdditions ?? 0),
+    remainingRoleRemovals: SYNC_MODE === 'dry-run' ? fullPlan.stats.roleRemovals : (plan.remainingRoleRemovals ?? 0),
     verifiedAppliedRoleAdditions: SYNC_MODE === 'live' ? plan.stats.roleAdditions : 0,
     verifiedAppliedRoleRemovals: SYNC_MODE === 'live' ? plan.stats.roleRemovals : 0,
     reviewRequired: plan.reviewRequired,
