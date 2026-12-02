@@ -212,15 +212,18 @@
         "maxAgeMinutes": 35
       },
       "firstAlertedAt": "2026-12-02T17:18:51.479Z"
+    },
+    "workflow-overdue:staff-leadership-live-overview.yml": {
+      "severity": "warning",
+      "system": "Staff Leadership Live Overview",
+      "message": "Staff Leadership Live Overview has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T15:48:28Z",
+        "ageMinutes": 95,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-02T17:24:25.498Z"
     }
   },
-  "pending": {
-    "workflow-overdue:staff-leadership-live-overview.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T17:21:26.997Z",
-      "lastSeenAt": "2026-12-02T17:21:26.997Z",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
