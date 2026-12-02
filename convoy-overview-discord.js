@@ -121,13 +121,15 @@ function convoyDateLabel(convoy) {
   return 'Date unavailable (UTC+0 unverified)';
 }
 
-function isPlannedUpcoming(convoy, today) {
+function isPlannedUpcoming(convoy, today, nowMs=Date.now()) {
   const status = String(convoy?.status || '');
-  if (['Completed', 'Cancelled', 'Legacy Past'].includes(status)) return false;
+  if (['Completed', 'Cancelled', 'Canceled', 'Legacy Past'].includes(status)) return false;
+  const departure=verifiedDepartureMs(convoy);
+  if(departure!==null)return departure>nowMs;
 
   const unix = Number(convoy?.eventUnix || 0);
-  if (Number.isFinite(unix) && unix > 0) {
-    return unix > Math.floor(Date.now() / 1000);
+  if (convoy.eventTimeValid===true && Number.isFinite(unix) && unix > 0) {
+    return unix > Math.floor(nowMs / 1000);
   }
 
   const date = String(convoy?.eventDate || '');
@@ -202,10 +204,10 @@ function convoyDepartureLabel(convoy) {
 }
 
 function compactUpcoming(convoy) {
-  const server = convoy.server ? ` · 🎮 ${truncate(convoy.server, 24)}` : '';
+  const server = '';
   const source = convoy.legacy ? ' 📚' : '';
   const info = !convoy.eventTimeValid || !convoy.confirmedKingsSlot ? ' · ⚠️ Info pending' : '';
-  return `${statusIcon(convoy.status)}${source} ${convoyDateLabel(convoy)} — **${truncate(convoy.name, 42)}**${server}${info}`;
+  return `${statusIcon(convoy.status)}${source} ${convoyDateLabel(convoy)} — **${truncate(convoy.name, 38)}**${server}${info}`;
 }
 
 function buildMessage(overview) {
@@ -218,7 +220,8 @@ function buildMessage(overview) {
   const month = overview.months?.[currentMonth] || makeEmptyMonth();
 
   const today = generatedAt.toISOString().slice(0, 10);
-  const planning = overview.planning || {};
+  const planning = overview.displayPlanning || overview.planning || {};
+  const combinedSource=planning.includesUnclassified===true;
   const limits=planning.limits||{};
   const capacitySourceChecked=planning.version===2 &&
     planning.sourceClaimsOnly===true && planning.freeSlotsCertified===false &&
@@ -238,12 +241,13 @@ function buildMessage(overview) {
   // With unresolved current-month originals, withhold even provisional headroom.
   const headroomSourceChecked=capacitySourceChecked &&
     planning.sourceUniquenessVerified===true &&
-    planning.undatedSourceClaims===0 &&
+    planning.undatedSourceClaims===0 && (overview.overall?.convoyReadErrors??0)===0 &&
+    (combinedSource||!(overview.countedConvoys||[]).some(c=>c.legacy)) &&
     Array.isArray(planning.unknownTypes)&&Array.isArray(planning.missingDepartures)&&
     !planning.unknownTypes.some(x=>String(x.date||'').slice(0,7)===currentMonth)&&
     !planning.missingDepartures.some(x=>String(x.date||'').slice(0,7)===currentMonth);
   const todayTotal=Number.isSafeInteger(todayClaims.total)?todayClaims.total:
-    (todayClaims.external||0)+(todayClaims.partner||0)+(todayClaims.kings||0);
+    (todayClaims.external||0)+(todayClaims.partner||0)+(todayClaims.kings||0)+(todayClaims.unclassified||0);
   const departureWarnings = monthWarnings.filter(w => w.code === 'departure-under-two-hours');
   const unresolvedTypes = (planning.unknownTypes || []).filter(x => String(x.date || '').slice(0, 7) === currentMonth);
   const unknownDeparture = (planning.missingDepartures || []).filter(x => String(x.date || '').slice(0, 7) === currentMonth);
@@ -267,7 +271,7 @@ function buildMessage(overview) {
       const key = convoyMonthKey(convoy);
       return (
         (key === currentMonth || key === followingMonth) &&
-        isPlannedUpcoming(convoy, today)
+        isPlannedUpcoming(convoy, today, generatedAt.getTime())
       );
     })
     .sort(plannedSort);
@@ -286,25 +290,26 @@ function buildMessage(overview) {
     '',
     `## 📊 ${monthLabel(currentMonth)}`,
     `🚛 **${month.countedConvoys}** Convoys  ·  🟢 **${month.scheduled}** Scheduled  ·  ✅ **${month.completed}** Completed  ·  ❌ **${month.cancelled}** Cancelled`,
-    `⚠️ **${month.needsInformation}** Needs Info  ·  ⏳ **${month.readyForApproval}** Ready for Approval`,
+    `⚠️ **${month.needsInformation}** Needs Info · ⏳ **${month.readyForApproval}** Ready · **${month.submitted||0}** Submitted · **${month.other||0}** Other/Past`,
     '',
     '## 📈 Convoy Planning — UTC source claims only',
+    combinedSource?'Center + Legacy; category counts include classified events only.':null,
     capacitySourceChecked
-      ? `🚛 External **${planning.months?.[currentMonth]?.external ?? 0}/30** · 🤝 Partner **${planning.months?.[currentMonth]?.partner ?? 0}/30** · 👑 Kings **${planning.months?.[currentMonth]?.kings ?? 0}** (no monthly cap)`
+      ? `🚛 External **${planning.months?.[currentMonth]?.external ?? 0}/30** · 🤝 Partner **${planning.months?.[currentMonth]?.partner ?? 0}/30** · 👑 Kings **${planning.months?.[currentMonth]?.kings ?? 0}** (no monthly cap)${combinedSource?` · **${planning.months?.[currentMonth]?.unclassified??0}** Unclassified`:''}`
       : '⚪ Capacity source not verified; no quotas or available slots certified.',
     capacitySourceChecked
-      ? `📅 UTC Today **${todayTotal}/3 total** (Kings ${todayClaims.kings||0} · Partner ${todayClaims.partner||0} · External ${todayClaims.external||0})`
+      ? `📅 UTC Today **${todayTotal}/3 total** (Kings ${todayClaims.kings||0} · Partner ${todayClaims.partner||0} · External ${todayClaims.external||0}${combinedSource?` · Unknown ${todayClaims.unclassified||0}`:''})`
       : null,
     headroomSourceChecked
       ? `📉 Source-only arithmetic headroom: Partner **${Math.max(0,30-(planning.months?.[currentMonth]?.partner||0))}** · External **${Math.max(0,30-(planning.months?.[currentMonth]?.external||0))}** · UTC Today **${Math.max(0,3-todayTotal)}** (NOT confirmed free places).`
-      : '⚪ Remaining headroom UNVERIFIED — original Event records require Staff review.',
+      : '⚪ Remaining headroom UNVERIFIED — Staff review required.',
     capacitySourceChecked
-      ? `⚠️ Planning alerts **${monthWarnings.length}** · Daily combined cap reviews **${dailyWarnings.length}** (3/3 or over limit) · <120m spacing warnings **${departureWarnings.length}**`
+      ? `⚠️ Planning alerts **${monthWarnings.length}** · Daily combined cap reviews **${dailyWarnings.length}** (3/3 or over limit) · <120m spacing **${departureWarnings.length}**`
       : null,
     `🔎 Unclassified: **${unresolvedTypes.length}** · Departure time missing: **${unknownDeparture.length}** · Read errors: **${overview.overall?.convoyReadErrors ?? 0}**`,
     capacitySourceChecked && futureUnclassified!==null &&
       historicUnclassified!==null && undatedClaims!==null
-      ? `📋 Manual Event-type reviews: **${futureUnclassified}** future (next 12 UTC months) · **${historicUnclassified}** older · **${undatedClaims}** undated originals. Check Convoy Center; no booking approval.`
+      ? `📋 Manual Event-type reviews: **${futureUnclassified}** future · **${historicUnclassified}** older · **${undatedClaims}** undated originals; no booking approval.`
       : '⚪ Event-type review backlog UNVERIFIED — original Convoy Center source missing.',
     capacitySourceChecked && monthWarnings.length
       ? `⚠️ **Needs Staff review:** ${monthWarnings.slice(0, 2).map(w => w.code === 'departure-under-two-hours' ? 'Spacing <120m (warning)' : w.code === 'external-month-threshold' || w.code === 'partner-month-threshold' ? (w.code.startsWith('partner')?'Partner ':'External ')+w.threshold+'/30' : w.code.replace(/-/g, ' ')).join(' · ')}${monthWarnings.length > 2 ? ' · +' + (monthWarnings.length - 2) + ' more' : ''}`
@@ -322,16 +327,18 @@ function buildMessage(overview) {
       `🕒 **Meeting Time:** ${convoyTimeLabel(next)}`,
       convoyDepartureLabel(next) ? `🚦 **Departure Time:** ${convoyDepartureLabel(next)}` : null,
       next.server ? `🎮 **Server:** ${truncate(next.server, 90)}` : null,
-      next.meetingPoint ? `📍 **Meeting Point:** ${next.meetingPoint}` : null,
-      next.route ? `🛣️ **Route:** ${next.route}` : null,
-      next.kingsSlot ? `🚚 **Kings Slot:** ${next.kingsSlot}` : '🚚 **Kings Slot:** ⚠️ Not recorded yet',
+      next.meetingPoint ? `📍 **Meeting Point:** ${truncate(next.meetingPoint,100)}` : null,
+      next.route ? `🛣️ **Route:** ${truncate(next.route,120)}` : null,
+      next.kingsSlot ? `🚚 **Kings Slot:** ${truncate(next.kingsSlot,100)}` : '🚚 **Kings Slot:** ⚠️ Not recorded yet',
       next.slotImageMessageUrl ? `🖼️ **Kings Slot Image:** [Open original slot image](${next.slotImageMessageUrl})` : null,
       next.eventUrl ? `🔗 **TruckersMP Event:** ${next.eventUrl}` : '🔗 **TruckersMP Event:** ⚠️ Not recorded yet',
       next.legacy ? '📚 **Source:** Legacy Convoy Calendar (read-only migration)' : null
     );
   }
 
-  lines.push('', `## 📅 Upcoming Convoys — ${monthLabel(currentMonth)} & ${monthLabel(followingMonth)}`);
+  const upcomingHeader=`## 📅 Upcoming Convoys — ${monthLabel(currentMonth)} & ${monthLabel(followingMonth)}`;
+  const upcomingStart=lines.length;
+  lines.push('', upcomingHeader);
   const shown = upcoming.slice(0, 5);
   if (shown.length === 0) {
     lines.push('— No upcoming convoys scheduled for the current or next month.');
@@ -340,31 +347,35 @@ function buildMessage(overview) {
     if (upcoming.length > shown.length) lines.push(`…and **${upcoming.length - shown.length}** more.`);
   }
 
+  const systemStart=lines.length;
   lines.push(
     '',
     '## 📋 System Overview',
-    `👑 Confirmed Kings Slots: **${overview.overall?.confirmedKingsSlots ?? overview.overall?.countedConvoys ?? 0}**  ·  📥 New Convoy Center: **${overview.overall?.realConvoySubmissions || 0}**`,
-    `📚 Legacy Calendar: **${overview.overall?.legacyActiveConvoys || 0}** active · **${overview.overall?.legacyDuplicatesSuppressed || 0}** duplicate(s) suppressed`,
-    `🗓️ Upcoming Planned (current + next month): **${upcoming.length}**  ·  ⚠️ Missing Date: **${overview.overall?.undatedCountedConvoys || 0}**  ·  🕒 Missing/Invalid Time: **${overview.overall?.invalidEventTimeConvoys || 0}**`,
+    `👑 Confirmed Kings Slots: **${overview.overall?.confirmedKingsSlots ?? overview.overall?.countedConvoys ?? 0}** · Center: **${overview.overall?.realConvoySubmissions || 0}**`,
+    `📚 Legacy: **${overview.overall?.legacyActiveConvoys || 0}** active · **${overview.overall?.legacyDuplicatesSuppressed || 0}** duplicates suppressed`,
+    `🗓️ Upcoming: **${upcoming.length}** · Missing date: **${overview.overall?.undatedCountedConvoys || 0}** · Invalid time: **${overview.overall?.invalidEventTimeConvoys || 0}**`,
     '',
-    '🤖 Scheduled checks approx. every 15 minutes (GitHub may delay). 📚 = legacy calendar. ⚠️ Info pending = meeting time or Kings Slot missing.'
+    '🤖 Checks approx. every 15 minutes (GitHub may delay).'
   );
 
-  // Keep complete fields / links intact when Discord's 2000-character cap
-  // applies; never cut a TruckersMP URL in the middle.
-  const usable = lines.filter((value) => value !== null && value !== undefined);
-  const footer = '… More convoy details are available in the Kings Convoy Center.';
-  let content = usable.join('\n');
-  if (brandMessageContent(content).length > 1950) {
-    const retained = [];
-    for (const line of usable) {
-      const candidate = [...retained, line, footer].join('\n');
-      if (brandMessageContent(candidate).length > 1950) break;
-      retained.push(line);
-    }
-    content = [...retained, footer].join('\n');
+  // Reserve the entire System Overview; shorten only optional details and
+  // upcoming rows, never silently cut off a required section.
+  const clean=a=>a.filter(v=>v!==null&&v!==undefined);
+  const head=clean(lines.slice(0,upcomingStart)),tail=clean(lines.slice(systemStart));
+  const rows=shown.map(compactUpcoming);
+  const footer='… More convoy details are available in the Kings Convoy Center.';
+  let shortened=Boolean(next&&String(next.route||'').length>120);
+  const fit=()=>[...head,'',upcomingHeader,...(rows.length?rows:['— No upcoming convoys scheduled.']),
+    ...(upcoming.length>rows.length?['…and **'+(upcoming.length-rows.length)+'** more.']:[]),
+    ...tail,...(shortened?[footer]:[])].join('\n');
+  let content=fit();
+  for(const key of ['**Route:**','**Meeting Point:**','**Kings Slot Image:**','**Source:**','**Server:**']){
+   if(brandMessageContent(content).length<=1950)break;
+   const i=head.findIndex(l=>l.includes(key));if(i>=0){head.splice(i,1);shortened=true;content=fit();}
   }
-  if (brandMessageContent(content).length > 1950) throw new Error('Kings Convoy Overview exceeds Discord content limit.');
+  while(brandMessageContent(content).length>1950&&rows.length>1){rows.pop();shortened=true;content=fit();}
+  if(brandMessageContent(content).length>1950)throw new Error('Kings Convoy Overview exceeds Discord content limit.');
+
   return content;
 }
 
@@ -377,6 +388,7 @@ async function main() {
     throw new Error(`Overview channel ${CHANNEL_ID} does not belong to guild ${GUILD_ID}.`);
   }
 
+  if((overview.overall?.convoyReadErrors??0)>0)throw Error('Convoy Overview source has read errors; previous message retained');
   const content = buildMessage(overview);
   const expectedStoredContent = brandMessageContent(content);
   const messages = await discord(`/channels/${CHANNEL_ID}/messages?limit=100`);
@@ -387,9 +399,11 @@ async function main() {
     )
     .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 
+  if(process.env.CONVOY_OVERVIEW_EXISTING_ONLY==='true'&&(matching.length!==1||channel.guild_id!==GUILD_ID))throw Error('Existing Convoy Overview identity is ambiguous or missing');
   let existing = matching[0] || null;
 
   if (!existing) {
+    if(process.env.CONVOY_OVERVIEW_EXISTING_ONLY==='true')throw Error('Existing Convoy Overview not found; no new message created');
     existing = await discord(`/channels/${CHANNEL_ID}/messages`, {
       method: 'POST',
       body: {
@@ -411,8 +425,11 @@ async function main() {
     console.log(`Updated Kings Convoy Overview message: ${existing.id}`);
   }
 
+  const stored=await discord(`/channels/${CHANNEL_ID}/messages/${existing.id}`);
+  if(stored?.id!==existing.id||stored.channel_id!==CHANNEL_ID||stored.author?.id!==bot.id||String(stored.content||'').trim()!==expectedStoredContent.trim())throw Error('Convoy Overview stored message verification failed');
+  console.log('CONVOY_OVERVIEW_STORED_READBACK_VERIFIED');
   let removedDuplicates = 0;
-  for (const duplicate of matching.slice(1)) {
+  for (const duplicate of (process.env.CONVOY_OVERVIEW_EXISTING_ONLY==='true'?[]:matching.slice(1))) {
     await discord(`/channels/${CHANNEL_ID}/messages/${duplicate.id}`, { method: 'DELETE' });
     removedDuplicates += 1;
   }

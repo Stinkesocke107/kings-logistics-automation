@@ -40,7 +40,7 @@ function departureMsFrom(value) {
   if (tmpUtc && new Date(timestamp).toISOString().slice(0, 19) !== tmpUtc[1] + 'T' + tmpUtc[2]) return NaN;
   return timestamp;
 }
-function evaluate(input) {
+function evaluate(input, {includeUnclassified=false}={}) {
   const records = [], seen = new Set(), unknownTypes = [], missingDepartures = [], resolvedEventTypes = [], duplicateSourceClaims = [], unidentifiedSourceClaims = [];
   let undatedSourceClaims = 0;
   for (const original of input || []) {
@@ -93,7 +93,7 @@ function evaluate(input) {
         publicEventUrl: eventId && [...eventId].every(char => char >= '0' && char <= '9') ? 'https://truckersmp.com/events/' + eventId : null,
         actionRequired: 'Kings Event Staff must confirm Kings / Partner / External classification'
       });
-      continue;
+      if(!includeUnclassified)continue;
     }
     if (!Number.isFinite(departureMs)) missingDepartures.push({ threadId: original.threadId || null, eventId: original.eventId || null, date, type });
     records.push({ id: key, threadId: original.threadId || null, name: original.name || null, type, date, departureMs: Number.isFinite(departureMs) ? departureMs : null });
@@ -104,8 +104,8 @@ function evaluate(input) {
     const month = r.date.slice(0,7);
     (months[month] ||= { external: 0, partner: 0, kings: 0 });
     (days[r.date] ||= { external: 0, partner: 0, kings: 0 });
-    const field = r.type === 'External Convoy' ? 'external' : r.type === 'Partner Convoy' ? 'partner' : 'kings';
-    months[month][field]++; days[r.date][field]++;
+    const field = r.type === 'External Convoy' ? 'external' : r.type === 'Partner Convoy' ? 'partner' : r.type === 'Kings Convoy' ? 'kings' : 'unclassified';
+    months[month][field]=(months[month][field]||0)+1; days[r.date][field]=(days[r.date][field]||0)+1;
   }
   for (const duplicate of duplicateSourceClaims) {
     duplicateDays[duplicate.date]=(duplicateDays[duplicate.date]||0)+1;
@@ -144,7 +144,7 @@ function evaluate(input) {
     }
   }
   for (const [day, counts] of Object.entries(days)) {
-    const combined = counts.external + counts.partner + counts.kings;
+    const combined = counts.external + counts.partner + counts.kings+(counts.unclassified||0);
     counts.total=combined;
     // Warn at 3/3, before the next request would cross the combined limit.
     // These are observed source claims, never approved/bookable capacity.
@@ -177,7 +177,7 @@ function evaluate(input) {
     unidentifiedSourceClaims:Object.entries(unidentifiedDays).map(([period,count])=>({period,count})),
     undatedSourceClaims,
     counted:records.length, freeSlotsCertified:false,
-    historicalApprovalsVerified:false, sourceClaimsOnly:true };
+    historicalApprovalsVerified:false, sourceClaimsOnly:true,...(includeUnclassified?{includesUnclassified:true}: {}) };
 }
 // Advisory pre-review for a new READY-for-approval item. It must already be
 // present in the finalized original source, not inserted as a fake booking.
