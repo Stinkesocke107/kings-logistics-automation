@@ -559,3 +559,16 @@ test('Private invitation repair links are bounded, source-matched and excluded f
   assert.doesNotMatch(JSON.stringify(encrypted),/888888888888888888|555555555555555554/);
   assert.deepEqual(decryptEventState(encrypted,'x'.repeat(32)).invitationRepairQueue,queue);
 });
+
+test('private invitation provenance reconciles current aggregates and retains missing historical rows encrypted',()=>{
+ const {nextInvitationHistory,validateInvitationHistory}=require('../event-invitation-history');const {encryptEventState,decryptEventState}=require('../event-leadership-state');
+ let snapshot;const f=fixture();const o=summarizeTracker({...f,onPrivateInventory:x=>snapshot=x});
+ const h=nextInvitationHistory(null,null,snapshot,o);assert.equal(h.rows.length,3);assert.equal(h.rows.find(r=>r.threadId===A).replies.length,3);assert.equal(h.decisionsVerified,false);
+ assert.doesNotMatch(JSON.stringify(o),/777777777777777777|10101/);
+ const later={...f,threads:f.threads.slice(1),nowMs:NOW+86400000};let snap2;const o2=summarizeTracker({...later,onPrivateInventory:x=>snap2=x});
+ const h2=nextInvitationHistory(h,o,snap2,o2);assert.equal(h2.rows.length,3);assert.equal(h2.rows.filter(r=>r.lastSeenAt===h2.observedAt).length,2);assert.equal(h2.rows.find(r=>r.threadId===A).lastSeenAt,h.observedAt);
+ assert.equal(validateInvitationHistory(h2,o2),h2);assert.throws(()=>validateInvitationHistory({...h2,decisionsVerified:true},o2),/unverified/);
+ assert.throws(()=>nextInvitationHistory(h,o,{...snap2,rows:[]},o2),/unverified/);
+ const base={version:1,lastSnapshot:null,changeLog:[],publishedDailyKeys:[],publishedWeeklyKeys:[],publishedMonthlyKeys:[],weeklyReports:[],monthlyReports:[],invitationHistory:h2,invitationSourceObservation:o2};
+ const secret='x'.repeat(32);const encrypted=encryptEventState(base,secret);assert.doesNotMatch(JSON.stringify(encrypted),/777777777777777777|10101/);assert.deepEqual(decryptEventState(encrypted,secret),base);
+});

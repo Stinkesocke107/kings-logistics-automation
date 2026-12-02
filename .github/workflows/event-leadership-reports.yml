@@ -35,6 +35,7 @@ on:
       - 'convoy-overview.js'
       - 'event-leadership-observation.js'
       - 'event-invitation-tracker-source.js'
+      - 'event-invitation-history.js'
       - 'event-invitation-tracker-readonly-proof.js'
       - 'event-history-leadership-bridge.js'
       - 'event-history-review-agenda.js'
@@ -93,6 +94,7 @@ jobs:
           node --check event-capacity-pilot-source.js
           node --check event-leadership-observation.js
           node --check event-invitation-tracker-source.js
+          node --check event-invitation-history.js
           node --check event-history-real-source-preview.js
           node --check event-capacity-real-source-preview.js
           node --check event-operations-manual-review-state.js
