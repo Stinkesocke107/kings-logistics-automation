@@ -6,7 +6,7 @@ const CENTER='1550619824005062697',FORUMS=[CENTER,INVITATION];
 const API='https://discord.com/api/v10',DOMAIN='kings-event-original-evidence-backup-v1';
 const MiB=1024*1024,MAX_FILE=32*MiB,MAX_BYTES=96*MiB,MAX_META=24*MiB,MAX_ENVELOPE=220*MiB;
 const ID=/^[1-9]\d{16,21}$/;
-const SAFE_CODES=new Set(['INVALID','KEY','LIMIT','ATTACHMENT_URL','ATTACHMENT_SIZE','BODY_LIMIT','API_BODY_LIMIT','ATTACHMENT_BODY_LIMIT','HTTP_401','HTTP_403','HTTP_404','HTTP_429','HTTP_5XX','HTTP_OTHER','TRANSPORT','JSON','FORUM','INVENTORY','MESSAGE_SCAN','MESSAGE_SHAPE','SOURCE_CHANGED','RESTORE']);
+const SAFE_CODES=new Set(['INVALID','KEY','LIMIT','ATTACHMENT_URL','ATTACHMENT_DECLARATION','ATTACHMENT_SIZE','BODY_LIMIT','API_BODY_LIMIT','ATTACHMENT_BODY_LIMIT','HTTP_401','HTTP_403','HTTP_404','HTTP_429','HTTP_5XX','HTTP_OTHER','TRANSPORT','JSON','FORUM','INVENTORY','MESSAGE_SCAN','MESSAGE_SHAPE','SOURCE_CHANGED','RESTORE']);
 function fail(code='INVALID'){const e=Error('Protected original Event backup unverified');e.backupCode=SAFE_CODES.has(code)?code:'INVALID';throw e;}
 function safeCode(e,fallback='INVALID'){return SAFE_CODES.has(e?.backupCode)?e.backupCode:fallback;}
 const id=x=>typeof x==='string'&&ID.test(x);
@@ -24,7 +24,7 @@ const forumValid=(f,expected)=>f?.id===expected&&f.guild_id===GUILD&&Number(f.ty
 const threadValid=(t,f)=>id(t?.id)&&t.parent_id===f&&(t.guild_id==null||t.guild_id===GUILD)&&typeof t.thread_metadata?.archived==='boolean';
 const messageValid=(m,t)=>id(m?.id)&&m.channel_id===t&&Array.isArray(m.attachments);
 function attachmentURL(a,t,forum=null){
- if(!id(a?.id)||!id(t)||!Number.isSafeInteger(a.size)||a.size<0||a.size>MAX_FILE)fail('ATTACHMENT_SIZE');
+ if(!id(a?.id)||!id(t)||!Number.isSafeInteger(a.size)||a.size<0||a.size>MAX_FILE)fail('ATTACHMENT_DECLARATION');
  if(typeof a.url!=='string')fail('ATTACHMENT_URL');
  let u;try{u=new URL(a.url);}catch{fail('ATTACHMENT_URL');}
  const p=u.pathname.split('/');
@@ -78,15 +78,15 @@ function reader(token,transport){
     headers:{'Accept-Encoding':'identity'},signal:AbortSignal.timeout(60000)})),MAX_FILE,'ATTACHMENT_BODY_LIMIT');
    // Content-Length is the transport length, not necessarily decoded bytes.
    // Enforce the global bound, then independently compare actual original bytes.
-   if(b.length!==a.size)fail('ATTACHMENT_SIZE');return b;
+   return b; // Preserve returned bytes; manifest records any size mismatch.
   }
  };
 }
-function budget(){
- const counts={threads:0,messages:0,files:0,bytes:0};let meta=0;
+function budget(v2=false){
+ const counts={threads:0,messages:0,files:0,bytes:0,...(v2?{mismatched:0}:{})};let meta=0;
  return {counts,add(kind,value){
   counts[kind]++;
-  if(kind==='files')counts.bytes+=value.size;
+  if(kind==='files'){counts.bytes+=value.size;if(v2&&value.originalSizeMatches===false)counts.mismatched++;}
   else if(kind!=='threads'||value)meta+=Buffer.byteLength(JSON.stringify(value));
   if(counts.threads>1000||counts.messages>25000||counts.files>3000||counts.bytes>MAX_BYTES||meta>MAX_META)fail('LIMIT');
  },forum(value){meta+=Buffer.byteLength(JSON.stringify(value));if(meta>MAX_META)fail('LIMIT');}};
@@ -103,11 +103,12 @@ function signature(list){
 }
 const COVERAGE='bounded-visible-original-forum-scan-not-complete-historical-coverage';
 function validateBackup(data){
- if(!keys(data,['version','observedAt','coverage','forums','counts'])||data.version!==1||data.coverage!==COVERAGE||
+ const v2=data?.version===2;
+ if(!keys(data,['version','observedAt','coverage','forums','counts',...(v2?['completeOriginalBytes']:[])])||![1,2].includes(data.version)||data.coverage!==COVERAGE||
   typeof data.observedAt!=='string'||!Number.isFinite(Date.parse(data.observedAt))||
   new Date(data.observedAt).toISOString()!==data.observedAt||
   !Array.isArray(data.forums)||data.forums.length!==2)fail();
- const b=budget(),threads=new Set(),messages=new Set(),attachments=new Set();
+ const b=budget(v2),threads=new Set(),messages=new Set(),attachments=new Set();
  for(const [i,s] of data.forums.entries()){
   if(!keys(s,['forum','threads'])||!forumValid(s.forum,FORUMS[i])||!Array.isArray(s.threads))fail();
   b.forum(s.forum);
@@ -126,9 +127,11 @@ function validateBackup(data){
    }
    if(!starter||expected.size!==row.files.length)fail();
    for(const f of row.files){
-    if(!keys(f,['attachmentId','messageId','size','sha256','bytes']))fail();
+    if(!keys(f,['attachmentId','messageId','size','sha256','bytes',...(v2?['declaredSize','originalSizeMatches']:[])]))fail();
     const e=expected.get(f.attachmentId);
-    if(!e||e.m.id!==f.messageId||e.a.size!==f.size)fail();
+    if(!e||e.m.id!==f.messageId||!Number.isSafeInteger(f.size)||f.size<0||f.size>MAX_FILE)fail();
+    if(v2){if(f.declaredSize!==e.a.size||f.originalSizeMatches!==(f.size===f.declaredSize))fail();}
+    else if(e.a.size!==f.size)fail();
     expected.delete(f.attachmentId);b.add('files',f);
     const bytes=decode(f.bytes,MAX_FILE);if(bytes.length!==f.size||hash(bytes)!==f.sha256)fail();
    }
@@ -136,12 +139,13 @@ function validateBackup(data){
   }
  }
  if(!keys(data.counts,Object.keys(b.counts))||Object.keys(b.counts).some(k=>data.counts[k]!==b.counts[k]))fail();
+ if(v2&&data.completeOriginalBytes!==(b.counts.mismatched===0))fail();
  return b.counts;
 }
 async function captureBackup({token,transport=fetch,now=()=>Date.now()}={}){
- const {get,file}=reader(token,transport),b=budget(),signatures=new Map();
+ const {get,file}=reader(token,transport),b=budget(true),signatures=new Map();
  const active=await get('/guilds/'+GUILD+'/threads/active');
- const data={version:1,observedAt:null,coverage:COVERAGE,forums:[],counts:b.counts};
+ const data={version:2,observedAt:null,coverage:COVERAGE,forums:[],counts:b.counts,completeOriginalBytes:false};
  for(const f of FORUMS){
   const forum=await get('/channels/'+f);if(!forumValid(forum,f))fail('FORUM');b.forum(forum);
   const list=await inventory(get,f,active);signatures.set(f,signature(list));
@@ -154,9 +158,10 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now()}={}){
    for(const m of messages){
     if(!messageValid(m,thread.id))fail('MESSAGE_SHAPE');b.add('messages',m);
     for(const a of m.attachments){
-     attachmentURL(a,thread.id,f);b.add('files',a);
+     attachmentURL(a,thread.id,f);
      const bytes=await file(a,thread.id,f);
-     row.files.push({attachmentId:a.id,messageId:m.id,size:bytes.length,sha256:hash(bytes),bytes:bytes.toString('base64')});
+     const record={attachmentId:a.id,messageId:m.id,size:bytes.length,declaredSize:a.size,originalSizeMatches:bytes.length===a.size,sha256:hash(bytes),bytes:bytes.toString('base64')};
+     b.add('files',record);row.files.push(record);
     }
    }
   }
@@ -166,6 +171,7 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now()}={}){
  const end=await get('/guilds/'+GUILD+'/threads/active');
  for(const f of FORUMS)if(signature(await inventory(get,f,end))!==signatures.get(f))fail('SOURCE_CHANGED');
  const n=now();if(!Number.isSafeInteger(n)||n<=0)fail();data.observedAt=new Date(n).toISOString();
+ data.completeOriginalBytes=b.counts.mismatched===0;
  validateBackup(data);return data;
 }
 function sealBackup(data,secret){
@@ -200,9 +206,11 @@ async function main(){
   fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
   fs.writeFileSync(file,JSON.stringify(envelope),{flag:'wx',mode:0o600});
  }
- const c=verifyFile(file,secret).counts;
- console.log('EVENT_ORIGINAL_BACKUP_'+(mode==='capture'?'SEALED_AND_VERIFIED':'STORED_READBACK_VERIFIED')+
-   ' threads='+c.threads+' messages='+c.messages+' attachments='+c.files+' bytes='+c.bytes);
+ const data=verifyFile(file,secret),c=data.counts,partial=data.completeOriginalBytes===false;
+ const status=partial?(mode==='capture'?'SEALED_PARTIAL':'STORED_PARTIAL_VERIFIED'):(mode==='capture'?'SEALED_AND_VERIFIED':'STORED_READBACK_VERIFIED');
+ console.log('EVENT_ORIGINAL_BACKUP_'+status+' threads='+c.threads+' messages='+c.messages+' attachments='+c.files+' bytes='+c.bytes+' mismatched='+(c.mismatched??0));
+ // The encrypted evidence is retained, but a partial readback is not a successful full backup.
+ if(partial&&mode==='verify')process.exitCode=2;
 }
 if(require.main===module)main().catch(e=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED reason='+safeCode(e));process.exitCode=1;});
 module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL};
