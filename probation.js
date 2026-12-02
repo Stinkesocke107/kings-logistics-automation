@@ -2,6 +2,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const {parseRoster}=require("./kings-vtc-register-contract");
 
 // ======================================================
 // KINGS LOGISTICS — DRIVER PROBATION TRACKER
@@ -100,21 +101,17 @@ async function getCurrentMembers() {
   }
 
   const data = await response.json();
-  if (!data.response || !Array.isArray(data.response.members)) {
-    throw new Error("Invalid TruckersMP VTC members response.");
+  const members = parseRoster(data);
+  if (members.some(member => !member.username)) {
+    throw Error("Official Kings VTC roster has missing notification names.");
   }
-
-  return data.response.members
-    .map(member => ({
-      tmpId: Number(member.user_id),
-      username: String(member.username || "").trim(),
-      joinedAt: normalizeDate(member.joinDate)
-    }))
-    .filter(member =>
-      Number.isFinite(member.tmpId) &&
-      member.username &&
-      member.joinedAt
-    );
+  // Existing HMAC key uses the TMP membership ID and canonical UTC instant.
+  // This is an advisory VTC clock only, not a Kings original/admission date.
+  return members.map(member => ({
+    tmpId: member.tmpId,
+    username: member.username,
+    joinedAt: member.joinedAt.toISOString()
+  }));
 }
 
 function validateState(state) {
@@ -122,19 +119,21 @@ function validateState(state) {
     throw new Error("Invalid probation-state.json schema; refusing to reset it.");
   }
 
+  const seen = new Set();
   for (const item of state.notified) {
-    if (!item || !/^[a-f0-9]{64}$/i.test(String(item.key || ""))) {
-      throw new Error("Invalid probation-state.json notification key; refusing to reset it.");
+    if (!item || typeof item.key !== "string" || !/^[a-f0-9]{64}$/.test(item.key) || seen.has(item.key)) {
+      throw new Error("Invalid or duplicate probation-state.json notification key; refusing to reset it.");
     }
-    if (item.notifiedAt !== null && normalizeDate(item.notifiedAt) === null) {
+    seen.add(item.key);
+    if (item.notifiedAt !== null && (typeof item.notifiedAt !== "string" || normalizeDate(item.notifiedAt) !== item.notifiedAt)) {
       throw new Error("Invalid probation-state.json notification timestamp; refusing to reset it.");
     }
   }
 
-  if (state.initializedAt !== null && normalizeDate(state.initializedAt) === null) {
+  if (state.initializedAt !== null && (typeof state.initializedAt !== "string" || normalizeDate(state.initializedAt) !== state.initializedAt)) {
     throw new Error("Invalid probation-state.json initializedAt; refusing to reset it.");
   }
-  if (state.updatedAt !== null && normalizeDate(state.updatedAt) === null) {
+  if (state.updatedAt !== null && (typeof state.updatedAt !== "string" || normalizeDate(state.updatedAt) !== state.updatedAt)) {
     throw new Error("Invalid probation-state.json updatedAt; refusing to reset it.");
   }
 
@@ -235,13 +234,13 @@ async function sendProbationReminder(member) {
     : member.joinedAt;
 
   const content = [
-    "👥 **Driver Probation — 7 Days Reached**",
+    "👥 **Driver Probation — 7 Days Reached in TruckersMP VTC**",
     "",
-    `**[${escapeMarkdown(member.username)}](${getProfileUrl(member.tmpId)})** has reached the end of the **${PROBATION_DAYS}-day Driver probation period**.`,
+    `**[${escapeMarkdown(member.username)}](${getProfileUrl(member.tmpId)})** has reached **${PROBATION_DAYS} days of current TruckersMP VTC membership**. HR must verify the actual Kings Driver probation period in the ticket.`,
     "",
     `**TruckersMP ID:** ${member.tmpId}`,
-    `**Joined Kings:** ${joinedText}`,
-    "**Status:** Active Kings Driver",
+    `**Current TruckersMP VTC joined:** ${joinedText}`,
+    "**Source status:** Current TruckersMP VTC member (Kings admission/probation not independently verified)",
     "",
     "ℹ️ **Information only.** No reply, reaction or command is required in this channel. All probation handling and decisions take place in the relevant HR ticket.",
     "",
