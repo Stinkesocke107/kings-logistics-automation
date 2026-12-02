@@ -114,27 +114,6 @@
         "latestScheduledAt": "2026-12-02T04:24:10.000Z"
       },
       "firstAlertedAt": "2026-12-02T15:48:55.895Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 175,
-        "latestCount": 34
-      },
-      "firstAlertedAt": "2026-12-02T21:23:58.883Z"
-    },
-    "stale-data:data/driver-management-summary.json": {
-      "severity": "critical",
-      "system": "Driver Management data",
-      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
-      "details": {
-        "updatedAt": "2026-12-02T18:14:59.478Z",
-        "ageMinutes": 188,
-        "maxAgeMinutes": 160
-      },
-      "firstAlertedAt": "2026-12-02T21:23:58.883Z"
     }
   },
   "pending": {}
