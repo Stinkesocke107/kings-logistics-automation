@@ -149,7 +149,7 @@ test('integrated source job is main-only, GET-only and never changes Staff, Even
   const flow=fs.readFileSync(path.join(ROOT,'.github/workflows/event-leadership-reports.yml'),'utf8');
   assert.match(flow,/options:\s*\n\s*- invitation-check\s*\n\s*- capacity-check\s*\n\s*- integration-check/);
   const start=flow.indexOf('  event_integrated_source_verify:');
-  const end=flow.indexOf('\n  report:',start);
+  const end=start+flow.slice(start+1).search(/\n  [a-z_]+:\s*\n/)+1;
   assert.ok(start>0&&end>start);
   const job=flow.slice(start,end);
   assert.match(job,/github\.ref == 'refs\/heads\/main'/);
