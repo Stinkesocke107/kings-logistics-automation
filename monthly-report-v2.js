@@ -3,6 +3,7 @@ const fs = require('fs');
 const {readStatisticsDocument} = require('./statistics-source-provenance');
 const {loadPublicationState} = require('./report-publication-journal-guard');
 const { attendedRegisteredConvoysForPeriod } = require('./convoy-participation');
+const {reviewedNovemberParticipation}=require('./monthly-report-reviewed-participation');
 const {decryptEventState}=require('./event-leadership-state');
 const {mergeHistory,participationFromHistory}=require('./event-durable-history');
 const path = require('path');
@@ -92,6 +93,11 @@ function getOctober2026() {
 }
 
 function loadConvoyParticipation(period) {
+  const reviewed=reviewedNovemberParticipation(period);
+  if(reviewed){
+    console.log('November 2026 participation: 22 CEO-confirmed convoys; confirmed-slot total unavailable.');
+    return reviewed;
+  }
   const overview = readJson(CONVOY_OVERVIEW_FILE, null);
   const generatedAt = normalizeDate(overview?.generatedAt);
   if (!generatedAt ||
@@ -323,7 +329,9 @@ function buildReport(period, statistics, activity, movement, milestones, convoys
   }
   lines.push('', '**Convoy Participation**');
   lines.push(`Convoys Participated: **${convoys.count}**`);
-  lines.push(`With Confirmed Kings Slot: **${convoys.confirmedSlotCount}**`);
+  if (convoys.confirmedSlotCount == null) lines.push('With Confirmed Kings Slot: **Unavailable / not fully verified**');
+  else lines.push(`With Confirmed Kings Slot: **${convoys.confirmedSlotCount}**`);
+  if(convoys.source==='ceo-confirmed-november-convoy-list') lines.push('*Participation confirmed by Kings leadership from the November convoy list.*');
   lines.push('', '**Milestones**');
   if (!milestones.length) lines.push('No new 50-member milestone was reached this month.');
   else for (const milestone of milestones) lines.push(`👑 **${milestone} TruckersMP Members reached**`);
