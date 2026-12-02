@@ -236,5 +236,20 @@
       "firstAlertedAt": "2026-12-02T17:39:45.881Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-overdue:event-operations-discord-review.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T17:52:32.159Z",
+      "lastSeenAt": "2026-12-02T17:52:32.159Z",
+      "system": "Event Operations Discord Staff Review",
+      "message": "Event Operations Discord Staff Review has not run within the expected time window."
+    },
+    "workflow-overdue:system-monitoring.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T17:52:32.159Z",
+      "lastSeenAt": "2026-12-02T17:52:32.159Z",
+      "system": "System Monitoring",
+      "message": "System Monitoring has not run within the expected time window."
+    }
+  }
 }
