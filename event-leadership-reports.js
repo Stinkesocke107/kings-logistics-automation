@@ -7,7 +7,7 @@ const { encryptEventState, decryptEventState } = require('./event-leadership-sta
 const {appendPrivateLeadershipReview} = require('./event-history-leadership-bridge');
 const {buildEventObservation,buildEventRepairQueue} = require('./event-leadership-observation');
 const {readInvitationTracker} = require('./event-invitation-tracker-source');
-const {mergeHistory} = require('./event-durable-history');
+const {mergeHistory,cleanupPreview} = require('./event-durable-history');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -447,6 +447,7 @@ function updateSourceObservation(state,report,overview) {
     state.eventSourceObservation=observation;
     state.eventRepairQueue=queue;
     state.durableEventHistory=history;
+    state.eventCleanupPreview={observedAt:history.observedAt,...cleanupPreview(history,report)};
     return true;
   } catch {
     console.warn('Kings Event Calendar/History source observation UNVERIFIED; previous observation not refreshed.');
@@ -615,6 +616,7 @@ async function main() {
     state.eventSourceObservation=event;
     state.eventRepairQueue=queue;
     state.durableEventHistory=history;
+    state.eventCleanupPreview={observedAt:history.observedAt,...cleanupPreview(history,report)};
     state.invitationSourceObservation=invitation;
     saveState(state);
     console.log('Kings Event protected source: BOTH_SOURCE_OBSERVATIONS_REFRESHED');
