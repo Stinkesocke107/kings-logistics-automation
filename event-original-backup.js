@@ -72,10 +72,10 @@ function reader(token,transport){
     headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)})),12*MiB,'API_BODY_LIMIT');
    try{return JSON.parse(b.toString('utf8'));}catch{fail('JSON');}
   },
-  async file(a,t,forum){
+  async file(a,t,forum,bypassCache=false){
    // No token forwarded to the allowlisted CDN; no external embeds or links.
    const b=await boundedBody(await request(transport,attachmentURL(a,t,forum),()=>({method:'GET',redirect:'error',
-    headers:{'Accept-Encoding':'identity'},signal:AbortSignal.timeout(60000)})),MAX_FILE,'ATTACHMENT_BODY_LIMIT');
+    headers:{'Accept-Encoding':'identity',...(bypassCache?{'Accept':'application/octet-stream','Cache-Control':'no-cache','Pragma':'no-cache'}:{})},signal:AbortSignal.timeout(60000)})),MAX_FILE,'ATTACHMENT_BODY_LIMIT');
    // Content-Length is the transport length, not necessarily decoded bytes.
    // Enforce the global bound, then independently compare actual original bytes.
    return b; // Preserve returned bytes; manifest records any size mismatch.
@@ -187,6 +187,13 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPar
         if(matches.length!==1||matches[0].size!==a.size)fail('SOURCE_CHANGED');
         const retry=await file(matches[0],thread.id,f);
         if(retry.length===a.size)bytes=retry;
+        else{
+         // Same refreshed signed URL only; request an untransformed response
+         // and cache revalidation. CDN support is not guaranteed. Never
+         // accept a wrong-length response as verified or relax the byte cap.
+         const original=await file(matches[0],thread.id,f,true);
+         if(original.length===a.size)bytes=original;
+        }
        }catch(e){if(!OMIT_REASONS.has(e.backupCode))throw e;}
       }
       if(retainPartial&&bytes&&bytes.length>byteBudget-b.counts.bytes){bytes=null;omittedReason='BYTE_LIMIT';}
@@ -236,6 +243,16 @@ function verifyFile(file,secret){
  const stat=fs.lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>MAX_ENVELOPE)fail();
  return openBackup(JSON.parse(fs.readFileSync(file,'utf8')),secret);
 }
+function mismatchDiagnostics(data){
+ const summary={smaller:0,larger:0,missingBytes:0,excessBytes:0};
+ for(const section of data.forums)for(const row of section.threads)for(const f of row.files){
+  if(f.omittedReason||f.originalSizeMatches!==false)continue;
+  const delta=f.size-f.declaredSize;
+  if(delta<0){summary.smaller++;summary.missingBytes-=delta;}
+  else if(delta>0){summary.larger++;summary.excessBytes+=delta;}
+ }
+ return summary;
+}
 async function main(){
  const mode=process.argv[2],file=process.argv[3],secret=process.env.EVENT_LEADERSHIP_STATE_KEY;
  if(!file||!['capture','verify'].includes(mode))fail();derive(secret);
@@ -248,8 +265,12 @@ async function main(){
  const data=verifyFile(file,secret),c=data.counts,partial=data.completeOriginalBytes===false;
  const status=partial?(mode==='capture'?'SEALED_PARTIAL':'STORED_PARTIAL_VERIFIED'):(mode==='capture'?'SEALED_AND_VERIFIED':'STORED_READBACK_VERIFIED');
  console.log('EVENT_ORIGINAL_BACKUP_'+status+' threads='+c.threads+' messages='+c.messages+' attachments='+c.files+' bytes='+c.bytes+' mismatched='+(c.mismatched??0)+' omitted='+(c.omitted??0));
+ if(c.mismatched){
+  const m=mismatchDiagnostics(data);
+  console.log('EVENT_ORIGINAL_BACKUP_MISMATCH_SUMMARY smaller='+m.smaller+' larger='+m.larger+' missingBytes='+m.missingBytes+' excessBytes='+m.excessBytes);
+ }
  // The encrypted evidence is retained, but a partial readback is not a successful full backup.
  if(partial&&mode==='verify')process.exitCode=2;
 }
 if(require.main===module)main().catch(e=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED reason='+safeCode(e));process.exitCode=1;});
-module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL};
+module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL,mismatchDiagnostics};
