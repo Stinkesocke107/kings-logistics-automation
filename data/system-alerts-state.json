@@ -235,17 +235,6 @@
       },
       "firstAlertedAt": "2026-12-02T17:39:45.881Z"
     },
-    "workflow-overdue:event-operations-discord-review.yml": {
-      "severity": "warning",
-      "system": "Event Operations Discord Staff Review",
-      "message": "Event Operations Discord Staff Review has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-02T16:20:15Z",
-        "ageMinutes": 94,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-02T17:55:00.955Z"
-    },
     "workflow-overdue:system-monitoring.yml": {
       "severity": "warning",
       "system": "System Monitoring",
