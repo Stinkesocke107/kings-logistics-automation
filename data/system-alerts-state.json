@@ -225,5 +225,13 @@
       "firstAlertedAt": "2026-12-02T17:24:25.498Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-overdue:changelog.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-02T17:37:04.430Z",
+      "lastSeenAt": "2026-12-02T17:37:04.430Z",
+      "system": "Changelog Publisher",
+      "message": "Changelog Publisher has not run within the expected time window."
+    }
+  }
 }
