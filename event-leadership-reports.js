@@ -444,10 +444,11 @@ function updateSourceObservation(state,report,overview) {
     const observation=buildEventObservation(report,overview);
     const queue=buildEventRepairQueue(report,observation);
     const history=mergeHistory(state.durableEventHistory,report,overview);
+    const cleanup={observedAt:history.observedAt,...cleanupPreview(history,report)};
     state.eventSourceObservation=observation;
     state.eventRepairQueue=queue;
     state.durableEventHistory=history;
-    state.eventCleanupPreview={observedAt:history.observedAt,...cleanupPreview(history,report)};
+    state.eventCleanupPreview=cleanup;
     return true;
   } catch {
     console.warn('Kings Event Calendar/History source observation UNVERIFIED; previous observation not refreshed.');
@@ -602,6 +603,7 @@ async function main() {
     const event=buildEventObservation(report,overview);
     const queue=buildEventRepairQueue(report,event);
     const history=mergeHistory(state.durableEventHistory,report,overview);
+    const cleanup={observedAt:history.observedAt,...cleanupPreview(history,report)};
     const invitation=await readInvitationTracker({
       token:DISCORD_BOT_TOKEN,centerReport:report,
       tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null
@@ -616,7 +618,7 @@ async function main() {
     state.eventSourceObservation=event;
     state.eventRepairQueue=queue;
     state.durableEventHistory=history;
-    state.eventCleanupPreview={observedAt:history.observedAt,...cleanupPreview(history,report)};
+    state.eventCleanupPreview=cleanup;
     state.invitationSourceObservation=invitation;
     saveState(state);
     console.log('Kings Event protected source: BOTH_SOURCE_OBSERVATIONS_REFRESHED');
