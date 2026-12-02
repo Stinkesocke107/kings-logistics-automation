@@ -25,6 +25,8 @@ on:
       - main
     paths:
       - 'event-leadership-reports.js'
+      - 'event-durable-history.js'
+      - 'convoy-overview.js'
       - 'event-leadership-observation.js'
       - 'event-invitation-tracker-source.js'
       - 'event-invitation-tracker-readonly-proof.js'
@@ -76,6 +78,7 @@ jobs:
       - name: Verify Event Leadership reports and encrypted state migration syntax
         run: |
           node --check event-leadership-reports.js
+          node --check event-durable-history.js
           node --check event-leadership-state.js
           node --check event-history-leadership-bridge.js
           node --check event-history-review-agenda.js

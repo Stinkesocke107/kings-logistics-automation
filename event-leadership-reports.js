@@ -7,6 +7,7 @@ const { encryptEventState, decryptEventState } = require('./event-leadership-sta
 const {appendPrivateLeadershipReview} = require('./event-history-leadership-bridge');
 const {buildEventObservation,buildEventRepairQueue} = require('./event-leadership-observation');
 const {readInvitationTracker} = require('./event-invitation-tracker-source');
+const {mergeHistory,cleanupPreview} = require('./event-durable-history');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -442,8 +443,12 @@ function updateSourceObservation(state,report,overview) {
   try {
     const observation=buildEventObservation(report,overview);
     const queue=buildEventRepairQueue(report,observation);
+    const history=mergeHistory(state.durableEventHistory,report,overview);
+    const cleanup={observedAt:history.observedAt,...cleanupPreview(history,report)};
     state.eventSourceObservation=observation;
     state.eventRepairQueue=queue;
+    state.durableEventHistory=history;
+    state.eventCleanupPreview=cleanup;
     return true;
   } catch {
     console.warn('Kings Event Calendar/History source observation UNVERIFIED; previous observation not refreshed.');
@@ -597,6 +602,8 @@ async function main() {
     if (PREVIEW) throw Error('Kings Event source refresh requires real GET-only evidence');
     const event=buildEventObservation(report,overview);
     const queue=buildEventRepairQueue(report,event);
+    const history=mergeHistory(state.durableEventHistory,report,overview);
+    const cleanup={observedAt:history.observedAt,...cleanupPreview(history,report)};
     const invitation=await readInvitationTracker({
       token:DISCORD_BOT_TOKEN,centerReport:report,
       tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null
@@ -610,9 +617,12 @@ async function main() {
     // Atomic in-memory assignment: never persist a half-refreshed state.
     state.eventSourceObservation=event;
     state.eventRepairQueue=queue;
+    state.durableEventHistory=history;
+    state.eventCleanupPreview=cleanup;
     state.invitationSourceObservation=invitation;
     saveState(state);
     console.log('Kings Event protected source: BOTH_SOURCE_OBSERVATIONS_REFRESHED');
+    console.log('Kings durable Event history: ENCRYPTED_SOURCE_INVENTORY_SAVED');
     return;
   }
   let invitationUpdated=false;
