@@ -1,10 +1,10 @@
 'use strict';
-const crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path');
+const crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const {archivedThreads,combineThreads,threadMessages}=require('./event-original-source-pagination');
 const {GUILD,FORUM:INVITATION}=require('./event-invitation-tracker-source');
 const CENTER='1550619824005062697',FORUMS=[CENTER,INVITATION];
 const API='https://discord.com/api/v10',DOMAIN='kings-event-original-evidence-backup-v1';
-const MiB=1024*1024,MAX_FILE=32*MiB,MAX_BYTES=96*MiB,MAX_META=24*MiB,MAX_ENVELOPE=220*MiB;
+const MiB=1024*1024,MAX_FILE=32*MiB,MAX_BYTES=192*MiB,MAX_META=24*MiB,MAX_ENVELOPE=340*MiB,MAX_PLAINTEXT=300*MiB;
 const ID=/^[1-9]\d{16,21}$/;
 const SAFE_CODES=new Set(['INVALID','KEY','LIMIT','THREAD_LIMIT','MESSAGE_LIMIT','FILE_COUNT_LIMIT','METADATA_LIMIT','BYTE_LIMIT','ATTACHMENT_URL','ATTACHMENT_DECLARATION','ATTACHMENT_SIZE','BODY_LIMIT','API_BODY_LIMIT','ATTACHMENT_BODY_LIMIT','HTTP_401','HTTP_403','HTTP_404','HTTP_429','HTTP_5XX','HTTP_OTHER','TRANSPORT','JSON','FORUM','INVENTORY','MESSAGE_SCAN','MESSAGE_SHAPE','SOURCE_CHANGED','RESTORE']);
 function fail(code='INVALID'){const e=Error('Protected original Event backup unverified');e.backupCode=SAFE_CODES.has(code)?code:'INVALID';throw e;}
@@ -67,7 +67,7 @@ function reader(token,transport){
  if(typeof token!=='string'||token.length<20||token.length>1024||/[\r\n]/.test(token))fail();
  return {
   async get(route){
-   if(!/^\/(?:channels\/[1-9]\d{16,21}(?:\/threads\/archived\/public\?[^#]*|\/messages\?[^#]*)?|guilds\/[1-9]\d{16,21}\/threads\/active)$/.test(route))fail();
+   if(!/^\/(?:channels\/[1-9]\d{16,21}(?:\/threads\/archived\/public\?[^#]*|\/messages\?[^#]*|\/messages\/[1-9]\d{16,21})?|guilds\/[1-9]\d{16,21}\/threads\/active)$/.test(route))fail();
    const b=await boundedBody(await request(transport,API+route,()=>({method:'GET',redirect:'error',
     headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)})),12*MiB,'API_BODY_LIMIT');
    try{return JSON.parse(b.toString('utf8'));}catch{fail('JSON');}
@@ -177,6 +177,18 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPar
        if(!retainPartial||!OMIT_REASONS.has(e.backupCode))throw e;
        omittedReason=e.backupCode;
       }
+      if(retainPartial&&bytes&&bytes.length!==a.size){
+       // Refresh the same source message and signed original attachment URL.
+       // Do not turn a changed or inaccessible source into a verified original.
+       try{
+        const refreshed=await get('/channels/'+thread.id+'/messages/'+m.id);
+        if(!messageValid(refreshed,thread.id)||refreshed.id!==m.id)fail('SOURCE_CHANGED');
+        const matches=refreshed.attachments.filter(x=>x?.id===a.id);
+        if(matches.length!==1||matches[0].size!==a.size)fail('SOURCE_CHANGED');
+        const retry=await file(matches[0],thread.id,f);
+        if(retry.length===a.size)bytes=retry;
+       }catch(e){if(!OMIT_REASONS.has(e.backupCode))throw e;}
+      }
       if(retainPartial&&bytes&&bytes.length>byteBudget-b.counts.bytes){bytes=null;omittedReason='BYTE_LIMIT';}
      }
      const record={attachmentId:a.id,messageId:m.id,size:bytes?.length??0,declaredSize:a.size,originalSizeMatches:bytes!==null&&bytes.length===a.size,sha256:bytes===null?null:hash(bytes),bytes:bytes===null?null:bytes.toString('base64'),...(retainPartial?{omittedReason}:{})};
@@ -195,20 +207,28 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPar
 }
 function sealBackup(data,secret){
  validateBackup(data);
+ const serialized=Buffer.from(JSON.stringify(data),'utf8');if(serialized.length>MAX_PLAINTEXT)fail('METADATA_LIMIT');
+ // Compress the JSON representation BEFORE authenticated encryption. This
+ // removes most base64 overhead without ever writing plaintext to disk.
+ const compressed=zlib.gzipSync(serialized,{level:3});
  const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',derive(secret),iv);
- c.setAAD(Buffer.from(DOMAIN));
- const encrypted=Buffer.concat([c.update(JSON.stringify(data),'utf8'),c.final()]);
- const result={version:1,encrypted:true,algorithm:'aes-256-gcm',iv:iv.toString('base64'),authTag:c.getAuthTag().toString('base64'),ciphertext:encrypted.toString('base64')};
+ c.setAAD(Buffer.from(DOMAIN+'\0gzip-v2'));
+ const encrypted=Buffer.concat([c.update(compressed),c.final()]);
+ const result={version:2,encrypted:true,algorithm:'aes-256-gcm',compression:'gzip',iv:iv.toString('base64'),authTag:c.getAuthTag().toString('base64'),ciphertext:encrypted.toString('base64')};
  if(Buffer.byteLength(JSON.stringify(result))>MAX_ENVELOPE)fail();return result;
 }
 function openBackup(envelope,secret){
  try{
-  if(!keys(envelope,['version','encrypted','algorithm','iv','authTag','ciphertext'])||
-    envelope.version!==1||envelope.encrypted!==true||envelope.algorithm!=='aes-256-gcm')fail();
+  const compressed=envelope?.version===2;
+  if(!keys(envelope,['version','encrypted','algorithm','iv','authTag','ciphertext',...(compressed?['compression']:[])])||
+    ![1,2].includes(envelope.version)||envelope.encrypted!==true||envelope.algorithm!=='aes-256-gcm'||(compressed&&envelope.compression!=='gzip'))fail();
   const iv=decode(envelope.iv,12),tag=decode(envelope.authTag,16);if(iv.length!==12||tag.length!==16)fail();
   const d=crypto.createDecipheriv('aes-256-gcm',derive(secret),iv);
-  d.setAAD(Buffer.from(DOMAIN));d.setAuthTag(tag);
-  const data=JSON.parse(Buffer.concat([d.update(decode(envelope.ciphertext,MAX_ENVELOPE)),d.final()]).toString('utf8'));
+  d.setAAD(Buffer.from(compressed?DOMAIN+'\0gzip-v2':DOMAIN));d.setAuthTag(tag);
+  const stored=Buffer.concat([d.update(decode(envelope.ciphertext,MAX_ENVELOPE)),d.final()]);
+  const plaintext=compressed?zlib.gunzipSync(stored,{maxOutputLength:MAX_PLAINTEXT}):stored;
+  if(plaintext.length>MAX_PLAINTEXT)fail('METADATA_LIMIT');
+  const data=JSON.parse(plaintext.toString('utf8'));
   validateBackup(data);return data;
  }catch{fail();}
 }
