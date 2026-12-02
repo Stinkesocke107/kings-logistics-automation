@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,attachmentURL}=require('../event-original-backup');
+const {CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,attachmentURL,mismatchDiagnostics}=require('../event-original-backup');
 const {GUILD}=require('../event-invitation-tracker-source');
 const T='1550619824005062101',A='1550619824005062102',SECRET='x'.repeat(32),image=Buffer.from([1,3,5,7,9]);
 function fixture(mode='ok'){
@@ -117,4 +117,58 @@ test('mismatched attachment bytes require refreshed original message identity be
   return transport(url,opts);
  };
  const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:retry,retainPartial:true});assert.equal(calls,2);assert.equal(refresh,1);assert.equal(data.completeOriginalBytes,true);
+});
+
+test('persistent mismatch gets one cache-revalidation attempt on the same refreshed original CDN URL',async()=>{
+ const {transport}=fixture();const requests=[];let refresh=0;
+ const wrapped=async(url,opts)=>{
+  const u=new URL(url);
+  if(u.hostname==='cdn.discordapp.com'){
+   requests.push({url,headers:opts.headers});
+   return new Response(requests.length===3?image:Buffer.from([0]));
+  }
+  if(u.pathname.endsWith('/channels/'+T+'/messages/'+T)){
+   refresh++;
+   const original=await transport(url.replace('/messages/'+T,'/messages'),opts);
+   const m=(await original.json())[0];m.attachments[0].url=m.attachments[0].url.replace('example','refreshed');
+   return Response.json(m);
+  }
+  return transport(url,opts);
+ };
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true});
+ assert.equal(refresh,1);assert.equal(requests.length,3);assert.equal(requests[1].url,requests[2].url);
+ assert.equal(requests[2].headers.Accept,'application/octet-stream');
+ assert.equal(requests[2].headers['Cache-Control'],'no-cache');
+ assert.ok(requests.every(x=>x.headers.Authorization===undefined));
+ assert.equal(data.completeOriginalBytes,true);
+});
+test('unresolved size mismatch remains partial after all bounded retries and diagnostics contain only counts',async()=>{
+ const {transport}=fixture();let calls=0;
+ const wrapped=async(url,opts)=>{
+  const u=new URL(url);
+  if(u.hostname==='cdn.discordapp.com'){calls++;return new Response(Buffer.from([0]));}
+  if(u.pathname.endsWith('/channels/'+T+'/messages/'+T)){
+   const original=await transport(url.replace('/messages/'+T,'/messages'),opts);
+   return Response.json((await original.json())[0]);
+  }
+  return transport(url,opts);
+ };
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true});
+ assert.equal(calls,3);assert.equal(data.completeOriginalBytes,false);assert.equal(data.counts.mismatched,1);
+ assert.deepEqual(mismatchDiagnostics(data),{smaller:1,larger:0,missingBytes:4,excessBytes:0});
+ assert.deepEqual(mismatchDiagnostics(openBackup(sealBackup(data,SECRET),SECRET)),mismatchDiagnostics(data));
+});
+test('changed attachment declaration aborts before any cache-revalidation request',async()=>{
+ const {transport}=fixture();let calls=0;
+ const wrapped=async(url,opts)=>{
+  const u=new URL(url);
+  if(u.hostname==='cdn.discordapp.com'){calls++;return new Response(Buffer.from([0]));}
+  if(u.pathname.endsWith('/channels/'+T+'/messages/'+T)){
+   const original=await transport(url.replace('/messages/'+T,'/messages'),opts);
+   const m=(await original.json())[0];m.attachments[0].size++;return Response.json(m);
+  }
+  return transport(url,opts);
+ };
+ await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true}),e=>e.backupCode==='SOURCE_CHANGED');
+ assert.equal(calls,1);
 });
