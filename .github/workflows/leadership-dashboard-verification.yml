@@ -58,6 +58,7 @@ jobs:
           node-version: '24'
 
       - name: Verify Leadership dashboard scripts
+        id: verify_scripts
         run: |
           node --check leadership-message-sync.js
           node --check hr-driver-register-status.js
@@ -110,6 +111,7 @@ jobs:
         run: node discord-channel-inventory-audit.js
 
       - name: Verify Kings live/public publications directly in Discord (read-only)
+        if: ${{ !cancelled() && steps.verify_scripts.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -117,9 +119,11 @@ jobs:
           STATS_DISCORD_WEBHOOK_URL: ${{ secrets.STATS_DISCORD_WEBHOOK_URL }}
           CENTRAL_OVERVIEW_WEBHOOK_URL: ${{ secrets.CENTRAL_OVERVIEW_WEBHOOK_URL }}
           NEWS_DISCORD_WEBHOOK_URL: ${{ secrets.NEWS_DISCORD_WEBHOOK_URL }}
+          SYSTEM_MONITOR_MESSAGE_ID: ${{ secrets.SYSTEM_MONITOR_MESSAGE_ID || '1576078548131913839' }}
         run: node discord-publication-content-audit.js
 
       - name: Verify all Kings configured Discord webhook destinations (read-only)
+        if: ${{ !cancelled() && steps.verify_scripts.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -134,6 +138,7 @@ jobs:
         run: node discord-webhook-destination-audit.js
 
       - name: Verify Kings event-driven public publications without posting anything
+        if: ${{ !cancelled() && steps.verify_scripts.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -142,6 +147,7 @@ jobs:
         run: node discord-event-driven-publication-audit.js
 
       - name: Verify latest Kings Driver Update post and mention boundaries (read-only)
+        if: ${{ !cancelled() && steps.verify_scripts.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -167,6 +173,7 @@ jobs:
         run: node discord-legacy-leadership-evidence-audit.js
 
       - name: Audit protected Kings Driver register and optional HR channel access (read-only)
+        if: ${{ !cancelled() && steps.verify_scripts.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -177,6 +184,7 @@ jobs:
           node discord-protected-channel-access-audit.js
 
       - name: Audit Administrator role assignments for protected Driver Register (read-only, no identity output)
+        if: ${{ !cancelled() && steps.verify_scripts.outcome == 'success' }}
         continue-on-error: true
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
