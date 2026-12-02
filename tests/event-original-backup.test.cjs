@@ -99,3 +99,22 @@ test('partial backup keeps unavailable attachments distinct from real zero-byte 
  assert.deepEqual(openBackup(sealBackup(data,SECRET),SECRET),data);
  const full=await captureBackup({token:'synthetic-test-bot-token-not-real',transport,retainPartial:true});assert.equal(full.completeOriginalBytes,true);assert.equal(full.counts.omitted,0);
 });
+
+test('compressed encrypted envelope remains authenticated and old uncompressed envelopes are readable',async()=>{
+ const crypto=require('node:crypto');const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:fixture().transport});
+ const sealed=sealBackup(data,SECRET);assert.equal(sealed.version,2);assert.equal(sealed.compression,'gzip');assert.deepEqual(openBackup(sealed,SECRET),data);
+ assert.throws(()=>openBackup({...sealed,compression:'none'},SECRET),/unverified/);
+ const domain='kings-event-original-evidence-backup-v1',key=crypto.createHash('sha256').update(domain+'\0'+SECRET).digest(),iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+ cipher.setAAD(Buffer.from(domain));const encrypted=Buffer.concat([cipher.update(JSON.stringify(data),'utf8'),cipher.final()]);
+ const old={version:1,encrypted:true,algorithm:'aes-256-gcm',iv:iv.toString('base64'),authTag:cipher.getAuthTag().toString('base64'),ciphertext:encrypted.toString('base64')};
+ assert.deepEqual(openBackup(old,SECRET),data);
+});
+test('mismatched attachment bytes require refreshed original message identity before retry',async()=>{
+ const {transport}=fixture();let calls=0;let refresh=0;
+ const retry=async(url,opts)=>{
+  const u=new URL(url);if(u.hostname==='cdn.discordapp.com')return new Response(++calls===1?Buffer.from([0]):image);
+  if(u.pathname.endsWith('/channels/'+T+'/messages/'+T)){refresh++;const original=await transport(url.replace('/messages/'+T,'/messages'),opts);return Response.json((await original.json())[0]);}
+  return transport(url,opts);
+ };
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:retry,retainPartial:true});assert.equal(calls,2);assert.equal(refresh,1);assert.equal(data.completeOriginalBytes,true);
+});
