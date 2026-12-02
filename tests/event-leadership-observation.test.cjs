@@ -205,3 +205,17 @@ test('private original-record repair queue targets missing types and dates witho
   assert.equal(field.value,text);
   assert.equal(embed.fields.find(x=>x.name==='🔧 Original Records — UTC departure').value,dates);
 });
+
+test('Each repair group displays all twelve clickable links within Discord field limit',()=>{
+  const {renderEventRepairQueue}=require('../event-leadership-observation');
+  const obs={...buildEventObservation(...Object.values(fixture()),NOW),tracked:26};
+  const ids=Array.from({length:24},(_,i)=>'77777777777777777'+String(i).padStart(2,'0'));
+  const state={eventSourceObservation:obs,eventRepairQueue:{version:1,observedAt:obs.observedAt,
+    types:{total:13,ids:ids.slice(0,12)},dates:{total:13,ids:ids.slice(12)}}};
+  for(const key of ['types','dates']){
+    const text=renderEventRepairQueue(state,NOW,key);
+    assert.ok(text.length<=1024);
+    assert.equal((text.match(/https:\/\/discord\.com\/channels\//g)||[]).length,12);
+    assert.match(text,/\+1 more/);
+  }
+});
