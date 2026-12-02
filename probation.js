@@ -185,11 +185,11 @@ async function discord(pathname, options = {}) {
     signal: AbortSignal.timeout(15000)
   });
 
-  const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Discord API ${response.status} on ${method} ${pathname}: ${text.slice(0, 500)}`);
+    throw new Error(`Probation Discord request failed (HTTP ${response.status}, ${method}).`);
   }
 
+  const text = await response.text();
   if (!text) return null;
   try {
     return JSON.parse(text);
@@ -206,31 +206,25 @@ function normalizeChannelName(value = "") {
 }
 
 async function resolveHrChannel() {
+  const validTextChannel = channel => channel && /^\d{17,20}$/.test(String(channel.id || "")) &&
+    [0, 5].includes(channel.type);
   if (HR_LEADERSHIP_CHANNEL_ID) {
     const channel = await discord(`/channels/${HR_LEADERSHIP_CHANNEL_ID}`);
-    if (channel.guild_id && channel.guild_id !== DISCORD_GUILD_ID) {
-      throw new Error(`HR Leadership channel ${HR_LEADERSHIP_CHANNEL_ID} is not in the configured guild.`);
+    if (!validTextChannel(channel) || channel.id !== HR_LEADERSHIP_CHANNEL_ID ||
+        channel.guild_id !== DISCORD_GUILD_ID) {
+      throw new Error("HR Leadership configured channel identity is invalid.");
     }
     return channel;
   }
 
   const channels = await discord(`/guilds/${DISCORD_GUILD_ID}/channels`);
-  const textChannels = (channels || []).filter(channel => [0, 5].includes(channel.type));
+  if (!Array.isArray(channels)) throw new Error("HR Leadership channel list is invalid.");
   const wanted = normalizeChannelName(HR_LEADERSHIP_CHANNEL_NAME).replace(/^-+|-+$/g, "");
-  const exact = textChannels.find(channel =>
-    normalizeChannelName(channel.name).replace(/^-+|-+$/g, "") === wanted
-  );
-  if (exact) return exact;
-
-  const fuzzy = textChannels.filter(channel => {
-    const name = normalizeChannelName(channel.name);
-    return name.includes("hr") && name.includes("leadership");
-  });
-  if (fuzzy.length === 1) return fuzzy[0];
-  if (fuzzy.length > 1) {
-    throw new Error(`Multiple HR Leadership channels found: ${fuzzy.map(channel => channel.name).join(", ")}`);
-  }
-  throw new Error(`Could not find HR Leadership channel "${HR_LEADERSHIP_CHANNEL_NAME}".`);
+  const exact = channels.filter(channel => validTextChannel(channel) &&
+    (!channel.guild_id || channel.guild_id === DISCORD_GUILD_ID) &&
+    normalizeChannelName(channel.name).replace(/^-+|-+$/g, "") === wanted);
+  if (exact.length !== 1) throw new Error("HR Leadership channel is missing or ambiguous.");
+  return exact[0];
 }
 
 async function sendProbationReminder(member) {
@@ -258,11 +252,13 @@ async function sendProbationReminder(member) {
     method: "POST",
     body: {
       content,
+      nonce: membershipKey(member.tmpId, member.joinedAt).slice(0, 25),
+      enforce_nonce: true,
       allowed_mentions: { parse: [] }
     }
   });
 
-  console.log(`Probation reminder sent to #${channel.name} for TMP ${member.tmpId}.`);
+  console.log("Probation information reminder sent.");
 }
 
 async function checkProbations() {
@@ -323,8 +319,8 @@ async function start() {
   console.log("Safety: No automatic personnel actions are implemented.");
 }
 
-start().catch(error => {
-  console.error("Kings Probation Tracker failed:");
-  console.error(error);
+start().catch(() => {
+  // Public Actions logs must not contain source payloads, names or private IDs.
+  console.error("Kings Probation Tracker failed: PROBATION_SOURCE_OR_DELIVERY_UNVERIFIED");
   process.exit(1);
 });
