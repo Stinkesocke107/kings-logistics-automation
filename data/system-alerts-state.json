@@ -147,29 +147,69 @@
         "maxAgeMinutes": 30
       },
       "firstAlertedAt": "2026-12-02T16:55:28.406Z"
+    },
+    "workflow-overdue:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T16:20:47Z",
+        "ageMinutes": 55,
+        "maxAgeMinutes": 45
+      },
+      "firstAlertedAt": "2026-12-02T17:16:20.395Z"
+    },
+    "workflow-overdue:hr-leadership.yml": {
+      "severity": "critical",
+      "system": "HR Leadership",
+      "message": "HR Leadership has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T16:19:41Z",
+        "ageMinutes": 56,
+        "maxAgeMinutes": 45
+      },
+      "firstAlertedAt": "2026-12-02T17:16:20.395Z"
+    },
+    "workflow-failed:self-healing.yml": {
+      "severity": "warning",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 46924481860,
+        "completedAt": "2026-12-02T16:26:45Z"
+      },
+      "firstAlertedAt": "2026-12-02T17:16:20.395Z"
+    },
+    "workflow-overdue:milestones.yml": {
+      "severity": "warning",
+      "system": "VTC Milestones",
+      "message": "VTC Milestones has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T15:47:42Z",
+        "ageMinutes": 88,
+        "maxAgeMinutes": 30
+      },
+      "firstAlertedAt": "2026-12-02T17:16:20.395Z"
+    },
+    "workflow-overdue:self-healing.yml": {
+      "severity": "warning",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T11:03:52Z",
+        "ageMinutes": 372,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-02T17:16:20.395Z"
     }
   },
   "pending": {
-    "workflow-failed:self-healing.yml": {
+    "workflow-overdue:news.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-02T16:55:28.406Z",
-      "lastSeenAt": "2026-12-02T16:55:28.406Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:milestones.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T16:55:28.406Z",
-      "lastSeenAt": "2026-12-02T16:55:28.406Z",
-      "system": "VTC Milestones",
-      "message": "VTC Milestones has not run within the expected time window."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T16:55:28.406Z",
-      "lastSeenAt": "2026-12-02T16:55:28.406Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "firstSeenAt": "2026-12-02T17:16:20.395Z",
+      "lastSeenAt": "2026-12-02T17:16:20.395Z",
+      "system": "TruckersMP News",
+      "message": "TruckersMP News has not run within the expected time window."
     }
   }
 }
