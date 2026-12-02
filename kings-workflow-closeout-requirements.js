@@ -177,8 +177,8 @@ const REQUIREMENTS=Object.freeze(Object.fromEntries(
   [
     "hr-leadership.yml",
     [
-      "Neuen echten HR-/Probation-Befehl aus berechtigter Quelle bis zur verschlüsselten Speicherung prüfen.",
-      "Privaten Leadership-Bericht, ursprünglichen Entscheidungsbeleg und Recovery bestätigen."
+      "Reine Informationsfunktion prüfen: keine Probation-Befehle, Antworten oder parallelen Bearbeitungsvorgänge im HR-Leadership-Kanal.",
+      "Informative Leadership-Anzeige, Ticket als einzige Bearbeitungsstelle und störungsfreie Zustellung bestätigen."
     ]
   ],
   [
@@ -268,8 +268,8 @@ const REQUIREMENTS=Object.freeze(Object.fromEntries(
   [
     "probation.yml",
     [
-      "Echte Probezeitfristen, Erinnerungen und Statuswechsel nachprüfen.",
-      "Ausschließlich authentische HR-Entscheidung anwenden; keine automatische Personalentscheidung ableiten."
+      "Echte Sieben-Tage-Informationsmeldung und einmalige Zustellung ohne Reaktionsaufforderung prüfen.",
+      "Probezeitentscheidungen ausschließlich im jeweiligen HR-Ticket; keine automatische Personalentscheidung oder zusätzliche Statuspflege im Leadership-Kanal."
     ]
   ],
   [
