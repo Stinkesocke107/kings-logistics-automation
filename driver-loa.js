@@ -112,6 +112,8 @@ function writeManagementState(state) {
 
 function readLoaState() {
   const container = readJson(LOA_FILE, null);
+  if (!container && fs.existsSync(LOA_FILE))
+    throw Error('Existing encrypted Driver LOA state invalid; refusing reinitialization.');
   if (!container) {
     const now = nowISO();
     return {
@@ -122,7 +124,9 @@ function readLoaState() {
       leaves: []
     };
   }
-  return decrypt(container, 'kings-driver-loa-v1');
+  const state=decrypt(container, 'kings-driver-loa-v1');
+  if(!state||!Array.isArray(state.leaves))throw Error('Existing encrypted Driver LOA state invalid.');
+  return state;
 }
 
 function writeLoaState(state) {
@@ -241,13 +245,13 @@ function profileUrl(tmpId) {
 function dateStart(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return null;
   const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isNaN(date.getTime()) ? null : date;
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0,10)!==String(value) ? null : date;
 }
 
 function dateEnd(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return null;
   const date = new Date(`${value}T23:59:59.999Z`);
-  return Number.isNaN(date.getTime()) ? null : date;
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0,10)!==String(value) ? null : date;
 }
 
 function formatDate(value) {

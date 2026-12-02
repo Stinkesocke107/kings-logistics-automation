@@ -924,3 +924,21 @@ test('unreadable existing Driver baseline and history never silently reset',()=>
   const s=sandbox('driver-updates.js',{files:{'data/driver-history.json':'{bad'}});
   assert.throws(()=>s.run('loadHistory(74)'),/refusing reinitialization/);
 });
+
+test('LOA rejects nonexistent UTC calendar dates instead of rolling into another month',()=>{
+  const s=sandbox('driver-loa.js');
+  for(const date of ['2026-02-29','2026-04-31','2026-13-01']){
+    assert.equal(s.run('dateStart('+JSON.stringify(date)+')'),null);
+    assert.equal(s.run('dateEnd('+JSON.stringify(date)+')'),null);
+  }
+  assert.equal(s.run('dateStart("2028-02-29").toISOString()'),'2028-02-29T00:00:00.000Z');
+});
+test('existing invalid encrypted LOA and Driver Management states fail closed',async()=>{
+  for(const raw of ['null','{bad','{}']){
+    const s=sandbox('driver-loa.js',{files:{'data/driver-loa.json':raw}});
+    assert.throws(()=>s.run('readLoaState()'));
+    const m=sandbox('driver-management.js',{files:{'data/driver-management.json':raw}});
+    await assert.rejects(m.run('main()'),/state invalid/);
+    assert.equal(m.calls.length,0);
+  }
+});

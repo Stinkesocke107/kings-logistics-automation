@@ -676,11 +676,15 @@ async function syncLeadershipMessage(state, summary, changes) {
 
 async function main() {
   const existingContainer = readJson(STATE_FILE, null);
+  if(!existingContainer&&fs.existsSync(STATE_FILE))
+    throw Error('Existing encrypted Driver Management state invalid; refusing reinitialization.');
   let previous = null;
 
   if (existingContainer) {
     try {
       previous = decryptState(existingContainer);
+      if(!previous||!Array.isArray(previous.drivers))
+        throw Error('Existing encrypted Driver Management state invalid.');
     } catch (error) {
       throw new Error(`Could not decrypt Driver Management state: ${error.message}`);
     }
