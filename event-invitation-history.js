@@ -2,7 +2,7 @@
 // Private observed source claims. Never used as proof of a real invitation,
 // attendance, Staff approval, or permission to write to Discord.
 const {MODES,trustedInvitationObservation}=require('./event-invitation-tracker-source');
-const ID=/^[1-9]\\d{15,20}$/,EVENT=/^[1-9]\\d{0,12}$/;
+const ID=/^[1-9]\d{15,20}$/,EVENT=/^[1-9]\d{0,12}$/;
 const responses=new Set(['accepted','declined','pending','not-recorded']);
 function fail(){throw Error('Protected invitation source history unverified');}
 const exact=(x,fields)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===fields.slice().sort().join(',');
