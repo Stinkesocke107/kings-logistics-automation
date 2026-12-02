@@ -91,6 +91,7 @@ function mergeHistory(previous,report,overview,nowMs=Date.now()){
     // The current Convoy Center supersedes a matching frozen Legacy entry.
     // A subsequently resurfacing Legacy copy may not overwrite Center data.
     if(existing?.source==='convoy-center'&&row.source==='legacy-calendar')continue;
+    if(existing&&existing.source===row.source&&sourceKey(existing)!==thread)fail();
     byId.set(id,row);
   }
   const rows=[...byId.values()].sort((a,b)=>identity(a).localeCompare(identity(b)));
@@ -149,4 +150,22 @@ function completedPeriods(ledger,nowMs=Date.now()){
   return {week:{key:start.toISOString().slice(0,10),...summarizePeriod(ledger,{start,end},nowMs)},
     months:monthKeys.map(key=>({key,...summarizePeriod(ledger,monthPeriod(key),nowMs)}))};
 }
-module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod};
+// Dashboard derives closed periods from the encrypted inventory, never from
+// falsely marked publication keys. Stale source cannot appear as a fresh zero.
+function periodDashboard(state,nowMs=Date.now()){
+  const ledger=state?.durableEventHistory;
+  if(!ledger)return null;
+  try{
+    validateInventory(ledger);
+    const age=nowMs-Date.parse(ledger.observedAt);
+    if(age< -60000||age>36*3600000)return null;
+    const periods=completedPeriods(ledger,nowMs);
+    const month=periods.months.at(-1),week=periods.week;
+    const render=p=>p.key+' · Registered past **'+p.participated+
+      '** · Confirmed slot **'+p.confirmedSlots+'** · Cancelled **'+p.cancelled+
+      '**\n'+(p.retained?'Retained source claims **'+p.retained+'** · ':'')+
+      'Source claims only; coverage unverified.';
+    return {week:render(week),month:render(month)};
+  }catch{return null;}
+}
+module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard};
