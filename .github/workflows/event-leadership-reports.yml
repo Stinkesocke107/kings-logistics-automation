@@ -16,6 +16,7 @@ on:
           - original-backup-check
           - convoy-statistics-check
           - convoy-statistics-publish-confirmed
+          - convoy-statistics-refresh
           - daily-preview
           - daily-publish
           - weekly-preview
@@ -33,6 +34,7 @@ on:
       - 'event-original-source-pagination.js'
       - 'event-original-backup.js'
       - 'convoy-statistics-existing-panel.js'
+      - 'convoy-statistics-monthly.js'
       - 'data/convoy-statistics-confirmed-months.json'
       - 'event-leadership-state.js'
       - 'convoy-checker.js'
@@ -56,6 +58,7 @@ on:
 
   schedule:
     - cron: "15 19 * * *"
+    - cron: "25 0 * * *" # UTC month/day rollover, statistics only
     - cron: "35 10 * * 1"
     - cron: "15 10 1 * *"
 
@@ -357,6 +360,97 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: node convoy-statistics-existing-panel.js publish-confirmed
 
+  convoy_statistics_monthly:
+    # Same existing Event workflow, with no thread mutations or new messages.
+    needs: convoy_statistics_existing_panel
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      (needs.convoy_statistics_existing_panel.result == 'success' ||
+       needs.convoy_statistics_existing_panel.result == 'skipped') &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'schedule' &&
+        (github.event.schedule == '25 0 * * *' || github.event.schedule == '15 19 * * *' ||
+         github.event.schedule == '15 10 1 * *')) ||
+       (github.event_name == 'workflow_dispatch' && inputs.report == 'convoy-statistics-refresh'))
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DISCORD_GUILD_ID: '1114967437788577792'
+      DISCORD_CONVOY_FORUM_ID: '1550619824005062697'
+      DISCORD_WRITE_MODE: 'false'
+      CONVOY_FINALIZE_WRITE_MODE: 'false'
+      KINGS_VTC_NAME: 'Kings Logistics'
+      KINGS_API_HEALTH_DIR: ${{ runner.temp }}/convoy-statistics-api-health
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Determine whether to refresh automatic statistics
+        id: gate
+        env:
+          BEFORE: ${{ github.event.before }}
+          KIND: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-monthly.js convoy-statistics-existing-panel.js event-durable-history.js data/convoy-statistics-confirmed-months.json .github/workflows/event-leadership-reports.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: '24'
+      - name: Reconcile fresh registered Convoys without source mutations
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          unset GITHUB_STEP_SUMMARY
+          for script in convoy-checker.js convoy-truckersmp-sync.js convoy-finalize.js convoy-overview.js; do
+            if ! node "$script" >/dev/null 2>&1; then
+              echo "CONVOY_MONTHLY_SOURCE_UNAVAILABLE $script"
+              exit 1
+            fi
+          done
+      - name: Prepare monthly aggregates without Discord edits
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+        run: node convoy-statistics-monthly.js prepare
+      - name: Durably commit prepared aggregates before publication
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          file=data/convoy-statistics-monthly-state.json
+          if [ -n "$(git status --porcelain -- "$file")" ]; then
+            git config user.name "Kings Logistics Automation"
+            git config user.email "actions@users.noreply.github.com"
+            git add "$file"
+            git commit -m "Persist prepared Convoy monthly statistics aggregates"
+            bash scripts/git-safe-push.sh main
+          fi
+      - name: Publish only persisted aggregates and independently verify stored Discord embeds
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: node convoy-statistics-monthly.js publish
+      - name: Acknowledge verified publication in GitHub
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          file=data/convoy-statistics-monthly-state.json
+          if [ -n "$(git status --porcelain -- "$file")" ]; then
+            git add "$file"
+            git -c user.name="Kings Logistics Automation" -c user.email="actions@users.noreply.github.com" commit -m "Acknowledge verified Convoy monthly statistics"
+            bash scripts/git-safe-push.sh main
+          fi
+
   event_original_backup:
     # Existing monthly schedule and explicit GET-only check. On deployment,
     # only a change to the backup source or its pagination triggers capture.
@@ -435,13 +529,15 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
-      (inputs.report != 'invitation-check' &&
+      (github.event.schedule != '25 0 * * *' &&
+       inputs.report != 'invitation-check' &&
        inputs.report != 'capacity-check' &&
        inputs.report != 'integration-check' &&
        inputs.report != 'command-proof' &&
        inputs.report != 'original-backup-check' &&
        inputs.report != 'convoy-statistics-check' &&
-       inputs.report != 'convoy-statistics-publish-confirmed'))
+       inputs.report != 'convoy-statistics-publish-confirmed' &&
+       inputs.report != 'convoy-statistics-refresh'))
     # The existing Leadership message must refresh when the protected Event
     # source changes, otherwise displayed KR command codes become invalid.
     permissions:
