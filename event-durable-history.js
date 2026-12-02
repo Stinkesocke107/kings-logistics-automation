@@ -63,7 +63,13 @@ function validateInventory(ledger){
   return ledger;
 }
 function mergeHistory(previous,report,overview,nowMs=Date.now()){
+  if(!Number.isSafeInteger(nowMs)||nowMs<=0)fail();
   const at=new Date(nowMs).toISOString();
+  const created=utcInstant(report?.generatedAt);
+  const finalized=utcInstant(report?.finalization?.finalizedAt);
+  const compiled=utcInstant(overview?.generatedAt);
+  if(created===null||finalized===null||compiled===null||
+     created>finalized||finalized>compiled||compiled-created>60*60000)fail();
   if(report?.mode!=='READ_ONLY'||report.guildId!==GUILD||report.forumId!==FORUM||
      overview?.guildId!==GUILD||overview?.forumId!==FORUM||
      !reconcileSourceInventory(report,overview).ok||
