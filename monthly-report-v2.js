@@ -3,6 +3,8 @@ const fs = require('fs');
 const {readStatisticsDocument} = require('./statistics-source-provenance');
 const {loadPublicationState} = require('./report-publication-journal-guard');
 const { attendedRegisteredConvoysForPeriod } = require('./convoy-participation');
+const {decryptEventState}=require('./event-leadership-state');
+const {mergeHistory,participationFromHistory}=require('./event-durable-history');
 const path = require('path');
 
 const WEBHOOK_URL = process.env.MONTHLY_REPORT_DISCORD_WEBHOOK_URL || null;
@@ -99,7 +101,18 @@ function loadConvoyParticipation(period) {
   if (String(overview.guildId || '') !== '1114967437788577792') {
     throw new Error('Convoy Overview is not from the official Kings Discord.');
   }
-  const result = attendedRegisteredConvoysForPeriod(overview, period);
+  let result;
+  // Existing official participation policy is unchanged. For closed
+  // periods, join the fresh source with the encrypted retained inventory.
+  // Never publish retained history from a stale or unreadable live source.
+  if(process.env.KINGS_USE_DURABLE_EVENT_HISTORY==='true'){
+    const protectedState=readJson(path.join(DATA_DIR,'event-leadership-report-state.json'),null);
+    if(protectedState?.encrypted!==true)throw Error('Protected Event history unavailable');
+    const state=decryptEventState(protectedState,process.env.EVENT_LEADERSHIP_STATE_KEY);
+    const report=readJson(path.join(__dirname,'output','convoy-check-results.json'),null);
+    const ledger=mergeHistory(state.durableEventHistory,report,overview);
+    result=participationFromHistory(ledger,period);
+  }else result = attendedRegisteredConvoysForPeriod(overview, period);
   console.log('Kings held, registered convoy participation: ' + result.count +
     ' (with confirmed slots: ' + result.confirmedSlotCount +
     ', undated: ' + result.undatedRegistered +
