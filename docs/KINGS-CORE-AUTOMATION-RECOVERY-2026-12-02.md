@@ -7,3 +7,5 @@
 - A green offline test does not prove a real recovery, alert/clear cycle, global scheduler atomicity or external API health. Those remain separate evidence gates. Do not induce production outages, restore state or change personnel to test.
 
 - System Alerts now refuses malformed, contradictory, stale or future health observations and malformed existing journals. Replaying a single health observation does not double-confirm a warning; Discord API error payloads are redacted. A true production outage/clear cycle is still not simulated.
+
+- Follow-up: monitoring run 46844396161 was superseded/cancelled before completing. Keep existing concurrency group but disable cancellation of running passes and checkout current main after the lock. Pending wake-ups may still coalesce; this is intentional. Post-merge evidence must show a real completed monitoring pass.
