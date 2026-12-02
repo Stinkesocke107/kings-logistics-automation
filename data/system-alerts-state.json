@@ -109,46 +109,44 @@
       },
       "firstAlertedAt": "2026-12-02T04:52:28.569Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
+    "workflow-failed:monthly-report.yml": {
+      "severity": "warning",
+      "system": "Monthly Report",
+      "message": "Monthly Report latest completed run ended with failure.",
       "details": {
-        "ageMinutes": 127,
-        "latestCount": 40
+        "runId": 46832068379,
+        "completedAt": "2026-12-02T07:22:57Z"
       },
-      "firstAlertedAt": "2026-12-02T07:50:53.911Z"
+      "firstAlertedAt": "2026-12-02T07:52:15.624Z"
     },
-    "stale-data:data/driver-management-summary.json": {
-      "severity": "critical",
-      "system": "Driver Management data",
-      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+    "workflow-failed:staff-leadership-live-overview.yml": {
+      "severity": "warning",
+      "system": "Staff Leadership Live Overview",
+      "message": "Staff Leadership Live Overview latest completed run ended with failure.",
       "details": {
-        "updatedAt": "2026-12-02T04:44:47.416Z",
-        "ageMinutes": 186,
-        "maxAgeMinutes": 160
+        "runId": 46835906080,
+        "completedAt": "2026-12-02T07:50:25Z"
       },
-      "firstAlertedAt": "2026-12-02T07:50:53.911Z"
+      "firstAlertedAt": "2026-12-02T07:52:15.624Z"
+    },
+    "workflow-overdue:event-operations-discord-review.yml": {
+      "severity": "warning",
+      "system": "Event Operations Discord Staff Review",
+      "message": "Event Operations Discord Staff Review has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-02T05:33:58Z",
+        "ageMinutes": 137,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-02T07:52:15.624Z"
     }
   },
   "pending": {
-    "workflow-failed:monthly-report.yml": {
+    "workflow-failed:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-02T07:50:53.911Z",
-      "system": "Monthly Report",
-      "message": "Monthly Report latest completed run ended with failure."
-    },
-    "workflow-failed:staff-leadership-live-overview.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T07:50:53.911Z",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview latest completed run ended with failure."
-    },
-    "workflow-overdue:event-operations-discord-review.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-02T07:50:53.911Z",
-      "system": "Event Operations Discord Staff Review",
-      "message": "Event Operations Discord Staff Review has not run within the expected time window."
+      "firstSeenAt": "2026-12-02T07:52:15.624Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
     }
   }
 }
