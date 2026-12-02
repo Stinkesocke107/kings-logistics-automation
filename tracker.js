@@ -140,7 +140,10 @@ async function getMemberCount() {
     }
   );
 
-  return data.response.members.length;
+  const ids=data.response.members.map(member=>Number(member?.user_id));
+  if(!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0)||new Set(ids).size!==ids.length)
+    throw Error('Official Kings VTC roster has invalid or duplicate identities.');
+  return ids.length;
 }
 
 // ======================================================
@@ -155,16 +158,22 @@ async function getServers() {
       retries: 3,
       timeoutMs: 15000,
       validateJson: (payload) =>
-        Boolean(payload && Array.isArray(payload.response))
+        Boolean(payload && (payload.error===false||payload.error==='false') && Array.isArray(payload.response))
     }
   );
 
+  const seen=new Set();
+  for(const server of data.response){
+    if(typeof server?.online!=='boolean')throw Error('Official server availability is ambiguous.');
+    if(!server.online)continue;
+    const id=Number(server.mapid);
+    if(!Number.isSafeInteger(id)||id<=0||seen.has(id)||!['ETS2','ATS'].includes(server.game)||
+       typeof server.name!=='string'||!server.name.trim())
+      throw Error('Official server directory is incomplete or ambiguous.');
+    seen.add(id);
+  }
   return data.response
-    .filter(server => {
-      if (!server.online) return false;
-      const mapId = Number(server.mapid);
-      return Number.isFinite(mapId);
-    })
+    .filter(server => server.online===true)
     .map(server => ({
       name: server.name,
       mapId: Number(server.mapid),
@@ -207,7 +216,7 @@ async function getPlayers(server, options = {}) {
       // timeout. Keep bounded limits and fail closed if coverage is incomplete.
       timeoutMs: options.probe ? 16000 : 15000,
       validateJson: (payload) =>
-        Boolean(payload && payload.Success && Array.isArray(payload.Data))
+        Boolean(payload && payload.Success===true && Array.isArray(payload.Data))
     }
   );
 
@@ -360,6 +369,7 @@ async function getKingsOnline() {
 
   let successfulServerChecks =
     0;
+  const allPlayerIds=new Set();
 
   for (
     const [serverIndex, server]
@@ -386,6 +396,20 @@ async function getKingsOnline() {
           { probe: serverIndex === 0 }
         );
 
+      // A successful HTTP response alone is not proof of complete coverage.
+      // Compare against the official server population; changing populations
+      // can require retry on a subsequent cycle instead of claiming false zero.
+      if(!Array.isArray(players)||!Number.isSafeInteger(server.reportedPlayers)||
+         server.reportedPlayers<0||players.length!==server.reportedPlayers)
+        throw Error('Player map population does not match the official server observation.');
+      for(const player of players){
+        const id=Number(player?.MpId),vtc=Number(player?.VtcId);
+        if(!Number.isSafeInteger(id)||id<=0||allPlayerIds.has(id)||
+           player.VtcId===null||player.VtcId===undefined||!Number.isSafeInteger(vtc)||vtc<0||
+           typeof player.Name!=='string'||!player.Name.trim())
+          throw Error('Player map contains ambiguous or duplicated identities.');
+        allPlayerIds.add(id);
+      }
       successfulServerChecks++;
 
       const kingsPlayers =
@@ -892,8 +916,10 @@ async function updateDiscordMessage(
             content:
               "",
 
-            embeds
-          })
+            embeds,
+            allowed_mentions: { parse: [] }
+          }),
+        signal: AbortSignal.timeout(15000)
       }
     );
 
@@ -957,6 +983,8 @@ async function start() {
       getKingsOnline(),
       getMemberCount()
     ]);
+
+  if(kingsOnline.length>memberCount)throw Error('Live Kings population exceeds verified VTC membership.');
 
   // The private register adds an optional identityLinked display marker only.
   // It must NEVER filter Kings VTC players or change VTC membership/online totals.

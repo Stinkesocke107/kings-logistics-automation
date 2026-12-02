@@ -3,6 +3,7 @@
 // records or position data are allowed in this public repository state file.
 const fs=require('fs');
 const path=require('node:path');
+const {validateStatisticsLiveSnapshot}=require('./statistics-source-provenance');
 const FILE=path.join(__dirname,'data','live-systems-delivery.json');
 const DISPLAYS=Object.freeze(['Live Tracker','Advanced Statistics','Central Overview']);
 function readJson(name) {
@@ -46,10 +47,12 @@ function recordFallbackDelivery({official=null,displayResults=[],problems=0,hasR
 function recordVerifiedLive(){
   const snapshot=readJson('live-tracker-snapshot.json');
   const statistics=readJson('statistics.json');
-  if(!snapshot||!statistics||!validTimestamp(snapshot.updatedAt)||
-    statistics.sourceSnapshotAt!==snapshot.updatedAt||
-    !Number.isSafeInteger(snapshot.online)||snapshot.online<0||
-    !Number.isSafeInteger(snapshot.members)||snapshot.members<0){
+  const overview=readJson('central-overview.json');
+  try{validateStatisticsLiveSnapshot(snapshot);}catch{
+    throw new Error('Cannot verify complete Kings Live Systems source generation');
+  }
+  if(!snapshot||!statistics||!overview||!validTimestamp(snapshot.updatedAt)||
+    statistics.sourceSnapshotAt!==snapshot.updatedAt||overview.sourceSnapshotAt!==snapshot.updatedAt){
     throw new Error('Cannot verify complete Kings Live Systems source generation');
   }
   const proof={

@@ -1,0 +1,6 @@
+# A.2 Live Data & Statistics safety hardening (2026-12-02)
+
+- Official incident: https://truckersmpstatus.com/index.php/incidents/25 (Map API outage since Nov 18). No independent licensed, full population backup established. Trucky redesigned map is not equivalent to the old full TMP map; do not activate unverified substitute.
+- Refuse invalid active server metadata, duplicate player identities, malformed or partial populations, unknown population counts, and impossible Kings totals. Official directory and map counts are independently sampled; even legitimate population changes can require a later retry; do not label incomplete data zero or recovered. The existing official-data fallback and map recovery canary remain intact.
+- Record complete live delivery only after Tracker, Statistics and Central Overview carry the same validated source generation. Do not mask failed safe-push; keep running producer until its publication/state pass finishes; pending wake-ups coalesce. No history backfill or fabricated statistics.
+- Full live map end-to-end remains externally blocked until a genuine verified scan and independent source evidence exist; missing November 19–30 cannot be recovered from repository alone. No Event/Convoy-specific functions changed.
