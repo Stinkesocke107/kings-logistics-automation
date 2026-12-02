@@ -3,6 +3,7 @@
 
 const crypto = require('node:crypto');
 const {trustedRecords}=require('./event-operations-manual-review-state');
+const {validateInventory}=require('./event-durable-history');
 const DOMAIN = 'kings-event-leadership-private-state-v1';
 
 function deriveKey(secret) {
@@ -27,6 +28,7 @@ function validateState(state) {
   // Manual Staff review records are strictly allowlisted and never stored
   // in plaintext or accepted with arbitrary Event/Staff metadata.
   if(state.operationReviews!==undefined)trustedRecords(state.operationReviews);
+  if(state.durableEventHistory!==undefined)validateInventory(state.durableEventHistory);
   // Discord-native #18 message replay cursor and denied-command count are
   // encrypted-only metadata, never actual Event records or booked capacity.
   if(state.discordReviewCursor!==undefined&&
