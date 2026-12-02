@@ -15,6 +15,7 @@ on:
           - command-proof
           - original-backup-check
           - convoy-statistics-check
+          - convoy-statistics-publish-confirmed
           - daily-preview
           - daily-publish
           - weekly-preview
@@ -32,6 +33,7 @@ on:
       - 'event-original-source-pagination.js'
       - 'event-original-backup.js'
       - 'convoy-statistics-existing-panel.js'
+      - 'data/convoy-statistics-confirmed-months.json'
       - 'event-leadership-state.js'
       - 'convoy-checker.js'
       - 'convoy-overview.js'
@@ -318,7 +320,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
-       (github.event_name == 'workflow_dispatch' && inputs.report == 'convoy-statistics-check'))
+       (github.event_name == 'workflow_dispatch' && (inputs.report == 'convoy-statistics-check' || inputs.report == 'convoy-statistics-publish-confirmed')))
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -334,7 +336,7 @@ jobs:
           KIND: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-existing-panel.js; then
+          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-existing-panel.js data/convoy-statistics-confirmed-months.json; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -349,6 +351,11 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
         run: node convoy-statistics-existing-panel.js
+      - name: Update existing Convoy Statistics message and verify stored embeds
+        if: steps.gate.outputs.run == 'true' && (github.event_name == 'push' || inputs.report == 'convoy-statistics-publish-confirmed')
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: node convoy-statistics-existing-panel.js publish-confirmed
 
   event_original_backup:
     # Existing monthly schedule and explicit GET-only check. On deployment,
@@ -433,7 +440,8 @@ jobs:
        inputs.report != 'integration-check' &&
        inputs.report != 'command-proof' &&
        inputs.report != 'original-backup-check' &&
-       inputs.report != 'convoy-statistics-check'))
+       inputs.report != 'convoy-statistics-check' &&
+       inputs.report != 'convoy-statistics-publish-confirmed'))
     # The existing Leadership message must refresh when the protected Event
     # source changes, otherwise displayed KR command codes become invalid.
     permissions:

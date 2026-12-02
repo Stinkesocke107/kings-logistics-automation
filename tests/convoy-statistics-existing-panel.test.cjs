@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {parsePanel,reconciliation,discover,confirmedMonthPreview}=require('../convoy-statistics-existing-panel');
+const {parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed}=require('../convoy-statistics-existing-panel');
 const G='1114967437788577792',C='1550619824005062101',M='1550619824005062102',B='1550619824005062103';
 function message(){return {id:M,channel_id:C,author:{id:B},embeds:[
  {title:'Kings Logistics — Convoy Statistics',description:'**Total Convoys Attended:** 395\n**Kings Convoys:** 16\n**External Convoys Attended:** 379',fields:[{name:'By Year',value:'2024 — 21 total · 0 Kings · 21 external\n2025 — 122 total · 3 Kings · 119 external\n2026 — 252 total · 13 Kings · 239 external'}]},
@@ -62,4 +62,55 @@ test('confirmed-month reconciliation cannot fabricate a platform split or silent
  assert.throws(()=>confirmedMonthPreview(panel,{version:1,months:[row,row]},now),/unverified/);
  assert.throws(()=>confirmedMonthPreview(panel,{version:1,months:[{...row,platformBreakdown:{TruckersMP:22}}]},now),/unverified/);
  assert.throws(()=>confirmedMonthPreview(panel,{version:1,months:[{...row,key:'2025-11'}]},now),/unverified/);
+});
+
+const confirmedDoc={version:1,months:[{key:'2026-11',total:22,kings:0,external:22,authority:'ceo-confirmed-participation',platformBreakdown:null}]};
+const publishedReport={publishedMonths:[{key:'2026-10',convoysParticipated:29}]};
+test('professional embeds preserve historic counts, label October conflict and allocate unknown platforms explicitly',()=>{
+ const now=Date.parse('2026-12-02T08:00:00Z'),panel=parsePanel(message());
+ const embeds=renderEmbeds(panel,confirmedMonthPreview(panel,confirmedDoc,now),publishedReport,now);
+ assert.equal(embeds.length,3);assert.ok(embeds.every(e=>e.color===0x182DFF));
+ assert.match(embeds[0].footer.text,/2026-10: panel 14 \/ later report 29/);
+ assert.match(embeds[1].fields[0].value,/November\*\* — 22 total/);
+ const stored=parsePanel({embeds});
+ assert.deepEqual(stored.total,{total:417,kings:16,external:401});
+ assert.deepEqual(stored.platforms,{TruckersMP:395,Unverified:22});
+ assert.match(embeds[2].fields[1].value,/2026-07 — 37 convoys/);
+});
+function publishFixture(){
+ let stored={...message(),content:'Original Kings header'},writes=0,reads=0;
+ const get=async route=>{
+  if(route==='/users/@me')return {id:B};
+  if(route==='/guilds/'+G+'/channels')return [{id:C,guild_id:G,type:0,name:'convoy-statistics'}];
+  if(route==='/channels/'+C+'/messages?limit=100')return [structuredClone(stored)];
+  if(route==='/channels/'+C+'/messages/'+M){reads++;return structuredClone(stored);}
+  throw Error('unexpected GET');
+ };
+ const patch=async(route,body)=>{
+  assert.equal(route,'/channels/'+C+'/messages/'+M);
+  assert.deepEqual(body.allowed_mentions,{parse:[]});assert.equal(body.content,undefined);
+  writes++;stored={...stored,embeds:structuredClone(body.embeds)};
+ };
+ return {get,patch,writes:()=>writes,reads:()=>reads};
+}
+test('in-place publisher edits only existing bot message, verifies readback and does not repeat the update',async()=>{
+ const f=publishFixture(),now=Date.parse('2026-12-02T08:00:00Z');
+ const args={...f,document:confirmedDoc,report:publishedReport,now};
+ const first=await publishConfirmed(args);
+ assert.equal(first.total.total,417);assert.equal(f.writes(),1);assert.equal(first.unchanged,false);
+ const second=await publishConfirmed({...args,now:now+60000});
+ assert.equal(second.total.total,417);assert.equal(second.unchanged,true);assert.equal(f.writes(),1);
+ assert.ok(f.reads()>=6);
+});
+test('publisher refuses foreign owner, changed original and failed stored readback',async()=>{
+ const now=Date.parse('2026-12-02T08:00:00Z'),f=publishFixture();
+ const args={...f,document:confirmedDoc,report:publishedReport,now};
+ await assert.rejects(publishConfirmed({...args,get:async route=>route==='/users/@me'?{id:C}:f.get(route)}),/unverified/);
+ assert.equal(f.writes(),0);
+ await assert.rejects(publishConfirmed({...args,patch:async()=>{}}),/unverified/);
+ const g=publishFixture();let n=0;
+ await assert.rejects(publishConfirmed({...args,...g,get:async route=>{
+  const m=await g.get(route);if(route==='/channels/'+C+'/messages/'+M&&++n===2)m.content='changed';return m;
+ }}),/unverified/);
+ assert.equal(g.writes(),0);
 });
