@@ -1,5 +1,5 @@
 'use strict';
-// Existing public Convoy Statistics only. No POST/PATCH/DELETE; no inferred baseline.
+// Existing public Convoy Statistics only. Explicit in-place publisher; no POST/DELETE or inferred baseline.
 const fs=require('node:fs');
 const {decryptEventState}=require('./event-leadership-state');
 const {validateInventory,participationFromHistory,monthPeriod}=require('./event-durable-history');
@@ -140,7 +140,72 @@ async function discover(get){
  const candidate=candidates[0];
  const message=await get('/channels/'+channel+'/messages/'+candidate.id);
  if(message?.id!==candidate.id||message.channel_id!==channel||message.author?.id!==candidate.author?.id)fail();
- return {panel:parsePanel(message),ownerMatches:message.author?.id===bot.id&&!message.webhook_id};
+ return {panel:parsePanel(message),ownerMatches:message.author?.id===bot.id&&!message.webhook_id,message,channel,botId:bot.id};
+}
+function renderEmbeds(panel,preview,report,now=Date.now()){
+ const grouped={...panel.months};
+ for(const [key,val] of Object.entries(preview.months)){
+  const y=key.slice(0,4);grouped[y]={...grouped[y],[key]:val};
+ }
+ const platforms={...panel.platforms};
+ for(const c of preview.changes){
+  // Without a source-backed platform split, only a wholly new month can
+  // safely be added to the unverified bucket; never guess a replacement.
+  if(c.platformReconciliationRequired){
+   if(c.previous!==0||c.delta<0)fail();
+   platforms.Unverified=(platforms.Unverified||0)+c.delta;
+  }
+ }
+ if(Object.values(platforms).reduce((a,b)=>a+b,0)!==preview.total.total)fail();
+ const fmt=(label,r)=>'**'+label+'** — '+r.total+' total · '+r.kings+' Kings · '+r.external+' external';
+ const totals=r=>'**Total:** '+r.total+'\n**Kings:** '+r.kings+'\n**External:** '+r.external;
+ const color=0x182DFF;
+ const conflicts=[];
+ for(const row of report.publishedMonths||[]){
+  if(preview.months[row.key]&&validCount(row.convoysParticipated)&&preview.months[row.key].total!==row.convoysParticipated){
+   conflicts.push(row.key+': panel '+preview.months[row.key].total+' / later report '+row.convoysParticipated);
+  }
+ }
+ const status=conflicts.length?'Historical totals provisional: '+conflicts.join('; ')+'. Reconciliation pending.':'Confirmed month totals; historic source coverage not independently certified.';
+ const main={title:'Kings Logistics — Convoy Statistics',color,
+  description:'Official convoy history and participation statistics for Kings Logistics.\n\n**Total Convoys Attended:** '+preview.total.total+'\n**Kings Convoys:** '+preview.total.kings+'\n**External Convoys Attended:** '+preview.total.external,
+  fields:[{name:'By Year',value:Object.keys(preview.years).sort().map(y=>fmt(y,preview.years[y])).join('\n'),inline:false}],
+  footer:{text:'Kings Logistics • '+status},timestamp:new Date(now).toISOString()};
+ const years=Object.keys(grouped).sort().map(y=>({title:'Convoy Statistics — '+y,color,description:totals(preview.years[y]),fields:[{name:'Monthly Statistics',value:Object.entries(grouped[y]).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>fmt(MONTHS[Number(k.slice(5))-1],v)).join('\n'),inline:false}]}));
+ const rank=arr=>arr.sort((a,b)=>b[1].total-a[1].total||a[0].localeCompare(b[0]))[0];
+ const bestYear=rank(Object.entries(preview.years)),bestMonth=rank(Object.entries(preview.months));
+ const records={title:'Platforms & Records',color,fields:[
+  {name:'Platforms',value:Object.entries(platforms).map(([k,v])=>'**'+k+'** — '+v).join('\n'),inline:true},
+  {name:'Records',value:'🏆 Most Active Year: '+bestYear[0]+' — '+bestYear[1].total+' convoys\n📅 Most Active Recorded Month: '+bestMonth[0]+' — '+bestMonth[1].total+' convoys',inline:true}],
+  footer:{text:'External includes Partner convoys. Unverified platform allocation is not inferred from game labels.'}};
+ const embeds=[main,...years,records];
+ const chars=e=>e.title.length+(e.description||'').length+(e.footer?.text||'').length+(e.fields||[]).reduce((n,f)=>n+f.name.length+f.value.length,0);
+ if(embeds.length>10||embeds.reduce((n,e)=>n+chars(e),0)>6000||embeds.some(e=>e.title.length>256||(e.description||'').length>4096||(e.footer?.text||'').length>2048||e.fields.some(f=>f.value.length>1024||f.name.length>256)))fail();
+ const verified=parsePanel({embeds});
+ if(!equal(verified.total,preview.total))fail();
+ return embeds;
+}
+function stableEmbed(e){
+ return {title:e.title,description:e.description||'',color:e.color??null,fields:(e.fields||[]).map(f=>({name:f.name,value:f.value,inline:!!f.inline})),footer:e.footer?.text||''};
+}
+async function publishConfirmed({get,patch,document,report,now=Date.now()}){
+ const target=await discover(get);
+ if(!target.ownerMatches)fail();
+ const preview=confirmedMonthPreview(target.panel,document,now);
+ const embeds=renderEmbeds(target.panel,preview,report,now);
+ const route='/channels/'+target.channel+'/messages/'+target.message.id;
+ const before=await get(route);
+ if(before?.id!==target.message.id||before.channel_id!==target.channel||before.author?.id!==target.botId||before.webhook_id||
+ JSON.stringify(before.embeds)!==JSON.stringify(target.message.embeds)||before.content!==target.message.content)fail();
+ const expected=JSON.stringify(embeds.map(stableEmbed));
+ const unchanged=JSON.stringify(before.embeds.map(stableEmbed))===expected;
+ if(!unchanged)await patch(route,{embeds,allowed_mentions:{parse:[]}});
+ const stored=await get(route);
+ if(stored?.id!==target.message.id||stored.channel_id!==target.channel||stored.author?.id!==target.botId||stored.webhook_id||
+ stored.content!==before.content||JSON.stringify(stored.embeds.map(stableEmbed))!==expected)fail();
+ const actual=parsePanel(stored);
+ if(!equal(actual.total,preview.total))fail();
+ return {total:actual.total,unchanged,monthCount:document.months.length};
 }
 async function main(){
  const token=process.env.DISCORD_BOT_TOKEN;
@@ -149,11 +214,20 @@ async function main(){
   const res=await fetch(API+route,{method:'GET',redirect:'error',headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)});
   if(!res.ok)fail();return res.json();
  };
+ const report=JSON.parse(fs.readFileSync('data/monthly-report-state.json','utf8'));
+ const ownerMonths=JSON.parse(fs.readFileSync('data/convoy-statistics-confirmed-months.json','utf8'));
+ if(process.argv[2]==='publish-confirmed'){
+  const patch=async(route,body)=>{
+   const res=await fetch(API+route,{method:'PATCH',redirect:'error',headers:{Authorization:'Bot '+token,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+   if(!res.ok)fail();return res.json();
+  };
+  const result=await publishConfirmed({get,patch,document:ownerMonths,report});
+  console.log('CONVOY_STATISTICS_STORED_READBACK_VERIFIED total='+result.total.total+' kings='+result.total.kings+' external='+result.total.external+' unchanged='+result.unchanged);
+  return;
+ }
  const {panel,ownerMatches}=await discover(get);
  const state=decryptEventState(JSON.parse(fs.readFileSync('data/event-leadership-report-state.json','utf8')),process.env.EVENT_LEADERSHIP_STATE_KEY);
- const report=JSON.parse(fs.readFileSync('data/monthly-report-state.json','utf8'));
  const result=reconciliation(panel,state,report);
- const ownerMonths=JSON.parse(fs.readFileSync('data/convoy-statistics-confirmed-months.json','utf8'));
  const preview=confirmedMonthPreview(panel,ownerMonths);
  for(const row of preview.changes)console.log('CONVOY_STATISTICS_CONFIRMED_MONTH '+row.key+' confirmed='+row.confirmed+' previous='+row.previous+' delta='+row.delta+' platformPending='+row.platformReconciliationRequired);
  console.log('CONVOY_STATISTICS_CONFIRMED_PREVIEW total='+preview.total.total+' kings='+preview.total.kings+' external='+preview.total.external+' publicationAuthorized=false');
@@ -162,4 +236,4 @@ async function main(){
  console.log('CONVOY_STATISTICS_READ_ONLY no publication or cleanup authorized');
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED');process.exitCode=1;});
-module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview};
+module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed};
