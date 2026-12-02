@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "month": "2026-11",
+  "source": "ceo-confirmed-november-convoy-list",
+  "confirmedOn": "2026-12-02",
+  "scope": "complete-month-organization-participation",
+  "confirmedSlotCount": null,
+  "entries": [
+    {
+      "date": "2026-11-01",
+      "name": "NorthStar Group",
+      "game": "ETS2",
+      "slotNote": "slot 2"
+    },
+    {
+      "date": "2026-11-03",
+      "name": "TruckersHub Community",
+      "game": "ETS2",
+      "slotNote": "slot 22"
+    },
+    {
+      "date": "2026-11-05",
+      "name": "Vabis Transport",
+      "game": "ETS2",
+      "slotNote": null
+    },
+    {
+      "date": "2026-11-06",
+      "name": "Kerala",
+      "game": "ETS2",
+      "slotNote": null
+    },
+    {
+      "date": "2026-11-06",
+      "name": "ATVTC",
+      "game": "ETS2",
+      "slotNote": "partner (container port parking)"
+    },
+    {
+      "date": "2026-11-07",
+      "name": "Premium events",
+      "game": null,
+      "slotNote": "slot 11"
+    },
+    {
+      "date": "2026-11-09",
+      "name": "Neocrime",
+      "game": "ETS2",
+      "slotNote": "provisional slot F"
+    },
+    {
+      "date": "2026-11-09",
+      "name": "THE ORIGINAL",
+      "game": null,
+      "slotNote": "Section E - Ticket Offices Park Area 1"
+    },
+    {
+      "date": "2026-11-11",
+      "name": "XRG Carriers",
+      "game": "ETS2",
+      "slotNote": "provisional slot F"
+    },
+    {
+      "date": "2026-11-13",
+      "name": "Pink Ribbon VTC",
+      "game": "ETS2",
+      "slotNote": "Our Slot (not specified)"
+    },
+    {
+      "date": "2026-11-15",
+      "name": "PPA",
+      "game": "ETS2",
+      "slotNote": "slot B"
+    },
+    {
+      "date": "2026-11-16",
+      "name": "Global Trucking",
+      "game": "ETS2",
+      "slotNote": "slot 10 Ownable Garage"
+    },
+    {
+      "date": "2026-11-18",
+      "name": "Truck Club Transport",
+      "game": "ETS2",
+      "slotNote": "potential slot 14"
+    },
+    {
+      "date": "2026-11-21",
+      "name": "Tamil Pasanga",
+      "game": "ETS2",
+      "slotNote": "slot 13"
+    },
+    {
+      "date": "2026-11-21",
+      "name": "[RO] Trans Express",
+      "game": null,
+      "slotNote": null
+    },
+    {
+      "date": "2026-11-22",
+      "name": "SHL",
+      "game": null,
+      "slotNote": null
+    },
+    {
+      "date": "2026-11-22",
+      "name": "TCCR",
+      "game": "ETS2",
+      "slotNote": "partner (parking uncertain)"
+    },
+    {
+      "date": "2026-11-27",
+      "name": "Transcom",
+      "game": "ETS2",
+      "slotNote": "slot 27 Trameri"
+    },
+    {
+      "date": "2026-11-28",
+      "name": "Indian Carriers",
+      "game": null,
+      "slotNote": "slot 11 BHV"
+    },
+    {
+      "date": "2026-11-28",
+      "name": "Lightning Logistics",
+      "game": "ETS2",
+      "slotNote": "LKW"
+    },
+    {
+      "date": "2026-11-29",
+      "name": "Origin Event",
+      "game": "ETS2",
+      "slotNote": "Section C - Slot 3 DFH"
+    },
+    {
+      "date": "2026-11-30",
+      "name": "Ponc logistics",
+      "game": "ATS",
+      "slotNote": "partner"
+    }
+  ]
+}
