@@ -136,7 +136,7 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
   const seenThreads=new Set(),seenEvents=new Set();
   const pointers={eventLinksMissing:[],malformedReplies:[]};
   const remember=(kind,threadId,messageId)=>{
-    if(pointers[kind].length<5)pointers[kind].push({threadId:String(threadId),messageId:String(messageId)});
+    if(pointers[kind].length<2)pointers[kind].push({threadId:String(threadId),messageId:String(messageId)});
   };
   for(const thread of threads){
     if(!ID.test(String(thread?.id||''))||
@@ -378,7 +378,7 @@ function trustedInvitationRepairQueue(queue,observation,nowMs=Date.now()){
   const seen=new Set();
   for(const kind of ['eventLinksMissing','malformedReplies']){
     const refs=queue[kind];
-    if(!Array.isArray(refs)||refs.length!==Math.min(5,source[kind]))return null;
+    if(!Array.isArray(refs)||refs.length!==Math.min(2,source[kind]))return null;
     for(const ref of refs){
       if(!ref||Object.keys(ref).sort().join(',')!=='messageId,threadId'||
         typeof ref.threadId!=='string'||typeof ref.messageId!=='string'||
