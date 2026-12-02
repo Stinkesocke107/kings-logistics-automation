@@ -24,7 +24,7 @@ function checkDriverPost(message,webhookId,channelId) {
    return 'driver-post-broad-mention-detected';
  const embeds=Array.isArray(message.embeds)?message.embeds:[];
  const matching=embeds.filter(e=>ALLOWED_TITLES.has(String(e.title||''))&&
-    String(e.footer?.text||'')==='Kings Logistics • Driver Update');
+    /^Kings Logistics • Driver Update(?: • Ref [a-f0-9]{24})?$/.test(String(e.footer?.text||'')));
  if(matching.length!==1)return 'driver-update-embed-contract-missing';
  if(!matching[0].description||String(matching[0].description).length>4096)
    return 'driver-update-description-invalid';

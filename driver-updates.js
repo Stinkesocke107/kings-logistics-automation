@@ -4,6 +4,7 @@ const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const {resolvePublisher,publishDriverBatch}=require('./driver-publication-proof');
 
 // ======================================================
 // KINGS LOGISTICS — DRIVER UPDATES
@@ -311,11 +312,10 @@ function loadLoyaltyMappings() {
 }
 
 function loadState() {
-  const raw =
-    readJson(
-      STATE_FILE,
-      null
-    );
+  const exists=fs.existsSync(STATE_FILE);
+  const raw=readJson(STATE_FILE,null);
+  if(exists&&(!raw||typeof raw!=='object'||Array.isArray(raw)))
+    throw Error('Existing encrypted Driver baseline invalid; refusing reinitialization.');
 
   if (!raw) {
     return {
@@ -329,7 +329,10 @@ function loadState() {
     raw.ciphertext
   ) {
     return {
-      state: decryptState(raw),
+      state: (()=>{const state=decryptState(raw);
+        if(!state)throw Error('Existing encrypted Driver baseline invalid; refusing reinitialization.');
+        return state;
+      })(),
       needsMigration: false
     };
   }
@@ -356,13 +359,15 @@ function loadState() {
     without sending Join / Leave messages.
   */
 
+  if(raw.encrypted!==false||raw.totalMembers!==0)
+    throw Error('Unrecognized Driver baseline; manual recovery required.');
   return {
     state: null,
     needsMigration: false
   };
 }
 
-function saveState(members, pendingDepartures = []) {
+function saveState(members, pendingDepartures = [], publicationReceipts = []) {
   const state = {
     version: 3,
     authority: DRIVER_AUTHORITY,
@@ -372,7 +377,9 @@ function saveState(members, pendingDepartures = []) {
     members,
     // Former Driver/Trial members remain encrypted here while another Kings
     // role is still present. Never count these in active Driver statistics.
-    pendingDepartures
+    pendingDepartures,
+    // Private readback receipts travel only inside this encrypted baseline.
+    publicationReceipts:publicationReceipts.slice(-256)
   };
 
   writeJson(
@@ -484,6 +491,7 @@ function loadHistory(currentDrivers) {
     return history;
   }
 
+  if(fs.existsSync(HISTORY_FILE))throw Error('Existing Driver history invalid; refusing reinitialization.');
   const createdAt =
     nowISO();
 
@@ -1565,7 +1573,7 @@ function buildDriverUpdatePayload(type, member) {
 }
 
 async function sendDiscordMessage(
-  payload
+  payload, verifiedWebhookUrl=null
 ) {
   if (
     !DISCORD_WEBHOOK_URL
@@ -1577,10 +1585,12 @@ async function sendDiscordMessage(
 
   const response =
     await fetch(
-      DISCORD_WEBHOOK_URL,
+      verifiedWebhookUrl ? verifiedWebhookUrl+'?wait=true' : DISCORD_WEBHOOK_URL,
       {
         method:
           "POST",
+        signal: AbortSignal.timeout(15000),
+        redirect: 'error',
 
         headers: {
           "Content-Type":
@@ -1609,6 +1619,9 @@ async function sendDiscordMessage(
 
   if (!response.ok) {
     throw new Error(`Discord webhook failed: HTTP ${response.status} (payload withheld).`);
+  }
+  if(verifiedWebhookUrl){
+    try{return await response.json();}catch{throw Error('Driver publication response invalid.');}
   }
 }
 
@@ -1760,18 +1773,21 @@ async function checkDriverUpdates() {
 
   // Public updates: welcome, Trial -> Driver, confirmed full Kings exit.
   // Removing an individual Driver/Trial role is never an exit notification.
-  for (const member of changes.joined) {
-    await sendDiscordMessage(buildDriverUpdatePayload('joined', member));
+  const events=[];
+  for(const member of changes.joined)events.push({type:'joined',memberId:member.discordUserId,payload:buildDriverUpdatePayload('joined', member)});
+  for(const member of changes.transitions){
+    if(member.oldMembershipRole==='trial'&&member.membershipRole==='driver')
+      events.push({type:'promoted',memberId:member.discordUserId,payload:buildDriverUpdatePayload('promoted', member)});
   }
-
-  for (const member of changes.transitions) {
-    if (member.oldMembershipRole === 'trial' && member.membershipRole === 'driver') {
-      await sendDiscordMessage(buildDriverUpdatePayload('promoted', member));
-    }
-  }
-
-  for (const member of departurePlan.departures) {
-    await sendDiscordMessage(buildDriverUpdatePayload('departed', member));
+  for(const member of departurePlan.departures)events.push({type:'departed',memberId:member.discordUserId,payload:buildDriverUpdatePayload('departed', member)});
+  const previousReceipts=state.publicationReceipts??[];
+  if(!Array.isArray(previousReceipts))throw Error('Invalid encrypted Driver publication receipts.');
+  let receipts=[];
+  if(events.length){
+    const publisher=await resolvePublisher({url:DISCORD_WEBHOOK_URL,guildId:DISCORD_GUILD_ID,getDiscord:discordGet});
+    receipts=await publishDriverBatch({events,key:DRIVER_STATE_KEY,baselineAt:state.updatedAt,publisher,
+      getDiscord:discordGet,send:sendDiscordMessage});
+    console.log('Verified Driver publication receipts: '+receipts.length+' (private encrypted evidence).');
   }
 
   const detectedAt =
@@ -1789,7 +1805,7 @@ async function checkDriverUpdates() {
     saveHistory(history, currentMembers.length);
   }
 
-  saveState(currentMembers, departurePlan.pending);
+  saveState(currentMembers, departurePlan.pending,[...previousReceipts,...receipts]);
 }
 
 async function start() {
