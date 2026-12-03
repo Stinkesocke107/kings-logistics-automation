@@ -107,28 +107,36 @@
         "latestScheduledAt": "2026-12-02T04:24:10.000Z"
       },
       "firstAlertedAt": "2026-12-02T15:48:55.895Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 147,
-        "latestCount": 34
-      },
-      "firstAlertedAt": "2026-12-03T03:09:29.275Z"
-    },
-    "stale-data:data/driver-management-summary.json": {
-      "severity": "critical",
-      "system": "Driver Management data",
-      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
-      "details": {
-        "updatedAt": "2026-12-03T04:56:31.854Z",
-        "ageMinutes": 201,
-        "maxAgeMinutes": 160
-      },
-      "firstAlertedAt": "2026-12-03T08:17:53.531Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-03T08:19:14.729Z",
+      "lastSeenAt": "2026-12-03T08:19:14.729Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification latest completed run ended with failure."
+    },
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-03T08:19:14.729Z",
+      "lastSeenAt": "2026-12-03T08:19:14.729Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-03T08:19:14.729Z",
+      "lastSeenAt": "2026-12-03T08:19:14.729Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification has not run within the expected time window."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-03T08:19:14.729Z",
+      "lastSeenAt": "2026-12-03T08:19:14.729Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
