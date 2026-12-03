@@ -84,13 +84,6 @@
       },
       "firstAlertedAt": "2026-12-02T07:52:15.624Z"
     },
-    "workflow-no-runs:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has no workflow runs.",
-      "details": null,
-      "firstAlertedAt": "2026-12-02T07:56:43.091Z"
-    },
     "workflow-failed:monthly-report-verification.yml": {
       "severity": "warning",
       "system": "Monthly Report Verification",
@@ -124,6 +117,17 @@
         "latestCount": 34
       },
       "firstAlertedAt": "2026-12-03T03:09:29.275Z"
+    },
+    "stale-data:data/driver-management-summary.json": {
+      "severity": "critical",
+      "system": "Driver Management data",
+      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+      "details": {
+        "updatedAt": "2026-12-03T04:56:31.854Z",
+        "ageMinutes": 201,
+        "maxAgeMinutes": 160
+      },
+      "firstAlertedAt": "2026-12-03T08:17:53.531Z"
     }
   },
   "pending": {}
