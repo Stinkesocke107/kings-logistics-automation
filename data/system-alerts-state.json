@@ -114,6 +114,17 @@
         "latestScheduledAt": "2026-12-02T04:24:10.000Z"
       },
       "firstAlertedAt": "2026-12-02T15:48:55.895Z"
+    },
+    "stale-data:data/driver-management-summary.json": {
+      "severity": "critical",
+      "system": "Driver Management data",
+      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+      "details": {
+        "updatedAt": "2026-12-02T21:24:02.132Z",
+        "ageMinutes": 198,
+        "maxAgeMinutes": 160
+      },
+      "firstAlertedAt": "2026-12-03T00:42:12.218Z"
     }
   },
   "pending": {}
