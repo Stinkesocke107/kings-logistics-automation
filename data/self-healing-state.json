@@ -6,28 +6,6 @@
     "live-tracker": {
       "attempts": [
         {
-          "at": "2026-12-02T16:23:17.875Z",
-          "outcome": "pending-timeout",
-          "action": "dispatched",
-          "runId": null,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json",
-            "workflow-overdue:live-tracker.yml"
-          ]
-        },
-        {
-          "at": "2026-12-02T16:57:41.948Z",
-          "outcome": "pending-timeout",
-          "action": "dispatched",
-          "runId": null,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json",
-            "workflow-overdue:live-tracker.yml"
-          ]
-        },
-        {
           "at": "2026-12-02T18:28:29.634Z",
           "outcome": "pending-timeout",
           "action": "dispatched",
@@ -45,24 +23,6 @@
     },
     "driver-updates": {
       "attempts": [
-        {
-          "at": "2026-12-02T16:25:57.988Z",
-          "outcome": "pending-timeout",
-          "action": "dispatched",
-          "runId": null,
-          "issueIds": [
-            "workflow-overdue:driver-updates.yml"
-          ]
-        },
-        {
-          "at": "2026-12-02T17:00:21.778Z",
-          "outcome": "pending-timeout",
-          "action": "dispatched",
-          "runId": null,
-          "issueIds": [
-            "workflow-overdue:driver-updates.yml"
-          ]
-        },
         {
           "at": "2026-12-02T18:32:44.863Z",
           "outcome": "pending-timeout",
