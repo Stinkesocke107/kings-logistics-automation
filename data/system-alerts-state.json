@@ -108,16 +108,6 @@
       },
       "firstAlertedAt": "2026-12-04T16:59:19.551Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 52,
-        "latestCount": 34
-      },
-      "firstAlertedAt": "2026-12-04T22:31:06.306Z"
-    },
     "workflow-failed:final-freeze-verification.yml": {
       "severity": "warning",
       "system": "Final Freeze Verification",
