@@ -107,36 +107,38 @@
         "runId": 47370030130
       },
       "firstAlertedAt": "2026-12-04T16:59:19.551Z"
-    }
-  },
-  "pending": {
-    "workflow-failed:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-04T21:15:07.895Z",
-      "lastSeenAt": "2026-12-04T21:15:07.895Z",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure."
     },
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-04T21:15:07.895Z",
-      "lastSeenAt": "2026-12-04T21:15:07.895Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 52,
+        "latestCount": 34
+      },
+      "firstAlertedAt": "2026-12-04T22:31:06.306Z"
+    },
+    "workflow-failed:final-freeze-verification.yml": {
+      "severity": "warning",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification latest completed run ended with failure.",
+      "details": {
+        "runId": 47426220564,
+        "completedAt": "2026-12-04T21:14:29Z"
+      },
+      "firstAlertedAt": "2026-12-04T22:31:06.306Z"
     },
     "workflow-overdue:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-04T21:15:07.895Z",
-      "lastSeenAt": "2026-12-04T21:15:07.895Z",
+      "severity": "warning",
       "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-04T21:15:07.895Z",
-      "lastSeenAt": "2026-12-04T21:15:07.895Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Final Freeze Verification has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 540
+      },
+      "firstAlertedAt": "2026-12-04T22:31:06.306Z"
     }
-  }
+  },
+  "pending": {}
 }
