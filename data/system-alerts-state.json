@@ -114,17 +114,15 @@
         "maxAgeMinutes": 540
       },
       "firstAlertedAt": "2026-12-03T10:19:21.978Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 56,
-        "latestCount": 34
-      },
-      "firstAlertedAt": "2026-12-04T09:17:12.328Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-04T09:48:14.516Z",
+      "lastSeenAt": "2026-12-04T09:48:14.516Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
+    }
+  }
 }
