@@ -128,7 +128,26 @@
         "latestScheduledAt": "2026-12-03T08:59:32.000Z"
       },
       "firstAlertedAt": "2026-12-04T10:16:36.782Z"
+    },
+    "stale-data:data/driver-management-summary.json": {
+      "severity": "critical",
+      "system": "Driver Management data",
+      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+      "details": {
+        "updatedAt": "2026-12-04T10:50:58.303Z",
+        "ageMinutes": 166,
+        "maxAgeMinutes": 160
+      },
+      "firstAlertedAt": "2026-12-04T13:37:28.595Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "integrity-history-driver-updates-count": {
+      "count": 1,
+      "firstSeenAt": "2026-12-04T13:37:28.595Z",
+      "lastSeenAt": "2026-12-04T13:37:28.595Z",
+      "system": "Cross-System Integrity",
+      "message": "Driver History member total (75) differs from Discord Driver Updates (74)."
+    }
+  }
 }
