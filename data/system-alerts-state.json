@@ -115,39 +115,24 @@
       },
       "firstAlertedAt": "2026-12-03T10:19:21.978Z"
     },
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
-      "details": {
-        "status": "missing",
-        "expectedAt": "2026-12-04T07:17:00.000Z",
-        "actualAt": null,
-        "delayMinutes": null,
-        "graceMinutes": 120,
-        "latestScheduledAt": "2026-12-03T08:59:32.000Z"
-      },
-      "firstAlertedAt": "2026-12-04T10:16:36.782Z"
-    },
-    "stale-data:data/driver-management-summary.json": {
+    "convoy-completeness-stale": {
       "severity": "critical",
-      "system": "Driver Management data",
-      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
       "details": {
-        "updatedAt": "2026-12-04T10:50:58.303Z",
-        "ageMinutes": 166,
-        "maxAgeMinutes": 160
+        "ageMinutes": 131,
+        "latestCount": 34
       },
-      "firstAlertedAt": "2026-12-04T13:37:28.595Z"
+      "firstAlertedAt": "2026-12-04T16:58:21.628Z"
     }
   },
   "pending": {
-    "integrity-history-driver-updates-count": {
+    "workflow-schedule-late:driver-register-onboarding.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-04T13:37:28.595Z",
-      "lastSeenAt": "2026-12-04T13:37:28.595Z",
-      "system": "Cross-System Integrity",
-      "message": "Driver History member total (75) differs from Discord Driver Updates (74)."
+      "firstSeenAt": "2026-12-04T16:58:21.628Z",
+      "lastSeenAt": "2026-12-04T16:58:21.628Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 517 minutes after its UTC slot."
     }
   }
 }
