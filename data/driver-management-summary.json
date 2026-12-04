@@ -1,21 +1,21 @@
 {
   "version": 3,
   "mode": "advisory-only",
-  "updatedAt": "2026-12-03T21:41:01.162Z",
+  "updatedAt": "2026-12-04T01:15:08.569Z",
   "currentDrivers": 110,
   "onlineNow": null,
   "onlineObservationStatus": "unavailable",
   "joinedLast7Days": 0,
   "joinedLast30Days": 3,
-  "leftLast7Days": 2,
+  "leftLast7Days": 1,
   "leftLast30Days": 7,
   "activity": {
     "grace": 1,
     "active": 0,
     "approvedLeave": 0,
     "info7Days": 0,
-    "attention14Days": 24,
-    "hrReview30Days": 85,
+    "attention14Days": 23,
+    "hrReview30Days": 86,
     "unknown": 0
   },
   "tenure": {
