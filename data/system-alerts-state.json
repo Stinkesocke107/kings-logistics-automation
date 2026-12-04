@@ -94,27 +94,6 @@
       },
       "firstAlertedAt": "2026-12-02T08:39:49.681Z"
     },
-    "workflow-failed:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure.",
-      "details": {
-        "runId": 47064989933,
-        "completedAt": "2026-12-03T08:18:31Z"
-      },
-      "firstAlertedAt": "2026-12-03T10:19:21.978Z"
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 540
-      },
-      "firstAlertedAt": "2026-12-03T10:19:21.978Z"
-    },
     "workflow-schedule-late:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -128,6 +107,27 @@
         "runId": 47370030130
       },
       "firstAlertedAt": "2026-12-04T16:59:19.551Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 104,
+        "latestCount": 34
+      },
+      "firstAlertedAt": "2026-12-04T21:13:36.494Z"
+    },
+    "stale-data:data/driver-management-summary.json": {
+      "severity": "critical",
+      "system": "Driver Management data",
+      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+      "details": {
+        "updatedAt": "2026-12-04T18:30:20.707Z",
+        "ageMinutes": 163,
+        "maxAgeMinutes": 160
+      },
+      "firstAlertedAt": "2026-12-04T21:13:36.494Z"
     }
   },
   "pending": {}
