@@ -115,20 +115,6 @@
       },
       "firstAlertedAt": "2026-12-04T22:31:06.306Z"
     },
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
-      "details": {
-        "status": "missing",
-        "expectedAt": "2026-12-05T07:17:00.000Z",
-        "actualAt": null,
-        "delayMinutes": null,
-        "graceMinutes": 120,
-        "latestScheduledAt": "2026-12-04T15:54:39.000Z"
-      },
-      "firstAlertedAt": "2026-12-05T09:19:43.798Z"
-    },
     "convoy-completeness-stale": {
       "severity": "critical",
       "system": "Convoy Completeness",
@@ -140,5 +126,13 @@
       "firstAlertedAt": "2026-12-05T14:19:37.548Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-05T16:32:30.103Z",
+      "lastSeenAt": "2026-12-05T16:32:30.103Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 543 minutes after its UTC slot."
+    }
+  }
 }
