@@ -94,27 +94,6 @@
       },
       "firstAlertedAt": "2026-12-02T08:39:49.681Z"
     },
-    "workflow-failed:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure.",
-      "details": {
-        "runId": 47426220564,
-        "completedAt": "2026-12-04T21:14:29Z"
-      },
-      "firstAlertedAt": "2026-12-04T22:31:06.306Z"
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 540
-      },
-      "firstAlertedAt": "2026-12-04T22:31:06.306Z"
-    },
     "workflow-schedule-late:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
