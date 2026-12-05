@@ -94,20 +94,6 @@
       },
       "firstAlertedAt": "2026-12-02T08:39:49.681Z"
     },
-    "workflow-schedule-late:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 517 minutes after its UTC slot.",
-      "details": {
-        "status": "late",
-        "expectedAt": "2026-12-04T07:17:00.000Z",
-        "actualAt": "2026-12-04T15:54:39.000Z",
-        "delayMinutes": 517,
-        "graceMinutes": 120,
-        "runId": 47370030130
-      },
-      "firstAlertedAt": "2026-12-04T16:59:19.551Z"
-    },
     "workflow-failed:final-freeze-verification.yml": {
       "severity": "warning",
       "system": "Final Freeze Verification",
@@ -128,7 +114,25 @@
         "maxAgeMinutes": 540
       },
       "firstAlertedAt": "2026-12-04T22:31:06.306Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 49,
+        "latestCount": 34
+      },
+      "firstAlertedAt": "2026-12-05T09:18:19.414Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-05T09:18:19.414Z",
+      "lastSeenAt": "2026-12-05T09:18:19.414Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
+    }
+  }
 }
