@@ -107,22 +107,28 @@
         "runId": 47541411818
       },
       "firstAlertedAt": "2026-12-05T16:33:56.443Z"
-    }
-  },
-  "pending": {
+    },
     "workflow-failed:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-05T20:57:47.913Z",
-      "lastSeenAt": "2026-12-05T20:57:47.913Z",
+      "severity": "warning",
       "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure."
+      "message": "Final Freeze Verification latest completed run ended with failure.",
+      "details": {
+        "runId": 47568147706,
+        "completedAt": "2026-12-05T20:57:12Z"
+      },
+      "firstAlertedAt": "2026-12-05T22:49:29.672Z"
     },
     "workflow-overdue:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-05T20:57:47.913Z",
-      "lastSeenAt": "2026-12-05T20:57:47.913Z",
+      "severity": "warning",
       "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window."
+      "message": "Final Freeze Verification has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 540
+      },
+      "firstAlertedAt": "2026-12-05T22:49:29.672Z"
     }
-  }
+  },
+  "pending": {}
 }
