@@ -4,19 +4,8 @@
   "updatedAt": "2026-12-05T22:50:09.622Z",
   "repairs": {
     "live-tracker": {
-      "attempts": [
-        {
-          "at": "2026-12-05T22:50:09.622Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 47579042297,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        }
-      ],
-      "lastAttemptAt": "2026-12-05T22:50:09.622Z",
+      "attempts": [],
+      "lastAttemptAt": null,
       "lastSuccessAt": "2026-11-18T12:19:46.364Z",
       "lastFailureAt": "2026-12-05T22:50:09.622Z"
     },
