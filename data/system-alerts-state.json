@@ -115,20 +115,49 @@
       },
       "firstAlertedAt": "2026-12-05T22:49:29.672Z"
     },
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
       "details": {
-        "status": "missing",
-        "expectedAt": "2026-12-06T07:17:00.000Z",
-        "actualAt": null,
-        "delayMinutes": null,
-        "graceMinutes": 120,
-        "latestScheduledAt": "2026-12-05T16:20:12.000Z"
+        "ageMinutes": 218,
+        "latestCount": 34
       },
-      "firstAlertedAt": "2026-12-06T12:35:04.484Z"
+      "firstAlertedAt": "2026-12-06T16:51:05.084Z"
+    },
+    "stale-data:data/driver-management-summary.json": {
+      "severity": "critical",
+      "system": "Driver Management data",
+      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+      "details": {
+        "updatedAt": "2026-12-06T13:13:08.322Z",
+        "ageMinutes": 217,
+        "maxAgeMinutes": 160
+      },
+      "firstAlertedAt": "2026-12-06T16:51:05.084Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:system-monitoring.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-06T16:51:05.084Z",
+      "lastSeenAt": "2026-12-06T16:51:05.084Z",
+      "system": "System Monitoring",
+      "message": "System Monitoring latest completed run ended with cancelled."
+    },
+    "workflow-overdue:monthly-report.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-06T16:51:05.084Z",
+      "lastSeenAt": "2026-12-06T16:51:05.084Z",
+      "system": "Monthly Report",
+      "message": "Monthly Report has not run within the expected time window."
+    },
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-06T16:51:05.084Z",
+      "lastSeenAt": "2026-12-06T16:51:05.084Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 543 minutes after its UTC slot."
+    }
+  }
 }
