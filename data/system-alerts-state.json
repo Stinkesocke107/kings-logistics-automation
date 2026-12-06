@@ -115,49 +115,39 @@
       },
       "firstAlertedAt": "2026-12-05T22:49:29.672Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
+    "workflow-overdue:monthly-report.yml": {
+      "severity": "warning",
+      "system": "Monthly Report",
+      "message": "Monthly Report has not run within the expected time window.",
       "details": {
-        "ageMinutes": 218,
-        "latestCount": 34
+        "latestActivityAt": "2026-11-01T16:30:08Z",
+        "ageMinutes": 50421,
+        "maxAgeMinutes": 50400
       },
-      "firstAlertedAt": "2026-12-06T16:51:05.084Z"
+      "firstAlertedAt": "2026-12-06T16:52:00.181Z"
     },
-    "stale-data:data/driver-management-summary.json": {
-      "severity": "critical",
-      "system": "Driver Management data",
-      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 543 minutes after its UTC slot.",
       "details": {
-        "updatedAt": "2026-12-06T13:13:08.322Z",
-        "ageMinutes": 217,
-        "maxAgeMinutes": 160
+        "status": "late",
+        "expectedAt": "2026-12-06T07:17:00.000Z",
+        "actualAt": "2026-12-06T16:20:41.000Z",
+        "delayMinutes": 543,
+        "graceMinutes": 120,
+        "runId": 47672449617
       },
-      "firstAlertedAt": "2026-12-06T16:51:05.084Z"
+      "firstAlertedAt": "2026-12-06T16:52:00.181Z"
     }
   },
   "pending": {
-    "workflow-failed:system-monitoring.yml": {
+    "workflow-failed:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-06T16:51:05.084Z",
-      "lastSeenAt": "2026-12-06T16:51:05.084Z",
-      "system": "System Monitoring",
-      "message": "System Monitoring latest completed run ended with cancelled."
-    },
-    "workflow-overdue:monthly-report.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-06T16:51:05.084Z",
-      "lastSeenAt": "2026-12-06T16:51:05.084Z",
-      "system": "Monthly Report",
-      "message": "Monthly Report has not run within the expected time window."
-    },
-    "workflow-schedule-late:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-06T16:51:05.084Z",
-      "lastSeenAt": "2026-12-06T16:51:05.084Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 543 minutes after its UTC slot."
+      "firstSeenAt": "2026-12-06T16:52:00.181Z",
+      "lastSeenAt": "2026-12-06T16:52:00.181Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
     }
   }
 }
