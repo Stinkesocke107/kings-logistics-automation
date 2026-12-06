@@ -139,17 +139,22 @@
         "runId": 47672449617
       },
       "firstAlertedAt": "2026-12-06T16:52:00.181Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 104,
-        "latestCount": 34
-      },
-      "firstAlertedAt": "2026-12-06T23:01:48.075Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-06T23:02:54.068Z",
+      "lastSeenAt": "2026-12-06T23:02:54.068Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-06T23:02:54.068Z",
+      "lastSeenAt": "2026-12-06T23:02:54.068Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
