@@ -128,28 +128,22 @@
         "maxAgeMinutes": 540
       },
       "firstAlertedAt": "2026-12-05T22:49:29.672Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 91,
-        "latestCount": 34
-      },
-      "firstAlertedAt": "2026-12-06T03:15:18.448Z"
-    },
-    "stale-data:data/driver-management-summary.json": {
-      "severity": "critical",
-      "system": "Driver Management data",
-      "message": "Driver Management data is stale or has no valid updatedAt timestamp.",
-      "details": {
-        "updatedAt": "2026-12-06T03:13:50.305Z",
-        "ageMinutes": 241,
-        "maxAgeMinutes": 160
-      },
-      "firstAlertedAt": "2026-12-06T07:15:04.835Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-06T07:24:39.532Z",
+      "lastSeenAt": "2026-12-06T07:24:39.532Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-06T07:24:39.532Z",
+      "lastSeenAt": "2026-12-06T07:24:39.532Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
