@@ -24,35 +24,6 @@
       },
       "firstAlertedAt": "2026-11-18T17:20:28.681Z"
     },
-    "api-health:truckersmp-map-live": {
-      "severity": "critical",
-      "system": "API Resilience",
-      "message": "truckersmp-map-live is down or its circuit breaker is open.",
-      "details": {
-        "service": "truckersmp-map-live",
-        "consecutiveFailures": 6,
-        "lastSuccessAt": "2026-10-09T00:08:05.549Z",
-        "lastFailureAt": "2026-11-18T18:06:07.866Z",
-        "circuitOpenUntil": "2026-11-18T18:07:07.866Z",
-        "lastError": "This operation was aborted"
-      },
-      "firstAlertedAt": "2026-11-18T18:06:39.610Z"
-    },
-    "api-health:ETS2Map area": {
-      "severity": "critical",
-      "system": "API Resilience",
-      "message": "ETS2Map area is down or its circuit breaker is open.",
-      "details": {
-        "service": "ETS2Map area",
-        "consecutiveFailures": 5,
-        "lastSuccessAt": "2026-10-09T00:08:21.101Z",
-        "lastFailureAt": "2026-11-18T21:55:57.317Z",
-        "circuitOpenUntil": "2026-11-18T21:56:57.317Z",
-        "lastError": "This operation was aborted"
-      },
-      "firstAlertedAt": "2026-11-18T19:38:50.279Z",
-      "escalatedAt": "2026-11-18T22:20:21.254Z"
-    },
     "workflow-failed:driver-achievements.yml": {
       "severity": "warning",
       "system": "Driver Achievements",
