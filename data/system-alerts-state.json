@@ -96,15 +96,31 @@
         "maxAgeMinutes": 50400
       },
       "firstAlertedAt": "2026-12-06T16:52:00.181Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 124,
+        "latestCount": 35
+      },
+      "firstAlertedAt": "2026-12-07T15:17:07.989Z"
+    },
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
+      "details": {
+        "status": "missing",
+        "expectedAt": "2026-12-07T07:17:00.000Z",
+        "actualAt": null,
+        "delayMinutes": null,
+        "graceMinutes": 120,
+        "latestScheduledAt": "2026-12-06T17:28:20.000Z"
+      },
+      "firstAlertedAt": "2026-12-07T15:17:07.989Z"
     }
   },
-  "pending": {
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-07T12:01:39.890Z",
-      "lastSeenAt": "2026-12-07T12:01:39.890Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
-    }
-  }
+  "pending": {}
 }
