@@ -3,13 +3,13 @@
   "namespace": "live-systems",
   "service": "truckersmp-map-live",
   "healthKey": "live-systems--truckersmp-map-live",
-  "status": "down",
-  "consecutiveFailures": 534,
-  "lastSuccessAt": "2026-10-09T00:08:05.549Z",
-  "recoveredAt": "2026-10-09T00:08:05.549Z",
-  "lastError": "This operation was aborted",
-  "circuitOpenUntil": "2026-11-26T22:21:05.717Z",
-  "updatedAt": "2026-11-26T22:20:05.718Z",
+  "status": "healthy",
+  "consecutiveFailures": 0,
+  "lastSuccessAt": "2026-12-07T01:23:02.532Z",
+  "recoveredAt": "2026-12-07T01:23:02.532Z",
+  "lastError": null,
+  "circuitOpenUntil": null,
+  "updatedAt": "2026-12-07T01:23:02.532Z",
   "lastFailureAt": "2026-11-26T22:20:05.717Z",
-  "lastErrorCode": "20"
+  "lastErrorCode": null
 }
