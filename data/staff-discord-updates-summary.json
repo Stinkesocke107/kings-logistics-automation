@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "live",
-  "updatedAt": "2026-12-08T14:17:52.186Z",
+  "updatedAt": "2026-12-08T15:49:09.464Z",
   "currentStaff": 12,
   "truckersmpCurrentStaff": 15,
   "crossConfirmedStaff": 6,
@@ -41,11 +41,6 @@
       "key": "management",
       "label": "Management",
       "roleId": "1243255104388206622"
-    },
-    {
-      "key": "head management",
-      "label": "Head Management",
-      "roleId": "1389816047242182760"
     }
   ]
 }
