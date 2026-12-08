@@ -97,16 +97,6 @@
       },
       "firstAlertedAt": "2026-12-06T16:52:00.181Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 152,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-08T10:48:30.554Z"
-    },
     "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -120,22 +110,28 @@
         "latestScheduledAt": "2026-12-07T20:44:08.000Z"
       },
       "firstAlertedAt": "2026-12-08T12:20:54.352Z"
-    }
-  },
-  "pending": {
+    },
     "workflow-failed:staff-leadership-live-overview.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-08T15:49:49.337Z",
-      "lastSeenAt": "2026-12-08T15:49:49.337Z",
+      "severity": "warning",
       "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview latest completed run ended with failure."
+      "message": "Staff Leadership Live Overview latest completed run ended with failure.",
+      "details": {
+        "runId": 48100164418,
+        "completedAt": "2026-12-08T15:58:59Z"
+      },
+      "firstAlertedAt": "2026-12-08T15:59:35.509Z"
     },
     "workflow-overdue:staff-leadership-live-overview.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-08T15:49:49.337Z",
-      "lastSeenAt": "2026-12-08T15:49:49.337Z",
+      "severity": "warning",
       "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview has not run within the expected time window."
+      "message": "Staff Leadership Live Overview has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-08T14:18:05Z",
+        "ageMinutes": 101,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-08T15:59:35.509Z"
     }
-  }
+  },
+  "pending": {}
 }
