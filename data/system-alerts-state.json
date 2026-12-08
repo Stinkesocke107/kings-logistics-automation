@@ -122,5 +122,20 @@
       "firstAlertedAt": "2026-12-08T12:20:54.352Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:staff-leadership-live-overview.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-08T15:49:49.337Z",
+      "lastSeenAt": "2026-12-08T15:49:49.337Z",
+      "system": "Staff Leadership Live Overview",
+      "message": "Staff Leadership Live Overview latest completed run ended with failure."
+    },
+    "workflow-overdue:staff-leadership-live-overview.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-08T15:49:49.337Z",
+      "lastSeenAt": "2026-12-08T15:49:49.337Z",
+      "system": "Staff Leadership Live Overview",
+      "message": "Staff Leadership Live Overview has not run within the expected time window."
+    }
+  }
 }
