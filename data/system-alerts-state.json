@@ -65,27 +65,6 @@
       },
       "firstAlertedAt": "2026-12-02T08:39:49.681Z"
     },
-    "workflow-failed:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure.",
-      "details": {
-        "runId": 47568147706,
-        "completedAt": "2026-12-05T20:57:12Z"
-      },
-      "firstAlertedAt": "2026-12-05T22:49:29.672Z"
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 540
-      },
-      "firstAlertedAt": "2026-12-05T22:49:29.672Z"
-    },
     "workflow-overdue:monthly-report.yml": {
       "severity": "warning",
       "system": "Monthly Report",
@@ -131,6 +110,16 @@
         "maxAgeMinutes": 90
       },
       "firstAlertedAt": "2026-12-08T15:59:35.509Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 126,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-08T19:06:36.497Z"
     }
   },
   "pending": {}
