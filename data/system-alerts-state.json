@@ -117,22 +117,46 @@
         "maxAgeMinutes": 540
       },
       "firstAlertedAt": "2026-12-08T20:23:01.858Z"
+    },
+    "workflow-failed:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure.",
+      "details": {
+        "runId": 48142611239,
+        "completedAt": "2026-12-08T19:29:46Z"
+      },
+      "firstAlertedAt": "2026-12-08T20:24:37.174Z"
+    },
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 732 minutes after its UTC slot.",
+      "details": {
+        "status": "late",
+        "expectedAt": "2026-12-08T07:17:00.000Z",
+        "actualAt": "2026-12-08T19:29:19.000Z",
+        "delayMinutes": 732,
+        "graceMinutes": 120,
+        "runId": 48142611239
+      },
+      "firstAlertedAt": "2026-12-08T20:24:37.174Z"
     }
   },
   "pending": {
-    "workflow-failed:driver-register-onboarding.yml": {
+    "workflow-failed:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-08T20:23:01.858Z",
-      "lastSeenAt": "2026-12-08T20:23:01.858Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure."
+      "firstSeenAt": "2026-12-08T20:24:37.174Z",
+      "lastSeenAt": "2026-12-08T20:24:37.174Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
     },
-    "workflow-schedule-late:driver-register-onboarding.yml": {
+    "workflow-overdue:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-08T20:23:01.858Z",
-      "lastSeenAt": "2026-12-08T20:23:01.858Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 732 minutes after its UTC slot."
+      "firstSeenAt": "2026-12-08T20:24:37.174Z",
+      "lastSeenAt": "2026-12-08T20:24:37.174Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
     }
   }
 }
