@@ -2,11 +2,11 @@
   "version": 1,
   "source": "truckersmp-official-v2",
   "sourceMode": "map-independent",
-  "updatedAt": "2026-12-09T01:49:07.007Z",
+  "updatedAt": "2026-12-09T02:32:49.036Z",
   "vtcMemberCount": 110,
   "kingsOnline": null,
-  "allTruckersMpPlayers": 362,
-  "ets2AllPlayers": 325,
-  "atsAllPlayers": 37,
+  "allTruckersMpPlayers": 329,
+  "ets2AllPlayers": 273,
+  "atsAllPlayers": 56,
   "activeTruckersMpServers": 10
 }
