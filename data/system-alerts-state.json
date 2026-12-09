@@ -118,20 +118,6 @@
       },
       "firstAlertedAt": "2026-12-08T20:23:01.858Z"
     },
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
-      "details": {
-        "status": "missing",
-        "expectedAt": "2026-12-09T07:17:00.000Z",
-        "actualAt": null,
-        "delayMinutes": null,
-        "graceMinutes": 120,
-        "latestScheduledAt": "2026-12-08T19:29:19.000Z"
-      },
-      "firstAlertedAt": "2026-12-09T12:02:08.547Z"
-    },
     "stale-data:data/driver-loyalty-roles-summary.json": {
       "severity": "warning",
       "system": "Driver Loyalty register data",
@@ -163,7 +149,32 @@
         "maxAgeMinutes": 2160
       },
       "firstAlertedAt": "2026-12-09T20:47:24.828Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 122,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-09T22:49:16.134Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-overdue:monthly-report-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-09T22:49:16.134Z",
+      "lastSeenAt": "2026-12-09T22:49:16.134Z",
+      "system": "Monthly Report Verification",
+      "message": "Monthly Report Verification has not run within the expected time window."
+    },
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-09T22:49:16.134Z",
+      "lastSeenAt": "2026-12-09T22:49:16.134Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 907 minutes after its UTC slot."
+    }
+  }
 }
