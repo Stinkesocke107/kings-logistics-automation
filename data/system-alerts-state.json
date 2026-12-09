@@ -152,22 +152,28 @@
         "maxAgeMinutes": 2400
       },
       "firstAlertedAt": "2026-12-09T18:12:21.850Z"
-    }
-  },
-  "pending": {
+    },
     "workflow-failed:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-09T19:01:14.699Z",
-      "lastSeenAt": "2026-12-09T19:01:14.699Z",
+      "severity": "warning",
       "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure."
+      "message": "Driver Registration Onboarding latest completed run ended with failure.",
+      "details": {
+        "runId": 48401523786,
+        "completedAt": "2026-12-09T20:46:48Z"
+      },
+      "firstAlertedAt": "2026-12-09T20:47:24.828Z"
     },
     "workflow-overdue:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-09T19:01:14.699Z",
-      "lastSeenAt": "2026-12-09T19:01:14.699Z",
+      "severity": "warning",
       "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window."
+      "message": "Driver Registration Onboarding has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-07T20:44:30Z",
+        "ageMinutes": 2882,
+        "maxAgeMinutes": 2160
+      },
+      "firstAlertedAt": "2026-12-09T20:47:24.828Z"
     }
-  }
+  },
+  "pending": {}
 }
