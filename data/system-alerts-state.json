@@ -132,16 +132,6 @@
       },
       "firstAlertedAt": "2026-12-09T12:02:08.547Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 79,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-09T15:30:45.265Z"
-    },
     "stale-data:data/driver-loyalty-roles-summary.json": {
       "severity": "warning",
       "system": "Driver Loyalty register data",
