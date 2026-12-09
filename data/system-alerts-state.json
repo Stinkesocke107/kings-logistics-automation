@@ -141,15 +141,18 @@
         "latestCount": 37
       },
       "firstAlertedAt": "2026-12-09T15:30:45.265Z"
+    },
+    "stale-data:data/driver-loyalty-roles-summary.json": {
+      "severity": "warning",
+      "system": "Driver Loyalty register data",
+      "message": "Driver Loyalty register data is stale or has no valid updatedAt timestamp.",
+      "details": {
+        "updatedAt": "2026-12-07T22:59:45.837Z",
+        "ageMinutes": 2592,
+        "maxAgeMinutes": 2400
+      },
+      "firstAlertedAt": "2026-12-09T18:12:21.850Z"
     }
   },
-  "pending": {
-    "stale-data:data/driver-loyalty-roles-summary.json": {
-      "count": 1,
-      "firstSeenAt": "2026-12-09T15:30:45.265Z",
-      "lastSeenAt": "2026-12-09T15:30:45.265Z",
-      "system": "Driver Loyalty register data",
-      "message": "Driver Loyalty register data is stale or has no valid updatedAt timestamp."
-    }
-  }
+  "pending": {}
 }
