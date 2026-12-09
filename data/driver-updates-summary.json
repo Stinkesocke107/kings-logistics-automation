@@ -6,9 +6,9 @@
   "currentTrialDrivers": 0,
   "discordDriverRoleId": "1204836048845410405",
   "discordDriverRoleName": "| Kings Driver",
-  "truckersmpAdvisoryDrivers": 110,
+  "truckersmpAdvisoryDrivers": 109,
   "safelyMatchedToTruckersmp": 0,
   "identitySourceStatus": "unavailable",
-  "updatedAt": "2026-12-09T11:03:16.417Z",
+  "updatedAt": "2026-12-09T22:48:25.773Z",
   "note": "Discord Kings Driver and Kings Trial roles are authoritative. currentDrivers is the combined total; TruckersMP roster is advisory only."
 }
