@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-09T00:46:07.085Z",
+  "updatedAt": "2026-12-09T01:29:24.722Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
@@ -161,9 +161,19 @@
       "lastFailureAt": "2026-12-09T00:46:07.085Z"
     },
     "driver-updates": {
-      "attempts": [],
-      "lastAttemptAt": null,
-      "lastSuccessAt": "2026-11-30T14:33:31.251Z",
+      "attempts": [
+        {
+          "at": "2026-12-09T01:29:24.722Z",
+          "outcome": "recovered",
+          "action": "dispatched",
+          "runId": 48205213275,
+          "issueIds": [
+            "workflow-overdue:driver-updates.yml"
+          ]
+        }
+      ],
+      "lastAttemptAt": "2026-12-09T01:29:24.722Z",
+      "lastSuccessAt": "2026-12-09T01:29:24.722Z",
       "lastFailureAt": "2026-12-02T18:32:44.863Z"
     },
     "core-backup": {
