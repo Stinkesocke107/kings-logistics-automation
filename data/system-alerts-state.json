@@ -128,20 +128,6 @@
       },
       "firstAlertedAt": "2026-12-08T20:24:37.174Z"
     },
-    "workflow-schedule-late:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 732 minutes after its UTC slot.",
-      "details": {
-        "status": "late",
-        "expectedAt": "2026-12-08T07:17:00.000Z",
-        "actualAt": "2026-12-08T19:29:19.000Z",
-        "delayMinutes": 732,
-        "graceMinutes": 120,
-        "runId": 48142611239
-      },
-      "firstAlertedAt": "2026-12-08T20:24:37.174Z"
-    },
     "convoy-completeness-stale": {
       "severity": "critical",
       "system": "Convoy Completeness",
@@ -153,5 +139,27 @@
       "firstAlertedAt": "2026-12-09T07:55:34.175Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "integrity-history-driver-updates-count": {
+      "count": 1,
+      "firstSeenAt": "2026-12-09T11:04:06.931Z",
+      "lastSeenAt": "2026-12-09T11:04:06.931Z",
+      "system": "Cross-System Integrity",
+      "message": "Driver History member total (75) differs from Discord Driver Updates (74)."
+    },
+    "workflow-overdue:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-09T11:04:06.931Z",
+      "lastSeenAt": "2026-12-09T11:04:06.931Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding has not run within the expected time window."
+    },
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-09T11:04:06.931Z",
+      "lastSeenAt": "2026-12-09T11:04:06.931Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
+    }
+  }
 }
