@@ -118,27 +118,6 @@
       },
       "firstAlertedAt": "2026-12-08T20:23:01.858Z"
     },
-    "workflow-failed:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure.",
-      "details": {
-        "runId": 48142611239,
-        "completedAt": "2026-12-08T19:29:46Z"
-      },
-      "firstAlertedAt": "2026-12-08T20:24:37.174Z"
-    },
-    "workflow-overdue:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-07T20:44:30Z",
-        "ageMinutes": 2357,
-        "maxAgeMinutes": 2160
-      },
-      "firstAlertedAt": "2026-12-09T12:02:08.547Z"
-    },
     "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -152,7 +131,25 @@
         "latestScheduledAt": "2026-12-08T19:29:19.000Z"
       },
       "firstAlertedAt": "2026-12-09T12:02:08.547Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 79,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-09T15:30:45.265Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "stale-data:data/driver-loyalty-roles-summary.json": {
+      "count": 1,
+      "firstSeenAt": "2026-12-09T15:30:45.265Z",
+      "lastSeenAt": "2026-12-09T15:30:45.265Z",
+      "system": "Driver Loyalty register data",
+      "message": "Driver Loyalty register data is stale or has no valid updatedAt timestamp."
+    }
+  }
 }
