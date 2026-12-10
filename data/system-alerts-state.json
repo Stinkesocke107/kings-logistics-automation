@@ -153,36 +153,49 @@
         "runId": 48419826270
       },
       "firstAlertedAt": "2026-12-10T03:42:08.877Z"
-    }
-  },
-  "pending": {
+    },
     "workflow-failed:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-10T03:43:36.277Z",
-      "lastSeenAt": "2026-12-10T03:43:36.277Z",
+      "severity": "warning",
       "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure."
+      "message": "Final Freeze Verification latest completed run ended with failure.",
+      "details": {
+        "runId": 48466150328,
+        "completedAt": "2026-12-10T03:42:57Z"
+      },
+      "firstAlertedAt": "2026-12-10T04:56:11.251Z"
     },
     "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-10T03:43:36.277Z",
-      "lastSeenAt": "2026-12-10T03:43:36.277Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 48474247309,
+        "completedAt": "2026-12-10T04:45:58Z"
+      },
+      "firstAlertedAt": "2026-12-10T04:56:11.251Z"
     },
     "workflow-overdue:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-10T03:43:36.277Z",
-      "lastSeenAt": "2026-12-10T03:43:36.277Z",
+      "severity": "warning",
       "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window."
+      "message": "Final Freeze Verification has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 540
+      },
+      "firstAlertedAt": "2026-12-10T04:56:11.251Z"
     },
     "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-10T03:43:36.277Z",
-      "lastSeenAt": "2026-12-10T03:43:36.277Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-10T04:56:11.251Z"
     }
-  }
+  },
+  "pending": {}
 }
