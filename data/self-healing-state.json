@@ -1,41 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-10T11:26:17.547Z",
+  "updatedAt": "2026-12-10T14:18:46.486Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-12-09T12:01:10.966Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48297183016,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
-          "at": "2026-12-09T13:28:15.308Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48312547259,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json",
-            "workflow-overdue:live-tracker.yml"
-          ]
-        },
-        {
-          "at": "2026-12-09T14:11:45.732Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48320791267,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
         {
           "at": "2026-12-09T15:31:19.587Z",
           "outcome": "verification-failed",
@@ -165,25 +134,25 @@
             "stale-data:data/live-tracker-snapshot.json",
             "stale-data:data/statistics.json"
           ]
-        }
-      ],
-      "lastAttemptAt": "2026-12-10T11:26:17.547Z",
-      "lastSuccessAt": "2026-11-18T12:19:46.364Z",
-      "lastFailureAt": "2026-12-10T11:26:17.547Z"
-    },
-    "driver-updates": {
-      "attempts": [
+        },
         {
-          "at": "2026-12-09T13:28:43.660Z",
-          "outcome": "recovered",
+          "at": "2026-12-10T14:18:46.486Z",
+          "outcome": "verification-failed",
           "action": "dispatched",
-          "runId": 48312639266,
+          "runId": 48566149478,
           "issueIds": [
-            "workflow-overdue:driver-updates.yml"
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json"
           ]
         }
       ],
-      "lastAttemptAt": "2026-12-09T13:28:43.660Z",
+      "lastAttemptAt": "2026-12-10T14:18:46.486Z",
+      "lastSuccessAt": "2026-11-18T12:19:46.364Z",
+      "lastFailureAt": "2026-12-10T14:18:46.486Z"
+    },
+    "driver-updates": {
+      "attempts": [],
+      "lastAttemptAt": null,
       "lastSuccessAt": "2026-12-09T13:28:43.660Z",
       "lastFailureAt": "2026-12-02T18:32:44.863Z"
     },
