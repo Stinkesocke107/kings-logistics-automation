@@ -129,16 +129,6 @@
       },
       "firstAlertedAt": "2026-12-09T20:47:24.828Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 122,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-09T22:49:16.134Z"
-    },
     "workflow-overdue:monthly-report-verification.yml": {
       "severity": "warning",
       "system": "Monthly Report Verification",
@@ -165,5 +155,34 @@
       "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-10T03:43:36.277Z",
+      "lastSeenAt": "2026-12-10T03:43:36.277Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification latest completed run ended with failure."
+    },
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-10T03:43:36.277Z",
+      "lastSeenAt": "2026-12-10T03:43:36.277Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-10T03:43:36.277Z",
+      "lastSeenAt": "2026-12-10T03:43:36.277Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification has not run within the expected time window."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-10T03:43:36.277Z",
+      "lastSeenAt": "2026-12-10T03:43:36.277Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
