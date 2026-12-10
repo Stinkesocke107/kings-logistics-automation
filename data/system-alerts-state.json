@@ -153,17 +153,22 @@
         "maxAgeMinutes": 540
       },
       "firstAlertedAt": "2026-12-10T04:56:11.251Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 101,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-10T07:39:48.838Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-10T08:20:12.145Z",
+      "lastSeenAt": "2026-12-10T08:20:12.145Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure."
+    },
+    "workflow-overdue:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-10T08:20:12.145Z",
+      "lastSeenAt": "2026-12-10T08:20:12.145Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding has not run within the expected time window."
+    }
+  }
 }
