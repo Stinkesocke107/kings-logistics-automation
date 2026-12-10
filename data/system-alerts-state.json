@@ -97,27 +97,6 @@
       },
       "firstAlertedAt": "2026-12-08T15:59:35.509Z"
     },
-    "workflow-failed:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure.",
-      "details": {
-        "runId": 48137764798,
-        "completedAt": "2026-12-08T19:07:35Z"
-      },
-      "firstAlertedAt": "2026-12-08T20:23:01.858Z"
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 540
-      },
-      "firstAlertedAt": "2026-12-08T20:23:01.858Z"
-    },
     "stale-data:data/driver-loyalty-roles-summary.json": {
       "severity": "warning",
       "system": "Driver Loyalty register data",
@@ -159,22 +138,32 @@
         "latestCount": 37
       },
       "firstAlertedAt": "2026-12-09T22:49:16.134Z"
-    }
-  },
-  "pending": {
+    },
     "workflow-overdue:monthly-report-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-09T22:49:16.134Z",
-      "lastSeenAt": "2026-12-09T22:49:16.134Z",
+      "severity": "warning",
       "system": "Monthly Report Verification",
-      "message": "Monthly Report Verification has not run within the expected time window."
+      "message": "Monthly Report Verification has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-11-01T17:01:09Z",
+        "ageMinutes": 55360,
+        "maxAgeMinutes": 55000
+      },
+      "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     },
     "workflow-schedule-late:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-09T22:49:16.134Z",
-      "lastSeenAt": "2026-12-09T22:49:16.134Z",
+      "severity": "warning",
       "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 907 minutes after its UTC slot."
+      "message": "Driver Registration Onboarding scheduled run started 907 minutes after its UTC slot.",
+      "details": {
+        "status": "late",
+        "expectedAt": "2026-12-09T07:17:00.000Z",
+        "actualAt": "2026-12-09T22:24:14.000Z",
+        "delayMinutes": 907,
+        "graceMinutes": 120,
+        "runId": 48419826270
+      },
+      "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     }
-  }
+  },
+  "pending": {}
 }
