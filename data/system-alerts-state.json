@@ -108,27 +108,6 @@
       },
       "firstAlertedAt": "2026-12-09T18:12:21.850Z"
     },
-    "workflow-failed:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure.",
-      "details": {
-        "runId": 48401523786,
-        "completedAt": "2026-12-09T20:46:48Z"
-      },
-      "firstAlertedAt": "2026-12-09T20:47:24.828Z"
-    },
-    "workflow-overdue:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-07T20:44:30Z",
-        "ageMinutes": 2882,
-        "maxAgeMinutes": 2160
-      },
-      "firstAlertedAt": "2026-12-09T20:47:24.828Z"
-    },
     "workflow-overdue:monthly-report-verification.yml": {
       "severity": "warning",
       "system": "Monthly Report Verification",
@@ -164,16 +143,6 @@
       },
       "firstAlertedAt": "2026-12-10T04:56:11.251Z"
     },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
-      "details": {
-        "runId": 48474247309,
-        "completedAt": "2026-12-10T04:45:58Z"
-      },
-      "firstAlertedAt": "2026-12-10T04:56:11.251Z"
-    },
     "workflow-overdue:final-freeze-verification.yml": {
       "severity": "warning",
       "system": "Final Freeze Verification",
@@ -185,16 +154,15 @@
       },
       "firstAlertedAt": "2026-12-10T04:56:11.251Z"
     },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
       "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 90
+        "ageMinutes": 101,
+        "latestCount": 37
       },
-      "firstAlertedAt": "2026-12-10T04:56:11.251Z"
+      "firstAlertedAt": "2026-12-10T07:39:48.838Z"
     }
   },
   "pending": {}
