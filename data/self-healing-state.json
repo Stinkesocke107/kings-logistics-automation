@@ -1,40 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-10T14:18:46.486Z",
+  "updatedAt": "2026-12-10T19:38:34.960Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-12-09T15:31:19.587Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48337264045,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
-          "at": "2026-12-09T18:13:01.707Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48370980835,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
-          "at": "2026-12-09T19:01:57.955Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48380873588,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
         {
           "at": "2026-12-09T20:47:55.727Z",
           "outcome": "verification-failed",
@@ -144,11 +114,21 @@
             "stale-data:data/live-tracker-snapshot.json",
             "stale-data:data/statistics.json"
           ]
+        },
+        {
+          "at": "2026-12-10T19:38:34.960Z",
+          "outcome": "verification-failed",
+          "action": "dispatched",
+          "runId": 48630463689,
+          "issueIds": [
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-12-10T14:18:46.486Z",
+      "lastAttemptAt": "2026-12-10T19:38:34.960Z",
       "lastSuccessAt": "2026-11-18T12:19:46.364Z",
-      "lastFailureAt": "2026-12-10T14:18:46.486Z"
+      "lastFailureAt": "2026-12-10T19:38:34.960Z"
     },
     "driver-updates": {
       "attempts": [],
