@@ -153,36 +153,38 @@
         "latestScheduledAt": "2026-12-11T00:02:54.000Z"
       },
       "firstAlertedAt": "2026-12-11T10:40:41.156Z"
-    }
-  },
-  "pending": {
-    "workflow-failed:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-11T10:40:41.156Z",
-      "lastSeenAt": "2026-12-11T10:40:41.156Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure."
     },
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-11T10:40:41.156Z",
-      "lastSeenAt": "2026-12-11T10:40:41.156Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 76,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-11T11:48:24.305Z"
+    },
+    "workflow-failed:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure.",
+      "details": {
+        "runId": 48776390735,
+        "completedAt": "2026-12-11T11:47:59Z"
+      },
+      "firstAlertedAt": "2026-12-11T11:48:24.305Z"
     },
     "workflow-overdue:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-11T10:40:41.156Z",
-      "lastSeenAt": "2026-12-11T10:40:41.156Z",
+      "severity": "warning",
       "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-11T10:40:41.156Z",
-      "lastSeenAt": "2026-12-11T10:40:41.156Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Driver Registration Onboarding has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 2160
+      },
+      "firstAlertedAt": "2026-12-11T11:48:24.305Z"
     }
-  }
+  },
+  "pending": {}
 }
