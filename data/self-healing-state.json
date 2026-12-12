@@ -1,20 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-12T01:35:31.490Z",
+  "updatedAt": "2026-12-12T03:12:53.659Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-12-11T01:38:07.451Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48691684509,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
         {
           "at": "2026-12-11T03:24:23.932Z",
           "outcome": "verification-failed",
@@ -114,16 +104,37 @@
             "stale-data:data/live-tracker-snapshot.json",
             "stale-data:data/statistics.json"
           ]
+        },
+        {
+          "at": "2026-12-12T03:12:14.187Z",
+          "outcome": "verification-failed",
+          "action": "dispatched",
+          "runId": 48923642977,
+          "issueIds": [
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json",
+            "workflow-overdue:live-tracker.yml"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-12-12T01:35:31.490Z",
+      "lastAttemptAt": "2026-12-12T03:12:14.187Z",
       "lastSuccessAt": "2026-11-18T12:19:46.364Z",
-      "lastFailureAt": "2026-12-12T01:35:31.490Z"
+      "lastFailureAt": "2026-12-12T03:12:14.187Z"
     },
     "driver-updates": {
-      "attempts": [],
-      "lastAttemptAt": null,
-      "lastSuccessAt": "2026-12-09T13:28:43.660Z",
+      "attempts": [
+        {
+          "at": "2026-12-12T03:12:53.659Z",
+          "outcome": "recovered",
+          "action": "dispatched",
+          "runId": 48923718826,
+          "issueIds": [
+            "workflow-overdue:driver-updates.yml"
+          ]
+        }
+      ],
+      "lastAttemptAt": "2026-12-12T03:12:53.659Z",
+      "lastSuccessAt": "2026-12-12T03:12:53.659Z",
       "lastFailureAt": "2026-12-02T18:32:44.863Z"
     },
     "core-backup": {
