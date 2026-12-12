@@ -1,20 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-12T09:47:16.514Z",
+  "updatedAt": "2026-12-12T10:15:44.653Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-12-11T10:13:05.227Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48761449209,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
         {
           "at": "2026-12-11T14:54:21.562Z",
           "outcome": "verification-failed",
@@ -115,11 +105,21 @@
             "stale-data:data/live-tracker-snapshot.json",
             "stale-data:data/statistics.json"
           ]
+        },
+        {
+          "at": "2026-12-12T10:15:44.653Z",
+          "outcome": "verification-failed",
+          "action": "dispatched",
+          "runId": 48962118657,
+          "issueIds": [
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-12-12T09:47:16.514Z",
+      "lastAttemptAt": "2026-12-12T10:15:44.653Z",
       "lastSuccessAt": "2026-11-18T12:19:46.364Z",
-      "lastFailureAt": "2026-12-12T09:47:16.514Z"
+      "lastFailureAt": "2026-12-12T10:15:44.653Z"
     },
     "driver-updates": {
       "attempts": [
