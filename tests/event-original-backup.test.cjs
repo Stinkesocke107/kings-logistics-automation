@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,attachmentURL,mismatchDiagnostics}=require('../event-original-backup');
+const {CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,attachmentURL,mismatchDiagnostics,newTransportDiagnostics}=require('../event-original-backup');
 const {GUILD}=require('../event-invitation-tracker-source');
 const T='1550619824005062101',A='1550619824005062102',SECRET='x'.repeat(32),image=Buffer.from([1,3,5,7,9]);
 function fixture(mode='ok'){
@@ -171,4 +171,46 @@ test('changed attachment declaration aborts before any cache-revalidation reques
  };
  await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true}),e=>e.backupCode==='SOURCE_CHANGED');
  assert.equal(calls,1);
+});
+
+function persistentMismatchFixture(){
+ const {transport}=fixture();
+ return async(url,opts)=>{
+  const u=new URL(url);
+  if(u.hostname==='cdn.discordapp.com')return new Response(Buffer.from([0]));
+  if(u.pathname.endsWith('/channels/'+T+'/messages/'+T)){
+   const original=await transport(url.replace('/messages/'+T,'/messages'),opts);
+   return Response.json((await original.json())[0]);
+  }
+  return transport(url,opts);
+ };
+}
+test('independent raw HTTPS response can recover exact declared size without credentials',async()=>{
+ const d=newTransportDiagnostics();
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:persistentMismatchFixture(),retainPartial:true,transportDiagnostics:d,
+  rawTransport:async(url,opts)=>{
+   assert.equal(new URL(url).hostname,'cdn.discordapp.com');
+   assert.equal(opts.headers.Authorization,undefined);assert.equal(opts.redirect,'error');
+   assert.equal(opts.headers['Accept-Encoding'],'identity');
+   return new Response(image,{headers:{'content-length':'5'}});
+  }});
+ assert.equal(data.completeOriginalBytes,true);assert.equal(d.rawAttempts,1);assert.equal(d.rawRecovered,1);assert.equal(d.rawLengthAgrees,1);
+});
+test('independent equal wrong-size body confirms reproducibility but never upgrades source verification',async()=>{
+ const d=newTransportDiagnostics();
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:persistentMismatchFixture(),retainPartial:true,transportDiagnostics:d,
+  rawTransport:async()=>new Response(Buffer.from([0]),{headers:{'content-length':'1'}})});
+ assert.equal(d.rawSame,1);assert.equal(d.rawLengthAgrees,1);assert.equal(d.rawRecovered,0);
+ assert.equal(data.completeOriginalBytes,false);assert.equal(data.counts.mismatched,1);
+ assert.equal(openBackup(sealBackup(data,SECRET),SECRET).completeOriginalBytes,false);
+});
+test('different wrong-size raw body or encoded body cannot replace retained source bytes',async()=>{
+ for(const encoded of [false,true]){
+  const d=newTransportDiagnostics();
+  const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:persistentMismatchFixture(),retainPartial:true,transportDiagnostics:d,
+   rawTransport:async()=>new Response(Buffer.from(encoded?image:[9,9]),{headers:encoded?{'content-encoding':'gzip'}:{}})});
+  assert.equal(data.completeOriginalBytes,false);assert.equal(data.counts.bytes,1);
+  assert.equal(d.rawDifferent,encoded?0:1);assert.equal(d.rawEncoded,encoded?1:0);
+  assert.equal(d.rawUnavailable,encoded?1:0);
+ }
 });

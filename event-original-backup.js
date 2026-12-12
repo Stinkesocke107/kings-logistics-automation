@@ -63,6 +63,19 @@ async function request(transport,url,options){
  }
  fail('TRANSPORT');
 }
+// Independent raw HTTPS client: no fetch auto-decompression, redirects,
+// bot credentials, alternate hosts, or modified signed URLs.
+function rawHttpsTransport(url,opts){
+ const {get}=require('node:https'),{Readable}=require('node:stream');
+ return new Promise((resolve,reject)=>{
+  const req=get(url,{headers:opts.headers,signal:opts.signal},res=>{
+   resolve({ok:res.statusCode===200,status:res.statusCode,
+    headers:{get:name=>{const v=res.headers[name.toLowerCase()];return typeof v==='string'?v:null;}},
+    body:Readable.toWeb(res)});
+  });
+  req.on('error',reject);
+ });
+}
 function reader(token,transport){
  if(typeof token!=='string'||token.length<20||token.length>1024||/[\r\n]/.test(token))fail();
  return {
@@ -72,10 +85,24 @@ function reader(token,transport){
     headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)})),12*MiB,'API_BODY_LIMIT');
    try{return JSON.parse(b.toString('utf8'));}catch{fail('JSON');}
   },
-  async file(a,t,forum,bypassCache=false){
+  async file(a,t,forum,bypassCache=false,rawTransport=null,diagnostic=null){
    // No token forwarded to the allowlisted CDN; no external embeds or links.
-   const b=await boundedBody(await request(transport,attachmentURL(a,t,forum),()=>({method:'GET',redirect:'error',
-    headers:{'Accept-Encoding':'identity',...(bypassCache?{'Accept':'application/octet-stream','Cache-Control':'no-cache','Pragma':'no-cache'}:{})},signal:AbortSignal.timeout(60000)})),MAX_FILE,'ATTACHMENT_BODY_LIMIT');
+   const response=await request(rawTransport||transport,attachmentURL(a,t,forum),()=>({method:'GET',redirect:'error',
+    headers:{'Accept-Encoding':'identity',...(bypassCache?{'Accept':'application/octet-stream','Cache-Control':'no-cache','Pragma':'no-cache'}:{})},signal:AbortSignal.timeout(60000)}));
+   const encoding=(response.headers?.get('content-encoding')||'identity').trim().toLowerCase();
+   if(rawTransport&&encoding!=='identity'){
+    if(diagnostic)diagnostic.rawEncoded++;
+    try{await response.body?.cancel();}catch{}
+    fail('TRANSPORT');
+   }
+   let b;
+   try{b=await boundedBody(response,MAX_FILE,'ATTACHMENT_BODY_LIMIT');}
+   catch(e){if(rawTransport&&!e?.backupCode)fail('TRANSPORT');throw e;}
+   if(diagnostic){
+    const len=response.headers?.get('content-length');
+    if(len!==null&&len!==undefined&&Number(len)===b.length)diagnostic.rawLengthAgrees++;
+    else diagnostic.rawLengthUnconfirmed++;
+   }
    // Content-Length is the transport length, not necessarily decoded bytes.
    // Enforce the global bound, then independently compare actual original bytes.
    return b; // Preserve returned bytes; manifest records any size mismatch.
@@ -150,7 +177,7 @@ function validateBackup(data){
  if(v2&&data.completeOriginalBytes!==(b.counts.mismatched===0&&(!v3||b.counts.omitted===0)))fail();
  return b.counts;
 }
-async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPartial=false,byteBudget=MAX_BYTES}={}){
+async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPartial=false,byteBudget=MAX_BYTES,rawTransport=null,transportDiagnostics=null}={}){
  if(!Number.isSafeInteger(byteBudget)||byteBudget<0||byteBudget>MAX_BYTES||(!retainPartial&&byteBudget!==MAX_BYTES))fail();
  const {get,file}=reader(token,transport),b=budget(true,retainPartial),signatures=new Map();
  const active=await get('/guilds/'+GUILD+'/threads/active');
@@ -195,6 +222,23 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPar
          if(original.length===a.size)bytes=original;
         }
        }catch(e){if(!OMIT_REASONS.has(e.backupCode))throw e;}
+      }
+      if(retainPartial&&bytes&&bytes.length!==a.size&&rawTransport){
+       const d=transportDiagnostics;
+       if(d)d.rawAttempts++;
+       try{
+        const refreshed=await get('/channels/'+thread.id+'/messages/'+m.id);
+        if(!messageValid(refreshed,thread.id)||refreshed.id!==m.id)fail('SOURCE_CHANGED');
+        const matches=refreshed.attachments.filter(x=>x?.id===a.id);
+        if(matches.length!==1||matches[0].size!==a.size)fail('SOURCE_CHANGED');
+        const raw=await file(matches[0],thread.id,f,true,rawTransport,d);
+        if(raw.length===a.size){bytes=raw;if(d)d.rawRecovered++;}
+        else if(hash(raw)===hash(bytes)){if(d)d.rawSame++;}
+        else if(d)d.rawDifferent++;
+       }catch(e){
+        if(!OMIT_REASONS.has(e.backupCode)&&e.backupCode!=='HTTP_OTHER')throw e;
+        if(d)d.rawUnavailable++;
+       }
       }
       if(retainPartial&&bytes&&bytes.length>byteBudget-b.counts.bytes){bytes=null;omittedReason='BYTE_LIMIT';}
      }
@@ -253,11 +297,16 @@ function mismatchDiagnostics(data){
  }
  return summary;
 }
+function newTransportDiagnostics(){
+ return {rawAttempts:0,rawRecovered:0,rawSame:0,rawDifferent:0,rawUnavailable:0,rawEncoded:0,rawLengthAgrees:0,rawLengthUnconfirmed:0};
+}
 async function main(){
  const mode=process.argv[2],file=process.argv[3],secret=process.env.EVENT_LEADERSHIP_STATE_KEY;
  if(!file||!['capture','verify'].includes(mode))fail();derive(secret);
  if(mode==='capture'){
-  const data=await captureBackup({token:process.env.DISCORD_BOT_TOKEN,retainPartial:true});
+  const transportDiagnostics=newTransportDiagnostics();
+  const data=await captureBackup({token:process.env.DISCORD_BOT_TOKEN,retainPartial:true,rawTransport:rawHttpsTransport,transportDiagnostics});
+  if(transportDiagnostics.rawAttempts)console.log('EVENT_ORIGINAL_BACKUP_RAW_TRANSPORT '+Object.entries(transportDiagnostics).map(([k,v])=>k+'='+v).join(' '));
   const envelope=sealBackup(data,secret);
   fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
   fs.writeFileSync(file,JSON.stringify(envelope),{flag:'wx',mode:0o600});
@@ -273,4 +322,4 @@ async function main(){
  if(partial&&mode==='verify')process.exitCode=2;
 }
 if(require.main===module)main().catch(e=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED reason='+safeCode(e));process.exitCode=1;});
-module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL,mismatchDiagnostics};
+module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL,mismatchDiagnostics,newTransportDiagnostics};
