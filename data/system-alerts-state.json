@@ -161,16 +161,6 @@
       },
       "firstAlertedAt": "2026-12-11T11:48:24.305Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 243,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-12T01:34:50.282Z"
-    },
     "workflow-schedule-late:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -184,22 +174,49 @@
         "runId": 48905826230
       },
       "firstAlertedAt": "2026-12-12T03:19:06.004Z"
-    }
-  },
-  "pending": {
+    },
+    "workflow-failed:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System latest completed run ended with failure.",
+      "details": {
+        "runId": 48926496849,
+        "completedAt": "2026-12-12T03:42:21Z"
+      },
+      "firstAlertedAt": "2026-12-12T03:47:19.857Z"
+    },
+    "workflow-overdue:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-11T21:31:51Z",
+        "ageMinutes": 375,
+        "maxAgeMinutes": 45
+      },
+      "firstAlertedAt": "2026-12-12T03:47:19.857Z"
+    },
     "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-12T03:19:06.004Z",
-      "lastSeenAt": "2026-12-12T03:19:06.004Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 48926528749,
+        "completedAt": "2026-12-12T03:43:26Z"
+      },
+      "firstAlertedAt": "2026-12-12T03:47:19.857Z"
     },
     "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-12T03:19:06.004Z",
-      "lastSeenAt": "2026-12-12T03:19:06.004Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-12T03:47:19.857Z"
     }
-  }
+  },
+  "pending": {}
 }
