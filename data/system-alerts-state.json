@@ -119,48 +119,6 @@
       },
       "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     },
-    "workflow-failed:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure.",
-      "details": {
-        "runId": 48466150328,
-        "completedAt": "2026-12-10T03:42:57Z"
-      },
-      "firstAlertedAt": "2026-12-10T04:56:11.251Z"
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 540
-      },
-      "firstAlertedAt": "2026-12-10T04:56:11.251Z"
-    },
-    "workflow-failed:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure.",
-      "details": {
-        "runId": 48776390735,
-        "completedAt": "2026-12-11T11:47:59Z"
-      },
-      "firstAlertedAt": "2026-12-11T11:48:24.305Z"
-    },
-    "workflow-overdue:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 2160
-      },
-      "firstAlertedAt": "2026-12-11T11:48:24.305Z"
-    },
     "workflow-schedule-late:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -174,6 +132,16 @@
         "runId": 49037909349
       },
       "firstAlertedAt": "2026-12-13T02:03:10.380Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 101,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-13T04:56:03.114Z"
     }
   },
   "pending": {}
