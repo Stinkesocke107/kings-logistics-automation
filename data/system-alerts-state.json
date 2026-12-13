@@ -133,16 +133,6 @@
       },
       "firstAlertedAt": "2026-12-13T02:03:10.380Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 168,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-13T07:44:29.466Z"
-    },
     "workflow-failed:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -205,6 +195,27 @@
         "maxAgeMinutes": 90
       },
       "firstAlertedAt": "2026-12-13T07:44:29.466Z"
+    },
+    "workflow-failed:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System latest completed run ended with failure.",
+      "details": {
+        "runId": 49084103798,
+        "completedAt": "2026-12-13T07:54:28Z"
+      },
+      "firstAlertedAt": "2026-12-13T07:57:38.678Z"
+    },
+    "workflow-overdue:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-11T21:31:51Z",
+        "ageMinutes": 2065,
+        "maxAgeMinutes": 45
+      },
+      "firstAlertedAt": "2026-12-13T07:57:38.678Z"
     }
   },
   "pending": {}
