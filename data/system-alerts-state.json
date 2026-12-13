@@ -119,20 +119,6 @@
       },
       "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     },
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
-      "details": {
-        "status": "missing",
-        "expectedAt": "2026-12-13T07:17:00.000Z",
-        "actualAt": null,
-        "delayMinutes": null,
-        "graceMinutes": 120,
-        "latestScheduledAt": "2026-12-12T23:03:44.000Z"
-      },
-      "firstAlertedAt": "2026-12-13T13:10:32.170Z"
-    },
     "workflow-failed:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -154,66 +140,35 @@
       },
       "firstAlertedAt": "2026-12-13T17:31:03.710Z"
     },
-    "workflow-failed:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System latest completed run ended with failure.",
+    "workflow-failed:final-freeze-verification.yml": {
+      "severity": "warning",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification latest completed run ended with failure.",
       "details": {
-        "runId": 49171420047,
-        "completedAt": "2026-12-13T22:18:40Z"
+        "runId": 49171373071,
+        "completedAt": "2026-12-13T22:18:58Z"
       },
-      "firstAlertedAt": "2026-12-13T22:19:37.226Z"
+      "firstAlertedAt": "2026-12-13T23:43:39.852Z"
     },
-    "workflow-overdue:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System has not run within the expected time window.",
+    "workflow-overdue:final-freeze-verification.yml": {
+      "severity": "warning",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification has not run within the expected time window.",
       "details": {
         "latestActivityAt": null,
         "ageMinutes": null,
-        "maxAgeMinutes": 45
+        "maxAgeMinutes": 540
       },
-      "firstAlertedAt": "2026-12-13T22:19:37.226Z"
-    },
-    "integrity-history-driver-updates-count": {
-      "severity": "warning",
-      "system": "Cross-System Integrity",
-      "message": "Driver History member total (74) differs from Discord Driver Updates (72).",
-      "details": {
-        "difference": 2,
-        "tolerance": 0
-      },
-      "firstAlertedAt": "2026-12-13T22:19:37.226Z"
+      "firstAlertedAt": "2026-12-13T23:43:39.852Z"
     }
   },
   "pending": {
-    "workflow-failed:final-freeze-verification.yml": {
+    "workflow-schedule-late:driver-register-onboarding.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-13T22:19:37.226Z",
-      "lastSeenAt": "2026-12-13T22:19:37.226Z",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure."
-    },
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-13T22:19:37.226Z",
-      "lastSeenAt": "2026-12-13T22:19:37.226Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-13T22:19:37.226Z",
-      "lastSeenAt": "2026-12-13T22:19:37.226Z",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-13T22:19:37.226Z",
-      "lastSeenAt": "2026-12-13T22:19:37.226Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "firstSeenAt": "2026-12-13T23:43:39.852Z",
+      "lastSeenAt": "2026-12-13T23:43:39.852Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 931 minutes after its UTC slot."
     }
   }
 }
