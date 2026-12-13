@@ -1,31 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-13T17:31:31.228Z",
+  "updatedAt": "2026-12-13T22:18:49.244Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-12-12T18:22:01.428Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 49009418759,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json",
-            "workflow-overdue:live-tracker.yml"
-          ]
-        },
-        {
-          "at": "2026-12-12T18:59:09.072Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 49013252298,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
         {
           "at": "2026-12-12T23:53:05.754Z",
           "outcome": "verification-failed",
@@ -136,23 +115,24 @@
             "stale-data:data/live-tracker-snapshot.json",
             "stale-data:data/statistics.json"
           ]
+        },
+        {
+          "at": "2026-12-13T22:18:49.244Z",
+          "outcome": "verification-failed",
+          "action": "dispatched",
+          "runId": 49171541986,
+          "issueIds": [
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-12-13T17:31:31.228Z",
+      "lastAttemptAt": "2026-12-13T22:18:49.244Z",
       "lastSuccessAt": "2026-11-18T12:19:46.364Z",
-      "lastFailureAt": "2026-12-13T17:31:31.228Z"
+      "lastFailureAt": "2026-12-13T22:18:49.244Z"
     },
     "driver-updates": {
       "attempts": [
-        {
-          "at": "2026-12-12T18:22:27.944Z",
-          "outcome": "recovered",
-          "action": "dispatched",
-          "runId": 49009478164,
-          "issueIds": [
-            "workflow-overdue:driver-updates.yml"
-          ]
-        },
         {
           "at": "2026-12-13T07:38:42.448Z",
           "outcome": "recovered",
