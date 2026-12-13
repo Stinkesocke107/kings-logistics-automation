@@ -6,17 +6,6 @@
     "live-tracker": {
       "attempts": [
         {
-          "at": "2026-12-12T03:12:14.187Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 48923642977,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json",
-            "workflow-overdue:live-tracker.yml"
-          ]
-        },
-        {
           "at": "2026-12-12T03:42:43.017Z",
           "outcome": "verification-failed",
           "action": "dispatched",
@@ -134,15 +123,6 @@
     },
     "driver-updates": {
       "attempts": [
-        {
-          "at": "2026-12-12T03:12:53.659Z",
-          "outcome": "recovered",
-          "action": "dispatched",
-          "runId": 48923718826,
-          "issueIds": [
-            "workflow-overdue:driver-updates.yml"
-          ]
-        },
         {
           "at": "2026-12-12T18:22:27.944Z",
           "outcome": "recovered",
