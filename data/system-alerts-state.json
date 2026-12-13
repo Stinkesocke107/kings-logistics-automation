@@ -119,20 +119,6 @@
       },
       "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     },
-    "workflow-schedule-late:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 946 minutes after its UTC slot.",
-      "details": {
-        "status": "late",
-        "expectedAt": "2026-12-12T07:17:00.000Z",
-        "actualAt": "2026-12-12T23:03:44.000Z",
-        "delayMinutes": 946,
-        "graceMinutes": 120,
-        "runId": 49037909349
-      },
-      "firstAlertedAt": "2026-12-13T02:03:10.380Z"
-    },
     "workflow-failed:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -150,16 +136,6 @@
       "details": {
         "runId": 49068947969,
         "completedAt": "2026-12-13T04:56:51Z"
-      },
-      "firstAlertedAt": "2026-12-13T07:44:29.466Z"
-    },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
-      "details": {
-        "runId": 49082718402,
-        "completedAt": "2026-12-13T07:39:20Z"
       },
       "firstAlertedAt": "2026-12-13T07:44:29.466Z"
     },
@@ -185,38 +161,24 @@
       },
       "firstAlertedAt": "2026-12-13T07:44:29.466Z"
     },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-13T07:44:29.466Z"
-    },
-    "workflow-failed:convoy-checker.yml": {
+    "convoy-completeness-stale": {
       "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System latest completed run ended with failure.",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
       "details": {
-        "runId": 49084103798,
-        "completedAt": "2026-12-13T07:54:28Z"
+        "ageMinutes": 128,
+        "latestCount": 37
       },
-      "firstAlertedAt": "2026-12-13T07:57:38.678Z"
-    },
-    "workflow-overdue:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-11T21:31:51Z",
-        "ageMinutes": 2065,
-        "maxAgeMinutes": 45
-      },
-      "firstAlertedAt": "2026-12-13T07:57:38.678Z"
+      "firstAlertedAt": "2026-12-13T10:56:52.332Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-13T10:56:52.332Z",
+      "lastSeenAt": "2026-12-13T10:56:52.332Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
+    }
+  }
 }
