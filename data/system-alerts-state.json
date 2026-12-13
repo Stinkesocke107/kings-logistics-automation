@@ -161,16 +161,6 @@
       },
       "firstAlertedAt": "2026-12-11T11:48:24.305Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 214,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-12T23:52:33.748Z"
-    },
     "workflow-schedule-late:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
