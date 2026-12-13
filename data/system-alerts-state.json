@@ -119,16 +119,6 @@
       },
       "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     },
-    "workflow-failed:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure.",
-      "details": {
-        "runId": 49083313917,
-        "completedAt": "2026-12-13T07:44:04Z"
-      },
-      "firstAlertedAt": "2026-12-13T07:44:29.466Z"
-    },
     "workflow-failed:final-freeze-verification.yml": {
       "severity": "warning",
       "system": "Final Freeze Verification",
@@ -136,17 +126,6 @@
       "details": {
         "runId": 49068947969,
         "completedAt": "2026-12-13T04:56:51Z"
-      },
-      "firstAlertedAt": "2026-12-13T07:44:29.466Z"
-    },
-    "workflow-overdue:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 2160
       },
       "firstAlertedAt": "2026-12-13T07:44:29.466Z"
     },
@@ -170,15 +149,21 @@
         "latestCount": 37
       },
       "firstAlertedAt": "2026-12-13T10:56:52.332Z"
+    },
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
+      "details": {
+        "status": "missing",
+        "expectedAt": "2026-12-13T07:17:00.000Z",
+        "actualAt": null,
+        "delayMinutes": null,
+        "graceMinutes": 120,
+        "latestScheduledAt": "2026-12-12T23:03:44.000Z"
+      },
+      "firstAlertedAt": "2026-12-13T13:10:32.170Z"
     }
   },
-  "pending": {
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-13T10:56:52.332Z",
-      "lastSeenAt": "2026-12-13T10:56:52.332Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
-    }
-  }
+  "pending": {}
 }
