@@ -161,45 +161,20 @@
       },
       "firstAlertedAt": "2026-12-13T23:43:39.852Z"
     },
-    "workflow-failed:self-healing.yml": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
       "details": {
-        "runId": 49237616966,
-        "completedAt": "2026-12-14T07:45:16Z"
+        "status": "missing",
+        "expectedAt": "2026-12-14T07:17:00.000Z",
+        "actualAt": null,
+        "delayMinutes": null,
+        "graceMinutes": 120,
+        "latestScheduledAt": "2026-12-14T00:09:10.000Z"
       },
-      "firstAlertedAt": "2026-12-14T07:47:34.943Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-14T07:47:34.943Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 123,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-14T10:45:39.932Z"
+      "firstAlertedAt": "2026-12-14T11:02:46.756Z"
     }
   },
-  "pending": {
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-14T10:45:39.932Z",
-      "lastSeenAt": "2026-12-14T10:45:39.932Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
-    }
-  }
+  "pending": {}
 }
