@@ -161,30 +161,35 @@
       },
       "firstAlertedAt": "2026-12-13T23:43:39.852Z"
     },
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period.",
-      "details": {
-        "status": "missing",
-        "expectedAt": "2026-12-14T07:17:00.000Z",
-        "actualAt": null,
-        "delayMinutes": null,
-        "graceMinutes": 120,
-        "latestScheduledAt": "2026-12-14T00:09:10.000Z"
-      },
-      "firstAlertedAt": "2026-12-14T11:02:46.756Z"
-    },
-    "convoy-completeness-stale": {
+    "workflow-failed:convoy-checker.yml": {
       "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System latest completed run ended with failure.",
       "details": {
-        "ageMinutes": 132,
-        "latestCount": 37
+        "runId": 49460354254,
+        "completedAt": "2026-12-15T04:07:55Z"
       },
-      "firstAlertedAt": "2026-12-14T17:49:45.884Z"
+      "firstAlertedAt": "2026-12-15T04:09:21.689Z"
+    },
+    "workflow-overdue:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 45
+      },
+      "firstAlertedAt": "2026-12-15T04:09:21.689Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-15T04:09:21.689Z",
+      "lastSeenAt": "2026-12-15T04:09:21.689Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 1216 minutes after its UTC slot."
+    }
+  }
 }
