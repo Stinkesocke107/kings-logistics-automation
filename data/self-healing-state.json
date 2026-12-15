@@ -1,41 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-14T17:50:18.400Z",
+  "updatedAt": "2026-12-15T02:02:23.042Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-12-13T22:18:49.244Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 49171541986,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
-          "at": "2026-12-13T23:05:29.636Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 49176451071,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json",
-            "workflow-overdue:live-tracker.yml"
-          ]
-        },
-        {
-          "at": "2026-12-14T00:21:28.024Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 49184422729,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
         {
           "at": "2026-12-14T02:24:17.113Z",
           "outcome": "verification-failed",
@@ -126,23 +95,24 @@
             "stale-data:data/live-tracker-snapshot.json",
             "stale-data:data/statistics.json"
           ]
+        },
+        {
+          "at": "2026-12-15T02:02:23.042Z",
+          "outcome": "verification-failed",
+          "action": "dispatched",
+          "runId": 49443313516,
+          "issueIds": [
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-12-14T17:50:18.400Z",
+      "lastAttemptAt": "2026-12-15T02:02:23.042Z",
       "lastSuccessAt": "2026-11-18T12:19:46.364Z",
-      "lastFailureAt": "2026-12-14T17:50:18.400Z"
+      "lastFailureAt": "2026-12-15T02:02:23.042Z"
     },
     "driver-updates": {
       "attempts": [
-        {
-          "at": "2026-12-13T23:05:55.384Z",
-          "outcome": "recovered",
-          "action": "dispatched",
-          "runId": 49176519847,
-          "issueIds": [
-            "workflow-overdue:driver-updates.yml"
-          ]
-        },
         {
           "at": "2026-12-14T10:39:37.280Z",
           "outcome": "recovered",
