@@ -140,35 +140,45 @@
       },
       "firstAlertedAt": "2026-12-13T23:43:39.852Z"
     },
-    "workflow-schedule-late:driver-register-onboarding.yml": {
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 188,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-15T11:43:14.583Z"
+    },
+    "workflow-failed:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 1216 minutes after its UTC slot.",
+      "message": "Driver Registration Onboarding latest completed run ended with failure.",
       "details": {
-        "status": "late",
-        "expectedAt": "2026-12-14T07:17:00.000Z",
-        "actualAt": "2026-12-15T03:33:44.000Z",
-        "delayMinutes": 1216,
-        "graceMinutes": 120,
-        "runId": 49455980583
+        "runId": 49531975424,
+        "completedAt": "2026-12-15T11:42:49Z"
       },
-      "firstAlertedAt": "2026-12-15T05:01:30.876Z"
+      "firstAlertedAt": "2026-12-15T11:43:14.583Z"
+    },
+    "workflow-overdue:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 2160
+      },
+      "firstAlertedAt": "2026-12-15T11:43:14.583Z"
     }
   },
   "pending": {
-    "workflow-failed:driver-register-onboarding.yml": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-15T08:34:43.313Z",
-      "lastSeenAt": "2026-12-15T08:34:43.313Z",
+      "firstSeenAt": "2026-12-15T11:43:14.583Z",
+      "lastSeenAt": "2026-12-15T11:43:14.583Z",
       "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure."
-    },
-    "workflow-overdue:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-15T08:34:43.313Z",
-      "lastSeenAt": "2026-12-15T08:34:43.313Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window."
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
     }
   }
 }
