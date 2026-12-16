@@ -153,22 +153,53 @@
         "latestScheduledAt": "2026-12-16T02:55:18.000Z"
       },
       "firstAlertedAt": "2026-12-16T11:41:10.428Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 150,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-16T14:52:09.112Z"
+    },
+    "workflow-failed:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure.",
+      "details": {
+        "runId": 49824918333,
+        "completedAt": "2026-12-16T14:51:48Z"
+      },
+      "firstAlertedAt": "2026-12-16T14:52:09.112Z"
+    },
+    "workflow-overdue:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 2160
+      },
+      "firstAlertedAt": "2026-12-16T14:52:09.112Z"
     }
   },
   "pending": {
-    "workflow-failed:driver-register-onboarding.yml": {
+    "workflow-failed:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-16T12:21:35.403Z",
-      "lastSeenAt": "2026-12-16T12:21:35.403Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure."
+      "firstSeenAt": "2026-12-16T14:52:09.112Z",
+      "lastSeenAt": "2026-12-16T14:52:09.112Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
     },
-    "workflow-overdue:driver-register-onboarding.yml": {
+    "workflow-overdue:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-16T12:21:35.403Z",
-      "lastSeenAt": "2026-12-16T12:21:35.403Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window."
+      "firstSeenAt": "2026-12-16T14:52:09.112Z",
+      "lastSeenAt": "2026-12-16T14:52:09.112Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
     }
   }
 }
