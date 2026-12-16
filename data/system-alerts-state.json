@@ -161,16 +161,6 @@
       },
       "firstAlertedAt": "2026-12-15T11:43:14.583Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 152,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-16T03:39:40.587Z"
-    },
     "workflow-failed:self-healing.yml": {
       "severity": "warning",
       "system": "Safe Self-Healing",
@@ -191,15 +181,42 @@
         "maxAgeMinutes": 90
       },
       "firstAlertedAt": "2026-12-16T03:39:40.587Z"
+    },
+    "workflow-failed:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System latest completed run ended with failure.",
+      "details": {
+        "runId": 49711710563,
+        "completedAt": "2026-12-16T03:39:49Z"
+      },
+      "firstAlertedAt": "2026-12-16T03:40:33.133Z"
+    },
+    "workflow-overdue:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 45
+      },
+      "firstAlertedAt": "2026-12-16T03:40:33.133Z"
+    },
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 1178 minutes after its UTC slot.",
+      "details": {
+        "status": "late",
+        "expectedAt": "2026-12-15T07:17:00.000Z",
+        "actualAt": "2026-12-16T02:55:18.000Z",
+        "delayMinutes": 1178,
+        "graceMinutes": 120,
+        "runId": 49705607948
+      },
+      "firstAlertedAt": "2026-12-16T03:40:33.133Z"
     }
   },
-  "pending": {
-    "workflow-schedule-late:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-16T03:39:40.587Z",
-      "lastSeenAt": "2026-12-16T03:39:40.587Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 1178 minutes after its UTC slot."
-    }
-  }
+  "pending": {}
 }
