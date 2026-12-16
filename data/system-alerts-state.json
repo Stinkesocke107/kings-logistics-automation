@@ -140,16 +140,6 @@
       },
       "firstAlertedAt": "2026-12-16T10:14:53.282Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 86,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-16T11:41:10.428Z"
-    },
     "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -165,5 +155,20 @@
       "firstAlertedAt": "2026-12-16T11:41:10.428Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-16T12:21:35.403Z",
+      "lastSeenAt": "2026-12-16T12:21:35.403Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure."
+    },
+    "workflow-overdue:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-16T12:21:35.403Z",
+      "lastSeenAt": "2026-12-16T12:21:35.403Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding has not run within the expected time window."
+    }
+  }
 }
