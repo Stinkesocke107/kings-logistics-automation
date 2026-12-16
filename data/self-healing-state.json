@@ -1,30 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-16T00:18:51.791Z",
+  "updatedAt": "2026-12-16T03:37:52.813Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-12-15T02:02:23.042Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 49443313516,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
-          "at": "2026-12-15T02:50:42.291Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 49450071902,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
         {
           "at": "2026-12-15T04:09:49.155Z",
           "outcome": "verification-failed",
@@ -144,16 +124,37 @@
             "stale-data:data/live-tracker-snapshot.json",
             "stale-data:data/statistics.json"
           ]
+        },
+        {
+          "at": "2026-12-16T03:37:27.479Z",
+          "outcome": "verification-failed",
+          "action": "dispatched",
+          "runId": 49711481922,
+          "issueIds": [
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json",
+            "workflow-overdue:live-tracker.yml"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-12-16T00:18:51.791Z",
+      "lastAttemptAt": "2026-12-16T03:37:27.479Z",
       "lastSuccessAt": "2026-11-18T12:19:46.364Z",
-      "lastFailureAt": "2026-12-16T00:18:51.791Z"
+      "lastFailureAt": "2026-12-16T03:37:27.479Z"
     },
     "driver-updates": {
-      "attempts": [],
-      "lastAttemptAt": null,
-      "lastSuccessAt": "2026-12-14T10:39:37.280Z",
+      "attempts": [
+        {
+          "at": "2026-12-16T03:37:52.813Z",
+          "outcome": "recovered",
+          "action": "dispatched",
+          "runId": 49711553360,
+          "issueIds": [
+            "workflow-overdue:driver-updates.yml"
+          ]
+        }
+      ],
+      "lastAttemptAt": "2026-12-16T03:37:52.813Z",
+      "lastSuccessAt": "2026-12-16T03:37:52.813Z",
       "lastFailureAt": "2026-12-02T18:32:44.863Z"
     },
     "core-backup": {
