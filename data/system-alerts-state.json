@@ -154,16 +154,6 @@
       },
       "firstAlertedAt": "2026-12-16T11:41:10.428Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 150,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-16T14:52:09.112Z"
-    },
     "workflow-failed:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -186,20 +176,5 @@
       "firstAlertedAt": "2026-12-16T14:52:09.112Z"
     }
   },
-  "pending": {
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-16T14:52:09.112Z",
-      "lastSeenAt": "2026-12-16T14:52:09.112Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-16T14:52:09.112Z",
-      "lastSeenAt": "2026-12-16T14:52:09.112Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
