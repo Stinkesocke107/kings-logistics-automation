@@ -174,16 +174,6 @@
         "maxAgeMinutes": 540
       },
       "firstAlertedAt": "2026-12-16T21:41:48.082Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 59,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-17T01:00:41.718Z"
     }
   },
   "pending": {}
