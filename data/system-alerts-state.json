@@ -174,16 +174,6 @@
         "runId": 50073906489
       },
       "firstAlertedAt": "2026-12-17T15:08:31.472Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 97,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-17T18:24:55.692Z"
     }
   },
   "pending": {}
