@@ -1,9 +1,9 @@
 {
   "version": 3,
   "mode": "advisory-only",
-  "updatedAt": "2026-12-17T15:59:02.091Z",
+  "updatedAt": "2026-12-17T18:23:26.347Z",
   "currentDrivers": 109,
-  "onlineNow": 0,
+  "onlineNow": 2,
   "onlineObservationStatus": "verified-live",
   "joinedLast7Days": 0,
   "joinedLast30Days": 1,
@@ -14,8 +14,8 @@
     "active": 8,
     "approvedLeave": 0,
     "info7Days": 0,
-    "attention14Days": 3,
-    "hrReview30Days": 98,
+    "attention14Days": 2,
+    "hrReview30Days": 99,
     "unknown": 0
   },
   "tenure": {
