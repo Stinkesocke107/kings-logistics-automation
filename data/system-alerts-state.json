@@ -76,27 +76,6 @@
       },
       "firstAlertedAt": "2026-12-06T16:52:00.181Z"
     },
-    "workflow-failed:staff-leadership-live-overview.yml": {
-      "severity": "warning",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview latest completed run ended with failure.",
-      "details": {
-        "runId": 48100164418,
-        "completedAt": "2026-12-08T15:58:59Z"
-      },
-      "firstAlertedAt": "2026-12-08T15:59:35.509Z"
-    },
-    "workflow-overdue:staff-leadership-live-overview.yml": {
-      "severity": "warning",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-08T14:18:05Z",
-        "ageMinutes": 101,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-08T15:59:35.509Z"
-    },
     "stale-data:data/driver-loyalty-roles-summary.json": {
       "severity": "warning",
       "system": "Driver Loyalty register data",
@@ -154,56 +133,27 @@
       },
       "firstAlertedAt": "2026-12-17T21:14:30.986Z"
     },
-    "workflow-failed:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System latest completed run ended with failure.",
+    "workflow-failed:final-freeze-verification.yml": {
+      "severity": "warning",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification latest completed run ended with failure.",
       "details": {
-        "runId": 50173337996,
-        "completedAt": "2026-12-17T22:31:38Z"
+        "runId": 50173249917,
+        "completedAt": "2026-12-17T22:31:51Z"
       },
-      "firstAlertedAt": "2026-12-17T22:32:31.950Z"
+      "firstAlertedAt": "2026-12-17T23:40:14.635Z"
     },
-    "workflow-overdue:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System has not run within the expected time window.",
+    "workflow-overdue:final-freeze-verification.yml": {
+      "severity": "warning",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification has not run within the expected time window.",
       "details": {
         "latestActivityAt": null,
         "ageMinutes": null,
-        "maxAgeMinutes": 45
+        "maxAgeMinutes": 540
       },
-      "firstAlertedAt": "2026-12-17T22:32:31.950Z"
+      "firstAlertedAt": "2026-12-17T23:40:14.635Z"
     }
   },
-  "pending": {
-    "workflow-failed:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-17T22:32:31.950Z",
-      "lastSeenAt": "2026-12-17T22:32:31.950Z",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure."
-    },
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-17T22:32:31.950Z",
-      "lastSeenAt": "2026-12-17T22:32:31.950Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-17T22:32:31.950Z",
-      "lastSeenAt": "2026-12-17T22:32:31.950Z",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-17T22:32:31.950Z",
-      "lastSeenAt": "2026-12-17T22:32:31.950Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
