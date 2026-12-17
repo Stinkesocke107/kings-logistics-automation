@@ -161,35 +161,20 @@
       },
       "firstAlertedAt": "2026-12-16T21:41:48.082Z"
     },
-    "workflow-failed:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System latest completed run ended with failure.",
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 421 minutes after its UTC slot.",
       "details": {
-        "runId": 50067858735,
-        "completedAt": "2026-12-17T13:49:41Z"
+        "status": "late",
+        "expectedAt": "2026-12-17T07:17:00.000Z",
+        "actualAt": "2026-12-17T14:18:37.000Z",
+        "delayMinutes": 421,
+        "graceMinutes": 120,
+        "runId": 50073906489
       },
-      "firstAlertedAt": "2026-12-17T13:50:48.128Z"
-    },
-    "workflow-overdue:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 45
-      },
-      "firstAlertedAt": "2026-12-17T13:50:48.128Z"
+      "firstAlertedAt": "2026-12-17T15:08:31.472Z"
     }
   },
-  "pending": {
-    "workflow-schedule-late:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-17T14:42:12.376Z",
-      "lastSeenAt": "2026-12-17T14:42:12.376Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 421 minutes after its UTC slot."
-    }
-  }
+  "pending": {}
 }
