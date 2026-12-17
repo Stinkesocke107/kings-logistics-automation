@@ -175,16 +175,42 @@
       },
       "firstAlertedAt": "2026-12-17T09:42:35.669Z"
     },
-    "convoy-completeness-stale": {
+    "workflow-failed:convoy-checker.yml": {
       "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System latest completed run ended with failure.",
       "details": {
-        "ageMinutes": 148,
-        "latestCount": 37
+        "runId": 50067858735,
+        "completedAt": "2026-12-17T13:49:41Z"
       },
-      "firstAlertedAt": "2026-12-17T12:56:48.914Z"
+      "firstAlertedAt": "2026-12-17T13:50:48.128Z"
+    },
+    "workflow-overdue:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 45
+      },
+      "firstAlertedAt": "2026-12-17T13:50:48.128Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-17T13:50:48.128Z",
+      "lastSeenAt": "2026-12-17T13:50:48.128Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-17T13:50:48.128Z",
+      "lastSeenAt": "2026-12-17T13:50:48.128Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
