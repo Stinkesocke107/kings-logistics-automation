@@ -155,5 +155,20 @@
       "firstAlertedAt": "2026-12-17T15:08:31.472Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-17T21:12:57.585Z",
+      "lastSeenAt": "2026-12-17T21:12:57.585Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure."
+    },
+    "workflow-overdue:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-17T21:12:57.585Z",
+      "lastSeenAt": "2026-12-17T21:12:57.585Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding has not run within the expected time window."
+    }
+  }
 }
