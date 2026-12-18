@@ -2,7 +2,7 @@
   "version": 1,
   "mode": "fallback-delivered",
   "source": "official-vtc-and-servers",
-  "checkedAt": "2026-12-18T23:55:04.867Z",
+  "checkedAt": "2026-12-18T23:56:02.313Z",
   "allDisplaysVerified": true,
   "displaysVerified": [
     "Live Tracker",
@@ -14,7 +14,7 @@
   "mapCoverage": {
     "version": 1,
     "reason": "identity-unverified",
-    "checkedAt": "2026-12-18T23:55:02.288Z",
+    "checkedAt": "2026-12-18T23:56:00.178Z",
     "serversChecked": 0,
     "serversExpected": 10
   }
