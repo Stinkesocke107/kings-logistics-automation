@@ -284,6 +284,7 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
+          DISCORD_EVENT_LEADERSHIP_CHANNEL_ID: '1551675735633297418'
         run: node convoy-planning-alerts.js
 
       - name: Persist sent planning alert keys

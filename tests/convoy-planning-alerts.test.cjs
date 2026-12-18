@@ -155,7 +155,7 @@ test('live event planning alerts and durable state require verified original sou
   const source=fs.readFileSync(path.join(__dirname,'..','convoy-planning-alerts.js'),'utf8');
   assert.doesNotMatch(source,/await res\.text\(\)/);
   assert.match(source,/validAlertDelivery\(saved,/);
-  assert.match(source,/botOwnedAlertKeys\(recent,bot\.id\)/);
+  assert.match(source,/scanAlertHistory\(call,channel,bot\.id,notices\)/);
 });
 
 test('duplicate-source alert is private, stable, source-only and never certifies free capacity',()=>{
@@ -227,4 +227,84 @@ test('3/3 combined daily source claims produce a private early warning exactly o
   assert.equal(pending([changed],{sent:[keyOf(hit)]}).length,0);
   const above={code:'total-day-over-limit',period:hit.period,count:4,limit:3};
   assert.notEqual(keyOf(hit),keyOf(above),'true over-limit warning must remain separate');
+});
+
+test('configured warning destination uses the existing Event Leadership report channel',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const workflow=name=>fs.readFileSync(path.join(__dirname,'..','.github','workflows',name),'utf8');
+  const alerts=workflow('convoy-checker.yml').split('- name: Notify Event Leadership about new planning conflicts')[1]
+    .split('- name: Persist sent planning alert keys')[0];
+  const id=text=>text.match(/DISCORD_EVENT_LEADERSHIP_CHANNEL_ID: '(\d+)'/)?.[1];
+  assert.ok(id(alerts));
+  assert.equal(id(alerts),id(workflow('event-leadership-reports.yml')));
+});
+
+const {scanAlertHistory,assertHistoryAccess,atStage}=require('../convoy-planning-alerts');
+const channelId='333333333333333333',botId='111111111111111111',guildId='444444444444444444';
+const notice={key:'abcdefabcdefabcdefabcdef'};
+const other={key:'999999999999999999999999'};
+const base=900000000000000000n;
+function page(count,start=0){
+  return Array.from({length:count},(_,i)=>({id:String(base-BigInt(start+i)),channel_id:channelId,
+    author:{id:'222222222222222222',bot:false},content:'Other staff message'}));
+}
+function marker(record,key=notice.key){
+  return {...record,author:{id:botId,bot:true},content:'Notice\nConvoy Alert Key: '+key};
+}
+test('pagination recovers an authenticated bot warning from an older full-history page',async()=>{
+  const first=page(100),second=page(15,100);
+  second[4]=marker(second[4]);
+  const calls=[];
+  const result=await scanAlertHistory(async uri=>{calls.push(uri);return calls.length===1?first:second;},channelId,botId,[notice,other]);
+  assert.deepEqual([...result],[notice.key]);
+  assert.equal(calls.length,2);
+  assert.match(calls[1],new RegExp('&before='+first[99].id+'$'));
+});
+test('full page with all wanted authentic keys needs no absence assumption',async()=>{
+  const first=page(100);
+  first[0]=marker(first[0]);
+  let calls=0;
+  const result=await scanAlertHistory(async()=>{calls++;return first;},channelId,botId,[notice]);
+  assert.deepEqual([...result],[notice.key]);
+  assert.equal(calls,1);
+});
+test('full history without known keys must scan to the actual end; copied markers are ignored',async()=>{
+  const first=page(100),second=page(2,100);
+  first[0].content='Convoy Alert Key: '+notice.key;
+  second[0]={...marker(second[0]),webhook_id:'555555555555555555'};
+  let calls=0;
+  const result=await scanAlertHistory(async()=>++calls===1?first:second,channelId,botId,[notice]);
+  assert.equal(result.size,0);
+  assert.equal(calls,2);
+});
+test('pagination refuses absent-key publication after exhausted budget, malformed data or non-advancing cursor',async()=>{
+  const first=page(100);
+  await assert.rejects(scanAlertHistory(async()=>first,channelId,botId,[notice],{maxPages:1}),/incomplete/);
+  await assert.rejects(scanAlertHistory(async()=>first,channelId,botId,[notice]),/cursor invalid/);
+  await assert.rejects(scanAlertHistory(async()=>[...page(1),{id:'bad'}],channelId,botId,[notice]),/cursor invalid/);
+  await assert.rejects(scanAlertHistory(async()=>null,channelId,botId,[notice]),/incomplete/);
+  await assert.rejects(scanAlertHistory(async()=>[{...page(1)[0],channel_id:'555555555555555555'}],channelId,botId,[notice]),/cursor invalid/);
+});
+test('duplicate notice keys are never sent twice within the same batch',()=>{
+  const warning={code:'total-day-threshold',period:'2027-01-01',count:3,limit:3};
+  assert.equal(pending([warning,{...warning,count:4}],{sent:[]}).length,1);
+});
+test('stage diagnostics never propagate raw private errors',async()=>{
+  await assert.rejects(atStage('HISTORY',()=>{throw Error('PRIVATE_EVENT_NAME');}),/Kings Convoy Planning Alerts: HISTORY_UNAVAILABLE$/);
+});
+test('history access requires private channel and actual bot view, send and read-history permissions',()=>{
+  const rid='555555555555555555';
+  const channel={permission_overwrites:[
+    {id:guildId,type:0,allow:'0',deny:'1024'},
+    {id:rid,type:0,allow:String(1024+2048+65536),deny:'0'}
+  ]};
+  const roles=[{id:guildId,permissions:'0'},{id:rid,permissions:'0'}];
+  const member={user:{id:botId},roles:[rid]};
+  assert.equal(assertHistoryAccess(channel,guildId,botId,member,roles),true);
+  const check=(c=channel,m=member,r=roles)=>()=>assertHistoryAccess(c,guildId,botId,m,r);
+  assert.throws(check({...channel,permission_overwrites:channel.permission_overwrites.slice(1)}),/Private destination/);
+  assert.throws(check({...channel,permission_overwrites:[channel.permission_overwrites[0],{...channel.permission_overwrites[1],allow:'3072'}]}),/history access/);
+  assert.throws(check({...channel,permission_overwrites:[...channel.permission_overwrites,{id:botId,type:1,allow:'0',deny:'65536'}]}),/history access/);
+  assert.throws(check(channel,{...member,user:{id:'777777777777777777'}}),/history access/);
+  assert.throws(check(channel,member,[{...roles[0],permissions:'8'},roles[1]]),/Private destination/);
 });

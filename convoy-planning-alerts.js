@@ -5,6 +5,24 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const REPORT='output/convoy-planning-limits.json';
 const STATE='data/convoy-planning-alert-state.json';
+const ID=/^\d{17,22}$/;
+const PAGE_SIZE=100;
+const MAX_HISTORY_PAGES=50;
+class AlertStageError extends Error {
+  constructor(stage, reason='UNAVAILABLE'){
+    super('Kings Convoy Planning Alerts: '+stage+'_'+reason);
+  }
+}
+async function atStage(stage, operation){
+  try{return await operation();}
+  catch(error){
+    const reason=error instanceof DiscordAlertError ? error.reason : 'UNAVAILABLE';
+    throw new AlertStageError(stage,reason);
+  }
+}
+class DiscordAlertError extends Error {
+  constructor(reason){super(reason);this.reason=reason;}
+}
 function keyOf(w){
   const threshold=w.code==='external-month-threshold'||w.code==='partner-month-threshold';
   const stable=threshold?[w.code,w.period,w.threshold]:
@@ -14,7 +32,11 @@ function keyOf(w){
 }
 function pending(warnings,state){
   const sent=new Set(Array.isArray(state?.sent)?state.sent:[]);
-  return (warnings||[]).map(w=>({key:keyOf(w),warning:w})).filter(x=>!sent.has(x.key));
+  return (warnings||[]).map(w=>({key:keyOf(w),warning:w})).filter(x=>{
+    if(sent.has(x.key))return false;
+    sent.add(x.key);
+    return true;
+  });
 }
 // One aggregate private Staff triage reminder per UTC day; the source may
 // contain Event names/IDs, but none are interpolated into Discord or logs.
@@ -71,36 +93,123 @@ function describe(w){
 }
 // Only the authenticated bot's own notices count as delivered. A human
 // or webhook may copy a marker but must never suppress a genuine reminder.
-// An exactly full Discord history page cannot prove older keys are absent.
-function botOwnedAlertKeys(history, botId) {
-  if (!Array.isArray(history) || history.length >= 100 ||
-      !/^\d{17,22}$/.test(String(botId || '')))
-    throw Error('Convoy alert history incomplete');
-  const keys = new Set();
-  for (const message of history) {
-    if (String(message?.author?.id || '') !== String(botId) ||
-        message?.author?.bot !== true) continue;
-    const match = String(message.content || '')
-      .match(/(?:^|\n)Convoy Alert Key: ([a-f0-9]{24})$/);
-    if (match) keys.add(match[1]);
+function keysFromPage(history,botId){
+  const keys=new Set();
+  for(const message of history){
+    if(String(message?.author?.id||'')!==String(botId) ||
+       message?.author?.bot!==true || message?.webhook_id)continue;
+    const match=String(message.content||'').match(/(?:^|\n)Convoy Alert Key: ([a-f0-9]{24})$/);
+    if(match)keys.add(match[1]);
   }
   return keys;
+}
+// This helper still rejects a full single page as proof of complete history.
+function botOwnedAlertKeys(history,botId){
+  if(!Array.isArray(history)||history.length>=PAGE_SIZE||!ID.test(String(botId||'')))
+    throw Error('Convoy alert history incomplete');
+  return keysFromPage(history,botId);
+}
+// Scan backwards until Discord returns a final short page, or all pending
+// keys have been positively recovered. Never infer absence from a full
+// page, a repeated cursor, a malformed response, or a bounded-out scan.
+async function scanAlertHistory(call,channelId,botId,notices,{maxPages=MAX_HISTORY_PAGES}={}){
+  if(!ID.test(String(channelId||''))||!ID.test(String(botId||''))||
+     !Number.isSafeInteger(maxPages)||maxPages<1)throw Error('Convoy alert history incomplete');
+  const wanted=new Set(notices.map(n=>n.key));
+  const recovered=new Set();
+  let before=null;
+  for(let page=0;page<maxPages;page++){
+    const recent=await call('/channels/'+channelId+'/messages?limit='+PAGE_SIZE+
+      (before?'&before='+before:''));
+    if(!Array.isArray(recent)||recent.length>PAGE_SIZE)throw Error('Convoy alert history incomplete');
+    const ids=new Set();
+    let oldest=null;
+    for(const message of recent){
+      const id=String(message?.id||'');
+      if(!ID.test(id)||String(message?.channel_id||'')!==String(channelId)||
+         ids.has(id)||(before&&BigInt(id)>=BigInt(before)))
+        throw Error('Convoy alert history cursor invalid');
+      ids.add(id);
+      if(oldest===null||BigInt(id)<BigInt(oldest))oldest=id;
+    }
+    for(const key of keysFromPage(recent,botId))if(wanted.has(key))recovered.add(key);
+    if(recovered.size===wanted.size||recent.length<PAGE_SIZE)return recovered;
+    before=oldest;
+  }
+  throw Error('Convoy alert history incomplete');
+}
+// Discord may return an empty history when READ_MESSAGE_HISTORY is absent.
+// Establish that absence can really be observed, and reject a public
+// destination. Full Staff role-assignment auditing is a separate concern.
+function assertHistoryAccess(channel,guildId,botId,member,roles){
+  const view=1n<<10n,send=1n<<11n,history=1n<<16n,admin=1n<<3n;
+  const bits=value=>{
+    if(typeof value!=='string'||!/^\d+$/.test(value))throw Error('Invalid permission bits');
+    return BigInt(value);
+  };
+  if(String(member?.user?.id||'')!==String(botId)||!Array.isArray(member.roles)||
+     !Array.isArray(roles)||!Array.isArray(channel?.permission_overwrites))
+    throw Error('Channel history access unverified');
+  const roleMap=new Map();
+  for(const role of roles){
+    if(!ID.test(String(role?.id||''))||roleMap.has(String(role.id)))
+      throw Error('Invalid guild roles');
+    roleMap.set(String(role.id),bits(role.permissions));
+  }
+  if(!roleMap.has(guildId)||(roleMap.get(guildId)&admin)!==0n)
+    throw Error('Private destination unverified');
+  const botRoles=new Set(member.roles.map(String));
+  let base=roleMap.get(guildId);
+  for(const id of botRoles){
+    if(!roleMap.has(id))throw Error('Unknown bot role');
+    base|=roleMap.get(id);
+  }
+  const overwrites=new Map();
+  for(const item of channel.permission_overwrites){
+    const id=String(item?.id||''),type=item?.type,key=type+':'+id;
+    if(!ID.test(id)||![0,1].includes(type)||overwrites.has(key)||
+       (type===0&&!roleMap.has(id)))throw Error('Invalid channel overwrite');
+    const allow=bits(item.allow),deny=bits(item.deny);
+    if((allow&deny)!==0n)throw Error('Conflicting channel overwrite');
+    overwrites.set(key,{allow,deny});
+  }
+  const everyone=overwrites.get('0:'+guildId);
+  if(!everyone||(everyone.deny&view)===0n||(everyone.allow&view)!==0n)
+    throw Error('Private destination unverified');
+  if((base&admin)!==0n)return true;
+  const apply=(value,item)=>item?(value&~item.deny)|item.allow:value;
+  let effective=apply(base,everyone),allow=0n,deny=0n;
+  for(const id of botRoles){
+    const item=overwrites.get('0:'+id);
+    if(item){allow|=item.allow;deny|=item.deny;}
+  }
+  effective=apply((effective&~deny)|allow,overwrites.get('1:'+botId));
+  const required=view|send|history;
+  if((effective&required)!==required)throw Error('Channel history access unverified');
+  return true;
 }
 function validAlertDelivery(message, {id, botId, channelId, content}) {
   return /^\d{17,22}$/.test(String(id || '')) &&
     String(message?.id || '') === String(id) &&
     String(message?.channel_id || '') === String(channelId) &&
     String(message?.author?.id || '') === String(botId) &&
-    message?.author?.bot === true &&
+    message?.author?.bot === true && !message?.webhook_id &&
     message?.content === content;
 }
 
 async function main(){
-  if(!fs.existsSync(REPORT))throw Error('Planning report not found');
-  const report=JSON.parse(fs.readFileSync(REPORT,'utf8'));
-  if(report.mode!=='advisory-only'||!Array.isArray(report.warnings))throw Error('Invalid advisory report');
-  const existing=fs.existsSync(STATE)?JSON.parse(fs.readFileSync(STATE,'utf8')):{version:1,sent:[]};
-  if(!Array.isArray(existing.sent))throw Error('Invalid alert state');
+  const report=await atStage('REPORT',()=>{
+    const source=JSON.parse(fs.readFileSync(REPORT,'utf8'));
+    if(source.mode!=='advisory-only'||!Array.isArray(source.warnings))throw Error('Invalid advisory report');
+    return source;
+  });
+  const existing=await atStage('STATE_READ',()=>{
+    const state=fs.existsSync(STATE)?JSON.parse(fs.readFileSync(STATE,'utf8')):{version:1,sent:[]};
+    if(state.version!==1||!Array.isArray(state.sent)||
+       state.sent.some(key=>typeof key!=='string'||!/^[a-f0-9]{24}$/.test(key)))
+      throw Error('Invalid alert state');
+    return state;
+  });
   const monthNow=new Date().toISOString().slice(0,7);
   const activeWarnings=report.warnings.filter(w=>String(w.period||'').slice(0,7)>=monthNow);
   const notices=pending([...activeWarnings,...sourceTriageNotices(report)],existing);
@@ -114,7 +223,7 @@ async function main(){
   }
   const token=process.env.DISCORD_BOT_TOKEN;
   const guild=process.env.DISCORD_GUILD_ID;
-  if(!token||!guild)throw Error('Discord settings missing');
+  if(!token||!ID.test(String(guild||'')))throw new AlertStageError('CONFIG');
   async function call(uri,options={}){
     const res=await fetch('https://discord.com/api/v10'+uri,{
       ...options,redirect:'error',signal:AbortSignal.timeout(15000),
@@ -122,34 +231,54 @@ async function main(){
         'User-Agent':'Kings Convoy Planning Alerts/1.0'}
     });
     // Raw Discord response bodies may contain private source records.
-    if(!res?.ok)throw Error('Discord Convoy alert API unavailable');
+    if(!res?.ok){
+      // Only fixed status categories are safe in public logs.
+      const reason=[401,403,404,429].includes(res?.status)?'HTTP_'+res.status:'HTTP_UNAVAILABLE';
+      throw new DiscordAlertError(reason);
+    }
     if(res.status===204)return null;
     try{return await res.json();}
     catch{throw Error('Discord Convoy alert response invalid');}
   }
   let channel=process.env.DISCORD_EVENT_LEADERSHIP_CHANNEL_ID;
   if(!channel){
-    const channels=await call('/guilds/'+guild+'/channels');
-    const matches=channels.filter(c=>String(c.name||'').replace(/^[^a-z]+/i,'').toLowerCase()==='event-leadership');
-    if(matches.length!==1)throw Error('Cannot uniquely resolve event-leadership channel');
-    channel=matches[0].id;
+    channel=await atStage('CHANNEL_RESOLVE',async()=>{
+      const channels=await call('/guilds/'+guild+'/channels');
+      if(!Array.isArray(channels))throw Error('Invalid channel list');
+      const matches=channels.filter(c=>c.type===0 &&
+        String(c.name||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-')
+          .replace(/^-+|-+$/g,'')==='event-leadership');
+      if(matches.length!==1)throw Error('Cannot uniquely resolve event-leadership channel');
+      return matches[0].id;
+    });
   }
   // Check the actual destination and authenticated bot before accepting
   // stored markers, posting, or declaring a publication recovered.
-  const [bot,destination] = await Promise.all([
-    call('/users/@me'), call('/channels/'+channel)
-  ]);
-  if(!/^\d{17,22}$/.test(String(bot?.id||'')) ||
-     bot.bot!==true || String(destination?.id||'')!==String(channel) ||
-     String(destination?.guild_id||'')!==String(guild) ||
-     destination.type!==0)
-    throw Error('Convoy alert identity or destination unverified');
+  if(!ID.test(String(channel||'')))throw new AlertStageError('CONFIG');
+  const bot=await atStage('BOT_IDENTITY',async()=>{
+    const result=await call('/users/@me');
+    if(!ID.test(String(result?.id||''))||result.bot!==true)throw Error('Unverified bot');
+    return result;
+  });
+  const destination=await atStage('DESTINATION',async()=>{
+    const destination=await call('/channels/'+channel);
+    if(String(destination?.id||'')!==String(channel) ||
+       String(destination?.guild_id||'')!==String(guild) ||
+       destination.type!==0)
+      throw Error('Convoy alert destination unverified');
+    return destination;
+  });
+  await atStage('HISTORY_ACCESS',async()=>{
+    const [member,roles]=await Promise.all([
+      call('/guilds/'+guild+'/members/'+bot.id),call('/guilds/'+guild+'/roles')
+    ]);
+    assertHistoryAccess(destination,guild,bot.id,member,roles);
+  });
 
   // Discord is the recovery ledger if Git persistence fails AFTER posting.
-  // Ignore copied human/webhook keys; stop on ambiguous 100-message history.
-  const recent=await call('/channels/'+channel+'/messages?limit=100');
-  const posted=botOwnedAlertKeys(recent,bot.id);
-  const state={version:1,sent:[...existing.sent]};
+  // Ignore copied human/webhook keys; prove absence across pagination.
+  const posted=await atStage('HISTORY',()=>scanAlertHistory(call,channel,bot.id,notices));
+  const state={version:1,sent:[...new Set(existing.sent)]};
   for(const notice of notices){
     if(posted.has(notice.key)){
       console.log('Recovered previously posted alert (private content withheld).');
@@ -158,30 +287,39 @@ async function main(){
         describe(notice.warning)+
         '\nReview in Convoy Center. No convoy status has been changed.\nConvoy Alert Key: '+
         notice.key;
-      const acknowledgment=await call('/channels/'+channel+'/messages',{
-        method:'POST',body:JSON.stringify({content,allowed_mentions:{parse:[]}})
+      const messageId=await atStage('DELIVERY',async()=>{
+        const acknowledgment=await call('/channels/'+channel+'/messages',{
+          method:'POST',body:JSON.stringify({content,allowed_mentions:{parse:[]}})
+        });
+        const id=String(acknowledgment?.id||'');
+        if(!ID.test(id))throw Error('Convoy alert Discord acknowledgment unverified');
+        return id;
       });
-      const messageId=String(acknowledgment?.id||'');
-      if(!/^\d{17,22}$/.test(messageId))
-        throw Error('Convoy alert Discord acknowledgment unverified');
-      const saved=await call('/channels/'+channel+'/messages/'+messageId);
-      if(!validAlertDelivery(saved,{
-        id:messageId,botId:bot.id,channelId:channel,content
-      })) throw Error('Convoy alert stored Discord readback failed');
+      await atStage('READBACK',async()=>{
+        const saved=await call('/channels/'+channel+'/messages/'+messageId);
+        if(!validAlertDelivery(saved,{
+          id:messageId,botId:bot.id,channelId:channel,content
+        }))throw Error('Convoy alert stored Discord readback failed');
+      });
       posted.add(notice.key);
     }
     state.sent.push(notice.key);
     // Persist only after a genuine stored bot-owned message or a safe
     // read-only recovery. The workflow will commit the file afterward.
-    fs.mkdirSync(path.dirname(STATE),{recursive:true});
-    fs.writeFileSync(STATE,JSON.stringify(state,null,2)+'\n');
+    await atStage('STATE_WRITE',()=>{
+      fs.mkdirSync(path.dirname(STATE),{recursive:true});
+      const temp=STATE+'.tmp';
+      fs.writeFileSync(temp,JSON.stringify(state,null,2)+'\n');
+      fs.renameSync(temp,STATE);
+    });
   }
   console.log('Reconciled '+notices.length+' private Convoy planning advisory notices.');
 }
-if(require.main===module)main().catch(()=>{
-  // Never print raw Discord HTTP errors or private Event source details.
-  console.error('Kings Convoy Planning Alerts: SOURCE_OR_DELIVERY_UNAVAILABLE');
+if(require.main===module)main().catch(error=>{
+  // Only internally generated stage/status codes; no raw source or HTTP data.
+  console.error(error instanceof AlertStageError?error.message:
+    'Kings Convoy Planning Alerts: UNEXPECTED_UNAVAILABLE');
   process.exitCode=1;
 });
 module.exports={keyOf,pending,describe,sourceTriageNotices,
-  botOwnedAlertKeys,validAlertDelivery};
+  botOwnedAlertKeys,scanAlertHistory,assertHistoryAccess,validAlertDelivery,atStage};
