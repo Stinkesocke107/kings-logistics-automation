@@ -612,6 +612,129 @@ async function sendDiscordMessage(
 }
 
 
+// One-time, explicitly requested public correction of S01-KL08.
+// This branch is restricted to that last archived release and exact queued
+// correction identifiers. All normal publication paths remain unchanged.
+const PUBLIC_CORRECTION_PREFIX = 'manual-public-correction-S01-KL08-2026-12-18-';
+
+async function correctionReadback(oldRelease, newRelease, oldMessages, newMessages) {
+  if (!DISCORD_WEBHOOK_URL || !WEBHOOK_URL.test(DISCORD_WEBHOOK_URL) || !DISCORD_BOT_TOKEN)
+    throw Error('Public correction credentials unverified');
+  const webhookId = DISCORD_WEBHOOK_URL.match(WEBHOOK_URL)[1];
+  const hook = await getVerifiedDiscordJson(DISCORD_WEBHOOK_URL);
+  if(String(hook?.id||'')!==webhookId ||
+     String(hook?.guild_id||'')!==KINGS_GUILD_ID ||
+     !DISCORD_ID.test(String(hook?.channel_id||'')))
+    throw Error('Public correction destination unverified');
+  const channelId = String(hook.channel_id);
+  const oldFound = new Map(), newFound = new Map();
+  const oldExpected = new Map(oldMessages.map((c,i)=>[stableReleaseContent(c),i]));
+  const newExpected = new Map(newMessages.map((c,i)=>[stableReleaseContent(c),i]));
+  const marker = RELEASE_MARKER+' '+oldRelease.changelogId+' · ';
+  let before='', exhausted=false;
+  for(let pageNumber=0;pageNumber<60;pageNumber++){
+    const url='https://discord.com/api/v10/channels/'+channelId+
+      '/messages?limit=100'+(before?'&before='+before:'');
+    const page=await getVerifiedDiscordJson(url,{Authorization:'Bot '+DISCORD_BOT_TOKEN});
+    if(!Array.isArray(page)||page.length>100)
+      throw Error('Public correction channel history unverified');
+    let previous=before;
+    for(const message of page){
+      const id=String(message?.id||'');
+      if(!DISCORD_ID.test(id)||String(message?.channel_id||'')!==channelId||
+         (previous&&BigInt(id)>=BigInt(previous)))
+        throw Error('Public correction pagination unverified');
+      previous=id;
+      if(String(message?.webhook_id||'')!==webhookId)continue;
+      const content=String(message.content||'');
+      if(!content.includes(marker))continue;
+      const stable=stableReleaseContent(content);
+      const oldIndex=oldExpected.get(stable), newIndex=newExpected.get(stable);
+      const oldMatch=oldIndex!==undefined, newMatch=newIndex!==undefined;
+      if(oldMatch===newMatch)
+        throw Error('Public correction release content does not match approved archive');
+      const found=oldMatch?oldFound:newFound;
+      const index=oldMatch?oldIndex:newIndex;
+      if(found.has(index))
+        throw Error('Public correction duplicate release marker');
+      found.set(index,id);
+    }
+    if(page.length<100){exhausted=true;break;}
+    const last=String(page[page.length-1]?.id||'');
+    if(!DISCORD_ID.test(last)||last===before)
+      throw Error('Public correction history cursor unverified');
+    before=last;
+  }
+  if(!exhausted)throw Error('Public correction history exceeds verified read window');
+  return {oldFound,newFound};
+}
+
+async function deleteVerifiedOldMessage(messageId){
+  if(!DISCORD_ID.test(messageId))throw Error('Public correction message ID invalid');
+  let response;
+  try {
+    response=await fetch(DISCORD_WEBHOOK_URL.replace(/\/$/,'')+'/messages/'+messageId,{method:'DELETE'});
+  } catch {
+    throw Error('Public correction deletion outcome unverified; readback required');
+  }
+  if(!response?.ok && response?.status!==404)
+    throw Error('Public correction deletion failed: HTTP '+Number(response?.status||0));
+}
+
+async function replacePublicRelease(state,entries){
+  const correctionId='S01-KL08';
+  const allCorrection=entries.length===22 && entries.every((entry,index)=>
+    entry.source===PUBLIC_CORRECTION_PREFIX+String(index+1).padStart(2,'0'));
+  if(!allCorrection||state.season!=='S01'||state.nextNumber!==9)
+    throw Error('Public correction queue/state does not match the authorised release');
+  const history=loadHistory();
+  const old=history.changelogs.at(-1);
+  if(!old||old.id!==correctionId||old.season!=='S01'||old.number!==8||
+     old.discordMessageCount!==33||old.entries.length!==70||
+     old.publishedAt!=='2026-12-18T18:30:13.833Z'||
+     history.changelogs.some(x=>x.season==='S01'&&Number(x.number)>8))
+    throw Error('Original public correction archive not verified');
+
+  const releaseState={season:'S01',nextNumber:8};
+  const oldRelease=buildChangelog(releaseState,normalizeEntries(old.entries));
+  const newRelease=buildChangelog(releaseState,entries);
+  const oldMessages=markedMessages(oldRelease,buildDiscordMessages(oldRelease));
+  const newMessages=markedMessages(newRelease,buildDiscordMessages(newRelease));
+  if(oldMessages.length!==33||newMessages.length>=oldMessages.length||
+     oldRelease.changelogId!==correctionId||newRelease.changelogId!==correctionId)
+    throw Error('Public correction message plans unverified');
+
+  let found=await correctionReadback(oldRelease,newRelease,oldMessages,newMessages);
+  if(found.newFound.size!==0&&found.newFound.size!==newMessages.length)
+    throw Error('Public correction is partially published; authorised operator recovery required');
+  console.log('Verified old public release messages remaining: '+found.oldFound.size);
+  for(const id of found.oldFound.values())await deleteVerifiedOldMessage(id);
+
+  found=await correctionReadback(oldRelease,newRelease,oldMessages,newMessages);
+  if(found.oldFound.size!==0)throw Error('Old public release deletion was not verified');
+  console.log('Original public release is absent from the authorised Discord channel.');
+  if(found.newFound.size===0){
+    console.log('Publishing corrected '+correctionId+' in '+newMessages.length+' messages.');
+    for(const [i,content] of newMessages.entries()){
+      console.log('Sending corrected message '+(i+1)+'/'+newMessages.length+'...');
+      await sendDiscordMessage(content);
+    }
+  } else if(found.newFound.size!==newMessages.length) {
+    throw Error('Public correction partial delivery needs authorised operator review');
+  }
+  if(await publishedReleaseState(newRelease,newMessages)!=='ALREADY_POSTED')
+    throw Error('Public correction delivery readback unverified');
+  history.changelogs[history.changelogs.length-1]={
+    id:correctionId,season:'S01',number:8,publishedAt:new Date().toISOString(),
+    entries,discordMessageCount:newMessages.length
+  };
+  saveHistory(history);
+  saveState(state);
+  clearQueue();
+  console.log('Corrected public '+correctionId+' verified and archived. Next release: S01-KL09.');
+}
+
+
 // ======================================================
 // PUBLISH CHANGELOG
 // ======================================================
@@ -654,6 +777,11 @@ async function publishChangelog() {
   // ====================================================
   // BUILD CHANGELOG
   // ====================================================
+
+  if(entries.some(entry=>entry.source.startsWith(PUBLIC_CORRECTION_PREFIX))){
+    await replacePublicRelease(state,entries);
+    return;
+  }
 
   // Preflight the entire archive BEFORE posting to Discord. Invalid or
   // duplicate release numbering can otherwise lead to a successful public
