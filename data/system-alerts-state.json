@@ -154,42 +154,27 @@
       },
       "firstAlertedAt": "2026-12-17T23:40:14.635Z"
     },
-    "workflow-failed:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System latest completed run ended with failure.",
+    "workflow-failed:staff-leadership-live-overview.yml": {
+      "severity": "warning",
+      "system": "Staff Leadership Live Overview",
+      "message": "Staff Leadership Live Overview latest completed run ended with failure.",
       "details": {
-        "runId": 50186733596,
-        "completedAt": "2026-12-17T23:51:09Z"
+        "runId": 50194218914,
+        "completedAt": "2026-12-18T00:39:10Z"
       },
-      "firstAlertedAt": "2026-12-17T23:51:45.047Z"
+      "firstAlertedAt": "2026-12-18T00:39:34.086Z"
     },
-    "workflow-overdue:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System has not run within the expected time window.",
+    "workflow-overdue:staff-leadership-live-overview.yml": {
+      "severity": "warning",
+      "system": "Staff Leadership Live Overview",
+      "message": "Staff Leadership Live Overview has not run within the expected time window.",
       "details": {
         "latestActivityAt": null,
         "ageMinutes": null,
-        "maxAgeMinutes": 45
+        "maxAgeMinutes": 90
       },
-      "firstAlertedAt": "2026-12-17T23:51:45.047Z"
+      "firstAlertedAt": "2026-12-18T00:39:34.086Z"
     }
   },
-  "pending": {
-    "workflow-failed:staff-leadership-live-overview.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-17T23:51:45.047Z",
-      "lastSeenAt": "2026-12-17T23:51:45.047Z",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview latest completed run ended with failure."
-    },
-    "workflow-overdue:staff-leadership-live-overview.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-17T23:51:45.047Z",
-      "lastSeenAt": "2026-12-17T23:51:45.047Z",
-      "system": "Staff Leadership Live Overview",
-      "message": "Staff Leadership Live Overview has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
