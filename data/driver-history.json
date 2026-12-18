@@ -1,8 +1,8 @@
 {
   "version": 2,
   "initializedAt": "2026-09-17T22:19:52.000Z",
-  "updatedAt": "2026-12-13T23:05:44.725Z",
-  "currentDrivers": 72,
+  "updatedAt": "2026-12-18T17:37:19.153Z",
+  "currentDrivers": 71,
   "members": [],
   "events": [
     {
@@ -232,6 +232,58 @@
     {
       "type": "leave",
       "occurredAt": "2026-12-13T23:05:44.725Z"
+    },
+    {
+      "type": "leave",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-18T17:37:19.153Z"
     }
   ]
 }
