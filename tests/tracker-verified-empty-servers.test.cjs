@@ -124,3 +124,19 @@ test('Map identity diagnostics distinguish invalid fields without exposing playe
     assert.ok(errors.every(line=>!line.includes('PRIVATE_TEST_NAME')));
   }
 });
+
+
+test('Official roster resolves missing map VTC fields without dropping Kings members',async()=>{
+  const s=sandbox('tracker.js');
+  s.run("getServers=async()=>[{name:'Busy',mapId:1,game:'ATS',reportedPlayers:2}];getCities=async()=>[];getPlayers=async()=>[{MpId:123,Name:'Kings',VtcId:null},{MpId:456,Name:'Other'}];");
+  const players=await s.run('getKingsOnline(new Set([123]))');
+  assert.equal(players.length,1);
+  assert.equal(players[0].tmpId,123);
+});
+test('Explicit map membership conflicts still fail closed',async()=>{
+  for(const player of [{MpId:123,Name:'Kings',VtcId:0},{MpId:456,Name:'Other',VtcId:64284}]){
+    const s=sandbox('tracker.js');
+    s.run("getServers=async()=>[{name:'Busy',mapId:1,game:'ATS',reportedPlayers:1}];getPlayers=async()=>"+JSON.stringify([player]));
+    await assert.rejects(s.run('getKingsOnline(new Set([123]))'),/Only 0\/1/);
+  }
+});
