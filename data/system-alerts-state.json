@@ -98,27 +98,6 @@
       },
       "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     },
-    "workflow-failed:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure.",
-      "details": {
-        "runId": 50173249917,
-        "completedAt": "2026-12-17T22:31:51Z"
-      },
-      "firstAlertedAt": "2026-12-17T23:40:14.635Z"
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 540
-      },
-      "firstAlertedAt": "2026-12-17T23:40:14.635Z"
-    },
     "workflow-failed:staff-leadership-live-overview.yml": {
       "severity": "warning",
       "system": "Staff Leadership Live Overview",
