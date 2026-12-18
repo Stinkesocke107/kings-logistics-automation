@@ -174,22 +174,43 @@
         "maxAgeMinutes": 45
       },
       "firstAlertedAt": "2026-12-18T22:28:31.316Z"
+    },
+    "workflow-failed:self-healing.yml": {
+      "severity": "warning",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 50401895729,
+        "completedAt": "2026-12-18T22:30:42Z"
+      },
+      "firstAlertedAt": "2026-12-18T22:37:24.444Z"
+    },
+    "workflow-overdue:self-healing.yml": {
+      "severity": "warning",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-18T22:37:24.444Z"
     }
   },
   "pending": {
-    "workflow-failed:self-healing.yml": {
+    "workflow-failed:staff-leadership-live-overview.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-18T22:28:31.316Z",
-      "lastSeenAt": "2026-12-18T22:28:31.316Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+      "firstSeenAt": "2026-12-18T22:37:24.444Z",
+      "lastSeenAt": "2026-12-18T22:37:24.444Z",
+      "system": "Staff Leadership Live Overview",
+      "message": "Staff Leadership Live Overview latest completed run ended with failure."
     },
-    "workflow-overdue:self-healing.yml": {
+    "workflow-overdue:staff-leadership-live-overview.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-18T22:28:31.316Z",
-      "lastSeenAt": "2026-12-18T22:28:31.316Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "firstSeenAt": "2026-12-18T22:37:24.444Z",
+      "lastSeenAt": "2026-12-18T22:37:24.444Z",
+      "system": "Staff Leadership Live Overview",
+      "message": "Staff Leadership Live Overview has not run within the expected time window."
     }
   }
 }
