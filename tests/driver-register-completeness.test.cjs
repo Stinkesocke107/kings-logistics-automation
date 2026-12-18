@@ -11,6 +11,7 @@ const REGISTER='1572736232969084948';
 const DR='1204836048845410405';
 const TR='170000000000000001';
 const MGT='170000000000000002';
+const OPS='170000000000000003';
 const BOT='999000000000000003';
 const OWNER='999000000000000001';
 const MANAGER='999000000000000002';
@@ -180,7 +181,8 @@ test('large missing lists paginate without overflowing Discord or publishing any
 test('private audit only reads source APIs and rejects unsafe register permissions',async()=>{
   const allRoles=[
     {id:DR,name:'Kings Driver'},{id:TR,name:'Kings Trial'},
-    {id:MGT,name:'Management'}
+    {id:MGT,name:'Management'},{id:OPS,name:'Driver Operations Manager'},
+    {id:GUILD,name:'@everyone',permissions:'0'}
   ];
   const memberList=[
     {user:{id:D1,bot:false,username:'DriverA'},roles:[DR]},
@@ -193,11 +195,11 @@ test('private audit only reads source APIs and rejects unsafe register permissio
   ];
   const channels=[
     {id:DEST,name:'🚛｜driver-leadership',guild_id:GUILD,type:0,
-      permission_overwrites:privateOverwrites},
+      permission_overwrites:[privateOverwrites[0],{id:OPS,type:0,deny:'0',allow:'1024'}]},
     {id:REGISTER,name:'driver-records',guild_id:GUILD,type:0,
       permission_overwrites:privateOverwrites}
   ];
-  let untrusted=false;
+  let untrusted=false,untrustedDest=false;
   const calls=[];
   const payload=o=>new Response(JSON.stringify(o),{status:200});
   const transport=async(url,opts)=>{
@@ -213,14 +215,14 @@ test('private audit only reads source APIs and rejects unsafe register permissio
       id:Number(p.split('/').at(-1)),discordSnowflake:
         p.endsWith('1234567')?D1:D2,vtc:{id:64284,inVTC:true}
     }});
-    if(p==='/guilds/'+GUILD+'/channels')return payload(untrusted
-      ? channels.map(c=>c.id===REGISTER?{...c,permission_overwrites:[
+    if(p==='/guilds/'+GUILD+'/channels')return payload(
+      channels.map(c=>untrusted&&c.id===REGISTER?{...c,permission_overwrites:[
         ...privateOverwrites,{id:DR,type:0,allow:'1024',deny:'0'}
-      ]}:c):channels);
+      ]}:untrustedDest&&c.id===DEST?{...c,permission_overwrites:privateOverwrites}:c));
     if(p==='/guilds/'+GUILD+'/roles')return payload(allRoles);
     if(p.startsWith('/guilds/'+GUILD+'/members?'))return payload(memberList);
     if(p==='/guilds/'+GUILD)return payload({owner_id:OWNER});
-    if(p==='/users/@me')return payload({id:BOT});
+    if(p==='/users/@me')return payload({id:BOT,bot:true});
     if(p.startsWith('/channels/'+REGISTER+'/messages?'))return payload([
       {id:'900000000000000001',author:{id:MANAGER},
         content:'discord_id: '+D1+'\ntruckersmp_id: 1234567\nkings_join_date: 02.02.2024'}
@@ -236,13 +238,20 @@ test('private audit only reads source APIs and rejects unsafe register permissio
   assert.equal(result.counts.complete,true);
   assert.ok(result.pages.every(p=>!p.content.includes(D2)));
   assert.ok(calls.every(x=>x.method==='GET'));
+  const before=calls.length;
+  untrustedDest=true;
+  await assert.rejects(review({token:'test-token',transport,mode:'audit-preview'}),/non-Leadership role/);
+  assert.ok(calls.slice(before).every(c=>!c.url.includes('/messages?')),
+    'Unauthorized destination must block access before private register history');
+  untrustedDest=false;
   untrusted=true;
   await assert.rejects(review({token:'test-token',transport,mode:'audit-preview'}),
     /non-Management role/);
 });
 
 test('Discord-only private audit publishes missing active Kings Driver IDs without TruckersMP requests',async()=>{
-  const allRoles=[{id:DR,name:'Kings Driver'},{id:TR,name:'Kings Trial'},{id:MGT,name:'Management'}];
+  const allRoles=[{id:DR,name:'Kings Driver'},{id:TR,name:'Kings Trial'},{id:MGT,name:'Management'},
+    {id:OPS,name:'Driver Operations Manager'},{id:GUILD,name:'@everyone',permissions:'0'}];
   const allMembers=[
     {user:{id:D1,bot:false},roles:[DR]},
     {user:{id:D2,bot:false},roles:[DR]},
@@ -254,7 +263,8 @@ test('Discord-only private audit publishes missing active Kings Driver IDs witho
     {id:MGT,type:0,deny:'0',allow:'1024'}
   ];
   const channels=[
-    {id:DEST,name:'driver-leadership',guild_id:GUILD,type:0,permission_overwrites:over},
+    {id:DEST,name:'driver-leadership',guild_id:GUILD,type:0,
+      permission_overwrites:[over[0],{id:OPS,type:0,deny:'0',allow:'1024'}]},
     {id:REGISTER,name:'driver-register',guild_id:GUILD,type:0,permission_overwrites:over}
   ];
   const calls=[];
@@ -268,7 +278,7 @@ test('Discord-only private audit publishes missing active Kings Driver IDs witho
     if(p==='/guilds/'+GUILD+'/roles')return payload(allRoles);
     if(p.startsWith('/guilds/'+GUILD+'/members?'))return payload(allMembers);
     if(p==='/guilds/'+GUILD)return payload({owner_id:OWNER});
-    if(p==='/users/@me')return payload({id:BOT});
+    if(p==='/users/@me')return payload({id:BOT,bot:true});
     if(p.startsWith('/channels/'+REGISTER+'/messages?'))return payload([
       {id:'900000000000000001',author:{id:MANAGER},
         content:'discord_id: '+D1+'\ntruckersmp_id: 1234567\nkings_join_date: 02.02.2024'}

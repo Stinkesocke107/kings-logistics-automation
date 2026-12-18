@@ -13,6 +13,7 @@ on:
     paths:
       - '.github/workflows/driver-register-onboarding.yml'
       - 'driver-tmp-vtc-register-review.js'
+      - 'driver-welcome-register-review.js'
       - 'driver-registration-overview.js'
       - 'hr-driver-intake-review.js'
       - 'hr-driver-decision-source.js'

@@ -128,7 +128,10 @@ async function review({token,transport=fetch,mode='preview'}) {
     getDiscord('/guilds/'+GUILD+'/roles')
   ]);
   const leadership=selectChannel(channels,'driver-leadership');
-  assertPrivateLeadershipChannel(leadership,roles,GUILD);
+  const bot=await getDiscord('/users/@me');
+  if(!/^\d{17,20}$/.test(String(bot?.id||''))||bot?.bot!==true)
+    throw Error('Could not validate Kings Systems Bot identity.');
+  assertPrivateLeadershipChannel(leadership,roles,GUILD,bot.id);
 
   const members=await readCompleteGuildMembers(getDiscord,GUILD);
   const drivers=currentDrivers(roles,members)
@@ -143,9 +146,6 @@ async function review({token,transport=fetch,mode='preview'}) {
   if(mode.startsWith('audit-')) {
     // Read ONLY the existing validated Management register. Fail closed when
     // the private channel is public, roles are unsafe or records conflict.
-    const bot=await getDiscord('/users/@me');
-    if(!/^\d{17,20}$/.test(String(bot?.id||'')))
-      throw Error('Could not validate Kings Systems Bot identity.');
     try {
       register=await loadRegister(getDiscord,GUILD,roles,members,bot.id,
         {channelId:REGISTER_CHANNEL_ID});
