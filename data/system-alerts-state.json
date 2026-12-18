@@ -154,16 +154,34 @@
       },
       "firstAlertedAt": "2026-12-18T19:42:38.894Z"
     },
-    "workflow-failed:convoy-checker.yml": {
+    "live-map-coverage-unverified": {
       "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System latest completed run ended with failure.",
+      "system": "Live Tracker coverage",
+      "message": "Full player-map coverage is unverified (population-mismatch; 1/10 server checks). Official fallback does not establish Kings online counts.",
       "details": {
-        "runId": 50407676271,
-        "completedAt": "2026-12-18T23:09:31Z"
+        "version": 1,
+        "reason": "population-mismatch",
+        "checkedAt": "2026-12-18T23:24:56.654Z",
+        "serversChecked": 1,
+        "serversExpected": 10
       },
-      "firstAlertedAt": "2026-12-18T23:10:36.483Z"
+      "firstAlertedAt": "2026-12-18T23:25:29.758Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-18T23:25:29.758Z",
+      "lastSeenAt": "2026-12-18T23:25:29.758Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-18T23:25:29.758Z",
+      "lastSeenAt": "2026-12-18T23:25:29.758Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
