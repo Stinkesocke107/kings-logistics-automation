@@ -7,7 +7,7 @@
 // returned aggregate. The caller supplies a complete, freshly fetched guild
 // role + member snapshot.
 const HIERARCHY=Object.freeze([
-  'Head Management','Management','Director','Team Lead','Staff'
+  'Leadership','Management','Director','Team Lead','Staff'
 ]);
 const ID=/^\d{17,20}$/;
 
