@@ -125,7 +125,7 @@ function getStoredDiscordMessageId() {
 // identity register. VTC-only members belong to Kings and must be included.
 // ======================================================
 
-async function getMemberCount() {
+async function getOfficialMemberIds() {
   const data = await resilientFetchJson(
     MEMBERS_URL,
     {
@@ -144,8 +144,10 @@ async function getMemberCount() {
   const ids=data.response.members.map(member=>Number(member?.user_id));
   if(!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0)||new Set(ids).size!==ids.length)
     throw Error('Official Kings VTC roster has invalid or duplicate identities.');
-  return ids.length;
+  return new Set(ids);
 }
+
+async function getMemberCount(){return (await getOfficialMemberIds()).size;}
 
 // ======================================================
 // TRUCKERSMP SERVERS
@@ -366,7 +368,7 @@ function coverageError(reason,population=null){
   return Object.assign(Error('Live map coverage cannot be verified.'),{coverageReason:reason,population});
 }
 
-async function scanKingsOnline() {
+async function scanKingsOnline(memberIds = null) {
   // The player map is the critical dependency. Do NOT spend API calls and
   // time on optional city labels until every official server was verified.
   // This prevents the city API's own outages from delaying recovery checks.
@@ -446,7 +448,8 @@ async function scanKingsOnline() {
         const id=Number(player?.MpId),vtc=Number(player?.VtcId);
         const identityIssue=!Number.isSafeInteger(id)||id<=0 ? 'invalid-player-id' :
           allPlayerIds.has(id) ? 'duplicate-player-id' :
-          player.VtcId===null||player.VtcId===undefined||!Number.isSafeInteger(vtc)||vtc<0 ? 'invalid-vtc-id' :
+          (!memberIds && (player.VtcId===null||player.VtcId===undefined||!Number.isSafeInteger(vtc)||vtc<0)) ? 'invalid-vtc-id' :
+          memberIds && player.VtcId!==null && player.VtcId!==undefined && Number.isSafeInteger(vtc) && vtc>=0 && ((vtc===KINGS_VTC_ID)!==memberIds.has(id)) ? 'membership-conflict' :
           typeof player.Name!=='string'||!player.Name.trim() ? 'invalid-player-name' : null;
         if(identityIssue){
           // Fixed diagnostic labels only; never log a player or raw payload.
@@ -460,11 +463,8 @@ async function scanKingsOnline() {
       const kingsPlayers =
         players
           .filter(
-            player =>
-              Number(
-                player.VtcId
-              ) ===
-              KINGS_VTC_ID
+            player => memberIds ? memberIds.has(Number(player.MpId)) :
+              Number(player.VtcId) === KINGS_VTC_ID
           )
           .map(player => ({
             name: player.Name,
@@ -580,14 +580,14 @@ async function scanKingsOnline() {
 // Refresh the entire scan ONCE on those specific mismatches. Both attempts
 // independently require exact counts and globally unique identities. Never
 // merge two partial scans or retry a transport/identity failure.
-async function getKingsOnline(){
+async function getKingsOnline(memberIds = null){
   writeCoverage('scan-started');
-  try{return await scanKingsOnline();}
+  try{return await scanKingsOnline(memberIds);}
   catch(error){
     if(!['population-mismatch','directory-changed'].includes(error?.coverageReason))throw error;
     console.log('Rechecking complete map with a fresh official server directory (one bounded retry).');
     writeCoverage('scan-started');
-    return await scanKingsOnline();
+    return await scanKingsOnline(memberIds);
   }
 }
 
@@ -1060,14 +1060,12 @@ function publicTrackerFailureReason(error) {
 // ======================================================
 
 async function start() {
-  const [
-    kingsOnline,
-    memberCount
-  ] =
-    await Promise.all([
-      getKingsOnline(),
-      getMemberCount()
-    ]);
+  const memberIds = await getOfficialMemberIds();
+  const kingsOnline = await getKingsOnline(memberIds);
+  const confirmedIds = await getOfficialMemberIds();
+  if(memberIds.size!==confirmedIds.size || [...memberIds].some(id=>!confirmedIds.has(id)))
+    throw Error('Official Kings membership changed during live scan.');
+  const memberCount = memberIds.size;
 
   if(kingsOnline.length>memberCount)throw Error('Live Kings population exceeds verified VTC membership.');
 
