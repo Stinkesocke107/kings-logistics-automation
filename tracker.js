@@ -444,10 +444,15 @@ async function scanKingsOnline() {
       }
       for(const player of players){
         const id=Number(player?.MpId),vtc=Number(player?.VtcId);
-        if(!Number.isSafeInteger(id)||id<=0||allPlayerIds.has(id)||
-           player.VtcId===null||player.VtcId===undefined||!Number.isSafeInteger(vtc)||vtc<0||
-           typeof player.Name!=='string'||!player.Name.trim())
+        const identityIssue=!Number.isSafeInteger(id)||id<=0 ? 'invalid-player-id' :
+          allPlayerIds.has(id) ? 'duplicate-player-id' :
+          player.VtcId===null||player.VtcId===undefined||!Number.isSafeInteger(vtc)||vtc<0 ? 'invalid-vtc-id' :
+          typeof player.Name!=='string'||!player.Name.trim() ? 'invalid-player-name' : null;
+        if(identityIssue){
+          // Fixed diagnostic labels only; never log a player or raw payload.
+          console.error('Map identity validation failed: '+identityIssue);
           throw Object.assign(Error('Player map contains ambiguous or duplicated identities.'),{coverageReason:'identity-unverified'});
+        }
         allPlayerIds.add(id);
       }
       successfulServerChecks++;

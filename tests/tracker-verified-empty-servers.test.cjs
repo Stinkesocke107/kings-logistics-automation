@@ -106,3 +106,21 @@ test('live workflow preserves an active pass and refuses to conceal safe-push fa
   assert.doesNotMatch(yaml,/git reset --hard origin\/main/);
   assert.match(yaml,/bash scripts\/git-safe-push.sh main/);
 });
+
+
+test('Map identity diagnostics distinguish invalid fields without exposing player data',async()=>{
+  for(const [players,expected] of [
+    [[{MpId:0,VtcId:0,Name:'PRIVATE_TEST_NAME'}],'invalid-player-id'],
+    [[{MpId:123,VtcId:null,Name:'PRIVATE_TEST_NAME'}],'invalid-vtc-id'],
+    [[{MpId:123,VtcId:0,Name:' '}],'invalid-player-name'],
+    [[{MpId:123,VtcId:0,Name:'PRIVATE_TEST_NAME'},{MpId:123,VtcId:0,Name:'PRIVATE_TEST_NAME'}],'duplicate-player-id']
+  ]){
+    const s=sandbox('tracker.js');
+    const errors=[];
+    s.context.console.error=(...args)=>errors.push(args.join(' '));
+    s.run('getServers=async()=>'+JSON.stringify([{name:'Busy',mapId:1,game:'ETS2',reportedPlayers:players.length}])+';getPlayers=async()=>'+JSON.stringify(players));
+    await assert.rejects(s.run('getKingsOnline()'),/Only 0\/1/);
+    assert.ok(errors.includes('Map identity validation failed: '+expected));
+    assert.ok(errors.every(line=>!line.includes('PRIVATE_TEST_NAME')));
+  }
+});
