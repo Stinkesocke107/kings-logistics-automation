@@ -40,32 +40,62 @@ function selectChannel(channels, kind) {
   if (matching.length !== 1) throw new Error('Cannot uniquely resolve ' + kind + ' channel.');
   return matching[0];
 }
-function assertPrivateLeadershipChannel(channel, roles, guildId) {
+// Current department policy: the responsible Manager and Head, Founder & CEO,
+// plus the authenticated Kings automation bot. Generic Staff/Leadership
+// hierarchy roles and previous Driver Director/Team Lead aliases are not
+// department-specific approval. No role IDs or names are guessed from usernames.
+const DRIVER_LEADERSHIP_ROLE_NAMES=new Set([
+  'driver-operations-manager','head-of-driver-operations','driver-operations-head',
+  'founder-ceo','ceo-founder','ceo','kings-founder-ceo','kings-ceo-founder','kings-ceo'
+]);
+function permissionBits(value) {
+  if(typeof value!=='string'||!/^\d+$/.test(value))
+    throw new Error('Driver Leadership review blocked: invalid permission metadata.');
+  return BigInt(value);
+}
+function assertPrivateLeadershipChannel(channel, roles, guildId, botId) {
   if (Number(channel?.type) !== 0 || String(channel?.guild_id) !== String(guildId) ||
-      !Array.isArray(channel?.permission_overwrites)) {
+      !Array.isArray(channel?.permission_overwrites) || !Array.isArray(roles)) {
     throw new Error('Driver Leadership channel cannot be verified as a private text channel.');
   }
-  const everyone = channel.permission_overwrites.find(o =>
+  const byId=new Map();
+  const byName=new Map();
+  for(const role of roles){
+    if(!snowflake(role?.id)||typeof role?.name!=='string'||byId.has(String(role.id)))
+      throw new Error('Driver Leadership review blocked: ambiguous role metadata.');
+    const name=normalizedName(role.name);
+    byId.set(String(role.id),role);
+    byName.set(name,(byName.get(name)||0)+1);
+  }
+  const everyone = channel.permission_overwrites.filter(o =>
     String(o.id) === String(guildId) && Number(o.type) === 0);
-  if (!everyone || !(BigInt(String(everyone.deny || '0')) & VIEW_CHANNEL)) {
+  if (everyone.length!==1 || !(permissionBits(everyone[0].deny) & VIEW_CHANNEL) ||
+      (permissionBits(everyone[0].allow) & VIEW_CHANNEL)) {
     throw new Error('Driver Leadership review requires @everyone View Channel denied.');
   }
-  const byId = new Map(roles.map(r => [String(r.id), normalizedName(r.name)]));
+  const everyoneRole=byId.get(String(guildId));
+  if(!everyoneRole || (permissionBits(everyoneRole.permissions) & (1n<<3n)))
+    throw new Error('Driver Leadership review blocked: @everyone Administrator protection unverified.');
+  const seen=new Set();
   for (const o of channel.permission_overwrites) {
-    if (!(BigInt(String(o.allow || '0')) & VIEW_CHANNEL)) continue;
-    if (Number(o.type) === 0) {
-      const role = byId.get(String(o.id));
-      // 'Driver Leadership' and 'Driver Management' are staff roles, not
-      // Kings Driver membership roles. Never reject every role containing
-      // the word 'driver': that wrongly blocked the real Leadership channel.
-      const generalAudience = /(^|-)driver(s)?($|-)|(^|-)trial($|-)|(^|-)partner(s)?($|-)|(^|-)community($|-)/.test(role || '');
-      const leadershipOnly = /^(?:kings-)?(?:driver-(?:leadership|management|services|operations)(?:-leadership|-management)?|driver-team-lead|driver-director|(?:head-management|management|director|team-lead|head-staff|high-staff|staff)-(?:driver-services|driver-operations|driver-leadership|driver-management))$/.test(role || '');
-      if (!role || (generalAudience && !leadershipOnly)) {
-        throw new Error('Driver Leadership review blocked: non-Leadership role with View Channel access: ' +
-          (role || 'unknown role') + '. Remove its View Channel allow permission.');
+    const id=String(o.id||''),type=Number(o.type),key=type+':'+id;
+    if(!snowflake(id)||![0,1].includes(type)||seen.has(key))
+      throw new Error('Driver Leadership review blocked: malformed or duplicate permission overwrite.');
+    seen.add(key);
+    const allow=permissionBits(o.allow),deny=permissionBits(o.deny);
+    if(!(allow & VIEW_CHANNEL))continue;
+    if(deny & VIEW_CHANNEL)throw new Error('Driver Leadership review blocked: ambiguous View Channel overwrite.');
+    if(type===0) {
+      const role=byId.get(id);
+      const name=normalizedName(role?.name);
+      const scoped=DRIVER_LEADERSHIP_ROLE_NAMES.has(name)&&byName.get(name)===1;
+      const managedBot=snowflake(botId)&&String(role?.tags?.bot_id||'')===String(botId);
+      if(!role||(!scoped&&!managedBot)){
+        // Public Actions logs must not echo unexpected role names or IDs.
+        throw new Error('Driver Leadership review blocked: non-Leadership role with View Channel access (unapproved or ambiguous role).');
       }
-    } else if (Number(o.type) !== 1) {
-      throw new Error('Unknown Driver Leadership permission overwrite.');
+    } else if(!snowflake(botId)||id!==String(botId)){
+      throw new Error('Driver Leadership review blocked: individual View Channel grant requires role-based authorization.');
     }
   }
 }
@@ -242,7 +272,12 @@ async function generateWelcomeReview({token, webhookUrl, transport=fetch, enforc
   if (updates.id === leadership.id) throw new Error('Source and destination channels cannot be identical.');
   // Preview only computes aggregate counts and prints no driver IDs/dates.
   // The private destination check applies to every actual publication.
-  if (enforcePrivateDestination) assertPrivateLeadershipChannel(leadership,roles,GUILD_ID);
+  if (enforcePrivateDestination) {
+    const bot=await discord('/users/@me');
+    if(!snowflake(bot?.id)||bot?.bot!==true)
+      throw new Error('Could not validate Kings Systems Bot identity.');
+    assertPrivateLeadershipChannel(leadership,roles,GUILD_ID,bot.id);
+  }
   const members = await readCompleteGuildMembers(discord,GUILD_ID);
   const drivers = currentDrivers(roles,members);
   const sourceMessages = [];

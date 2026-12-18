@@ -11,6 +11,7 @@ test('daily Driver onboarding review uses only the private, idempotent Discord a
   assert.match(source,/workflow_dispatch:/);
   assert.match(source,/push:\s+branches: \[main\]/);
   assert.match(source,/\.github\/workflows\/driver-register-onboarding\.yml/);
+  assert.match(source,/- 'driver-welcome-register-review\.js'/);
   assert.match(source,/contents: read/);
   assert.match(source,/group: kings-tmp-vtc-driver-date-review/);
   assert.match(source,/KINGS_TMP_VTC_REVIEW_MODE: audit-driver-only-publish/);

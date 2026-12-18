@@ -13,6 +13,7 @@ const LEADERSHIP='1777777777777777772';
 const DRIVER_ROLE='1204836048845410405';
 const HR_ROLE='170000000000000001';
 const HEAD_HR_ROLE='170000000000000002';
+const OPS_ROLE='170000000000000003';
 const OWNER='999000000000000001';
 const MANAGER='999000000000000002';
 const BOT='999000000000000003';
@@ -23,7 +24,8 @@ const invalid='discord_id: '+D2+'\nfoo: extra\nkings_join_date: 03.03.2021';
 const roles=[
   {id:DRIVER_ROLE,name:'Kings Driver'},
   {id:HR_ROLE,name:'HR Management'},
-  {id:HEAD_HR_ROLE,name:'Head Management HR'}
+  {id:HEAD_HR_ROLE,name:'Head Management HR'},
+  {id:OPS_ROLE,name:'Driver Operations Manager'},{id:GUILD,name:'@everyone',permissions:'0'}
 ];
 const members=[
   {user:{id:D1,bot:false},roles:[DRIVER_ROLE]},
@@ -105,11 +107,11 @@ test('audit-preview reports private correction links without writing or exposing
     }});
     if(p==='/guilds/'+GUILD+'/channels')return payload([
       registerChannel,{id:LEADERSHIP,name:'driver-leadership',guild_id:GUILD,
-        type:0,permission_overwrites:privateOverwrites}
+        type:0,permission_overwrites:[privateOverwrites[0],{id:OPS_ROLE,type:0,allow:'1024',deny:'0'}]}
     ]);
     if(p==='/guilds/'+GUILD+'/roles')return payload(roles);
     if(p.startsWith('/guilds/'+GUILD+'/members?'))return payload(members);
-    if(p==='/users/@me')return payload({id:BOT});
+    if(p==='/users/@me')return payload({id:BOT,bot:true});
     if(p==='/guilds/'+GUILD)return payload({owner_id:OWNER});
     if(p.startsWith('/channels/'+CHANNEL+'/messages?'))return payload([...messages].reverse());
     throw Error('Unexpected mock API request '+p);

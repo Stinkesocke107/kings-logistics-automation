@@ -19,6 +19,7 @@ const FORMER = '333333333333333333';
 const DRIVER_ROLE = '1204836048845410405';
 const TRIAL_ROLE = '170000000000000001';
 const MANAGEMENT_ROLE = '170000000000000002';
+const BOT = '999000000000000003';
 const webhookUrl = 'https://discord.com/api/webhooks/'+WEBHOOK+'/test-token';
 
 function welcome(discordId=DRIVER, timestamp='2026-10-01T12:30:00.000Z', id='900000000000000001') {
@@ -41,9 +42,10 @@ function privateChannel() {
 }
 function roles() {
   return [
+    {id:GUILD,name:'@everyone',permissions:'0'},
     {id:DRIVER_ROLE,name:'Kings Driver'},
     {id:TRIAL_ROLE,name:'Kings Trial'},
-    {id:MANAGEMENT_ROLE,name:'Management'}
+    {id:MANAGEMENT_ROLE,name:'Driver Operations Manager'}
   ];
 }
 function members() {
@@ -175,31 +177,48 @@ test('Leadership output is private: @everyone and Driver roles cannot view expli
   assert.throws(()=>assertPrivateLeadershipChannel(driverAccess,roles(),GUILD),/non-Leadership role/);
 });
 
-test('Driver Leadership and Driver Management roles are not mistaken for ordinary Kings Driver roles',()=>{
+test('current department Manager, Head, CEO and authenticated bot can access Driver Leadership',()=>{
   const access=[
-    {id:'170000000000000010',name:'Driver Leadership'},
-    {id:'170000000000000011',name:'Driver Management'},
-    {id:'170000000000000012',name:'Kings Driver Leadership'},
-    {id:'170000000000000014',name:'Head Management - Driver Services'},
-    {id:'170000000000000015',name:'Management - Driver Services'},
-    {id:'170000000000000016',name:'Team Lead - Driver Services'}
+    {id:'170000000000000010',name:'│ Head of Driver Operations'},
+    {id:'170000000000000011',name:'Founder & CEO'},
+    {id:'170000000000000012',name:'Kings automation',tags:{bot_id:BOT}}
   ];
   const channel={...privateChannel(),permission_overwrites:[
     ...privateChannel().permission_overwrites,
-    ...access.map(role=>({id:role.id,type:0,allow:'1024',deny:'0'}))
+    ...access.map(role=>({id:role.id,type:0,allow:'1024',deny:'0'})),
+    {id:BOT,type:1,allow:'1024',deny:'0'}
   ]};
-  assert.doesNotThrow(()=>assertPrivateLeadershipChannel(channel,[...roles(),...access],GUILD));
-  const broad={...channel,permission_overwrites:[
-    ...channel.permission_overwrites,
-    {id:'170000000000000013',type:0,allow:'1024',deny:'0'}
-  ]};
-  const entries=[...roles(),...access,{id:'170000000000000013',name:'Kings Trial'}];
-  assert.throws(()=>assertPrivateLeadershipChannel(broad,entries,GUILD),/non-Leadership role.*kings-trial/);
-  assert.throws(()=>assertPrivateLeadershipChannel({
-    ...privateChannel(),permission_overwrites:[
-      ...privateChannel().permission_overwrites,{id:DRIVER_ROLE,type:0,allow:'1024',deny:'0'}
-    ]
-  },roles(),GUILD),/non-Leadership role.*kings-driver/);
+  assert.doesNotThrow(()=>assertPrivateLeadershipChannel(channel,[...roles(),...access],GUILD,BOT));
+  assert.throws(()=>assertPrivateLeadershipChannel(channel,[...roles(),...access],GUILD,'999000000000000004'),/non-Leadership role/);
+});
+
+test('generic ranks, former Driver leads, unrelated departments and arbitrary grants fail closed',()=>{
+  const nameList=['Management','Leadership','Advisor','Driver Director','Driver Team Lead',
+    'Team Lead - Driver Services','Director - Driver Operations','HR Manager','Staff',
+    'External Staff','Kings Trial','Kings Driver','Driver Operations Manager Assistant','UNEXPECTED PRIVATE NAME'];
+  for(const name of nameList){
+    const role={id:'170000000000000013',name};
+    const channel={...privateChannel(),permission_overwrites:[
+      ...privateChannel().permission_overwrites,{id:role.id,type:0,allow:'1024',deny:'0'}]};
+    assert.throws(()=>assertPrivateLeadershipChannel(channel,[...roles(),role],GUILD,BOT),err=>{
+      assert.match(err.message,/non-Leadership role/);
+      assert.doesNotMatch(err.message,/UNEXPECTED PRIVATE NAME|170000000000000013/);
+      return true;
+    });
+  }
+  assert.throws(()=>assertPrivateLeadershipChannel({...privateChannel(),permission_overwrites:[
+    ...privateChannel().permission_overwrites,{id:'170000000000000014',type:1,allow:'1024',deny:'0'}
+  ]},roles(),GUILD,BOT),/individual View Channel/);
+  const duplicate={id:'170000000000000015',name:'│ Driver Operations Manager'};
+  assert.throws(()=>assertPrivateLeadershipChannel(privateChannel(),[...roles(),duplicate],GUILD,BOT),/ambiguous role/);
+  const unsafe=roles().map(r=>r.id===GUILD?{...r,permissions:'8'}:r);
+  assert.throws(()=>assertPrivateLeadershipChannel(privateChannel(),unsafe,GUILD,BOT),/@everyone Administrator/);
+  assert.throws(()=>assertPrivateLeadershipChannel({...privateChannel(),permission_overwrites:[
+    ...privateChannel().permission_overwrites,privateChannel().permission_overwrites[1]
+  ]},roles(),GUILD,BOT),/duplicate permission overwrite/);
+  assert.throws(()=>assertPrivateLeadershipChannel({...privateChannel(),permission_overwrites:[
+    {id:GUILD,type:0,allow:'1024',deny:'1024'},privateChannel().permission_overwrites[1]
+  ]},roles(),GUILD,BOT),/@everyone View Channel denied/);
 });
 
 test('read-only preview can inspect welcome history without private publish permission but publish cannot',async()=>{
@@ -214,6 +233,7 @@ test('read-only preview can inspect welcome history without private publish perm
       {id:SOURCE,guild_id:GUILD,name:'🚛｜driver-updates',type:0},publicDestination
     ]);
     if(route==='/guilds/'+GUILD+'/roles') return payload(roles());
+    if(route==='/users/@me')return payload({id:BOT,bot:true});
     if(route.startsWith('/guilds/'+GUILD+'/members?'))return payload(members());
     if(route.startsWith('/channels/'+SOURCE+'/messages?'))return payload([welcome()]);
     throw Error('Unexpected read-only Discord path');
@@ -253,6 +273,7 @@ test('read-only Discord source scan yields ID/date leadership candidates without
       privateChannel()
     ]);
     if(route==='/guilds/'+GUILD+'/roles')return payload(roles());
+    if(route==='/users/@me')return payload({id:BOT,bot:true});
     if(route.startsWith('/guilds/'+GUILD+'/members?'))return payload(members());
     if(route.startsWith('/channels/'+SOURCE+'/messages?'))return payload([
       welcome(DRIVER),
