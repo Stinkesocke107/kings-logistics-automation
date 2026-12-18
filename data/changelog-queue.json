@@ -1,1 +1,422 @@
-[]
+[
+  {
+    "category": "Kings Logistics — Major Community, Organisation & Systems Update (1/2)",
+    "text": "**Official Changelog | December 2026 | 18 December 2026**\n\n## Introduction\n\nOver the past few weeks, Kings Logistics has undergone a major organisational and community update.\n\nThis update was not simply about changing Discord channels, creating new roles or updating information. Its purpose was to improve the overall structure of Kings Logistics and create a stronger foundation for the future of our international community.\n\nThis changelog brings together the organisational decisions, manual Discord improvements, revised handbooks and guides, updated application and support procedures, and other community-facing changes made or prepared during the restructuring. It also identifies work that will continue after this update, rather than presenting planned technical systems as already available.\n\nOur main goals were:",
+    "source": "manual-major-update-2026-12-18-1-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "Kings Logistics — Major Community, Organisation & Systems Update (1/2)",
+    "text": "- Simplify existing structures and procedures.\n- Improve organisation and communication.\n- Remove unnecessary information and duplicated areas.\n- Create clear responsibilities across our departments.\n- Make information easier to understand and access.\n- Improve the experience for Drivers, Staff, partners and community members.\n- Reduce unnecessary administrative work.\n- Maintain a professional but welcoming community environment.",
+    "source": "manual-major-update-2026-12-18-1-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "Kings Logistics — Major Community, Organisation & Systems Update (2/2)",
+    "text": "Kings Logistics will continue to be built around friendship, respect, trust, teamwork, fairness and unity. Euro Truck Simulator 2 and American Truck Simulator remain the core of our international gaming community. Our community identity is not restricted to one multiplayer platform; any officially supported platform may have its own applicable procedures.\n\nThe focus of this update is on establishing a stable organisation and a usable community structure before expanding into additional systems and projects.\n\nReal Life First remains one of our most important principles.",
+    "source": "manual-major-update-2026-12-18-1-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "01 — Organisational Restructure (1/3)",
+    "text": "The organisational structure of Kings Logistics has been reviewed and updated.\n\nOur goal is to maintain a clear hierarchy without creating unnecessary management levels or positions.\n\n## Updated Staff Structure\n\nThe internal Staff structure now consists of the following levels:\n\n- Founder & CEO\n- Leadership\n- Management\n- High Staff\n- Staff\n\nDirectors and Team Leads belong to the High Staff level.\n\nLeadership and Management are separate organisational levels with different responsibilities. The former Head Management level has been renamed and reorganised as Leadership.\n\nThe organisational reporting structure is now clearly defined:",
+    "source": "manual-major-update-2026-12-18-2-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "01 — Organisational Restructure (1/3)",
+    "text": "- Leadership sits directly below the Founder & CEO and above Management.\n- Management oversees the operational organisation of its assigned department.\n- Directors are part of High Staff and report to the appropriate department leadership.\n- Team Leads are part of High Staff and support the coordination of operational Staff.\n- Staff members carry out the day-to-day work of their assigned department.\n\nLeadership is not automatically granted to every Manager, and High Staff membership does not automatically grant access to Leadership information.\n\nNot every department requires every available leadership position. Positions are created and filled according to actual departmental needs.\n\n## Leadership Structure\n\nThe updated Leadership structure consists of:",
+    "source": "manual-major-update-2026-12-18-2-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "01 — Organisational Restructure (2/3)",
+    "text": "- Head of HR\n- Head of Events\n- Head of Media\n\nLeadership members support the Founder & CEO and oversee the development of their assigned departments.\n\nDevelopment Management reports directly to the Founder & CEO.\n\nOfficial partnerships and major organisational decisions remain under the responsibility of the Founder & CEO.\n\nAn optional Advisor position has also been defined.\n\nThe Advisor is a personal advisory role for the Founder & CEO and can only be appointed by the Founder & CEO from the existing Leadership team. It is an additional role alongside the individual's Head-of position, not a separate organisational management level.\n\nThe Advisor role:",
+    "source": "manual-major-update-2026-12-18-2-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "01 — Organisational Restructure (2/3)",
+    "text": "- Does not create additional decision-making or leadership authority.\n- Does not automatically grant access to other departments or confidential information.\n- Does not change the reporting structure of other Staff members.\n- Can receive relevant confidential information directly from the Founder & CEO when needed.\n\nThe Advisor role is designated to sit directly below the Founder & CEO in the Discord role hierarchy to distinguish it from ordinary management roles without changing organisational authority.",
+    "source": "manual-major-update-2026-12-18-2-2-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "01 — Organisational Restructure (3/3)",
+    "text": "The staffing structure also avoids unnecessary duplication. As a general framework, a department may have up to four operational Staff positions, a maximum of one Director, and a maximum of one Head-of position where Leadership is required. Actual appointments depend on departmental needs and suitability.",
+    "source": "manual-major-update-2026-12-18-2-3-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "02 — Department Restructure (1/3)",
+    "text": "The department structure has been simplified and updated to create clearer responsibilities and better cooperation between teams.\n\nKings Logistics now operates through six main departments. Support & Community is integrated within Human Resources rather than operated as an additional independent department.\n\nDepartment names, responsibilities and position descriptions have been aligned with the updated organisation. Smaller teams do not need to operate at the same staffing or leadership level as larger departments.\n\n## Human Resources Department\n\nResponsible for:\n\n- Driver recruitment and applications.\n- Driver onboarding.\n- Membership-related matters.\n- Staff-related procedures.\n- Community support and moderation.\n- Internal communication and personnel coordination.",
+    "source": "manual-major-update-2026-12-18-3-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "02 — Department Restructure (1/3)",
+    "text": "The former Community Support and Community Moderation responsibilities have been combined into the Support & Community Agent position and integrated into Human Resources.\n\nThis brings general community assistance, moderation support and membership-related procedures closer together, with clearer coordination between HR responsibilities.\n\nThe recruitment of new internal Staff is handled by the relevant department leadership and authorised internal team members rather than by a separate Staff Recruitment Department. Driver recruitment remains an established responsibility of Human Resources.\n\n## Event Department\n\nResponsible for:",
+    "source": "manual-major-update-2026-12-18-3-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "02 — Department Restructure (2/3)",
+    "text": "- Planning Kings Logistics events and convoys.\n- Preparing routes, schedules and parking arrangements.\n- Coordinating external event participation.\n- Processing event invitations.\n- Communicating with event organisers.\n- Supporting event cooperation and development.\n\n## Media Department\n\nResponsible for:\n\n- Graphic design.\n- Photography and screenshots.\n- Video production.\n- Social media content.\n- Community and event coverage.\n- Creative projects and promotional materials.\n\nThe Media Department replaces the previous Creative Department structure.\n\n## Driver Operations Department\n\nResponsible for:\n\n- Driver systems and services.\n- Job logging and tracking support.\n- Driver-related statistics.\n- Support with available Driver tools.\n- Future Driver Hub and Driver development systems.",
+    "source": "manual-major-update-2026-12-18-3-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "02 — Department Restructure (2/3)",
+    "text": "Driver Operations is intentionally structured as a smaller operational area during this stage of the rebuild. Its long-term responsibilities will expand alongside the future Driver Hub and related Driver systems; a full staffing structure is not necessary before those services are ready.\n\n## Add-On Department\n\nResponsible for:\n\n- Approved Add-Ons and local modifications.\n- Save editing.\n- Paintjobs and related resources.\n- Technical support for approved Add-Ons.\n- Development and maintenance of community resources.\n\n## Development Department\n\nResponsible for:",
+    "source": "manual-major-update-2026-12-18-3-2-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "02 — Department Restructure (3/3)",
+    "text": "- Discord bots and technical systems.\n- Websites and digital services.\n- Internal tools and automation.\n- Technical improvements.\n- Future projects and platform development.",
+    "source": "manual-major-update-2026-12-18-3-3-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "03 — Staff Positions and Responsibilities (1/2)",
+    "text": "Staff positions across all departments have been reviewed and updated.\n\nPosition descriptions now provide clearer information about:\n\n- Position requirements.\n- Main responsibilities.\n- Reporting structures.\n- Required skills and experience.\n- Decision-making authority.\n- Department cooperation.\n- Future progression opportunities.\n\nUnnecessary positions and duplicated responsibilities have been reduced.\n\n## Shared Responsibilities\n\nStaff members are not expected to perform every task listed within a position.\n\nResponsibilities are shared according to:\n\n- Individual skills.\n- Experience.\n- Interests.\n- Availability.\n- Department needs.\n\nWe encourage independent working, initiative and cooperation between team members.\n\n## Staff Progression\n\nThe internal progression structure has been clarified.\n\nMinimum ages:\n\n- Staff: 14+\n- Support & Community Agent: 15+\n- Team Lead: 15+\n- Director: 16+\n- Management: 18+\n- Leadership: 18+",
+    "source": "manual-major-update-2026-12-18-4-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "03 — Staff Positions and Responsibilities (1/2)",
+    "text": "Previous Team Lead experience is not automatically required before becoming a Director.\n\nProgression depends on position requirements, reliability, performance, experience and departmental needs.\n\nNew internal Staff and leadership positions have a 14-day trial period.\n\nPromotions are not guaranteed, and vacant positions are not automatically open for applications.\n\nStaff appointments and promotions require final approval from the Founder & CEO.\n\n## Staff Appointments, Changes and Onboarding",
+    "source": "manual-major-update-2026-12-18-4-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "03 — Staff Positions and Responsibilities (2/2)",
+    "text": "Internal personnel procedures have also been clarified:\n\n- Staff applications, promotions and significant changes to internal positions require the appropriate review and approval.\n- Department leadership is responsible for properly introducing and training new Staff members.\n- Progression to the next suitable position is generally preferred. Direct appointments or position changes can be considered when experience, suitability and circumstances justify them.\n- Leadership positions are filled from the Management level rather than treated as ordinary external entry positions.\n- External contributors do not automatically become internal Staff or gain access to Staff leadership positions.\n- Where concerns arise about performance or conduct, a conversation should take place first whenever appropriate; a change of position or reduction in responsibilities may be considered instead of removal where a suitable solution exists.",
+    "source": "manual-major-update-2026-12-18-4-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "03 — Staff Positions and Responsibilities (2/2)",
+    "text": "- Driver applications may continue to be processed by authorised recruitment Staff without requiring personal approval of every Driver by the Founder & CEO.\n\nThe aim is to make personnel decisions consistent, fair and understandable without introducing unnecessary administration.",
+    "source": "manual-major-update-2026-12-18-4-2-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "04 — Staff Handbook and Department Guides",
+    "text": "The Staff Handbook has been completely reworked and simplified.\n\nThe updated handbook now focuses on three main areas:\n\n1. Staff expectations and conduct.\n2. Organisation and Staff progression.\n3. Responsibilities and ticket handling.\n\nThe purpose of the handbook is to provide a clear introduction to working within Kings Logistics without repeating every department-specific task.\n\nIndividual Department Guides contain more detailed information about the responsibilities and procedures of specific positions.\n\nDepartment Guides and position descriptions have been reviewed to improve consistency, readability and accessibility.",
+    "source": "manual-major-update-2026-12-18-5-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "04 — Staff Handbook and Department Guides",
+    "text": "The general Staff Handbook remains the shared reference for Staff expectations and basic processes. Department-specific work is explained in the relevant guides instead of being repeated throughout the general handbook. This separation also makes future changes easier to maintain when individual responsibilities or procedures change.\n\nStaff members should now be able to understand their responsibilities without reading through unnecessarily complicated or repetitive documentation.",
+    "source": "manual-major-update-2026-12-18-5-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "05 — Staff Information and Recruitment",
+    "text": "Staff Information and internal recruitment areas have been updated.\n\nImprovements include:\n\n- Updated department descriptions.\n- Updated Staff position requirements.\n- Clearer progression opportunities.\n- Improved recruitment information.\n- Simplified Staff application procedures.\n- Updated Management and Leadership requirements.\n- Clearer distinction between internal Staff and external community positions.\n- Updated onboarding and position confirmation templates.\n- Updated information about which positions belong to Leadership, Management, High Staff and Staff.\n- Clearer distinction between open recruitment opportunities and roles that exist in the organisational structure but are not currently being recruited for.\n- Clearer responsibilities for informing Staff members about changes affecting their positions.\n\nFuture recruitment will focus on positions that are genuinely needed.",
+    "source": "manual-major-update-2026-12-18-6-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "05 — Staff Information and Recruitment",
+    "text": "Our goal is to build functioning teams rather than fill every available leadership position unnecessarily.",
+    "source": "manual-major-update-2026-12-18-6-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "06 — Discord Server Restructure",
+    "text": "The Kings Logistics Discord server has undergone a significant structural update.\n\nThe server has been reviewed category by category and channel by channel.\n\nImprovements include:\n\n- Reorganised Discord categories.\n- Updated channel names.\n- Improved category organisation.\n- Removal of unnecessary channels.\n- Removal of duplicated information.\n- Updated channel permissions.\n- Clearer separation between public and internal areas.\n- Improved access to department resources.\n- Updated forum structures.\n- Simplified forum guidelines and tags.\n- Improved navigation through link buttons.\n- More consistent presentation of information.\n- More consistent channel naming, using the established emoji and separator style (for example, 📢︱public-announcements).\n- Clearer separation between general Staff areas, department working areas and restricted leadership discussions.",
+    "source": "manual-major-update-2026-12-18-7-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "06 — Discord Server Restructure",
+    "text": "- Improved organisation of internal guides and resources to reduce the need to search multiple locations for the same information.\n\nWhere possible, general permissions are managed at category level, with channel-specific adjustments only when required.\n\nThe purpose of these changes is to reduce confusion and unnecessary administration.",
+    "source": "manual-major-update-2026-12-18-7-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "07 — Discord Roles and Permissions (1/2)",
+    "text": "The Discord role structure has been reviewed and adjusted to match the updated organisation.\n\nImprovements include:\n\n- Updated Leadership and Management roles.\n- Updated Director and Team Lead roles.\n- Updated operative Staff positions.\n- Clearer department role assignments.\n- Improved separation between operational responsibilities and leadership authority.\n- Updated Staff role colours and hierarchy.\n- Clear separation between Kings Drivers and Kings Trial members.\n- Updated role visibility and channel access.\n\nStaff permissions are based on actual responsibilities rather than unnecessary access.\n\n## Department Leadership Access\n\nDepartment Leadership channels are specifically reserved for the Founder & CEO, the responsible Manager and the corresponding Head-of position where assigned.",
+    "source": "manual-major-update-2026-12-18-8-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "07 — Discord Roles and Permissions (1/2)",
+    "text": "Directors and Team Leads belong to High Staff, but do not automatically receive access to these restricted channels. Smaller departments may operate with only the responsible Manager and the Founder & CEO in the leadership area. Any additional access must be individually justified and approved.\n\nThis separates confidential leadership work from normal departmental coordination and makes the purpose of each role clearer.\n\n## Role Presentation",
+    "source": "manual-major-update-2026-12-18-8-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "07 — Discord Roles and Permissions (2/2)",
+    "text": "The established Kings Blue identity is retained across the role design. Staff hierarchy roles use distinguishable blue shades, while Kings Driver and Kings Trial are displayed separately from the Staff hierarchy.\n\nA consistent blue-and-white role icon direction has been established. The remaining icon updates are part of the continuing asset work and are not represented as a completed icon set.\n\nExternal community roles, Official Streamers and supporters do not automatically receive Staff permissions or moderation authority.\n\nRole and permission management remains an ongoing responsibility as team members and departmental needs change.",
+    "source": "manual-major-update-2026-12-18-8-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "08 — Driver Handbook",
+    "text": "The Driver Handbook has been reviewed and simplified.\n\nThe updated handbook provides important information about:\n\n- Being a Kings Driver.\n- Community expectations.\n- Driving responsibly.\n- Kings branding requirements.\n- Convoys and events.\n- Community participation.\n- Media sharing.\n- Driver Support.\n- Rules and responsibilities.\n- Available community resources.\n\nDrivers are not required to participate in every activity.\n\nKings Logistics continues to operate without:\n\n- Kilometre requirements.\n- Forced drives.\n- Mandatory convoy participation.\n- Unnecessary activity pressure.\n\nDrivers are encouraged to participate whenever they have the time and motivation.",
+    "source": "manual-major-update-2026-12-18-9-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "08 — Driver Handbook",
+    "text": "The previous Driver Level structure has been removed. A new integrated Driver progression system is planned under the name Kings Points; it will be developed alongside the future Driver Hub rather than introduced as a temporary replacement during this organisational update.",
+    "source": "manual-major-update-2026-12-18-9-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "09 — Driver Recruitment and Onboarding",
+    "text": "The Driver recruitment process has been updated.\n\nImprovements include:\n\n- Updated public recruitment information.\n- Improved Driver application procedures.\n- Simplified application communication.\n- Updated acceptance messages.\n- Updated Driver Trial information.\n- Updated Driver Trial completion messages.\n- Improved onboarding instructions.\n- Clearer access to the Driver Handbook and branding information.\n\nNew Drivers complete a one-week Driver Trial before becoming confirmed Kings Drivers.\n\nApplicants using TruckersMP must complete the relevant TruckersMP VTC application alongside the Discord recruitment process.\n\nKings Logistics remains the official VTC of its Drivers on supported platforms where they are active and Kings is officially represented.\n\nDriving with friends and attending other community events remains welcome.",
+    "source": "manual-major-update-2026-12-18-10-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "10 — Recruitment and Promotional Materials",
+    "text": "Kings Logistics recruitment materials have been reviewed and updated.\n\nThis includes:\n\n- General recruitment messages.\n- TruckersMP recruitment messages.\n- Recruitment texts for supported multiplayer platforms.\n- Personal recruitment messages.\n- Discord community recruitment guidance.\n- In-game recruitment guidance.\n- Multilingual promotional messages.\n\nIn-game promotional messages are limited to 200 characters.\n\nRecruitment remains voluntary.\n\nMembers are encouraged to promote Kings Logistics respectfully and naturally.\n\nAdvertising spam, unwanted mass messages, misleading promotion and poaching members from other VTCs are not acceptable.\n\nRecruitment must always respect the rules of the relevant platform or community.",
+    "source": "manual-major-update-2026-12-18-11-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "11 — Ticket System Overhaul (1/2)",
+    "text": "The Kings Logistics ticket system has been completely reorganised.\n\nThe updated system focuses on fewer panels, clear responsibilities, simple forms and consistent communication.\n\nApplication and support forms are designed to request only the information needed for the initial review, with a maximum of five initial form fields per ticket type where a pre-ticket form is used. Additional details can be requested directly in the opened ticket.\n\nSix primary ticket panels are now used.\n\n## Driver Application\n\nFor community members applying to become Kings Logistics Drivers.\n\n## Staff & Community Applications\n\nThis panel combines the previous separate Staff and community application areas.\n\nAvailable application types:\n\n- Staff & High Staff Application.\n- Management & Leadership Application.\n- External Event Application.\n- External Media Application.\n- Official Streamer Application.\n\n## Support Center",
+    "source": "manual-major-update-2026-12-18-12-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "11 — Ticket System Overhaul (1/2)",
+    "text": "The previous separate Management Requests area has been integrated into the Support Center.\n\nAvailable support types:\n\n- Private Support.\n- Report & Complaint.\n- Decision Review.\n- Management Request.\n\n## Driver Support\n\nThe Driver Support system has been simplified.\n\nAvailable support types:\n\n- Driver Systems Support.\n- Add-On & Save Editing Support.\n- Platform Ban Report.\n- Leaving Kings.\n\nAdd-On and Save Editing support are now combined into one ticket category.",
+    "source": "manual-major-update-2026-12-18-12-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "11 — Ticket System Overhaul (2/2)",
+    "text": "Platform Ban Reports are no longer limited to TruckersMP and can be used to report relevant bans on other supported multiplayer platforms.\n\n## Event Support\n\nAvailable support types:\n\n- Event Question.\n- Slot Request.\n- Invite Kings.\n\n## Partnerships\n\nA single Partnership Request ticket is now used for all official partnership types.\n\nThe exact partnership type and proposed cooperation are provided within the application process.\n\n## Ticket System Summary\n\nThe updated structure contains:\n\n- Six primary ticket panels.\n- Eighteen individual ticket types.\n- Consistent panel designs.\n- Consistent welcome messages.\n- Simplified forms.\n- Clearer responsibilities.\n- More consistent ticket automation.\n- Updated ticket logging and transcript handling.\n\nUnnecessary ticket categories and duplicated panels have been removed or combined.",
+    "source": "manual-major-update-2026-12-18-12-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "11 — Ticket System Overhaul (2/2)",
+    "text": "The ticket system retains the distinction between public entry points, the ticket itself and the authorised internal Staff responsible for handling it. Applicants should not need to understand the internal department hierarchy simply to contact the right team.\n\nThe reorganised configuration and message structure provide a foundation for further automation. Additional bot integrations and technical improvements will be handled separately from these manual and content-related changes.",
+    "source": "manual-major-update-2026-12-18-12-2-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "12 — Ticket Templates and Staff Procedures",
+    "text": "Approved ticket message templates have been introduced or updated.\n\nThese templates help Staff members communicate consistently while reducing repetitive administrative work.\n\nAvailable templates cover areas such as:\n\n- Application acceptance and rejection.\n- Staff and community applications.\n- Driver onboarding.\n- Platform Ban Reports.\n- Driver departures.\n- Slot confirmations.\n- Event invitation acceptance.\n- Event invitation rejection.\n- Partnership acceptance.\n- Partnership rejection.\n\nStaff members can access the approved templates through:\n\n`/ticket snippet`\n\nThe Staff Handbook has been updated to explain ticket handling and the use of templates.\n\nTemplates are intended to support Staff members, not replace personal communication.\n\nIndividual concerns and circumstances should still receive appropriate individual responses.",
+    "source": "manual-major-update-2026-12-18-13-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "12 — Ticket Templates and Staff Procedures",
+    "text": "Where a ticket requires a decision outside the authority of the handling Staff member, it should be referred to the responsible department leadership or the Founder & CEO as appropriate. Confidential applications, complaints and internal decisions must not be shared beyond the people authorised to handle them.",
+    "source": "manual-major-update-2026-12-18-13-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "13 — Ticket Center and Role Requests",
+    "text": "The central Ticket Center has been updated.\n\nIt now provides direct access to:\n\n- Driver Application.\n- Staff & Community Applications.\n- Support Center.\n- Driver Support.\n- Event Support.\n- Partnerships.\n- Role Requests.\n- Help & Questions.\n\nGeneral questions and verified community role requests do not require a separate ticket where they can be handled through the appropriate public channels.\n\n## Verified Community Roles\n\nThe Role Requests area has been simplified.\n\nAvailable verified role types include:\n\n- VTC Leader.\n- Platform Staff.\n- Official Partner.\n- Official Friend.\n\nVerification is required before roles are assigned.\n\nVerified community roles do not grant internal Staff permissions or moderation authority.\n\nDuplicated partner and Friendly VTC listings have been reduced to make the information easier to maintain.",
+    "source": "manual-major-update-2026-12-18-14-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "14 — Event Department and Convoy Procedures (1/2)",
+    "text": "The Event Department has received updated guidance and procedures.\n\nImprovements include:\n\n- Updated Event Planner responsibilities.\n- Updated Event Coordinator responsibilities.\n- Updated Event Team Lead responsibilities.\n- Clearer event planning and coordination procedures.\n- Updated internal convoy prioritisation.\n- Improved invitation handling.\n- Updated VTC relationship classifications.\n- Clearer communication with external organisers.\n- Improved slot confirmation procedures.\n- A clearer separation between organising our own events and coordinating participation in events hosted by other communities.\n- More consistent event information, including departure and meeting times, route details, server information and parking arrangements.\n- Continued use of UTC+0 as the primary time reference, with local time references provided where useful.",
+    "source": "manual-major-update-2026-12-18-15-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "14 — Event Department and Convoy Procedures (1/2)",
+    "text": "For planning purposes, Kings Logistics convoys are generally intended to last around one to two hours from departure. The total event schedule, including the meeting period, should allow around two hours or more, depending on the route and event format.\n\nParticipation in events continues to be voluntary for Drivers.\n\nEvent participation decisions are based on event quality, availability, scheduling, organisation and existing commitments.",
+    "source": "manual-major-update-2026-12-18-15-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "14 — Event Department and Convoy Procedures (2/2)",
+    "text": "Our goal is meaningful participation rather than attending as many events as possible. Event invitations should be evaluated against the current calendar and the team's available time; the updated procedures do not create a mandatory attendance target for individual Drivers.",
+    "source": "manual-major-update-2026-12-18-15-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "15 — External Event Participation Requirements",
+    "text": "The public Convoy Participation Requirements have been simplified.\n\nThese requirements are now available directly within the Event Support area.\n\nFor the time being, our official external convoy participation requirements focus on TruckersMP events. This applies to the specific event participation requirements and does not change Kings Logistics' broader platform-neutral community identity. Requirements for other supported platforms can be defined separately when needed.\n\nImportant requirements include:\n\n- Clear and complete event information.\n- Suitable server and route.\n- Confirmed slot or designated parking position.\n- Respectful and professional organisation.\n- Compliance with TruckersMP rules.\n- Official and reliable booking methods.\n- Sufficient time for event preparation.\n\nKings Logistics recommends submitting invitations at least seven days before an event, preferably fourteen days or more.",
+    "source": "manual-major-update-2026-12-18-16-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "15 — External Event Participation Requirements",
+    "text": "Meeting all requirements does not automatically guarantee participation.\n\nEvery invitation is reviewed individually.",
+    "source": "manual-major-update-2026-12-18-16-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "16 — Partnership Program",
+    "text": "The Kings Logistics Partnership Program has been completely reviewed and simplified.\n\nThe programme has been reduced from twelve informational embeds to five main sections.\n\nThe four official partnership types remain:\n\n- VTC Partnership.\n- Convoy Control Partnership.\n- Radio Partnership.\n- Media & Content Partnership.\n\n## Partnership Approach\n\nWe focus on long-term, respectful and meaningful cooperation rather than simply collecting partner organisations.\n\nPartnerships are based on:\n\n- Trust.\n- Mutual respect.\n- Reliability.\n- Professional communication.\n- Mutual support.\n- Individual cooperation opportunities.\n\nThere are no fixed minimum member numbers, team sizes, follower counts or audience requirements.\n\nPartnership cooperation is agreed individually.\n\nPartners are not required to attend every Kings Logistics event or provide every possible service.\n\n## Partnership Applications",
+    "source": "manual-major-update-2026-12-18-17-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "16 — Partnership Program",
+    "text": "The partnership application process has been simplified.\n\nA single Partnership Request ticket is now available for all partnership types.\n\nAdditional materials, branding information and other details can be requested during the review process.\n\nOfficial partnership decisions remain the responsibility of the Founder & CEO.",
+    "source": "manual-major-update-2026-12-18-17-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "17 — Internal Blacklist Documentation",
+    "text": "Internal blacklist documentation has been reorganised.\n\nThe updated structure distinguishes between individual cases, organisation-related cases and particularly important or sensitive cases.\n\nDocumentation guidelines and case templates have been standardised to improve consistency.\n\nThe purpose of these changes is to ensure that relevant decisions remain understandable, factual and properly documented.\n\nBlacklist decisions must not be based on personal preferences, personal conflicts or unnecessary drama.\n\nThe moderation approach has also been clarified: Kings Logistics follows a zero-tolerance approach to serious rule violations, applied consistently and without personal exceptions. This does not mean that people are removed or banned without a legitimate reason. Relevant violations must be assessed individually, supported by appropriate documentation and handled according to the applicable rules.",
+    "source": "manual-major-update-2026-12-18-18-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "17 — Internal Blacklist Documentation",
+    "text": "No member should receive a punishment simply because someone dislikes them or has a personal disagreement with them.\n\nConfidential cases, supporting evidence and individual decisions remain accessible only to authorised people.\n\nInternal blacklist information is not intended for public discussion or distribution.",
+    "source": "manual-major-update-2026-12-18-18-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "18 — Public Community Information",
+    "text": "Public information across the Discord server has been reviewed and updated.\n\nThis includes:\n\n- About Us.\n- Join Kings.\n- Meet the Staff.\n- Partnership information.\n- Event participation requirements.\n- Ticket Center.\n- Role Requests.\n- Official Streamer information.\n- Supporter Benefits.\n- Supporter Wall.\n\nPublic information has been simplified to reduce unnecessary repetition.\n\nWhere detailed information is already available in another area, shorter explanations and appropriate navigation links are used instead.",
+    "source": "manual-major-update-2026-12-18-19-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "19 — About Us",
+    "text": "The About Us area has been completely renewed.\n\nIt now focuses on the most important aspects of Kings Logistics:\n\n- Our international ETS2 and ATS community.\n- Our values.\n- Friendship and teamwork.\n- Respectful communication.\n- Relaxed virtual trucking.\n- Community events and activities.\n- Opportunities to contribute and grow.\n- Our Real Life First principle.\n\nUnnecessary internal organisational information and frequently changing details have been reduced.\n\nThe new presentation focuses on who we are and what Kings Logistics represents.",
+    "source": "manual-major-update-2026-12-18-20-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "20 — Join Kings",
+    "text": "The Join Kings area has been simplified into two main sections:\n\n- Become a Kings Driver.\n- Staff & Community Opportunities.\n\nThe updated area provides:\n\n- Clear Driver requirements.\n- Updated Driver application information.\n- Information about internal Staff opportunities.\n- Information about external community opportunities.\n- Direct access to the relevant application areas.\n\nDetailed position-specific requirements remain within Staff Information and the relevant guides.\n\nMembers are not required to join the Staff Team to be valued members of Kings Logistics.",
+    "source": "manual-major-update-2026-12-18-21-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "21 — Meet the Staff",
+    "text": "The public Staff overview has been simplified.\n\nThe updated overview focuses exclusively on currently assigned Staff members and their actual positions.\n\nLeadership, Management, High Staff and Staff are presented separately.\n\nThe overview no longer includes unnecessarily long descriptions of every hierarchy level or lists of vacant positions.\n\nCountry and language information helps members understand the international nature of our team.\n\nThe overview uses the actual assigned positions rather than displaying speculative future appointments. It is also designed to remain useful independently of any one multiplayer platform.\n\nThe overview will continue to be updated when Staff positions change, including the ongoing confirmation and alignment of appointments across Kings Logistics' platforms.",
+    "source": "manual-major-update-2026-12-18-22-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "22 — Public Media Area",
+    "text": "The public Media Area has been reviewed and simplified.\n\nThe existing channels provide space for:\n\n- Official Kings Logistics events and convoys.\n- Photo of the Month highlights.\n- External convoy media.\n- General ETS2 and ATS screenshots.\n- Videos and clips.\n- Gaming and other community media.\n- Special event memories.\n\nUnnecessary general information has been reduced.\n\nOfficial Kings event media is organised around individual event forum posts to avoid duplicate collections.\n\nShort channel descriptions and posting guidelines provide the necessary information directly within the relevant areas.\n\nAll shared content must be respectful, appropriate and permitted to be shared.",
+    "source": "manual-major-update-2026-12-18-23-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "23 — Official Streamer Program",
+    "text": "The Official Streamer Program has been updated.\n\nOfficial Streamers are Kings Logistics Drivers who represent the community through livestreams, videos and suitable public content.\n\n## Updated Requirements\n\n- Minimum age of 14.\n- Active Kings Logistics Driver membership.\n- Kings Logistics must be the Streamer's only VTC.\n- An active channel on Twitch, YouTube or Kick.\n- At least ten followers or subscribers on one of these platforms.\n- Respectful and appropriate content.\n- Positive representation of Kings Logistics.\n- Compliance with applicable platform rules.\n\nOfficial Streamers do not need to be Staff members.\n\nThere are no mandatory streaming schedules or minimum streaming hours.\n\nThere is no additional Official Streamer trial period. The programme is separate from internal Staff progression and media Staff recruitment.\n\nApplications require Founder & CEO approval.\n\n## Streamer Benefits and Information",
+    "source": "manual-major-update-2026-12-18-24-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "23 — Official Streamer Program",
+    "text": "The Official Streamer area provides:\n\n- Official Streamer recognition.\n- A public overview of our Streamers.\n- Opportunities to share content.\n- A private Streamer Chat.\n- Access to available Streamer Assets.\n- Opportunities to cover Kings events and activities.\n\nThe previous individual Streamer introductions have been combined into a more accessible overview.\n\nOfficial Streamer status does not provide Staff permissions or moderation authority.",
+    "source": "manual-major-update-2026-12-18-24-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "24 — External Community Opportunities",
+    "text": "External opportunities remain available for people who want to support Kings Logistics without becoming an internal Staff member.\n\n## External Media\n\nExternal Media contributors can support Kings Logistics through photography, videos and suitable community content.\n\n## External Event\n\nExternal Event contributors can assist with approved invitation outreach.\n\nThis may include:\n\n- Sending officially approved invitations.\n- Checking existing invitation records.\n- Recording contacted organisations.\n- Forwarding relevant replies to the internal Events Team.\n\nExternal Event contributors do not independently decide event participation, event planning or slot arrangements.\n\nThese external positions do not require Kings Driver membership and do not provide internal Staff authority.\n\nOfficial Streamer is now clearly separated from external opportunities and requires Kings Driver membership.",
+    "source": "manual-major-update-2026-12-18-25-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "25 — Supporter Benefits",
+    "text": "The Discord Server Supporter Benefits have been simplified.\n\nActive Server Boosters receive recognition and access to selected Discord-related benefits, including:\n\n- Server Booster role.\n- Supporter Lounge.\n- Supporter Suggestions.\n- Supporter Wall recognition.\n- Automatic supporter thank-you messages.\n- Opportunities to suggest Discord improvements, emojis and Soundboard additions.\n\nSupporting Kings Logistics remains completely voluntary.\n\nSupport does not provide:\n\n- Staff authority.\n- Moderation permissions.\n- Rule exemptions.\n- Preferential treatment.\n- Operational or decision-making advantages.\n\nEvery community member remains equally welcome regardless of whether they provide additional support.",
+    "source": "manual-major-update-2026-12-18-26-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "26 — Supporter Wall",
+    "text": "The Supporter Wall has been simplified into a single overview.\n\nCurrently active Discord Server Supporters can be recognised within this area.\n\nPublic recognition remains optional.\n\nThe Supporter Wall also provides a short overview of planned future support opportunities.\n\nThese include:\n\n- Kings Circle Memberships.\n- Kings Merch.\n- Kings Wear.\n- Kings Collectibles.\n- Kings Plushie.\n- Kings Digital Pack.\n\nThese additional support options are not yet available.\n\nFurther information will be announced individually once the relevant products or services are officially introduced.",
+    "source": "manual-major-update-2026-12-18-27-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "27 — TruckersMP VTC Update",
+    "text": "The official Kings Logistics TruckersMP VTC page is being aligned with our updated community and organisation. Updates already made or prepared for the page include the following, with remaining Staff assignments and platform-specific changes to be finalised where necessary:\n\n- Updated VTC information.\n- Updated recruitment requirements.\n- Updated application instructions.\n- Updated community rules information.\n- Revised Staff role structure.\n- Updated position names.\n- More consistent role colours.\n- Updated Staff assignments.\n- Reduction of unnecessary or outdated roles.\n- Improved consistency between Discord and TruckersMP information.\n\nThe existing visual presentation, images and banners are intended to be largely retained.\n\nOur goal was to improve the information without unnecessarily redesigning an already established appearance.",
+    "source": "manual-major-update-2026-12-18-28-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "28 — Consistency and Design Direction (1/2)",
+    "text": "Throughout this update, we have focused on maintaining a consistent Kings Logistics identity.\n\nInformation areas have been reviewed to reduce excessive text, unnecessary emojis and duplicated sections.\n\nWhere appropriate, information has been combined into fewer embeds.\n\nExamples include:\n\n- Staff Handbook reduced to three main embeds.\n- Partnership Program reduced to five main embeds.\n- Join Kings reduced to two main embeds.\n- Meet the Staff combined into one overview.\n- Official Streamers combined into one overview.\n- Supporter Wall combined into one overview.\n- Simplified ticket panels and welcome messages.\n- Simplified Role Requests information.\n\nLink buttons are used where they provide meaningful navigation.\n\n## Role Icons, Banners and General Assets",
+    "source": "manual-major-update-2026-12-18-29-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "28 — Consistency and Design Direction (1/2)",
+    "text": "The design direction for the remaining visual assets has also been reviewed. The established Kings Logistics branding will be retained and improved rather than replaced with an entirely new visual identity.\n\nRole icons follow a clean, flat design using Kings Blue (#182DFF), strong white contrast and transparent backgrounds. The design system is intended to make individual positions recognisable while keeping the overall icon collection consistent.",
+    "source": "manual-major-update-2026-12-18-29-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "28 — Consistency and Design Direction (2/2)",
+    "text": "The updated ticket banners and their consistent visual direction are part of this restructuring. Additional department banners, Staff assets, role icons and community materials will continue separately without delaying the operation and development of Kings Logistics.",
+    "source": "manual-major-update-2026-12-18-29-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "29 — Future Staff Recruitment",
+    "text": "With the updated organisation in place, our attention will return to building and developing our Staff Team.\n\nRecruitment will focus on positions that are genuinely needed.\n\nThe existing Staff Team will be informed about the new organisation, position changes, responsibilities and the next steps before remaining vacancies are advertised. Suitable internal appointments and progression opportunities will be considered before unnecessarily recruiting external leadership personnel.\n\nCurrent recruitment priorities include strengthening:\n\n- Human Resources.\n- Event Planning.\n- Event Coordination.\n- Media.\n- Development and specialist support where needed.\n\nAdditional leadership positions will be filled according to experience, suitability and actual departmental needs.\n\nWe do not intend to fill every available position simply because it exists.",
+    "source": "manual-major-update-2026-12-18-30-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "29 — Future Staff Recruitment",
+    "text": "Our focus remains on building reliable teams that work together and contribute to the community.\n\nOfficial recruitment announcements will provide information about available positions.",
+    "source": "manual-major-update-2026-12-18-30-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "30 — Upcoming Improvements and Future Projects (1/3)",
+    "text": "This update establishes the foundation for the next stage of Kings Logistics.\n\nIt does not mean that every planned project has already been completed.\n\nThe manual organisational changes, information updates, handbook revisions, role and permission structure, and ticket procedures described above are distinct from the remaining technical implementations and launches. Individual Staff appointments, platform synchronisation and remaining announcements will continue to be finalised as needed.\n\nFurther work will continue gradually.\n\n## Design and Assets\n\n- Updated department banners.\n- Updated general Staff assets.\n- Consistent ticket panel banners.\n- Consistent open-ticket banners.\n- Remaining Discord role icons.\n- Recruitment and promotional materials.\n- Additional media and community assets.\n\n## Technical Improvements",
+    "source": "manual-major-update-2026-12-18-31-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "30 — Upcoming Improvements and Future Projects (1/3)",
+    "text": "- Continued development of the Kings Logistics System Bot.\n- Improvements to Staff and HR systems.\n- Improvements to event systems.\n- Improvements to Driver-related systems.\n- Additional useful automation.\n- Better integration between existing services.\n- Continued review of event availability, invitation handling, monthly planning and event calendar information.\n- Continued review of internal Staff and Driver administration to reduce repetitive work.\n\nThese technical improvements are not all available in their final form and will be introduced as and when they are ready.\n\n## Long-Term Projects",
+    "source": "manual-major-update-2026-12-18-31-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "30 — Upcoming Improvements and Future Projects (2/3)",
+    "text": "Future Kings Logistics and ecosystem projects include:\n\n- Kings Logistics Website.\n- Private Driver Hub.\n- Kings Points.\n- Driver progression and achievements.\n- Partner Hub.\n- Kings Circle.\n- Kings Shop and official products.\n- Public Kings Hub.\n- RealmMP as a separate future multiplayer project.\n\nThese projects will be developed in stages, in line with our established priorities:\n\n1. Stabilise Kings Logistics, its Staff Team, Drivers and community operations.\n2. Develop the public Kings Logistics Website, initially focused on information and community resources.\n3. Develop the private Driver Hub for Kings Logistics Drivers, with Kings Points and Driver-related features introduced as part of this work.\n4. Develop the public Kings Hub as a separate public-facing service at a later stage.\n5. Introduce the Kings Shop and additional supporter options when the relevant website and services are ready.",
+    "source": "manual-major-update-2026-12-18-31-2-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "30 — Upcoming Improvements and Future Projects (2/3)",
+    "text": "6. Continue the separate RealmMP project at a later stage.\n\nThe Partner Hub, Kings Circle and other supporting services will be integrated at appropriate stages.\n\nKings Points is intended to combine Driver progression, ranks, milestones, achievements and potential rewards into one coherent system. The complete technical implementation is planned for the future Website and Driver Hub rather than being presented as an already available Discord feature.",
+    "source": "manual-major-update-2026-12-18-31-2-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "30 — Upcoming Improvements and Future Projects (3/3)",
+    "text": "Detailed features, availability and launch dates will be announced when the respective projects are ready.\n\nWe do not want to make promises about features that have not yet been implemented.",
+    "source": "manual-major-update-2026-12-18-31-3-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "31 — Our Principles Moving Forward",
+    "text": "Despite the many changes, the identity of Kings Logistics remains the same.\n\nWe want Kings Logistics to be a place where people from around the world can enjoy virtual trucking, meet others and build genuine friendships.\n\nOur community should be:\n\n- Simple to understand.\n- Clearly organised.\n- Welcoming.\n- Respectful.\n- Fair.\n- Professional.\n- Enjoyable.\n- Open to new ideas.\n\nWe encourage initiative, teamwork and honest communication.\n\nWe want our Staff members to work independently within their responsibilities without unnecessary pressure.\n\nWe want our Drivers to enjoy the community without feeling that Kings Logistics has become another job.\n\nWe want our partnerships to be meaningful, reliable and mutually beneficial.\n\nWe want to focus on quality rather than unnecessary numbers, structures or requirements.\n\nReal Life First will remain a fundamental principle of Kings Logistics.",
+    "source": "manual-major-update-2026-12-18-32-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "Final Message",
+    "text": "This update represents an important new chapter for Kings Logistics.\n\nThe organisational foundation has been established, our Discord server has been significantly improved, and many existing procedures have been simplified. The remaining appointments, asset work, platform updates and technical projects will be completed in stages rather than holding back the entire community restart.\n\nOur focus now returns to our community, our Drivers, our teams, our events and the continued development of Kings Logistics.\n\nThere will always be opportunities for improvement. However, we want to move forward gradually rather than permanently restructure everything.\n\nThank you to everyone who has supported Kings Logistics throughout this process.\n\nThank you to our Drivers, Staff, Leadership, partners, Streamers, supporters and community members for your patience, trust and continued involvement.",
+    "source": "manual-major-update-2026-12-18-33-1-1",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  },
+  {
+    "category": "Final Message",
+    "text": "Together, we can continue building a community that connects people from different countries, cultures and backgrounds.\n\n**Different People. One Vision. One World. One Family.**\n\n**Real Life First.**\n\n**Kings Logistics**\n\n*Connecting the world, creating friendships.*",
+    "source": "manual-major-update-2026-12-18-33-1-2",
+    "addedAt": "2026-12-18T18:29:05.530Z"
+  }
+]
