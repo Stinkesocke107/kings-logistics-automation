@@ -174,36 +174,28 @@
         "maxAgeMinutes": 45
       },
       "firstAlertedAt": "2026-12-18T18:52:09.817Z"
-    }
-  },
-  "pending": {
-    "workflow-failed:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-18T18:52:09.817Z",
-      "lastSeenAt": "2026-12-18T18:52:09.817Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure."
     },
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-18T18:52:09.817Z",
-      "lastSeenAt": "2026-12-18T18:52:09.817Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+    "workflow-failed:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure.",
+      "details": {
+        "runId": 50374103908,
+        "completedAt": "2026-12-18T19:42:17Z"
+      },
+      "firstAlertedAt": "2026-12-18T19:42:38.894Z"
     },
     "workflow-overdue:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-18T18:52:09.817Z",
-      "lastSeenAt": "2026-12-18T18:52:09.817Z",
+      "severity": "warning",
       "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-18T18:52:09.817Z",
-      "lastSeenAt": "2026-12-18T18:52:09.817Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Driver Registration Onboarding has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 2160
+      },
+      "firstAlertedAt": "2026-12-18T19:42:38.894Z"
     }
-  }
+  },
+  "pending": {}
 }
