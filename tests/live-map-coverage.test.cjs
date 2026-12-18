@@ -12,7 +12,7 @@ const delivery=(patch={})=>({version:1,mode:'fallback-delivered',source:'officia
   checkedAt:at(0),allDisplaysVerified:true,livePlayerCountsAvailable:false,
   displaysVerified:['Live Tracker','Advanced Statistics','Central Overview'],mapCoverage:evidence(),...patch});
 const read=s=>JSON.parse(s.files.get('output/live-map-coverage.json'));
-test('one population mismatch retries the entire scan with freshly observed counts, never combines partial scans',async()=>{
+test('an immediate exact official recheck can verify the same map response without another full scan',async()=>{
   const s=sandbox('tracker.js');
   s.run(`
     var calls=0,queries=[];
@@ -22,10 +22,10 @@ test('one population mismatch retries the entire scan with freshly observed coun
     getOptionalCities=async()=>[];
   `);
   const result=await s.run('getKingsOnline()');
-  assert.equal(s.run('calls'),2);
-  assert.equal(s.run('JSON.stringify(queries)'),'[1,2,1,2]');
+  assert.equal(s.run('calls'),3); // initial, population recheck, final directory
+  assert.equal(s.run('JSON.stringify(queries)'),'[1,2]');
   assert.equal(result.length,1);
-  assert.equal(result[0].tmpId,3);
+  assert.equal(result[0].tmpId,1);
   assert.equal(read(s).reason,'all-servers-verified');
   assert.equal(read(s).serversChecked,2);
   assert.doesNotMatch(JSON.stringify(read(s)),/PRIVATE_FIXTURE/);
@@ -34,8 +34,9 @@ test('repeated population mismatch remains incomplete after only one retry and n
   const s=sandbox('tracker.js');
   s.run(`var calls=0;getServers=async()=>{calls++;return [{name:'A',game:'ATS',mapId:1,reportedPlayers:2}];};getPlayers=async()=>[];`);
   await assert.rejects(s.run('getKingsOnline()'),/Only 0\/1/);
-  assert.equal(s.run('calls'),2);
+  assert.equal(s.run('calls'),4); // two independent initial/recheck pairs
   assert.equal(read(s).reason,'population-mismatch');
+  assert.deepEqual(read(s).population,{officialBefore:2,mapCount:0,officialAfter:2});
   assert.equal(read(s).serversExpected,1);
 });
 test('identity ambiguity and provider failure are distinguished and are NOT retried as population mismatch',async()=>{
@@ -110,4 +111,64 @@ test('failed producer, missing/stale proof or failed display do not suppress a g
     health({data:{...base.data,liveDelivery:delivery({allDisplaysVerified:false})}}),
     health({data:{...base.data,liveDelivery:delivery({mapCoverage:evidence({reason:'provider-http'})})}})
   ])assert.equal(planRepairs(h,emptyState(),now).plans.length,1);
+});
+
+test('if both directory observations disagree, retry from scratch and do not mix first partial scan identities',async()=>{
+  const s=sandbox('tracker.js');
+  s.run(`
+    var calls=0,queries=[];
+    getServers=async()=>{calls++;return [{name:'A',game:'ATS',mapId:1,reportedPlayers:1},{name:'B',game:'ETS2',mapId:2,reportedPlayers:calls<=2?2:1}];};
+    getPlayers=async(server)=>{queries.push(server.mapId);return server.mapId===1?
+      [{MpId:calls<=2?1:3,VtcId:64284,Name:'PRIVATE_FIXTURE'}]:[{MpId:2,VtcId:0,Name:'Other'}];};
+    getOptionalCities=async()=>[];
+  `);
+  const result=await s.run('getKingsOnline()');
+  assert.equal(s.run('calls'),4);
+  assert.equal(s.run('JSON.stringify(queries)'),'[1,2,1,2]');
+  assert.equal(result.length,1);
+  assert.equal(result[0].tmpId,3);
+  assert.equal(read(s).reason,'all-servers-verified');
+});
+
+test('same-sized but changed active-server directory cannot rescue a count mismatch',async()=>{
+  const s=sandbox('tracker.js');
+  s.run(`
+    var calls=0;
+    getServers=async()=>{calls++;return [{name:'A',game:'ATS',mapId:calls%2?1:2,reportedPlayers:calls%2?2:1}];};
+    getPlayers=async()=>[{MpId:1,VtcId:64284,Name:'PRIVATE'}];
+  `);
+  await assert.rejects(s.run('getKingsOnline()'));
+  assert.equal(s.run('calls'),4);
+  assert.equal(read(s).reason,'directory-changed');
+  assert.equal(read(s).serversChecked,0);
+});
+
+test('an initially empty server that becomes occupied is never silently counted as zero',async()=>{
+  const s=sandbox('tracker.js');
+  s.run(`
+    var calls=0,queries=0;
+    getServers=async()=>{calls++;return [{name:'A',game:'ETS2',mapId:1,reportedPlayers:calls%2?0:1}];};
+    getPlayers=async()=>{queries++;return [];};
+  `);
+  await assert.rejects(s.run('getKingsOnline()'));
+  assert.equal(s.run('calls'),4);
+  assert.equal(s.run('queries'),0);
+  assert.equal(read(s).reason,'directory-changed');
+});
+
+test('only bounded aggregate count discrepancy persists, not provider payloads or unverified matching data',()=>{
+  const value=safeCoverage(evidence({population:{officialBefore:58,mapCount:0,officialAfter:59,private:'SECRET'}}),now);
+  assert.deepEqual(value.population,{officialBefore:58,mapCount:0,officialAfter:59});
+  assert.doesNotMatch(JSON.stringify(value),/SECRET/);
+  for(const p of [
+    {officialBefore:5,mapCount:6,officialAfter:6},
+    {officialBefore:-1,mapCount:0,officialAfter:1},
+    {officialBefore:1,mapCount:100001,officialAfter:2},
+    {officialBefore:1,mapCount:'0',officialAfter:1}
+  ])assert.equal(safeCoverage(evidence({population:p}),now).population,undefined);
+});
+
+test('directory change is a genuine critical fallback signal, even without map-population counts',()=>{
+  const coverage=fallbackCoverage(delivery({mapCoverage:evidence({reason:'directory-changed',serversChecked:0,serversExpected:0})}),now);
+  assert.equal(coverage.reason,'directory-changed');
 });

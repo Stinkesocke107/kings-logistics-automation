@@ -74,7 +74,8 @@ test('Official server list preserves missing counts as unknown, zero as zero', a
 test('Map failure retains aggregate snapshot; unknown maps never count as zero',()=>{
   const src=fs.readFileSync(require('node:path').join(__dirname,'../tracker.js'),'utf8');
   assert.match(src,/throw new Error\(\s*'Only ' \+ successfulServerChecks/);
-  assert.match(src,/server\.reportedPlayers === 0/);
+  assert.match(src,/if\(before===0\)/);
+  assert.match(src,/const before=knownPopulation\(observation\(server\)\?\.reportedPlayers\)/);
   assert.match(src,/Number\.isSafeInteger\(server\.players\)/);
   assert.match(src,/Only after the Discord update succeeds do we save/);
 });

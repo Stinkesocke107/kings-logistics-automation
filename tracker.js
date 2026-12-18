@@ -151,13 +151,14 @@ async function getMemberCount() {
 // TRUCKERSMP SERVERS
 // ======================================================
 
-async function getServers() {
+async function getServers({recheck=false}={}) {
   const data = await resilientFetchJson(
     SERVERS_URL,
     {
       label: 'truckersmp-servers',
-      retries: 3,
-      timeoutMs: 15000,
+      retries: recheck ? 0 : 3,
+      timeoutMs: recheck ? 8000 : 15000,
+      fetchOptions: {headers:{Accept:'application/json','Cache-Control':'no-cache'}},
       validateJson: (payload) =>
         Boolean(payload && (payload.error===false||payload.error==='false') && Array.isArray(payload.response))
     }
@@ -216,6 +217,7 @@ async function getPlayers(server, options = {}) {
       // The full-area map query may exceed the former 7s first-server
       // timeout. Keep bounded limits and fail closed if coverage is incomplete.
       timeoutMs: options.probe ? 16000 : 15000,
+      fetchOptions: {headers:{Accept:'application/json','Cache-Control':'no-cache'}},
       validateJson: (payload) =>
         Boolean(payload && payload.Success===true && Array.isArray(payload.Data))
     }
@@ -348,11 +350,28 @@ function getNearestCity(
 // FIND ONLINE KINGS MEMBERS
 // ======================================================
 
+// The public server directory and map are separate moving observations.
+const MAX_DIRECTORY_AGE_MS=30000;
+const MAX_SCAN_AGE_MS=180000;
+const MAX_DIRECTORY_REFRESHES=20;
+function sameServerDirectory(left,right){
+  if(!Array.isArray(left)||!Array.isArray(right)||left.length!==right.length)return false;
+  const signature=servers=>servers.map(s=>JSON.stringify([s.mapId,s.game,s.name,s.isEvent===true])).sort();
+  return JSON.stringify(signature(left))===JSON.stringify(signature(right));
+}
+function knownPopulation(value){
+  return Number.isSafeInteger(value)&&value>=0?value:null;
+}
+function coverageError(reason,population=null){
+  return Object.assign(Error('Live map coverage cannot be verified.'),{coverageReason:reason,population});
+}
+
 async function scanKingsOnline() {
   // The player map is the critical dependency. Do NOT spend API calls and
   // time on optional city labels until every official server was verified.
   // This prevents the city API's own outages from delaying recovery checks.
 
+  const scanStartedAt=Date.now();
   let servers;
   try{servers=await getServers();}
   catch(error){writeCoverage('directory-unverified');throw error;}
@@ -369,7 +388,23 @@ async function scanKingsOnline() {
   }
 
   const kingsOnline = [];
-
+  let directory={servers,observedAt:Date.now()};
+  let refreshes=0;
+  const skippedEmpty=new Set();
+  async function refreshDirectory(){
+    if(++refreshes>MAX_DIRECTORY_REFRESHES||Date.now()-scanStartedAt>MAX_SCAN_AGE_MS)
+      throw coverageError('directory-unverified');
+    let fresh;
+    try{fresh=await getServers({recheck:true});}
+    catch{throw coverageError('directory-unverified');}
+    if(!sameServerDirectory(servers,fresh))throw coverageError('directory-changed');
+    if(Date.now()-scanStartedAt>MAX_SCAN_AGE_MS)throw coverageError('directory-unverified');
+    directory={servers:fresh,observedAt:Date.now()};
+    return directory;
+  }
+  function observation(server){
+    return directory.servers.find(item=>item.mapId===server.mapId);
+  }
   let successfulServerChecks =
     0;
   const allPlayerIds=new Set();
@@ -382,29 +417,31 @@ async function scanKingsOnline() {
       `Checking ${server.game} - ${server.name}...`
     );
 
-    // The OFFICIAL TruckersMP server directory explicitly reports zero
-    // current players: there cannot be any Kings players to locate there.
-    // This avoids expensive full-world map requests for empty servers.
-    // Any missing/non-integer count must still be queried, never guessed.
-    if (server.reportedPlayers === 0) {
-      successfulServerChecks++;
-      console.log('Skipped confirmed empty TruckersMP server.');
-      continue;
-    }
-
     try {
-      const players =
-        await getPlayers(
-          server,
-          { probe: serverIndex === 0 }
-        );
+      // Refresh an aging directory instead of comparing against old counts.
+      if(Date.now()-directory.observedAt>MAX_DIRECTORY_AGE_MS)await refreshDirectory();
+      const before=knownPopulation(observation(server)?.reportedPlayers);
+      if(before===0){
+        skippedEmpty.add(server.mapId);
+        successfulServerChecks++;
+        console.log('Skipped confirmed empty TruckersMP server.');
+        continue;
+      }
 
-      // A successful HTTP response alone is not proof of complete coverage.
-      // Compare against the official server population; changing populations
-      // can require retry on a subsequent cycle instead of claiming false zero.
-      if(!Array.isArray(players)||!Number.isSafeInteger(server.reportedPlayers)||
-         server.reportedPlayers<0||players.length!==server.reportedPlayers)
-        throw Object.assign(Error('Player map population does not match the official server observation.'),{coverageReason:'population-mismatch'});
+      const players=await getPlayers(server,{probe:serverIndex===0});
+      const mapCount=Array.isArray(players)?players.length:null;
+      // Preserve exact equality. If the observations differ (or the
+      // directory has aged), obtain ONE fresh directory observation right
+      // after the map reply. It must describe the same server set and match
+      // the ENTIRE received map population exactly. No tolerance, no mixing.
+      if(mapCount===null)throw coverageError('provider-response-unverified');
+      if(before===null||mapCount!==before||Date.now()-directory.observedAt>MAX_DIRECTORY_AGE_MS){
+        await refreshDirectory();
+        const after=knownPopulation(observation(server)?.reportedPlayers);
+        if(after===null||mapCount!==after)
+          throw coverageError('population-mismatch',{officialBefore:before,mapCount,officialAfter:after});
+        console.log('Player-map population matched an immediate fresh official observation.');
+      }
       for(const player of players){
         const id=Number(player?.MpId),vtc=Number(player?.VtcId);
         if(!Number.isSafeInteger(id)||id<=0||allPlayerIds.has(id)||
@@ -447,14 +484,21 @@ async function scanKingsOnline() {
       // A single failed server makes the global online measurement
       // incomplete. Stop immediately rather than probing the others and
       // repeatedly hammering an unavailable map provider.
-      const reason = ['population-mismatch','identity-unverified'].includes(error?.coverageReason)
+      const reason = ['population-mismatch','identity-unverified','directory-unverified','directory-changed','provider-response-unverified'].includes(error?.coverageReason)
         ? error.coverageReason
         : error?.name === 'AbortError' || error?.name === 'TimeoutError'
           ? 'provider-timeout'
           : error?.code === 'CIRCUIT_OPEN' ? 'provider-circuit-open'
           : error?.code === 'API_INVALID_RESPONSE' ? 'provider-response-unverified'
           : Number.isInteger(error?.status) ? 'provider-http' : 'provider-request-failed';
-      writeCoverage(reason,successfulServerChecks,servers.length);
+      if(reason==='directory-unverified'||reason==='directory-changed')writeCoverage(reason);
+      else writeCoverage(reason,successfulServerChecks,servers.length,error?.population);
+      if(reason==='population-mismatch'&&error?.population){
+        const p=error.population;
+        const count=value=>knownPopulation(value)===null?'unknown':String(value);
+        console.log('Map population evidence (aggregate): official before='+count(p.officialBefore)+
+          ', map='+count(p.mapCount)+', official after='+count(p.officialAfter)+'.');
+      }
       // Fixed reason codes distinguish data validation from transport errors.
       // No player identity, payload, location or raw exception is logged.
       console.error('Kings map coverage incomplete ('+server.game+
@@ -474,6 +518,18 @@ async function scanKingsOnline() {
       'Only ' + successfulServerChecks + '/' + servers.length +
       ' live TruckersMP server checks succeeded. Keeping the last known good tracker state instead of publishing incomplete online statistics.'
     );
+  }
+
+  // A new/removed server or a formerly empty server becoming occupied
+  // would invalidate full coverage. Recheck the topology before publication.
+  try{
+    await refreshDirectory();
+    if([...skippedEmpty].some(id=>knownPopulation(directory.servers.find(s=>s.mapId===id)?.reportedPlayers)!==0))
+      throw coverageError('directory-changed');
+  }catch(error){
+    const reason=error?.coverageReason==='directory-changed'?'directory-changed':'directory-unverified';
+    writeCoverage(reason);
+    throw coverageError(reason);
   }
 
   /*
@@ -515,15 +571,15 @@ async function scanKingsOnline() {
   return safePlayers;
 }
 
-// A count can change between the official directory and player-map request.
-// Refresh the entire scan ONCE on that specific mismatch. Both attempts
+// A count or active-server set can change during independent observations.
+// Refresh the entire scan ONCE on those specific mismatches. Both attempts
 // independently require exact counts and globally unique identities. Never
 // merge two partial scans or retry a transport/identity failure.
 async function getKingsOnline(){
   writeCoverage('scan-started');
   try{return await scanKingsOnline();}
   catch(error){
-    if(error?.coverageReason!=='population-mismatch')throw error;
+    if(!['population-mismatch','directory-changed'].includes(error?.coverageReason))throw error;
     console.log('Rechecking complete map with a fresh official server directory (one bounded retry).');
     writeCoverage('scan-started');
     return await scanKingsOnline();
