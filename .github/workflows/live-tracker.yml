@@ -15,6 +15,7 @@ on:
       - 'driver-identity-register.js'
       - 'live-outage-notice.js'
       - 'live-map-auto-probe.js'
+      - 'live-map-coverage.js'
       - 'live-systems-delivery.js'
       - 'truckersmp-official-live.js'
       - 'statistics.js'

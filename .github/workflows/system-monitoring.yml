@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'system-monitoring.js'
+      - 'live-map-coverage.js'
       - 'system-health-readiness.js'
       - 'workflow-recovery.js'
       - 'system-alerts.js'

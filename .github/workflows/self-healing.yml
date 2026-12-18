@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'self-healing.js'
+      - 'live-map-coverage.js'
       - 'self-healing-verifier.js'
       - 'self-healing-state-guard.js'
       - 'discord-permission-audit.js'

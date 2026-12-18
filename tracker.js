@@ -1,5 +1,6 @@
 require('./kings-branding').installDiscordBranding();
 const { resilientFetchJson } = require('./api-resilience');
+const {writeCoverage}=require('./live-map-coverage');
 const { loadTrackerTruckersMpIdentityIndex, markLinkedTruckersMpPlayers } = require('./tracker-driver-identity');
 const fs = require("fs");
 const path = require("path");
@@ -347,13 +348,14 @@ function getNearestCity(
 // FIND ONLINE KINGS MEMBERS
 // ======================================================
 
-async function getKingsOnline() {
+async function scanKingsOnline() {
   // The player map is the critical dependency. Do NOT spend API calls and
   // time on optional city labels until every official server was verified.
   // This prevents the city API's own outages from delaying recovery checks.
 
-  const servers =
-    await getServers();
+  let servers;
+  try{servers=await getServers();}
+  catch(error){writeCoverage('directory-unverified');throw error;}
 
   console.log("");
 
@@ -362,6 +364,7 @@ async function getKingsOnline() {
   );
 
   if (!servers.length) {
+    writeCoverage('directory-unverified');
     throw new Error("No usable online TruckersMP servers; keeping the last known good tracker state.");
   }
 
@@ -401,13 +404,13 @@ async function getKingsOnline() {
       // can require retry on a subsequent cycle instead of claiming false zero.
       if(!Array.isArray(players)||!Number.isSafeInteger(server.reportedPlayers)||
          server.reportedPlayers<0||players.length!==server.reportedPlayers)
-        throw Error('Player map population does not match the official server observation.');
+        throw Object.assign(Error('Player map population does not match the official server observation.'),{coverageReason:'population-mismatch'});
       for(const player of players){
         const id=Number(player?.MpId),vtc=Number(player?.VtcId);
         if(!Number.isSafeInteger(id)||id<=0||allPlayerIds.has(id)||
            player.VtcId===null||player.VtcId===undefined||!Number.isSafeInteger(vtc)||vtc<0||
            typeof player.Name!=='string'||!player.Name.trim())
-          throw Error('Player map contains ambiguous or duplicated identities.');
+          throw Object.assign(Error('Player map contains ambiguous or duplicated identities.'),{coverageReason:'identity-unverified'});
         allPlayerIds.add(id);
       }
       successfulServerChecks++;
@@ -444,18 +447,22 @@ async function getKingsOnline() {
       // A single failed server makes the global online measurement
       // incomplete. Stop immediately rather than probing the others and
       // repeatedly hammering an unavailable map provider.
-      const reason = error?.name === 'AbortError' || error?.name === 'TimeoutError'
-        ? 'provider timeout'
-        : error?.code === 'CIRCUIT_OPEN' ? 'provider circuit open'
-        : Number.isInteger(error?.status) ? 'HTTP ' + error.status
-        : 'provider request failed';
-      // Never log private records or player IDs in public workflow logs.
+      const reason = ['population-mismatch','identity-unverified'].includes(error?.coverageReason)
+        ? error.coverageReason
+        : error?.name === 'AbortError' || error?.name === 'TimeoutError'
+          ? 'provider-timeout'
+          : error?.code === 'CIRCUIT_OPEN' ? 'provider-circuit-open'
+          : error?.code === 'API_INVALID_RESPONSE' ? 'provider-response-unverified'
+          : Number.isInteger(error?.status) ? 'provider-http' : 'provider-request-failed';
+      writeCoverage(reason,successfulServerChecks,servers.length);
+      // Fixed reason codes distinguish data validation from transport errors.
+      // No player identity, payload, location or raw exception is logged.
       console.error('Kings map coverage incomplete ('+server.game+
         ' server '+server.mapId+'): '+reason);
-      throw new Error(
+      throw Object.assign(new Error(
         'Only ' + successfulServerChecks + '/' + servers.length +
         ' live TruckersMP server checks succeeded. Keeping the last known good tracker state instead of publishing incomplete online statistics.'
-      );
+      ),{coverageReason:reason});
     }
   }
 
@@ -472,6 +479,8 @@ async function getKingsOnline() {
   /*
     Prevent duplicate Drivers.
   */
+
+  writeCoverage('all-servers-verified',successfulServerChecks,servers.length);
 
   const uniquePlayers =
     new Map();
@@ -504,6 +513,21 @@ async function getKingsOnline() {
   });
   // No coordinates leave this function or enter persisted snapshots.
   return safePlayers;
+}
+
+// A count can change between the official directory and player-map request.
+// Refresh the entire scan ONCE on that specific mismatch. Both attempts
+// independently require exact counts and globally unique identities. Never
+// merge two partial scans or retry a transport/identity failure.
+async function getKingsOnline(){
+  writeCoverage('scan-started');
+  try{return await scanKingsOnline();}
+  catch(error){
+    if(error?.coverageReason!=='population-mismatch')throw error;
+    console.log('Rechecking complete map with a fresh official server directory (one bounded retry).');
+    writeCoverage('scan-started');
+    return await scanKingsOnline();
+  }
 }
 
 // ======================================================

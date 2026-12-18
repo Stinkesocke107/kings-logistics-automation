@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const {fallbackCoverage}=require('./live-map-coverage');
 
 const ROOT = __dirname;
 const DEFAULT_STATE_FILE = path.join(ROOT, 'data', 'self-healing-state.json');
@@ -272,6 +273,25 @@ function planRepairs(health, state, nowMs = Date.now()) {
       criticalIssueIds.has('api-health:truckersmp-map-live') &&
       triggerIssueIds.every((id) => id === 'stale-data:data/live-tracker-snapshot.json' ||
         id === 'stale-data:data/statistics.json');
+    // A recent, successfully delivered fallback plus an exact population
+    // or identity-validation failure proves the scheduler is running but
+    // full coverage remains unverified. Let its existing five-minute
+    // retries run; do not burn a second dispatch budget on stale snapshots.
+    // Failed/overdue producer, stale proof, and transport failures retain
+    // their previous repair behavior. This is NOT a recovered/healthy result.
+    const mapCoverage=fallbackCoverage(health?.data?.liveDelivery,nowMs);
+    const coverageBlocked=config.id==='live-tracker'&&
+      health?.data?.officialTracker?.mode==='map-independent'&&
+      health?.data?.officialTracker?.status==='verified'&&
+      health?.workflows?.some(item=>item.file==='live-tracker.yml'&&item.ok===true)&&
+      criticalIssueIds.has('live-map-coverage-unverified')&&
+      ['population-mismatch','identity-unverified'].includes(mapCoverage?.reason)&&
+      triggerIssueIds.every(id=>id==='stale-data:data/live-tracker-snapshot.json'||
+        id==='stale-data:data/statistics.json');
+    if(coverageBlocked){
+      suppressed.push({...item,suppressionReason:'map-coverage-unverified-scheduled-retry'});
+      continue;
+    }
     if (mapProviderBlocked) {
       suppressed.push({ ...item, suppressionReason: 'external-map-providers-down' });
       continue;

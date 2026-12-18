@@ -4,6 +4,7 @@ const { resilientFetchJson } = require('./api-resilience');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
 const {assessDailyUtcSchedule} = require('./scheduled-cadence-health');
 const { isOperationalWorkflowRun } = require('./workflow-run-classifier');
+const {fallbackCoverage}=require('./live-map-coverage');
 const {ageMinutes, isFreshAge} = require('./monitoring-time');
 
 const ROOT = __dirname;
@@ -434,6 +435,21 @@ function checkOfficialTrackerSource(delivery,now=Date.now()){
   }:{mode:'map-independent',status:'not-verified'};
 }
 
+function checkMapCoverage(liveDelivery,issues,now=Date.now()){
+  const mapCoverage=fallbackCoverage(liveDelivery,now);
+  if(mapCoverage){
+    // A successful HTTP exchange or verified fallback cannot certify full
+    // player coverage. Retain the old snapshot age checks and report the
+    // actual missing full-live measurement even before either expires.
+    issues.push(issue('live-map-coverage-unverified','critical','Live Tracker coverage',
+      'Full player-map coverage is unverified ('+mapCoverage.reason+
+      '; '+mapCoverage.serversChecked+'/'+mapCoverage.serversExpected+
+      ' server checks). Official fallback does not establish Kings online counts.',
+      mapCoverage));
+  }
+  return mapCoverage;
+}
+
 function checkCrossSystemIntegrity(issues) {
   const live = readJson('data/live-tracker-snapshot.json').data;
   const driver = readJson('data/driver-management-summary.json').data;
@@ -814,6 +830,7 @@ async function main() {
   const liveDelivery = liveDeliveryResult.exists && !liveDeliveryResult.error
     ? liveDeliveryResult.data : null;
   const officialTracker=checkOfficialTrackerSource(liveDelivery);
+  const mapCoverage=checkMapCoverage(liveDelivery,issues);
 
   issues.sort((a, b) => severityRank(b.severity) - severityRank(a.severity) || a.system.localeCompare(b.system));
 
@@ -861,6 +878,7 @@ async function main() {
       apiHealth,
       liveDelivery,
       officialTracker,
+      mapCoverage,
       integrity,
       convoyCompleteness,
       encryptedStates
