@@ -5,7 +5,7 @@ const fs=require('fs');
 const path=require('node:path');
 const FILE=path.join(__dirname,'output','live-map-coverage.json');
 const REASONS=new Set(['probe-started','probe-passed','probe-unavailable',
-  'scan-started','directory-unverified','population-mismatch','identity-unverified',
+  'scan-started','directory-unverified','directory-changed','population-mismatch','identity-unverified',
   'provider-timeout','provider-circuit-open','provider-http','provider-response-unverified',
   'provider-request-failed','all-servers-verified']);
 const SCAN_FAILURES=new Set(['population-mismatch','identity-unverified','provider-timeout',
@@ -20,10 +20,19 @@ function safeCoverage(value,now=Date.now()){
   if(SCAN_FAILURES.has(reason)&&(serversExpected===0||serversChecked>=serversExpected))return null;
   if(reason==='all-servers-verified'&&(serversExpected===0||serversChecked!==serversExpected))return null;
   if(!SCAN_FAILURES.has(reason)&&reason!=='all-servers-verified'&&(serversChecked!==0||serversExpected!==0))return null;
-  return {version:1,reason,checkedAt:new Date(timestamp).toISOString(),serversChecked,serversExpected};
+  const output={version:1,reason,checkedAt:new Date(timestamp).toISOString(),serversChecked,serversExpected};
+  // Counts of all public players only; no server/player identities or payload.
+  if(reason==='population-mismatch'&&value.population){
+    const {officialBefore,mapCount,officialAfter}=value.population;
+    const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000;
+    if(valid(mapCount)&&(officialBefore===null||valid(officialBefore))&&
+       (officialAfter===null||valid(officialAfter))&&mapCount!==officialAfter)
+      output.population={officialBefore,mapCount,officialAfter};
+  }
+  return output;
 }
-function writeCoverage(reason,serversChecked=0,serversExpected=0){
-  const evidence=safeCoverage({version:1,reason,checkedAt:new Date().toISOString(),serversChecked,serversExpected});
+function writeCoverage(reason,serversChecked=0,serversExpected=0,population=null){
+  const evidence=safeCoverage({version:1,reason,checkedAt:new Date().toISOString(),serversChecked,serversExpected,population});
   if(!evidence)throw Error('Invalid map coverage evidence');
   fs.mkdirSync(path.dirname(FILE),{recursive:true});
   fs.writeFileSync(FILE,JSON.stringify(evidence,null,2)+'\n','utf8');
@@ -44,7 +53,7 @@ function fallbackCoverage(delivery,now=Date.now()){
      now-deliveryAt>25*60000||deliveryAt<Date.parse(coverage.checkedAt)||
      deliveryAt-Date.parse(coverage.checkedAt)>15*60000||
      !(SCAN_FAILURES.has(coverage.reason)||coverage.reason==='probe-unavailable'||
-       coverage.reason==='directory-unverified'))return null;
+       coverage.reason==='directory-unverified'||coverage.reason==='directory-changed'))return null;
   return coverage;
 }
 module.exports={writeCoverage,readCoverage,safeCoverage,fallbackCoverage};
