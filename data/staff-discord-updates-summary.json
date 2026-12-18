@@ -1,11 +1,11 @@
 {
   "version": 1,
   "mode": "live",
-  "updatedAt": "2026-12-18T16:54:02.069Z",
-  "currentStaff": 11,
+  "updatedAt": "2026-12-18T17:38:24.149Z",
+  "currentStaff": 12,
   "truckersmpCurrentStaff": 15,
-  "crossConfirmedStaff": 5,
-  "sourceMismatches": 16,
+  "crossConfirmedStaff": 6,
+  "sourceMismatches": 15,
   "authority": "discord",
   "truckersmpCrossCheckMode": "advisory-only",
   "crossCheckSources": {
@@ -13,9 +13,9 @@
     "verifiedDriverMapping": 5,
     "uniqueExactNameMatch": 0
   },
-  "joined": 0,
+  "joined": 1,
   "promotions": 0,
-  "left": 1,
+  "left": 0,
   "published": 1,
   "duplicatesSuppressed": 0,
   "dryRunPosts": 0,
