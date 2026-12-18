@@ -2,6 +2,7 @@
 // Read-only small-area recovery canary. A successful probe permits the
 // ORIGINAL Tracker's independent full all-server scan to run; it does NOT
 // establish Kings online counts, completeness or final Discord delivery.
+const {writeCoverage}=require('./live-map-coverage');
 const OFFICIAL_SERVERS='https://api.truckersmp.com/v2/servers';
 const MAP_ORIGIN='https://tracker.ets2map.com/v3/area';
 const MAX_SERVERS_BYTES=256*1024;
@@ -58,9 +59,12 @@ async function probeMapRecovery(transport=fetch){
   return true;
 }
 if(require.main===module){
+  writeCoverage('probe-started');
   probeMapRecovery().then(()=>{
+    writeCoverage('probe-passed');
     console.log('Kings map recovery canary verified. Starting separate full server-coverage check.');
   }).catch(()=>{
+    writeCoverage('probe-unavailable');
     console.warn('Kings map recovery not verified; continuing from official TruckersMP data.');
     process.exitCode=1;
   });

@@ -3,6 +3,7 @@
 // records or position data are allowed in this public repository state file.
 const fs=require('fs');
 const path=require('node:path');
+const {readCoverage}=require('./live-map-coverage');
 const {validateStatisticsLiveSnapshot}=require('./statistics-source-provenance');
 const FILE=path.join(__dirname,'data','live-systems-delivery.json');
 const DISPLAYS=Object.freeze(['Live Tracker','Advanced Statistics','Central Overview']);
@@ -39,7 +40,8 @@ function recordFallbackDelivery({official=null,displayResults=[],problems=0,hasR
     allDisplaysVerified:complete,
     displaysVerified:verified,
     sourceSnapshotAt:typeof last?.updatedAt==='string'?last.updatedAt:null,
-    livePlayerCountsAvailable:false
+    livePlayerCountsAvailable:false,
+    mapCoverage:readCoverage()
   };
   save(proof);
   return proof;
