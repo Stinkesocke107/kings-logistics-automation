@@ -176,34 +176,5 @@
       "firstAlertedAt": "2026-12-18T06:33:56.411Z"
     }
   },
-  "pending": {
-    "workflow-failed:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-18T06:33:56.411Z",
-      "lastSeenAt": "2026-12-18T06:33:56.411Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure."
-    },
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-18T06:33:56.411Z",
-      "lastSeenAt": "2026-12-18T06:33:56.411Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-18T06:33:56.411Z",
-      "lastSeenAt": "2026-12-18T06:33:56.411Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-18T06:33:56.411Z",
-      "lastSeenAt": "2026-12-18T06:33:56.411Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
