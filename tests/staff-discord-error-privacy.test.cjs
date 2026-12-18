@@ -12,7 +12,7 @@ const BOT='999999999999999999';
 const STRANGER='888888888888888888';
 const STAFF='777777777777777777';
 const ROLE_IDS=Array.from({length:5},(_,i)=>String(200000000000000001n+BigInt(i)));
-const HIERARCHY=['Head Management','Management','Director','Team Lead','Staff'];
+const HIERARCHY=['Leadership','Management','Director','Team Lead','Staff'];
 const roles=HIERARCHY.map((name,i)=>({name,id:ROLE_IDS[i],position:15-i}));
 const members=[{user:{id:STAFF,bot:false},roles:[ROLE_IDS[4]]},
   {user:{id:BOT,bot:true},roles:[]}];
@@ -54,6 +54,9 @@ test('verified existing Staff overview is PATCH-only with same message ID and so
   assert.equal(writes.length,1);
   assert.equal(writes[0].options.method,'PATCH');
   assert.ok(writes[0].url.endsWith('/channels/'+CHANNEL+'/messages/'+MESSAGE));
+  const fields=JSON.parse(writes[0].options.body).embeds[0].fields;
+  assert.ok(fields.some(f=>f.name==='Leadership'));
+  assert.ok(!fields.some(f=>f.name==='Head Management'));
   const persisted=JSON.parse(s.files.get('data/staff-leadership-live-overview.json'));
   assert.equal(persisted.messageId,MESSAGE);
   assert.equal(persisted.channelId,CHANNEL);

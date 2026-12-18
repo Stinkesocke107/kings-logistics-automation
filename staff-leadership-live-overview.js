@@ -8,7 +8,6 @@ const GUILD = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const NAME = process.env.STAFF_LEADERSHIP_CHANNEL_NAME || 'staff-leadership';
 const STATE = path.join(__dirname, 'data', 'staff-leadership-live-overview.json');
 const MARKER = 'Kings Staff Leadership — Live Role Overview';
-const HIERARCHY = ['Head Management', 'Management', 'Director', 'Team Lead', 'Staff'];
 function norm(v) { return String(v || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' '); }
 async function discord(route, method='GET', body) {
   if (!TOKEN) throw Error('DISCORD_BOT_TOKEN is missing');
@@ -42,15 +41,6 @@ async function channel() {
   const matches=channels.filter(c=>[0,5].includes(c.type)&&norm(c.name)===norm(NAME));
   if(matches.length!==1) throw Error('Staff leadership channel missing or ambiguous');
   return matches[0];
-}
-function selectRole(roles,members,label) {
-  const candidates=roles.filter(r=>norm(r.name)===norm(label)).map(r=>({
-    ...r,assigned:members.filter(m=>(m.roles||[]).includes(r.id)).length,
-    preferred:/^\s*[|｜]/.test(r.name)?1:0
-  })).sort((a,b)=>b.assigned-a.assigned||b.preferred-a.preferred||b.position-a.position);
-  if(!candidates.length) throw Error('Staff hierarchy role missing: '+label);
-  if(candidates.length>1 && candidates[0].assigned===candidates[1].assigned && candidates[0].preferred===candidates[1].preferred) throw Error('Ambiguous Staff hierarchy role '+label);
-  return candidates[0];
 }
 function makeEmbed(members, roles) {
   const snapshot=currentStaffRoleSnapshot(members,roles);

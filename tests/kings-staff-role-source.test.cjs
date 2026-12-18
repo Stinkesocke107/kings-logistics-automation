@@ -42,11 +42,32 @@ test('verified current Discord Staff roles count unique humans and each hierarch
 
 test('decorated Discord role names match hierarchy without using nicknames',()=>{
   const roles=roleList();
-  roles[0].name='│ Head Management';
+  roles[0].name='│ Leadership';
   roles[3].name='┃ Team Lead';
   const snap=currentStaffRoleSnapshot(guildMembers,roles,at);
   assert.equal(snap.roleCounts[0].count,1);
   assert.equal(snap.roleCounts[3].count,1);
+});
+
+test('new Leadership replaces Head Management; Advisor and CEO are not Staff tiers',()=>{
+  assert.deepEqual(HIERARCHY,['Leadership','Management','Director','Team Lead','Staff']);
+  const roles=[
+    ...roleList(),
+    {id:'223456789012345683',name:'Advisor',position:70},
+    {id:'223456789012345684',name:'Founder & CEO',position:80},
+    {id:'223456789012345685',name:'Head Management',position:60}
+  ];
+  const members=[
+    ...guildMembers,
+    {user:{id:'123456789012345682',bot:false},roles:[roles[5].id]},
+    {user:{id:'123456789012345683',bot:false},roles:[roles[6].id]},
+    {user:{id:'123456789012345684',bot:false},roles:[roles[7].id]}
+  ];
+  const snap=currentStaffRoleSnapshot(members,roles,at);
+  assert.equal(snap.uniqueStaffRoleHolders,3);
+  assert.deepEqual(snap.roleCounts.map(x=>x.label),HIERARCHY);
+  assert.equal(snap.roleCounts[0].count,1);
+  assert.throws(()=>currentStaffRoleSnapshot(members,roles.filter(r=>r.name!=='Leadership'),at),/missing: Leadership/);
 });
 
 test('incomplete, duplicated or ambiguous guild role snapshots fail closed',()=>{
