@@ -69,8 +69,6 @@ test('related API state is committed together; unrelated tracked dirt blocks saf
 const PROTECTED_STATE_WORKFLOWS = [
   { workflow:'driver-management', step:'Save Driver Management Data and API Health Together',
     file:'data/driver-management.json' },
-  { workflow:'hr-leadership', step:'Save HR Probation Data Safely',
-    file:'data/hr-probation.json' },
   { workflow:'staff-management', step:'Save Staff Management Data and API Health Together',
     file:'data/staff-management.json' }
 ];
@@ -90,7 +88,7 @@ function workflowSaveScript(workflow,step) {
     ?line.slice(10):line).join('\n');
 }
 
-test('Driver, HR and Staff encrypted-state writes fail closed on real Git race instead of reporting green', t=>{
+test('Driver and Staff encrypted-state writes fail closed on real Git race instead of reporting green', t=>{
   for(const {workflow,step,file} of PROTECTED_STATE_WORKFLOWS){
     const {a,b}=fixture(t);
     const script=workflowSaveScript(workflow,step);
@@ -118,11 +116,18 @@ test('Driver, HR and Staff encrypted-state writes fail closed on real Git race i
   }
 });
 
-test('Driver, HR and Staff save steps exit successfully when protected data is already up to date',t=>{
+test('Driver and Staff save steps exit successfully when protected data is already up to date',t=>{
   for(const {workflow,step} of PROTECTED_STATE_WORKFLOWS){
     const {b}=fixture(t);
     const script=workflowSaveScript(workflow,step);
     // No durable data changed: the existing no-change fast path is still safe.
     command(b,'bash',['-e','-o','pipefail','-c',script]);
   }
+});
+
+
+test('retired HR legacy verification cannot persist personnel state',()=>{
+  const yaml=fs.readFileSync(path.resolve(__dirname,'../.github/workflows/hr-leadership.yml'),'utf8');
+  assert.doesNotMatch(yaml,/git-safe-push|contents:\s*write|data\/hr-probation\.json|secrets\./);
+  assert.match(yaml,/contents:\s*read/);
 });

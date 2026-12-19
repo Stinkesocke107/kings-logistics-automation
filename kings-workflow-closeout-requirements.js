@@ -177,8 +177,8 @@ const REQUIREMENTS=Object.freeze(Object.fromEntries(
   [
     "hr-leadership.yml",
     [
-      "Reine Informationsfunktion prüfen: keine Probation-Befehle, Antworten oder parallelen Bearbeitungsvorgänge im HR-Leadership-Kanal.",
-      "Informative Leadership-Anzeige, Ticket als einzige Bearbeitungsstelle und störungsfreie Zustellung bestätigen."
+      "Manuelle Offline-Prüfung: historische HR-Befehlslogik bleibt deaktiviert; keine Zustands- oder Discord-Schreibaktion.",
+      "Tatsächliche informative HR-Anzeige und Ticket-Bearbeitung in bestehenden probation.yml und leadership-dashboard.yml separat abnehmen."
     ]
   ],
   [

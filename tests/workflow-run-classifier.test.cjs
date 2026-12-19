@@ -6,7 +6,7 @@ const { isOperationalWorkflowRun, FULL_PRODUCTION_PUSH_WORKFLOWS } = require('..
 
 test('only reviewed protected personnel producers count real production main push', () => {
   assert.deepEqual([...FULL_PRODUCTION_PUSH_WORKFLOWS].sort(), [
-    'driver-management.yml', 'hr-leadership.yml', 'staff-management.yml'
+    'driver-management.yml', 'staff-management.yml'
   ]);
   for (const workflow of FULL_PRODUCTION_PUSH_WORKFLOWS) {
     assert.equal(isOperationalWorkflowRun({ event: 'push', status: 'completed', conclusion: 'success' }, workflow), true);
@@ -22,12 +22,13 @@ test('newest successful Driver or Staff real push supersedes prior failed manual
     { event: 'push', status: 'completed', conclusion: 'success', id: 2 },
     { event: 'workflow_dispatch', status: 'completed', conclusion: 'failure', id: 1 }
   ];
-  for (const file of ['driver-management.yml', 'staff-management.yml', 'hr-leadership.yml']) {
+  for (const file of ['driver-management.yml', 'staff-management.yml']) {
     const operational = latestFirst.filter((run) => isOperationalWorkflowRun(run, file));
     assert.deepEqual(operational.map((run) => run.id), [2, 1]);
     assert.equal(operational.find((run) => run.status === 'completed').conclusion, 'success');
   }
   assert.deepEqual(latestFirst.filter((run) => isOperationalWorkflowRun(run, 'final-freeze-verification.yml')).map((r) => r.id), [1]);
+  assert.deepEqual(latestFirst.filter(run=>isOperationalWorkflowRun(run,'hr-leadership.yml')),[]);
 });
 
 test('skipped callback, non-live Convoy manual run and unknown events never count as healthy', () => {

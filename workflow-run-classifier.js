@@ -1,17 +1,18 @@
 'use strict';
 
-// Only these three protected producers execute the SAME real synchronization
+// Only these two protected producers execute the SAME real synchronization
 // on a main code-push as on their schedule/manual trigger. Most Kings push
 // workflows are CI or previews; never classify arbitrary push success as live
 // production health. This list requires reviewing each workflow's job gates.
 const FULL_PRODUCTION_PUSH_WORKFLOWS = new Set([
   'driver-management.yml',
-  'hr-leadership.yml',
   'staff-management.yml'
 ]);
 
 function isOperationalWorkflowRun(run, workflowFile) {
   if (!run || typeof run !== 'object') return false;
+  // Retired HR command processing is now a manual diagnostic, not a producer.
+  if (workflowFile === 'hr-leadership.yml') return false;
   if (run.event === 'schedule') return true;
   if (run.event === 'workflow_run') {
     // Trigger-guard skips never executed an actual production check.

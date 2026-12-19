@@ -242,7 +242,7 @@ const namedOperationalSystems=Object.freeze([
       'A same-file Git conflict is detected but a human-safe replay/reconciliation procedure still needs operational review',
       'No Driver Team handover or CEO final acceptance is recorded'
     ]},
-  {id:'HR_PROBATION',name:'HR Leadership — informational probation notices, ticket-only handling',
+  {id:'HR_PROBATION',name:'HR Legacy Review Verification — historical command safety, ticket-only handling',
     workflow:'hr-leadership.yml',
     gates:fullGateList(),
     capabilities:Object.freeze([
@@ -261,7 +261,7 @@ const namedOperationalSystems=Object.freeze([
       item('hr_recovery_confirmed','HR Team confirms notice deduplication and recovery without a separate command or status workflow')
     ]),
     blockers:[
-      'Historical channel command processing is retired by owner instruction; no new channel command or duplicate review is required',
+      'Historical channel command processing is retired by owner instruction; this manual offline diagnostic is not a production poll; actual notices and consolidated Leadership delivery remain separately verified',
       'Ticket-based HR decision provenance and genuine informational notice delivery remain to be verified independently',
       'HR operator recovery procedure and CEO signoff remain open'
     ]},
