@@ -1,11 +1,13 @@
 {
   "version": 1,
   "mode": "live",
-  "updatedAt": "2026-12-19T20:18:08.027Z",
+  "updatedAt": "2026-12-19T20:37:01.362Z",
   "currentStaff": 12,
+  "staffWithConcretePosition": 9,
+  "staffWithKnownDepartment": 9,
   "truckersmpCurrentStaff": 15,
   "crossConfirmedStaff": 6,
-  "sourceMismatches": 15,
+  "sourceMismatches": 9,
   "authority": "discord",
   "truckersmpCrossCheckMode": "advisory-only",
   "crossCheckSources": {
@@ -16,10 +18,11 @@
   "joined": 0,
   "promotions": 0,
   "left": 0,
-  "published": 0,
-  "duplicatesSuppressed": 0,
-  "dryRunPosts": 0,
+  "positionChanges": 0,
+  "reviewRequired": 0,
+  "positionSchema": "discord-staff-positions-v2",
   "baselineCreated": false,
+  "positionBaselineMigrated": true,
   "publicChannelId": "1494095653096128604",
   "hierarchyRoles": [
     {
@@ -41,6 +44,11 @@
       "key": "management",
       "label": "Management",
       "roleId": "1243255104388206622"
+    },
+    {
+      "key": "leadership",
+      "label": "Leadership",
+      "roleId": "1389816047242182760"
     }
   ]
 }
