@@ -155,3 +155,8 @@ test('current month projection does not add a removed future original as a parti
  const later=refresh(first,[],NOW+3*DAY());
  assert.equal(currentMonthParticipation(later,NOW+3*DAY()).participated,0);
 });
+
+test('Explicit category spelling is normalized but ambiguous and legacy labels stay unknown',()=>{
+ const ledger=refresh(null,[row(91,'2026-12-01','Completed',{eventType:' partner  CONVOY '}),row(92,'2026-12-01','Completed',{eventType:'External convoy'}),row(93,'2026-12-01','Completed',{eventType:'Kings Convoy'}),row(94,'2026-12-01','Completed',{eventType:'Partner or External Convoy'}),row(95,'2026-12-01','Completed',{eventType:'Legacy Calendar'})]);
+ assert.deepEqual(summarizePeriod(ledger,monthPeriod('2026-12'),NOW).types,{kings:1,partner:1,external:1,unclassified:2});
+});
