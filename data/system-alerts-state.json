@@ -178,27 +178,6 @@
         "runId": 50491574473
       },
       "firstAlertedAt": "2026-12-19T13:43:00.001Z"
-    },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
-      "details": {
-        "runId": 50496164570,
-        "completedAt": "2026-12-19T14:02:00Z"
-      },
-      "firstAlertedAt": "2026-12-19T14:06:04.964Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-19T03:30:27Z",
-        "ageMinutes": 635,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-19T14:06:04.964Z"
     }
   },
   "pending": {}
