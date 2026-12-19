@@ -132,16 +132,6 @@
       },
       "firstAlertedAt": "2026-12-18T19:42:38.894Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 70,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-19T03:29:40.368Z"
-    },
     "live-map-coverage-unverified": {
       "severity": "critical",
       "system": "Live Tracker coverage",
