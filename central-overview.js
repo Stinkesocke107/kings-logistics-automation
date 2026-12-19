@@ -1,4 +1,5 @@
 require('./kings-branding').installDiscordBranding();
+const {loadConvoyField}=require('./central-overview-convoy');
 const fs = require("fs");
 const path = require("path");
 
@@ -953,6 +954,7 @@ function buildEmbed(
       KINGS_BLUE,
 
     fields: [
+      loadConvoyField(now.getTime()),
       {
         name:
           "Members",
