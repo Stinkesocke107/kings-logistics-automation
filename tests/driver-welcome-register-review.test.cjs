@@ -314,6 +314,10 @@ test('approved reader roles cannot have explicit or inherited channel writes or 
   const channel=(allow,deny='0')=>({...privateChannel(),permission_overwrites:[
     ...privateChannel().permission_overwrites,{id:readRole.id,type:0,allow,deny}]});
   assert.doesNotThrow(()=>assertPrivateLeadershipChannel(channel('66560'),[...roles(),readRole],GUILD,BOT));
+  const voiceOnly=66560+2**20;
+  assert.doesNotThrow(()=>assertPrivateLeadershipChannel(channel(String(voiceOnly)),[...roles(),readRole],GUILD,BOT));
+  assert.throws(()=>assertPrivateLeadershipChannel({...channel(String(voiceOnly)),type:2},[...roles(),readRole],GUILD,BOT),/private text channel/);
+  assert.throws(()=>assertPrivateLeadershipChannel(channel(String(voiceOnly+2048)),[...roles(),readRole],GUILD,BOT),/extra: SEND_MESSAGES/);
   assert.throws(()=>assertPrivateLeadershipChannel(channel(String(66560+2048)),[...roles(),readRole],GUILD,BOT),err=>{assert.match(err.message,/extra: SEND_MESSAGES/);assert.doesNotMatch(err.message,/HR Manager|170000000000000020/);return true;});
   assert.throws(()=>assertPrivateLeadershipChannel(channel('66560'),[...roles(),{...readRole,permissions:'2048'}],GUILD,BOT),/inherits channel write or management permissions \(SEND_MESSAGES\)/);
   assert.doesNotThrow(()=>assertPrivateLeadershipChannel(channel('66560','2048'),[...roles(),{...readRole,permissions:'2048'}],GUILD,BOT));
