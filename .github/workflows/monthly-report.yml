@@ -91,7 +91,7 @@ jobs:
           echo '## Kings Monthly Report' >> "$GITHUB_STEP_SUMMARY"
           echo '' >> "$GITHUB_STEP_SUMMARY"
           echo '- Scheduled publish: **1st day of each month at 10:00 UTC**' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Calendar coverage: **every day of the reporting month is required**' >> "$GITHUB_STEP_SUMMARY"
+          echo '- Calendar coverage: **every day of the statistics reporting period is required; December 2026 starts on the 19th UTC**' >> "$GITHUB_STEP_SUMMARY"
           echo '- Duplicate protection: **Git state + Discord webhook history**' >> "$GITHUB_STEP_SUMMARY"
           echo '- Incomplete Driver History: **clearly omitted, never invented as zero values**' >> "$GITHUB_STEP_SUMMARY"
           echo '- Convoy participation: **all registered, held, non-cancelled Kings convoys; confirmed slots shown separately (deduplicated)**' >> "$GITHUB_STEP_SUMMARY"

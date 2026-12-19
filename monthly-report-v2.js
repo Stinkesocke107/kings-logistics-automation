@@ -1,3 +1,4 @@
+const { statisticsPeriod } = require('./monthly-report-verifier');
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const {readStatisticsDocument} = require('./statistics-source-provenance');
@@ -306,10 +307,12 @@ function buildReport(period, statistics, activity, movement, milestones, convoys
   lines.push(`👑📊 **${reportMarker(period)}**`, '');
   if (PREVIEW_MODE) lines.push('**PREVIEW — this is not an official monthly publication.**', '');
   lines.push('Another month of Kings Logistics activity, growth and community is behind us. Here is the monthly overview.', '');
+  const partial = statisticsPeriod(period).start > period.start;
+  if (partial) lines.push('*Member and TruckersMP statistics cover 19 December onward (UTC); earlier data is outside this reporting period. Other sections retain their own monthly coverage.*', '');
   lines.push('**Members**');
-  lines.push(`Start of Month: **${statistics.startMembers}**`);
+  lines.push(`${partial ? 'Start of Reporting Period' : 'Start of Month'}: **${statistics.startMembers}**`);
   lines.push(`End of Month: **${statistics.endMembers}**`);
-  lines.push(`Monthly Growth: **${formatSigned(statistics.growth)}**`, '');
+  lines.push(`${partial ? 'Reporting Period Growth' : 'Monthly Growth'}: **${formatSigned(statistics.growth)}**`, '');
   lines.push('**Driver Movement**');
   if (movement.complete) {
     lines.push(`Joined: **${movement.joined}**`);
@@ -555,7 +558,8 @@ async function createMonthlyReport() {
   if (PREVIEW_MODE) console.log('Preview mode enabled.');
 
   const history = loadStatistics();
-  const monthDays = getMonthStatistics(history, period);
+  const reportingPeriod = statisticsPeriod(period);
+  const monthDays = getMonthStatistics(history, reportingPeriod);
   if (!monthDays.length) {
     console.log(`No Statistics data exists for ${period.label}. No Monthly Report will be posted.`);
     if (!PREVIEW_MODE) throw new Error('MONTHLY_REPORT_SOURCE_UNAVAILABLE');
@@ -563,7 +567,7 @@ async function createMonthlyReport() {
   }
 
   if (!PREVIEW_MODE) {
-    const coverage = verifyCalendarCoverage(monthDays, period);
+    const coverage = verifyCalendarCoverage(monthDays, reportingPeriod);
     console.log(`Calendar coverage: ${coverage.recordedDays}/${coverage.expectedDays} days.`);
     if (!coverage.complete) {
       console.log(`Missing dates: ${coverage.missingDates.join(', ') || 'unknown'}`);

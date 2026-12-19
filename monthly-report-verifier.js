@@ -51,7 +51,13 @@ function periodForVerificationTarget(target = 'current', now = new Date()) {
   throw Error('Monthly verification target is invalid');
 }
 
+function statisticsPeriod(period) {
+  const epoch = new Date('2026-12-19T00:00:00Z');
+  return period.start < epoch && epoch < period.end ? { ...period, start: epoch } : period;
+}
+
 function expectedDates(period, now, fullMonth) {
+  period = statisticsPeriod(period);
   const limit = fullMonth ? period.end.getTime() : Math.min(period.end.getTime(), Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
   const dates = [];
   for (let t = period.start.getTime(); t < limit; t += 86400000) dates.push(new Date(t).toISOString().slice(0, 10));
@@ -157,6 +163,8 @@ async function main() {
     phase: period.phase,
     targetMonth: { key: period.key, label: period.label, start: period.start.toISOString(), end: period.end.toISOString() },
     statistics: {
+      reportingStart: statisticsPeriod(period).start.toISOString(),
+      historicalPartialMonth: statisticsPeriod(period).start > period.start,
       expectedDatesChecked: expected.length,
       missingDates,
       coverageHealthy: missingDates.length === 0,
@@ -203,4 +211,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { periodForVerification, periodForPreviousMonth, periodForVerificationTarget, expectedDates };
+module.exports = { periodForVerification, periodForPreviousMonth, periodForVerificationTarget, expectedDates, statisticsPeriod };
