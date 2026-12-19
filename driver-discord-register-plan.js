@@ -1,7 +1,7 @@
 'use strict';
 // Pure planning only. Inputs must come from verified complete Discord roster
 // and private register. No writes, inferred joining dates or personnel decisions.
-function planRegister({activeIds, identities, previouslyActiveIds, verifiedJoinDates, complete}) {
+function planRegister({activeIds, identities, previouslyActiveIds, verifiedJoinDates, complete, historyVerified=false}) {
   if (complete !== true || !Array.isArray(activeIds) || !Array.isArray(previouslyActiveIds) ||
       !(identities instanceof Map) || !(verifiedJoinDates instanceof Map))
     throw Error('Verified complete register inputs required.');
@@ -15,7 +15,7 @@ function planRegister({activeIds, identities, previouslyActiveIds, verifiedJoinD
   for (const id of active) {
     if (identities.has(id)) {
       plan.retain.push(id);
-      if (!previous.has(id)) plan.returned.push(id);
+      if (historyVerified === true && !previous.has(id)) plan.returned.push(id);
       continue;
     }
     const date = verifiedJoinDates.get(id);
@@ -25,7 +25,7 @@ function planRegister({activeIds, identities, previouslyActiveIds, verifiedJoinD
     }
     plan.create.push({userId:id, joinedAt:new Date(date.getTime())});
   }
-  for (const id of previous) if (!active.has(id)) plan.departed.push(id);
+  if (historyVerified === true) for (const id of previous) if (!active.has(id)) plan.departed.push(id);
   return plan;
 }
 module.exports = {planRegister};
