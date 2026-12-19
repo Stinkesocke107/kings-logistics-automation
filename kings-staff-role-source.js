@@ -16,9 +16,8 @@ function normalizeRole(value){
     .replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
 }
 
-function currentStaffRoleSnapshot(members,roles,at=new Date()){
+function resolveStaffHierarchyRoles(members,roles){
   if(!Array.isArray(members)||!Array.isArray(roles)||
-      !(at instanceof Date)||!Number.isFinite(at.getTime())||
       !roles.length||!members.length)throw new Error('Kings Staff Discord role source is incomplete.');
   const memberIds=new Set();
   const active=[];
@@ -54,6 +53,12 @@ function currentStaffRoleSnapshot(members,roles,at=new Date()){
     }
     return matched[0];
   });
+  return {selected,active};
+}
+
+function currentStaffRoleSnapshot(members,roles,at=new Date()){
+  if(!(at instanceof Date)||!Number.isFinite(at.getTime()))throw new Error("Kings Staff Discord role source is incomplete.");
+  const {selected,active}=resolveStaffHierarchyRoles(members,roles);
   const selectedIds=new Set(selected.map(role=>role.id));
   const total=active.filter(member=>
     member.roles.some(roleId=>selectedIds.has(String(roleId)))
@@ -77,4 +82,4 @@ function currentStaffRoleSnapshot(members,roles,at=new Date()){
   });
 }
 
-module.exports={HIERARCHY,normalizeRole,currentStaffRoleSnapshot};
+module.exports={HIERARCHY,normalizeRole,resolveStaffHierarchyRoles,currentStaffRoleSnapshot};
