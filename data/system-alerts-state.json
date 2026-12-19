@@ -178,22 +178,28 @@
       "message": "A day startMembers value does not match the previous day members value.",
       "details": null,
       "firstAlertedAt": "2026-12-19T04:43:24.441Z"
-    }
-  },
-  "pending": {
+    },
     "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-19T05:17:47.090Z",
-      "lastSeenAt": "2026-12-19T05:17:47.090Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 50449787838,
+        "completedAt": "2026-12-19T05:38:13Z"
+      },
+      "firstAlertedAt": "2026-12-19T05:46:14.844Z"
     },
     "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-19T05:17:47.090Z",
-      "lastSeenAt": "2026-12-19T05:17:47.090Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-19T03:30:27Z",
+        "ageMinutes": 135,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-19T05:46:14.844Z"
     }
-  }
+  },
+  "pending": {}
 }
