@@ -136,27 +136,6 @@
       },
       "firstAlertedAt": "2026-12-19T14:32:48.464Z"
     },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
-      "details": {
-        "runId": 50531225352,
-        "completedAt": "2026-12-19T19:43:22Z"
-      },
-      "firstAlertedAt": "2026-12-19T19:43:41.200Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-19T19:51:17.032Z"
-    },
     "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -170,6 +149,16 @@
         "latestScheduledAt": "2026-12-19T13:12:13.000Z"
       },
       "firstAlertedAt": "2026-12-19T19:55:39.760Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 56,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-19T21:23:55.263Z"
     }
   },
   "pending": {}
