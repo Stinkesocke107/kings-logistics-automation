@@ -56,7 +56,8 @@ async function inspectRegisterMessages(discord,roles,members,botId){
             throw Error('Invalid Kings Driver identity record field or line.');
           continue;
         }
-        if(!authorizedRegisterMessage(message,members,roles,guild.owner_id))
+        if(!authorizedRegisterMessage(message,members,roles,guild.owner_id,
+          {botId,guildId:GUILD,channelId:CHANNEL}))
           throw Error('Loyalty record was posted by a non-Management member.');
         // A rejected multi-entry message must not poison the subsequent
         // diagnostics with partial records or platform-index mutations.

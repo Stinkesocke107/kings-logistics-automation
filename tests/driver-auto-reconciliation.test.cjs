@@ -1,0 +1,104 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {GUILD_ID,REGISTER_CHANNEL_ID}=require('../driver-register-completeness');
+const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
+const {planAutomaticDriverRegister,botCanWriteRegister,runAutomaticDriverRegister}=require('../driver-discord-auto-register');
+const {parseDriverIdentityRecord,formatAutomaticRecord}=require('../driver-identity-register');
+const NOW=new Date('2026-12-19T19:00:00Z');
+const BOT='100000000000000001', OWNER='100000000000000002', A='100000000000000003', B='100000000000000004',
+ C='100000000000000005', D='100000000000000006', E='100000000000000007', F='100000000000000008',
+ G='100000000000000009', BOT_ROLE='100000000000000010';
+const roleList=[{id:GUILD_ID,name:'@everyone',permissions:'0'},
+ {id:DRIVER_ROLE_ID,name:'Kings Driver',permissions:'0'},
+ {id:BOT_ROLE,name:'Kings Systems',permissions:'0',tags:{bot_id:BOT}}];
+const member=id=>({user:{id,bot:false},roles:[DRIVER_ROLE_ID],joined_at:'2026-12-15T00:00:00Z'});
+const botMember={user:{id:BOT,bot:true},roles:[BOT_ROLE]};
+const channel={id:REGISTER_CHANNEL_ID,guild_id:GUILD_ID,type:0,name:'driver-loyalty-records',
+ permission_overwrites:[{id:GUILD_ID,type:0,allow:'0',deny:'1024'},
+ {id:BOT_ROLE,type:0,allow:String((1n<<10n)|(1n<<11n)|(1n<<16n)),deny:'0'}]};
+const snowflake=at=>((BigInt(Date.parse(at))-1420070400000n)<<22n).toString();
+const event=(id,at,key='$add')=>({id:snowflake(at),target_id:id,action_type:25,changes:[{key,new_value:[{id:DRIVER_ROLE_ID}]}]});
+const postBaseline='2026-12-19T18:40:00Z';
+const prior='2026-12-18T18:40:00Z';
+const knownDate=new Date('2024-01-02T00:00:00Z');
+const knownContent=formatAutomaticRecord(B,knownDate);
+const registered={enabled:true,channelId:REGISTER_CHANNEL_ID,identities:new Map([[B,parseDriverIdentityRecord(knownContent)]])};
+test('CEO-approved post-baseline grant creates only missing registration and retains original record',()=>{
+ const result=planAutomaticDriverRegister({roles:roleList,members:[member(A),member(B)],register:registered,
+   audit:{entries:[event(A,postBaseline),event(B,'2026-12-19T18:41:00Z')],complete:true},now:NOW});
+ assert.equal(result.plan.create.length,1);
+ assert.equal(result.plan.create[0].userId,A);
+ assert.equal(result.plan.create[0].joinedAt.toISOString(),new Date(postBaseline).toISOString());
+ assert.deepEqual(result.plan.retain,[B]);
+ assert.deepEqual([...result.firstMembershipIds],[A]);
+});
+test('known earlier or contradictory events, missing evidence, pre-baseline and unsettled grants stay in review',()=>{
+ const result=planAutomaticDriverRegister({roles:roleList,members:[member(A),member(B),member(C),member(D),member(E),member(F),member(G)],register:registered,
+   audit:{entries:[event(A,prior,'$remove'),event(A,postBaseline),event(C,'2026-12-18T18:41:00Z'),
+    event(E,'2026-12-19T18:59:30Z'),event(F,'2026-12-19T18:42:00Z'),event(F,'2026-12-19T18:43:00Z','$remove'),
+    event(G,'2026-12-19T18:44:00Z'),event(G,'2026-12-19T18:45:00Z')],complete:true},now:NOW});
+ assert.equal(result.plan.create.length,0);
+ assert.equal(result.plan.review.length,6);
+ assert.deepEqual(result.reasons,{noGrant:1,knownPriorOrConflicting:3,beforeBaseline:1,unsettled:1});
+});
+test('unverified or truncated evidence and guild-join chronology do not create an original date',()=>{
+ const base={roles:roleList,members:[{...member(A),joined_at:'2026-12-19T18:50:00Z'},member(B)],register:registered,
+  audit:{entries:[event(A,postBaseline)],complete:true},now:NOW};
+ assert.equal(planAutomaticDriverRegister(base).plan.create.length,0);
+ assert.throws(()=>planAutomaticDriverRegister({...base,audit:{...base.audit,complete:false}}),/Verified bounded audit/);
+ assert.throws(()=>planAutomaticDriverRegister({...base,audit:{...base.audit,entries:[event(A,'2026-01-01T00:00:00Z')]}}),/Verified bounded audit/);
+});
+test('bot permission check honors role and individual denies',()=>{
+ assert.equal(botCanWriteRegister(channel,roleList,[botMember],BOT),true);
+ assert.equal(botCanWriteRegister({...channel,permission_overwrites:[...channel.permission_overwrites,{id:BOT,type:1,allow:'0',deny:'2048'}]},roleList,[botMember],BOT),false);
+});
+function mock({auditStatus=200,denySend=false,history=[event(A,postBaseline)]}={}){
+ const messages=[{id:snowflake('2026-12-19T18:00:00Z'),author:{id:OWNER,bot:false},content:knownContent}];
+ const calls=[];
+ const selected=denySend?{...channel,permission_overwrites:[...channel.permission_overwrites,{id:BOT,type:1,allow:'0',deny:'2048'}]}:channel;
+ const base='/guilds/'+GUILD_ID, route='/channels/'+REGISTER_CHANNEL_ID+'/messages';
+ const dto=(body,status=200)=>({ok:status===200,status,json:async()=>body});
+ const transport=async(url,opts)=>{
+   const path=url.replace('https://discord.com/api/v10','');
+   calls.push({path,method:opts.method}); 
+   if(opts.method==='POST'){
+     assert.equal(path,route);
+     const data=JSON.parse(opts.body);
+     assert.deepEqual(data,{content:'discord_id: '+A+'\nkings_join_date: 19.12.2026',allowed_mentions:{parse:[]}});
+     const stored={id:snowflake('2026-12-19T19:01:00Z'),author:{id:BOT,bot:true},channel_id:REGISTER_CHANNEL_ID,
+       type:0,edited_timestamp:null,embeds:[],attachments:[],content:data.content};
+     messages.unshift(stored);return dto(stored);
+   }
+   assert.equal(opts.method,'GET');
+   if(path==='/users/@me')return dto({id:BOT,bot:true});
+   if(path===base+'/roles')return dto(roleList);
+   if(path===base)return dto({owner_id:OWNER});
+   if(path===base+'/channels')return dto([selected]);
+   if(path==='/channels/'+REGISTER_CHANNEL_ID)return dto(selected);
+   if(path.startsWith(base+'/members?'))return dto([botMember,member(A),member(B)]);
+   if(path===base+'/members/'+A)return dto(member(A));
+   if(path.startsWith(base+'/audit-logs?'))return dto({audit_log_entries:[...history].sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:1)},auditStatus);
+   if(path.startsWith(route+'?'))return dto(messages);
+   if(path.startsWith(route+'/'))return dto(messages.find(m=>m.id===path.slice(route.length+1)));
+   throw Error('Unexpected mocked endpoint.');
+ };
+ return {transport,calls,messages};
+}
+test('real workflow orchestration preview reads audit, never writes; live writes once and retry reads existing',async()=>{
+ const api=mock(), args={token:'dummy-test-token',transport:api.transport,now:NOW};
+ const preview=await runAutomaticDriverRegister(args);
+ assert.equal(preview.eligible,1);assert.equal(preview.created,0);
+ assert.equal(api.calls.filter(c=>c.method==='POST').length,0);
+ const live=await runAutomaticDriverRegister({...args,mode:'live',authorization:'confirmed'});
+ assert.equal(live.created,1);
+ const replay=await runAutomaticDriverRegister({...args,mode:'live',authorization:'confirmed'});
+ assert.equal(replay.created,0);assert.equal(replay.registered,2);
+ assert.equal(api.calls.filter(c=>c.method==='POST').length,1);
+});
+test('missing audit access or write permission blocks automatic path before any post',async()=>{
+ for(const api of [mock({auditStatus:403}),mock({denySend:true})]){
+  await assert.rejects(runAutomaticDriverRegister({token:'dummy-test-token',transport:api.transport,now:NOW,mode:'live',authorization:'confirmed'}),/HTTP 403|lacks View Channel/);
+  assert.equal(api.calls.filter(c=>c.method==='POST').length,0);
+ }
+});

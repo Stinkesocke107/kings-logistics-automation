@@ -116,6 +116,21 @@ function parseDriverIdentityRecords(content, now = new Date()) {
   });
 }
 
+// Canonical minimal format used by the automatic, bot-owned register path.
+// Legacy management formats remain accepted by the general parser.
+function formatAutomaticRecord(userId, joinedAt, now = new Date()) {
+  if (typeof userId !== 'string' || !/^[1-9]\d{16,19}$/.test(userId) ||
+      !(now instanceof Date) || !Number.isFinite(now.getTime()) ||
+      !(joinedAt instanceof Date) || !Number.isFinite(joinedAt.getTime()) ||
+      joinedAt > now) throw Error('Invalid verified automatic registration.');
+  const content = 'discord_id: ' + userId + '\n' +
+    'kings_join_date: ' + joinedAt.getUTCDate() + '.' +
+    (joinedAt.getUTCMonth()+1) + '.' + joinedAt.getUTCFullYear();
+  if (parseDriverIdentityRecord(content, now)?.userId !== userId)
+    throw Error('Invalid verified automatic registration.');
+  return content;
+}
+
 function createPlatformIndex() {
   return {
     truckersmp: new Map(),
@@ -143,6 +158,7 @@ module.exports = {
   PLATFORMS,
   parseDriverIdentityRecord,
   parseDriverIdentityRecords,
+  formatAutomaticRecord,
   createPlatformIndex,
   addIdentityToIndex
 };

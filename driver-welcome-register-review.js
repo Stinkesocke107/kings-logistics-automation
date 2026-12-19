@@ -375,7 +375,7 @@ if (require.main === module) {
   });
 }
 module.exports = {
-  officialWebhookId, selectChannel, assertPrivateLeadershipChannel,
+  DRIVER_ROLE_ID, officialWebhookId, selectChannel, assertPrivateLeadershipChannel,
   parseWelcomeMessage, selectEarliestWelcomes, currentDrivers,
   buildWelcomeRows, buildWelcomePages, generateWelcomeReview
 };
