@@ -97,27 +97,6 @@
       },
       "firstAlertedAt": "2026-12-18T13:49:28.382Z"
     },
-    "workflow-failed:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding latest completed run ended with failure.",
-      "details": {
-        "runId": 50374103908,
-        "completedAt": "2026-12-18T19:42:17Z"
-      },
-      "firstAlertedAt": "2026-12-18T19:42:38.894Z"
-    },
-    "workflow-overdue:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 2160
-      },
-      "firstAlertedAt": "2026-12-18T19:42:38.894Z"
-    },
     "live-map-coverage-unverified": {
       "severity": "critical",
       "system": "Live Tracker coverage",
@@ -178,22 +157,17 @@
         "latestScheduledAt": "2026-12-18T13:48:55.000Z"
       },
       "firstAlertedAt": "2026-12-19T10:23:31.289Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 96,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-19T12:40:48.353Z"
     }
   },
-  "pending": {
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-19T11:01:48.414Z",
-      "lastSeenAt": "2026-12-19T11:01:48.414Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-19T11:01:48.414Z",
-      "lastSeenAt": "2026-12-19T11:01:48.414Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
