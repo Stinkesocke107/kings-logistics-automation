@@ -1,16 +1,16 @@
 {
   "version": 3,
   "mode": "advisory-only",
-  "updatedAt": "2026-12-19T17:17:18.866Z",
-  "currentDrivers": 109,
+  "updatedAt": "2026-12-19T19:10:11.617Z",
+  "currentDrivers": 110,
   "onlineNow": null,
   "onlineObservationStatus": "unavailable",
-  "joinedLast7Days": 0,
-  "joinedLast30Days": 1,
+  "joinedLast7Days": 1,
+  "joinedLast30Days": 2,
   "leftLast7Days": 0,
   "leftLast30Days": 4,
   "activity": {
-    "grace": 0,
+    "grace": 1,
     "active": 5,
     "approvedLeave": 0,
     "info7Days": 3,
@@ -19,8 +19,8 @@
     "unknown": 0
   },
   "tenure": {
-    "known": 109,
-    "under1Month": 1,
+    "known": 110,
+    "under1Month": 2,
     "oneToThreeMonths": 9,
     "threeToSixMonths": 26,
     "sixToTwelveMonths": 38,
