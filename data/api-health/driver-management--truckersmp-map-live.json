@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "namespace": "driver-management",
+  "service": "truckersmp-map-live",
+  "healthKey": "driver-management--truckersmp-map-live",
+  "status": "healthy",
+  "consecutiveFailures": 0,
+  "lastSuccessAt": "2026-12-19T13:44:26.634Z",
+  "recoveredAt": null,
+  "lastError": null,
+  "lastErrorCode": null,
+  "circuitOpenUntil": null,
+  "updatedAt": "2026-12-19T13:44:26.634Z"
+}
