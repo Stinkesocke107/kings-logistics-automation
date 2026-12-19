@@ -112,6 +112,10 @@ test('cleanup preflight distinguishes historical aggregate-only, exact closed me
  assert.deepEqual(result.months.map(r=>[r.key,r.matched,r.eligible,r.blocked,r.reason]),[
   ['2026-11',false,0,1,'historical-aggregate-only'],['2026-12',true,1,2,'matched']]);
  assert.equal(result.deletionAuthorized,false);assert.equal(result.pruningAuthorized,false);
+ const swapped=ledger([{...a,eventType:'Partner Convoy'},b,old,cancel,active],JAN);
+ const splitMismatch=preview({state:committed,target:live,ledger:swapped,report,now:JAN});
+ assert.equal(splitMismatch.months.find(r=>r.key==='2026-12').reason,'membership-changed');
+ assert.equal(splitMismatch.months.find(r=>r.key==='2026-12').eligible,0);
  const altered=ledger([event(29,'2026-12-01','External Convoy','Completed'),b,old,cancel,active],JAN);
  const mismatch=preview({state:committed,target:live,ledger:altered,report,now:JAN});
  assert.equal(mismatch.months.find(r=>r.key==='2026-12').reason,'membership-changed');
