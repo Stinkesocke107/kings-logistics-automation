@@ -27,3 +27,10 @@ test('rejects truncated audit window',async()=>{
  const batch=Array.from({length:100},(_,i)=>({...event,id:(BigInt(id)-BigInt(i)).toString()}));
  await assert.rejects(fetchRoleAuditWindow(async()=>({audit_log_entries:batch}),guildId,{since:new Date('2024-12-31'),maxPages:1}),/pagination limit/);
 });
+
+test('only verified first memberships produce new register entries',()=>{
+ const {planFromAudit}=require('./driver-discord-role-evidence');
+ const input={roster:{activeIds:[target_id],previouslyActiveIds:[],identities:new Map(),complete:true},audit:base,roleId};
+ assert.equal(planFromAudit({...input,firstMembershipIds:new Set([target_id])}).create.length,1);
+ assert.deepEqual(planFromAudit({...input,firstMembershipIds:new Set()}).review,[target_id]);
+});
