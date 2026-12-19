@@ -19,4 +19,20 @@ function applyMembershipEvent(history,event,roleId) {
     firstJoinedAt:old?.firstJoinedAt??null});
   return next;
 }
-module.exports={applyMembershipEvent};
+// Seed historical dates only from the already verified private identity register.
+function seedMembershipHistory(history, records) {
+  if (!(history instanceof Map) || !(records instanceof Map)) throw Error('Verified history and register required.');
+  const next = new Map(history);
+  for (const [id,date] of records) {
+    if (typeof id !== 'string' || !/^[1-9]\d{16,19}$/.test(id) ||
+        !(date instanceof Date) || !Number.isFinite(date.getTime()) || date > new Date())
+      throw Error('Invalid historical register record.');
+    const old = next.get(id);
+    const firstJoinedAt = date.toISOString();
+    if (old?.firstJoinedAt && old.firstJoinedAt !== firstJoinedAt)
+      throw Error('Conflicting historical joining date.');
+    next.set(id,{...old,firstJoinedAt});
+  }
+  return next;
+}
+module.exports={applyMembershipEvent,seedMembershipHistory};
