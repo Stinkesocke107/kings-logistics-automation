@@ -26,4 +26,33 @@ function extractRoleGrants({entries, roleId, complete, now = new Date()}) {
   }
   return grants;
 }
-module.exports = {extractRoleGrants};
+// Fetch a bounded audit window. Never label a truncated window complete.
+async function fetchRoleAuditWindow(discord, guildId, {maxPages=20, since} = {}) {
+  if (typeof discord !== 'function' || !/^[1-9]\d{16,19}$/.test(guildId) ||
+      !Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100 ||
+      !(since instanceof Date) || !Number.isFinite(since.getTime()))
+    throw Error('Invalid audit window request.');
+  const entries = [];
+  let before;
+  for (let page=0; page<maxPages; page++) {
+    const query = new URLSearchParams({action_type:'25',limit:'100'});
+    if (before) query.set('before',before);
+    const response = await discord('/guilds/'+guildId+'/audit-logs?'+query);
+    const batch = response?.audit_log_entries;
+    if (!Array.isArray(batch) || batch.length > 100) throw Error('Audit history unavailable.');
+    let cursor = before;
+    for (const event of batch) {
+      if (typeof event?.id !== 'string' || !/^[1-9]\d{16,19}$/.test(event.id) ||
+          (cursor && BigInt(event.id) >= BigInt(cursor)))
+        throw Error('Invalid audit pagination.');
+      cursor = event.id;
+      const time = Number((BigInt(event.id)>>22n)+1420070400000n);
+      if (time >= since.getTime()) entries.push(event);
+    }
+    if (batch.length < 100 || (cursor && Number((BigInt(cursor)>>22n)+1420070400000n)<since.getTime()))
+      return {entries,complete:true};
+    before = cursor;
+  }
+  throw Error('Audit window exceeds safe pagination limit.');
+}
+module.exports = {extractRoleGrants, fetchRoleAuditWindow};
