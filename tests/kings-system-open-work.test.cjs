@@ -9,8 +9,8 @@ const {buildOpenWork,renderMarkdown}=require('../kings-system-open-work');
 test('completion audit inventories every workflow without reporting synthetic approval',()=>{
   const result=buildOpenWork();
   assert.equal(result.counts.workflows,46);
-  assert.equal(result.counts.scheduled,33);
-  assert.equal(result.counts.manualOrOnChange,13);
+  assert.equal(result.counts.scheduled,32);
+  assert.equal(result.counts.manualOrOnChange,14);
   assert.equal(result.counts.assessed,46);
   assert.equal(result.counts.notAssessed,0);
   assert.equal(result.counts.complete,0);
