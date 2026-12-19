@@ -1,0 +1,12 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {extractRoleGrants}=require('./driver-discord-role-evidence');
+const roleId='1204836048845410405', target_id='100000000000000001';
+const date=new Date('2025-01-01T12:34:56Z');
+const id=((BigInt(date.getTime())-1420070400000n)<<22n).toString();
+const event={id,target_id,action_type:25,changes:[{key:'$add',new_value:[{id:roleId}]}]};
+const base={entries:[event],roleId,complete:true};
+test('uses actual role grant event time',()=>assert.equal(extractRoleGrants(base).get(target_id).toISOString(),date.toISOString()));
+test('ignores removal and unrelated roles',()=>assert.equal(extractRoleGrants({...base,entries:[{...event,changes:[{key:'$remove',new_value:[{id:roleId}]}]}]}).size,0));
+test('rejects incomplete or duplicate history',()=>{assert.throws(()=>extractRoleGrants({...base,complete:false}));assert.throws(()=>extractRoleGrants({...base,entries:[event,event]}));});
