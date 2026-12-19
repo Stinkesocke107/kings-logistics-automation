@@ -260,6 +260,8 @@ async function sendProbationReminder(member) {
   console.log("Probation information reminder sent.");
 }
 
+// Historical TMP advisory implementation retained only for offline regression
+// and interpretation of legacy notification keys. Production uses Discord Trial.
 async function checkProbations() {
   const members = await getCurrentMembers();
   const state = loadState();
@@ -312,14 +314,19 @@ async function start() {
   console.log("Kings Logistics Probation Tracker");
   console.log("====================================");
 
-  await checkProbations();
+  const {runDriverTrialReview}=require('./driver-trial-review');
+  const result=await runDriverTrialReview({token:DISCORD_BOT_TOKEN,
+    mode:process.env.KINGS_TRIAL_MODE||'preview',state:loadState(),saveState,keyFor:membershipKey});
+  console.log('Private Discord Kings Trial review (aggregates only): '+JSON.stringify(result));
 
   console.log("Kings Probation Tracker completed successfully.");
   console.log("Safety: No automatic personnel actions are implemented.");
 }
 
-start().catch(() => {
+start().catch((error) => {
   // Public Actions logs must not contain source payloads, names or private IDs.
-  console.error("Kings Probation Tracker failed: PROBATION_SOURCE_OR_DELIVERY_UNVERIFIED");
+  const message=String(error?.message||'');
+  const safe=/^HR Trial (?:destination|role|member|everyone|permission|bot|overlapping).*\.$/.test(message)||/^Trial review Discord (GET|POST) HTTP \d{3}\.$/.test(message)||message==='Authoritative Kings Trial role unavailable or ambiguous.';
+  console.error(safe?message:"Kings Probation Tracker failed: PROBATION_SOURCE_OR_DELIVERY_UNVERIFIED");
   process.exit(1);
 });
