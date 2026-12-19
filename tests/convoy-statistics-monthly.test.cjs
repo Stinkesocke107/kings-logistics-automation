@@ -27,7 +27,7 @@ const rows=[event(1,'2026-12-01','Partner Convoy'),event(2,'2026-12-01',null),ev
 test('first automatic monthly revision is persisted before ack and preserves historical totals and unclassified counts',()=>{
  const s=prepareState(null,target(baseline),doc,ledger(rows,DEC),DEC);
  assert.deepEqual(s.applied,[]);
- assert.deepEqual(s.pending[0],{key:'2026-12',total:2,kings:0,external:1,other:1,observedAt:new Date(DEC).toISOString(),closed:false});
+ assert.deepEqual(s.pending[0],{key:'2026-12',total:2,kings:0,external:1,other:1,categorySplit:{partner:1,external:0},observedAt:new Date(DEC).toISOString(),closed:false});
  assert.doesNotMatch(JSON.stringify(s),/PRIVATE ORIGINAL EVENT|777777777777777001/);
  const displayed=projectedPanel(s.baseline,s.pending,DEC);
  assert.deepEqual(displayed.total,{total:60,kings:1,external:58,other:1});
@@ -36,6 +36,7 @@ test('first automatic monthly revision is persisted before ack and preserves his
  assert.equal(displayed.platforms.TruckersMP,14);
  assert.equal(displayed.platforms.Unverified,46);
  const embeds=renderEmbeds(s.baseline,projection(s.baseline,s.pending),{},DEC);
+ assert.match(embeds[0].footer.text,/Partner 1 · External 0/);
  assert.match(embeds[0].description,/Other Convoys Attended:\*\* 1/);
  assert.doesNotMatch(embeds.at(-1).fields[0].value,/Unverified/);
  assert.deepEqual(parsePanel({embeds}),displayed);
@@ -52,6 +53,7 @@ test('new month closes the prior observed month, retains immutable aggregate, an
  const janRows=[...rows,event(5,'2027-01-01','Kings Convoy')];
  const next=prepareState(applied,target(projectedPanel(baseline,applied.applied,DEC)),doc,ledger(janRows,JAN),JAN);
  assert.equal(next.pending[0].key,'2026-12');assert.equal(next.pending[0].closed,true);assert.equal(next.pending[0].total,3);
+ assert.deepEqual(next.pending[0].categorySplit,{partner:1,external:1});
  assert.equal(next.pending[1].key,'2027-01');assert.equal(next.pending[1].total,1);
  const live=projectedPanel(baseline,next.pending,JAN);
  assert.deepEqual(live.years['2027'],{total:1,kings:1,external:0});
@@ -116,4 +118,11 @@ test('cleanup preflight distinguishes historical aggregate-only, exact closed me
  assert.throws(()=>preview({state:next,target:live,ledger:later,report,now:JAN}),/unverified/);
  assert.throws(()=>preview({state:committed,target:target(baseline),ledger:later,report,now:JAN}),/unverified/);
  assert.throws(()=>preview({state:committed,target:live,ledger:later,report:{...report,threads:[{error:true}]},now:JAN}),/unverified/);
+});
+
+test('legacy aggregate rows remain readable and invalid category splits fail',()=>{
+ const s=prepareState(null,target(baseline),doc,ledger(rows,DEC),DEC);
+ const {categorySplit,...legacy}=s.pending[0];
+ assert.doesNotThrow(()=>validateState({...s,pending:[legacy]}));
+ assert.throws(()=>validateState({...s,pending:[{...legacy,categorySplit:{partner:2,external:0}}]}),/unverified/);
 });

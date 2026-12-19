@@ -22,13 +22,14 @@ function iso(v){
 }
 function nextMonth(k){const d=new Date(k+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,7);}
 function row(key,counts,observedAt,closed){
- return {key,total:counts.participated,kings:counts.kings,external:counts.external,other:counts.unclassified,observedAt,closed};
+ return {key,total:counts.participated,kings:counts.kings,external:counts.external,other:counts.unclassified,categorySplit:{partner:counts.partner,external:counts.externalOnly},observedAt,closed};
 }
 function validateRows(rows){
  if(!Array.isArray(rows)||rows.length>84)fail();
  let expected=START;
  for(const x of rows){
-  if(!exact(x,['key','total','kings','external','other','observedAt','closed',...(Object.hasOwn(x,'membershipDigest')?['membershipDigest']:[])])||
+  if(!exact(x,['key','total','kings','external','other','observedAt','closed',...(Object.hasOwn(x,'categorySplit')?['categorySplit']:[]),...(Object.hasOwn(x,'membershipDigest')?['membershipDigest']:[])])||
+    (Object.hasOwn(x,'categorySplit')&&(!exact(x.categorySplit,['partner','external'])||![x.categorySplit.partner,x.categorySplit.external].every(count)||x.categorySplit.partner+x.categorySplit.external!==x.external))||
     (Object.hasOwn(x,'membershipDigest')&&(!x.closed||!/^[a-f0-9]{64}$/.test(x.membershipDigest)))||
     !MONTH.test(x.key)||x.key!==expected||typeof x.closed!=='boolean'||
     ![x.total,x.kings,x.external,x.other].every(count)||x.total!==x.kings+x.external+x.other||
@@ -73,8 +74,10 @@ function projection(base,rows){
   changes.push({key:x.key,previous:0,delta:x.total,confirmed:x.total,platformReconciliationRequired:x.total>0});
  }
  const open=rows.at(-1);
+ const split=open?.categorySplit;
+ const categoryNote=split?' '+open.key+' classified non-Kings: Partner '+split.partner+' · External '+split.external+'. Earlier combined totals are not split.':'';
  return {total:sum(Object.values(years)),years,months,changes,
-  liveNote:open&&!open.closed?'Current UTC month is updated from elapsed registered convoys.':'Monthly registered-convoy totals retained in GitHub.'};
+  liveNote:(open&&!open.closed?'Current UTC month is updated from elapsed registered convoys.':'Monthly registered-convoy totals retained in GitHub.')+categoryNote};
 }
 function projectedPanel(base,rows,now){
  return parsePanel({embeds:renderEmbeds(base,projection(base,rows),{},now)});
@@ -101,7 +104,7 @@ function prepareState(previous,target,document,ledger,now){
   // A missed reporting month needs explicit source reconciliation.
   if(!previousOpen||previousOpen.key!==key)fail();
   const p=summarizePeriod(ledger,monthPeriod(key),now);
-  const c=row(key,{participated:p.participated,kings:p.types.kings,external:p.types.partner+p.types.external,unclassified:p.types.unclassified},ledger.observedAt,true);
+  const c=row(key,{participated:p.participated,kings:p.types.kings,external:p.types.partner+p.types.external,partner:p.types.partner,externalOnly:p.types.external,unclassified:p.types.unclassified},ledger.observedAt,true);
   if(c.total<previousOpen.total)fail(); // unexplained historical loss
   const m=membership(ledger,key,now);
   if(['total','kings','external','other'].some(k=>m[k]!==c[k]))fail();
