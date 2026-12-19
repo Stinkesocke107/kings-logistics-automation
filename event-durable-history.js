@@ -38,7 +38,7 @@ function normalize(row,at){
     threadId:thread,eventId:event||null,platformId:platform,
     name:bounded(row.name),eventDate:validDate(row.eventDate),
     departureAtUtc:observedTime(row.departureAtUtc),
-    eventType:TYPES.has(row.eventType)?row.eventType:null,
+    eventType:typeof row.eventType==='string'?[...TYPES].find(type=>type.toLowerCase()===row.eventType.trim().replace(/\s+/g,' ').toLowerCase())||null:null,
     status:STATUSES.has(row.status)?row.status:'Other',
     confirmedKingsSlot:row.confirmedKingsSlot===true,
     route:bounded(row.route),server:bounded(row.server),game:bounded(row.game),
