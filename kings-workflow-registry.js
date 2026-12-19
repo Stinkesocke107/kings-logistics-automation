@@ -191,11 +191,9 @@ const WORKFLOW_REGISTRY = Object.freeze(
     },
     {
       "file": "hr-leadership.yml",
-      "label": "HR Leadership",
-      "mode": "scheduled",
-      "area": "HR & Staff",
-      "maxAgeMinutes": 45,
-      "severity": "critical"
+      "label": "HR Legacy Review Verification",
+      "mode": "manual",
+      "area": "HR & Staff"
     },
     {
       "file": "hr-weekly-summary.yml",
