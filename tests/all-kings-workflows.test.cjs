@@ -104,3 +104,18 @@ test('README cites the live registry without presenting historical test counts a
   assert.ok(readme.includes(ON_DEMAND_WORKFLOWS.length+' on-demand'));
   assert.doesNotMatch(readme,/suite passes \*\*107\/107 tests\*\*/);
 });
+
+
+test('retired HR command workflow is manual offline verification, not a second production producer',()=>{
+  const yaml=fs.readFileSync(path.join(dir,'hr-leadership.yml'),'utf8');
+  const scheduler=fs.readFileSync(path.join(dir,'central-scheduler.yml'),'utf8');
+  const notice=fs.readFileSync(path.join(dir,'probation.yml'),'utf8');
+  const dashboard=fs.readFileSync(path.join(dir,'leadership-dashboard.yml'),'utf8');
+  assert.match(yaml,/workflow_dispatch:/);
+  assert.doesNotMatch(yaml,/^  schedule:|^  push:|secrets\.|contents: write|git add|git-safe-push|run: node hr-probation\.js/m);
+  assert.match(yaml,/node --test tests\/hr-probation-human-authority\.test\.cjs/);
+  assert.doesNotMatch(scheduler,/hr-leadership\.yml|Kings HR Leadership Overview|Kings HR Legacy Review Verification/);
+  assert.match(notice,/run: node probation\.js/);
+  assert.match(dashboard,/run: node leadership-dashboard\.js/);
+  assert.equal(WORKFLOW_REGISTRY.find(w=>w.file==='hr-leadership.yml').mode,'manual');
+});
