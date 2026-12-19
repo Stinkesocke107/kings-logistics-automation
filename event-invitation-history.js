@@ -27,7 +27,7 @@ function validateRows(rows,now,history){
  }
  return rows;
 }
-function reconcile(rows,observation,now){
+function reconcile(rows,observation,now,legacy=false){
  if(!trustedInvitationObservation(observation,now))fail();
  const c={convoyThreads:rows.length,invitedVtcs:0,ongoingThreads:0,doneThreads:0,completedThreads:0,tagIssues:0,malformedReplies:0,duplicateVtcReplies:0,eventLinksRecorded:0,eventLinksMissing:0,duplicateConvoyEvents:0,linkedToCenter:0,recordedAccepted:0,recordedDeclined:0,recordedPending:0,replyNotRecorded:0};
  const events=new Set();
@@ -36,19 +36,24 @@ function reconcile(rows,observation,now){
   if(x.eventId===null)c.eventLinksMissing++;
   else{c.eventLinksRecorded++;if(events.has(x.eventId))c.duplicateConvoyEvents++;events.add(x.eventId);}
   if(x.centerLinked)c.linkedToCenter++;
-  c.malformedReplies+=x.malformedReplies;const vtcs=new Set();
+  c.malformedReplies+=x.malformedReplies;const vtcs=new Map();
   for(const y of x.replies){
-   if(vtcs.has(y.vtcId)){c.duplicateVtcReplies++;continue;}
-   vtcs.add(y.vtcId);c.invitedVtcs++;
-   c[{accepted:'recordedAccepted',declined:'recordedDeclined',pending:'recordedPending','not-recorded':'replyNotRecorded'}[y.response]]++;
+   if(vtcs.has(y.vtcId)){c.duplicateVtcReplies++;if(legacy)continue;}
+   else vtcs.set(y.vtcId,new Set());
+   if(legacy||y.response!=='not-recorded')vtcs.get(y.vtcId).add(y.response);
+  }
+  for(const labels of vtcs.values()){
+   c.invitedVtcs++;
+   const response=labels.size===1?[...labels][0]:'not-recorded';
+   c[{accepted:'recordedAccepted',declined:'recordedDeclined',pending:'recordedPending','not-recorded':'replyNotRecorded'}[response]]++;
   }
  }
  if(Object.keys(c).some(k=>c[k]!==observation[k]))fail();
 }
 function validateInvitationHistory(history,observation){
- if(!exact(history,['version','observedAt','rows','sourceClaimsOnly','decisionsVerified'])||history.version!==1||history.sourceClaimsOnly!==true||history.decisionsVerified!==false||history.observedAt!==observation?.observedAt)fail();
+ if(!exact(history,['version','observedAt','rows','sourceClaimsOnly','decisionsVerified'])||![1,2].includes(history.version)||history.sourceClaimsOnly!==true||history.decisionsVerified!==false||history.observedAt!==observation?.observedAt)fail();
  const now=instant(history.observedAt);validateRows(history.rows,now,true);
- reconcile(history.rows.filter(x=>x.lastSeenAt===history.observedAt),observation,now);
+ reconcile(history.rows.filter(x=>x.lastSeenAt===history.observedAt),observation,now,history.version===1);
  return history;
 }
 function nextInvitationHistory(previous,previousObservation,snapshot,observation){
@@ -60,7 +65,7 @@ function nextInvitationHistory(previous,previousObservation,snapshot,observation
  }
  const rows=new Map((previous?.rows||[]).map(x=>[x.threadId,x]));
  for(const x of snapshot.rows)rows.set(x.threadId,{...x,firstSeenAt:rows.get(x.threadId)?.firstSeenAt||snapshot.observedAt,lastSeenAt:snapshot.observedAt});
- const next={version:1,observedAt:snapshot.observedAt,sourceClaimsOnly:true,decisionsVerified:false,rows:[...rows.values()].sort((a,b)=>a.threadId.localeCompare(b.threadId))};
+ const next={version:2,observedAt:snapshot.observedAt,sourceClaimsOnly:true,decisionsVerified:false,rows:[...rows.values()].sort((a,b)=>a.threadId.localeCompare(b.threadId))};
  if(previous?.observedAt===snapshot.observedAt&&JSON.stringify(next)!==JSON.stringify(previous))fail();
  return validateInvitationHistory(next,observation);
 }
