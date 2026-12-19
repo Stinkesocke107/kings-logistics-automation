@@ -6,26 +6,6 @@
     "live-tracker": {
       "attempts": [
         {
-          "at": "2026-12-18T15:57:58.546Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 50332347179,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
-          "at": "2026-12-18T16:16:46.714Z",
-          "outcome": "verification-failed",
-          "action": "dispatched",
-          "runId": 50335960525,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
           "at": "2026-12-18T18:28:57.748Z",
           "outcome": "verification-failed",
           "action": "dispatched",
