@@ -94,3 +94,35 @@ test('verified Tracker snapshot must have real bounded totals and complete serve
   ])assert.throws(()=>validateStatisticsLiveSnapshot(bad,now),
     /unverified|disagree|missing|invalid|counted twice|stale|coverage/);
 });
+
+
+test('deep integrity reports missing daily observations even if member totals agree',()=>{
+  const {checkStatistics}=require('../data-integrity');
+  const rows=[original('2026-11-18'),original('2026-12-19')];
+  const issues=[],checks=[];
+  checkStatistics({statistics:{history:rows,allTime:{peakOnline:2,peakETS2:2,peakATS:0}}},issues,checks);
+  assert.deepEqual(issues.find(x=>x.id==='integrity-statistics-history-gaps')?.details,{missingDays:30,gapCount:1});
+  assert.equal(issues.some(x=>x.id==='integrity-statistics-continuity'),false);
+  assert.equal(checks.find(x=>x.check==='statistics-history-gaps').ok,false);
+});
+test('deep integrity differentiates a gap from inconsistent adjacent member totals',()=>{
+  const {checkStatistics}=require('../data-integrity');
+  const rows=[original('2026-11-18'),{...original('2026-12-19'),startMembers:109,members:109},{...original('2026-12-20'),startMembers:108,members:108}];
+  const issues=[],checks=[];
+  const before=JSON.stringify(rows);
+  checkStatistics({statistics:{history:rows,allTime:{peakOnline:2,peakETS2:2,peakATS:0}}},issues,checks);
+  assert.equal(issues.filter(x=>x.id==='integrity-statistics-history-gaps').length,1);
+  assert.equal(issues.filter(x=>x.id==='integrity-statistics-continuity').length,1);
+  assert.equal(JSON.stringify(rows),before);
+  const onlyGap=[],gapChecks=[];
+  checkStatistics({statistics:{history:rows.slice(0,2),allTime:{peakOnline:2,peakETS2:2,peakATS:0}}},onlyGap,gapChecks);
+  assert.equal(onlyGap.some(x=>x.id==='integrity-statistics-continuity'),false);
+});
+test('deep integrity rejects invalid calendar dates, without inferring gaps from invalid dates',()=>{
+  const {checkStatistics}=require('../data-integrity');
+  const issues=[],checks=[];
+  checkStatistics({statistics:{history:[original('2026-02-30'),original('2026-03-01')],allTime:{peakOnline:2,peakETS2:2,peakATS:0}}},issues,checks);
+  assert.equal(issues.find(x=>x.id==='integrity-statistics-date-series')?.severity,'critical');
+  assert.equal(checks.find(x=>x.check==='statistics-history-gaps').ok,false);
+  assert.equal(issues.some(x=>x.id==='integrity-statistics-history-gaps'),false);
+});
