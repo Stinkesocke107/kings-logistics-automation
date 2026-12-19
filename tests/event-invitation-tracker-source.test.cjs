@@ -572,3 +572,27 @@ test('private invitation provenance reconciles current aggregates and retains mi
  const base={version:1,lastSnapshot:null,changeLog:[],publishedDailyKeys:[],publishedWeeklyKeys:[],publishedMonthlyKeys:[],weeklyReports:[],monthlyReports:[],invitationHistory:h2,invitationSourceObservation:o2};
  const secret='x'.repeat(32);const encrypted=encryptEventState(base,secret);assert.doesNotMatch(JSON.stringify(encrypted),/777777777777777777|10101/);assert.deepEqual(decryptEventState(encrypted,secret),base);
 });
+
+test('conflicting duplicate response labels never depend on message order',()=>{
+ const f=fixture(),messages=f.messagesByThread.get(A);
+ messages[3].content+=' — Response: Declined';
+ const a=summarizeTracker(f);
+ messages.reverse();
+ const b=summarizeTracker(f);
+ assert.deepEqual(a,b);
+ assert.equal(a.invitedVtcs,3);assert.equal(a.duplicateVtcReplies,1);
+ assert.equal(a.recordedAccepted,0);assert.equal(a.recordedDeclined,1);assert.equal(a.replyNotRecorded,1);
+});
+
+test('private history reconciles conflicting labels and retains legacy history compatibility',()=>{
+ const {nextInvitationHistory,validateInvitationHistory}=require('../event-invitation-history');
+ const f=fixture();let snapshot;
+ f.messagesByThread.get(A)[3].content+=' — Response: Declined';
+ const observation=summarizeTracker({...f,onPrivateInventory:x=>snapshot=x});
+ const oldObservation={...observation,recordedAccepted:1,replyNotRecorded:0};
+ const previous={version:1,observedAt:snapshot.observedAt,sourceClaimsOnly:true,decisionsVerified:false,rows:snapshot.rows.map(x=>({...x,firstSeenAt:snapshot.observedAt,lastSeenAt:snapshot.observedAt}))};
+ assert.equal(validateInvitationHistory(previous,oldObservation),previous);
+ const later=summarizeTracker({...f,nowMs:NOW+1000,onPrivateInventory:x=>snapshot=x});
+ const next=nextInvitationHistory(previous,oldObservation,snapshot,later);
+ assert.equal(next.version,2);assert.equal(validateInvitationHistory(next,later),next);
+});
