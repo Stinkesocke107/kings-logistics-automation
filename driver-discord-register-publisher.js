@@ -1,7 +1,7 @@
 'use strict';
-// Draft private register writer. No workflow invokes this module yet.
-// The caller must establish complete first-membership evidence before supplying
-// the plan and scope, and serialize all register-writer jobs. Never log inputs.
+// Private register writer. The existing onboarding workflow uses the guarded reconciliation.
+// The caller must establish policy-eligible, verified role-grant evidence before
+// supplying the plan and scope, and serialize writer jobs. Never log inputs.
 const {GUILD_ID,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {prepareRegisterMessages}=require('./driver-discord-register-plan');
 const {formatAutomaticRecord}=require('./driver-identity-register');
