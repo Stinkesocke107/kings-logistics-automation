@@ -1,5 +1,6 @@
 require('./kings-branding').installDiscordBranding();
 const { resilientFetchJson } = require('./api-resilience');
+const {validateOfficialRoster}=require('./official-driver-roster');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const fs = require("fs");
 const path = require("path");
@@ -426,7 +427,7 @@ async function getCurrentMembers() {
   );
 
   const members =
-    data.response.members
+    validateOfficialRoster(data,{details:true})
       .map(member => ({
         tmpId:
           Number(member.user_id),
@@ -444,12 +445,6 @@ async function getCurrentMembers() {
             member.joinDate
           )
       }))
-      .filter(member =>
-        Number.isFinite(
-          member.tmpId
-        ) &&
-        member.username
-      )
       .sort(
         (a, b) =>
           a.tmpId - b.tmpId
