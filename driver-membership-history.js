@@ -1,0 +1,22 @@
+'use strict';
+// Pure private membership history reducer. Caller must persist atomically in
+// a verified private store; never persist personal records in GitHub.
+function applyMembershipEvent(history,event,roleId) {
+  const valid=id=>typeof id==='string' && /^[1-9]\d{16,19}$/.test(id);
+  if (!(history instanceof Map)||!valid(roleId)||!valid(event?.id)||!valid(event.target_id)||
+      event.action_type!==25||!Array.isArray(event.changes)) throw Error('Invalid membership event.');
+  const changes=event.changes.filter(c=>c.key==='$add'||c.key==='$remove');
+  for(const c of changes) if(!Array.isArray(c.new_value)||c.new_value.some(r=>!valid(r?.id))) throw Error('Invalid role change.');
+  const relevant=changes.filter(c=>c.new_value.some(r=>r.id===roleId));
+  if(!relevant.length)return history;
+  if(relevant.length!==1)throw Error('Ambiguous membership event.');
+  const old=history.get(event.target_id);
+  if(old?.lastEventId && BigInt(event.id)<=BigInt(old.lastEventId))return history;
+  const active=relevant[0].key==='$add';
+  const at=new Date(Number((BigInt(event.id)>>22n)+1420070400000n)).toISOString();
+  const next=new Map(history);
+  next.set(event.target_id,{...old,active,lastEventId:event.id,lastChangedAt:at,
+    firstJoinedAt:old?.firstJoinedAt??null});
+  return next;
+}
+module.exports={applyMembershipEvent};
