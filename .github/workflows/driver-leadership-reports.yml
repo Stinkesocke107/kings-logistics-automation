@@ -20,6 +20,7 @@ on:
     branches:
       - main
     paths:
+      - 'private-text-reader-permissions.js'
       - 'driver-leadership-reports.js'
       - 'driver-welcome-register-review.js'
       - '.github/workflows/driver-leadership-reports.yml'

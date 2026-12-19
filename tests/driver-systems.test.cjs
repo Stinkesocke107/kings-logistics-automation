@@ -978,3 +978,38 @@ test('Driver Management shares Tracker identity checks and cannot claim conflict
   assert.ok(!s.calls.some(c=>c.url.includes('discord.com')||c.url.includes('locations_')));
   assert.equal(s.files.has('output/live-map-coverage.json'),false);
 });
+
+
+test('approved Head of HR and HR Manager may read the private identity register but cannot authorize records',()=>{
+  const {assertPrivateChannel,authorizedManager,authorizedRegisterMessage}=require('../driver-loyalty-register');
+  const guild='1114967437788577792',owner='999000000000000001',bot='999000000000000002';
+  const hr='999000000000000003',head='999000000000000004';
+  const roles=[
+    {id:guild,name:'@everyone',permissions:'0'},
+    {id:'100',name:'HR Manager',permissions:'0'},
+    {id:'200',name:'Head of HR',permissions:'0'},
+    {id:'300',name:'Kings Management',permissions:'0'}
+  ];
+  const members=[{user:{id:hr,bot:false},roles:['100']},{user:{id:head,bot:false},roles:['200']}];
+  const channel={guild_id:guild,type:0,permission_overwrites:[
+    {id:guild,type:0,allow:'0',deny:'1024'},
+    {id:'100',type:0,allow:'66560',deny:'0'},
+    {id:'200',type:0,allow:String(66560+2**20),deny:'0'},
+    {id:'300',type:0,allow:'1024',deny:'0'}
+  ]};
+  const check=(rs=roles)=>assertPrivateChannel(channel,guild,rs,members,owner,bot);
+  assert.doesNotThrow(()=>check());
+  for(const id of [hr,head]){
+    assert.equal(authorizedManager(id,members,roles,owner),false);
+    assert.equal(authorizedRegisterMessage({author:{id,bot:false}},members,roles,owner),false);
+  }
+  assert.equal(authorizedRegisterMessage({author:{id:owner,bot:false}},members,roles,owner),true);
+  assert.throws(()=>check([...roles,{id:'400',name:'HR Manager',permissions:'0'}]),/ambiguous approved reader/);
+  channel.permission_overwrites[1].allow='68608';
+  assert.throws(()=>check(),/extra: SEND_MESSAGES/);
+  channel.permission_overwrites[1].allow='66560';
+  assert.throws(()=>check(roles.map(r=>r.id==='100'?{...r,permissions:'2048'}:r)),/inherits channel write/);
+  channel.permission_overwrites[1].deny='2048';
+  assert.doesNotThrow(()=>check(roles.map(r=>r.id==='100'?{...r,permissions:'2048'}:r)));
+  assert.throws(()=>check(roles.map(r=>r.id==='100'?{...r,permissions:'8'}:r)),/Administrator/);
+});

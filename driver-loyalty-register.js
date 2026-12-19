@@ -2,7 +2,10 @@
 // Legacy two-line records remain supported; verified platform IDs are optional.
 // No IDs or dates are written to the public GitHub repository.
 const { parseDriverIdentityRecord, parseDriverIdentityRecords, createPlatformIndex, addIdentityToIndex } = require('./driver-identity-register');
+const {assertReadOnlyTextRole}=require('./private-text-reader-permissions');
 const VIEW_CHANNEL = 1n << 10n;
+// Channel readers only; never use this allowlist in authorizedManager.
+const REGISTER_READERS=new Set(['head of hr','hr manager']);
 const MAX_MESSAGES = 2000;
 const CHANNEL_NAME = 'driver-loyalty-records';
 
@@ -44,8 +47,9 @@ function assertPrivateChannel(channel, guildId, roles, members, ownerId, botId) 
   }
   const byId = new Map(roles.map((r) => [String(r.id), r]));
   const all = channel.permission_overwrites;
-  const everyone = all.find((o) => String(o.id) === String(guildId) && Number(o.type) === 0);
-  if (!everyone || !(BigInt(String(everyone.deny || '0')) & VIEW_CHANNEL)) {
+  const everyoneOverwrites = all.filter((o) => String(o.id) === String(guildId) && Number(o.type) === 0);
+  const everyone=everyoneOverwrites[0];
+  if (everyoneOverwrites.length!==1 || !(BigInt(String(everyone.deny || '0')) & VIEW_CHANNEL) || (BigInt(String(everyone.allow || '0')) & VIEW_CHANNEL)) {
     throw new Error('Kings Loyalty register must deny View Channel to @everyone.');
   }
   // Collect every unsafe explicit View Channel grant in one read-only pass.
@@ -58,7 +62,15 @@ function assertPrivateChannel(channel, guildId, roles, members, ownerId, botId) 
     if (!canView) continue;
     if (Number(overwrite.type) === 0) {
       const role = byId.get(String(overwrite.id));
-      if (!managementRole(role) && String(role?.tags?.bot_id || '') !== String(botId)) {
+      const name=normalizeRoleName(role?.name);
+      if(REGISTER_READERS.has(name)) {
+        const unique=roles.filter(r=>normalizeRoleName(r?.name)===name).length===1 &&
+          roles.filter(r=>String(r.id)===String(overwrite.id)).length===1 &&
+          all.filter(o=>Number(o.type)===0&&String(o.id)===String(overwrite.id)).length===1;
+        if(!unique)throw Error('Loyalty register blocked: ambiguous approved reader metadata.');
+        assertReadOnlyTextRole({channel,role,everyoneRole:byId.get(String(guildId)),
+          everyoneOverwrite:everyone,roleOverwrite:overwrite,scope:'Loyalty register'});
+      } else if (!managementRole(role) && String(role?.tags?.bot_id || '') !== String(botId)) {
         unsafeRoles.add(normalizeRoleName(role?.name || 'unknown role'));
       }
     } else if (Number(overwrite.type) === 1) {
