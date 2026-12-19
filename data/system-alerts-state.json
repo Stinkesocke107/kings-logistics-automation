@@ -2,28 +2,6 @@
   "version": 1,
   "mode": "technical-alerts-only",
   "active": {
-    "stale-data:data/live-tracker-snapshot.json": {
-      "severity": "critical",
-      "system": "Live Tracker data",
-      "message": "Live Tracker data is stale or has no valid updatedAt timestamp.",
-      "details": {
-        "updatedAt": "2026-11-18T16:00:21.037Z",
-        "ageMinutes": 80,
-        "maxAgeMinutes": 25
-      },
-      "firstAlertedAt": "2026-11-18T17:20:28.681Z"
-    },
-    "stale-data:data/statistics.json": {
-      "severity": "critical",
-      "system": "Statistics data",
-      "message": "Statistics data is stale or has no valid updatedAt timestamp.",
-      "details": {
-        "updatedAt": "2026-11-18T16:00:21.434Z",
-        "ageMinutes": 80,
-        "maxAgeMinutes": 35
-      },
-      "firstAlertedAt": "2026-11-18T17:20:28.681Z"
-    },
     "workflow-failed:driver-achievements.yml": {
       "severity": "warning",
       "system": "Driver Achievements",
@@ -154,40 +132,24 @@
       },
       "firstAlertedAt": "2026-12-18T19:42:38.894Z"
     },
-    "live-map-coverage-unverified": {
+    "convoy-completeness-stale": {
       "severity": "critical",
-      "system": "Live Tracker coverage",
-      "message": "Full player-map coverage is unverified (population-mismatch; 1/10 server checks). Official fallback does not establish Kings online counts.",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
       "details": {
-        "version": 1,
-        "reason": "population-mismatch",
-        "checkedAt": "2026-12-18T23:24:56.654Z",
-        "serversChecked": 1,
-        "serversExpected": 10
+        "ageMinutes": 70,
+        "latestCount": 37
       },
-      "firstAlertedAt": "2026-12-18T23:25:29.758Z"
-    },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
-      "details": {
-        "runId": 50428110071,
-        "completedAt": "2026-12-19T01:54:43Z"
-      },
-      "firstAlertedAt": "2026-12-19T01:54:54.930Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-19T01:54:54.930Z"
+      "firstAlertedAt": "2026-12-19T03:29:40.368Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "integrity-statistics-continuity": {
+      "count": 1,
+      "firstSeenAt": "2026-12-19T03:29:40.368Z",
+      "lastSeenAt": "2026-12-19T03:29:40.368Z",
+      "system": "Statistics",
+      "message": "A day startMembers value does not match the previous day members value."
+    }
+  }
 }
