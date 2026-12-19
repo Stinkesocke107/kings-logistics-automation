@@ -5,11 +5,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { resilientFetchJson } = require('./api-resilience');
 const {validateOfficialRoster}=require('./official-driver-roster');
+const {getKingsOnline:scanVerifiedKingsOnline,getOfficialMemberIds:confirmOfficialMemberIds}=require('./tracker');
 
 const KINGS_VTC_ID = 64284;
 const RETENTION_DAYS = 730;
 const MEMBERS_URL = `https://api.truckersmp.com/v2/vtc/${KINGS_VTC_ID}/members`;
-const SERVERS_URL = 'https://api.truckersmp.com/v2/servers';
 
 const DRIVER_STATE_KEY = process.env.DRIVER_STATE_KEY;
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
@@ -178,55 +178,11 @@ async function getCurrentMembers() {
     }));
 }
 
-async function getOnlineKingsDrivers() {
-  const data = await fetchJson(
-    SERVERS_URL,
-    'TruckersMP servers',
-    (payload) => Array.isArray(payload?.response)
-  );
-  // An empty or malformed official directory cannot establish that
-  // zero Kings Drivers are online. Preserve the previous observation instead.
-  const servers = data.response.filter((server) => server?.online === true);
-  if (servers.length === 0) {
-    throw new Error('No verified online TruckersMP servers; online observation unavailable.');
-  }
-
-  const online = new Map();
-  for (const server of servers) {
-    const mapId = Number(server.mapid);
-    if (!Number.isSafeInteger(mapId) || mapId <= 0 ||
-        !['ETS2', 'ATS'].includes(String(server.game).toUpperCase())) {
-      throw new Error('Invalid official TruckersMP server metadata; online observation unavailable.');
-    }
-
-    // Only an authoritative integer zero can prove this server is empty.
-    // Missing or string player counts MUST go through the map check.
-    if (server.players === 0) continue;
-    const url =
-      'https://tracker.ets2map.com/v3/area' +
-      `?x1=-1000000&y1=1000000&x2=1000000&y2=-1000000&server=${mapId}`;
-
-    // Activity state is fail-closed: if any active server cannot be inspected,
-    // abort this run instead of treating drivers on that server as offline.
-    const players = await fetchJson(
-      url,
-      'ETS2Map area',
-      (payload) => payload?.Success === true && Array.isArray(payload?.Data)
-    );
-
-    for (const player of players.Data) {
-      if (Number(player.VtcId) !== KINGS_VTC_ID) continue;
-      const tmpId = Number(player.MpId);
-      if (!Number.isFinite(tmpId)) continue;
-
-      online.set(tmpId, {
-        game: String(server.game || ''),
-        server: String(server.name || '')
-      });
-    }
-  }
-
-  return online;
+async function getOnlineKingsDrivers(memberIds) {
+  if(!(memberIds instanceof Set)||!memberIds.size)
+    throw Error('Verified official roster required for Driver map observation.');
+  const players=await scanVerifiedKingsOnline(memberIds,{includeCities:false,reportCoverage:()=>{}});
+  return new Map(players.map(player=>[player.tmpId,{game:player.game,server:player.server}]));
 }
 
 // The public roster and third-party live map are independent systems.
@@ -245,15 +201,15 @@ function mapProviderRecentlyUnavailable(now = Date.now()) {
     lastFailure <= now + 5*60*1000 && now - lastFailure <= 20*60*1000;
 }
 
-async function getOnlineObservation() {
+async function getOnlineObservation(memberIds) {
   if (mapProviderRecentlyUnavailable()) {
     console.warn('Kings map provider is in a recently confirmed outage. Skipping redundant scan; continuing authoritative roster update.');
     return { available:false, onlineMap:null };
   }
   try {
-    return { available: true, onlineMap: await getOnlineKingsDrivers() };
+    return { available: true, onlineMap: await getOnlineKingsDrivers(memberIds) };
   } catch (error) {
-    console.warn('Kings online observation unavailable: ' + error.message);
+    console.warn('Kings online observation unavailable; shared coverage validation did not complete.');
     console.warn('Continuing authoritative Driver roster sync without changing activity statuses or claiming zero online.');
     return { available: false, onlineMap: null };
   }
@@ -690,10 +646,19 @@ async function main() {
     }
   }
 
-  const [members, observation] = await Promise.all([
-    getCurrentMembers(),
-    getOnlineObservation()
-  ]);
+  const members=await getCurrentMembers();
+  const memberIds=new Set(members.map(member=>member.tmpId));
+  let observation=await getOnlineObservation(memberIds);
+  if(observation.available) {
+    try {
+      const confirmed=await confirmOfficialMemberIds();
+      if(confirmed.size!==memberIds.size||[...memberIds].some(id=>!confirmed.has(id)))
+        throw Error('Official roster changed during Driver map scan.');
+    } catch {
+      console.warn('Driver roster reconfirmation failed; retaining only authoritative roster observation.');
+      observation={available:false,onlineMap:null};
+    }
+  }
 
   const previousCurrentCount = previous?.drivers?.filter((driver) => driver.current).length || 0;
   if (previousCurrentCount >= 20 && members.length < previousCurrentCount * 0.5) {
