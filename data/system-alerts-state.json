@@ -137,13 +137,6 @@
       },
       "firstAlertedAt": "2026-12-19T04:43:24.441Z"
     },
-    "integrity-statistics-continuity": {
-      "severity": "warning",
-      "system": "Statistics",
-      "message": "A day startMembers value does not match the previous day members value.",
-      "details": null,
-      "firstAlertedAt": "2026-12-19T04:43:24.441Z"
-    },
     "workflow-failed:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -181,19 +174,12 @@
     }
   },
   "pending": {
-    "workflow-failed:self-healing.yml": {
+    "integrity-statistics-history-gaps": {
       "count": 1,
-      "firstSeenAt": "2026-12-19T14:25:02.157Z",
-      "lastSeenAt": "2026-12-19T14:25:02.157Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-19T14:25:02.157Z",
-      "lastSeenAt": "2026-12-19T14:25:02.157Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "firstSeenAt": "2026-12-19T14:30:55.329Z",
+      "lastSeenAt": "2026-12-19T14:30:55.329Z",
+      "system": "Statistics",
+      "message": "Verified daily Statistics observations are missing within retained history; missing days are not zero and must not be reconstructed from membership totals."
     }
   }
 }
