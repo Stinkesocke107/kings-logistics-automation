@@ -3,6 +3,9 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {resolveStaffHierarchyRoles}=require('./kings-staff-role-source');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const POSITION_SCHEMA='discord-staff-positions-v2';
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -22,13 +25,6 @@ const LOYALTY_MAPPING_DOMAIN = 'kings-driver-loyalty-roles-v1';
 const DISCORD_API = 'https://discord.com/api/v10';
 const TMP_API = 'https://api.truckersmp.com/v2';
 
-const HIERARCHY = [
-  { key: 'staff', label: 'Staff', level: 1 },
-  { key: 'team lead', label: 'Team Lead', level: 2 },
-  { key: 'director', label: 'Director', level: 3 },
-  { key: 'management', label: 'Management', level: 4 },
-  { key: 'head management', label: 'Head Management', level: 5 }
-];
 
 if (!['dry-run', 'live'].includes(MODE)) {
   console.error('STAFF_PUBLIC_UPDATES_MODE must be dry-run or live.');
@@ -125,6 +121,9 @@ function loadState() {
       !Array.isArray(state.members)||!Array.isArray(state.delivered)||
       state.delivered.some(key=>typeof key!=='string'||!key||key.length>256))
     throw new Error('Kings public Staff Updates history schema invalid; refusing to reset.');
+  if(state.positionSchema===POSITION_SCHEMA&&(!Number.isFinite(Date.parse(state.baselineAt))||
+      state.members.some(member=>!Array.isArray(member.staffRoleDetails)||!Array.isArray(member.departments))||
+      (state.reviewQueue!==undefined&&!Array.isArray(state.reviewQueue))))throw new Error('Kings public Staff Updates position history schema invalid; refusing to reset.');
   return state;
 }
 
@@ -180,24 +179,7 @@ async function discord(pathname, options = {}) {
 }
 
 async function listGuildMembers() {
-  const members = [];
-  let after = null;
-
-  for (let page = 0; page < 20; page += 1) {
-    const query = new URLSearchParams({ limit: '1000' });
-    if (after) query.set('after', after);
-
-    const batch = await discord(`/guilds/${DISCORD_GUILD_ID}/members?${query.toString()}`);
-    if (!Array.isArray(batch)) throw new Error('Discord guild member response is invalid.');
-
-    members.push(...batch);
-    if (batch.length < 1000) break;
-
-    after = batch[batch.length - 1]?.user?.id || null;
-    if (!after) throw new Error('Discord guild member pagination cursor is missing.');
-  }
-
-  return members.filter((member) => member?.user?.id && !member.user.bot);
+  return (await readCompleteGuildMembers(discord, DISCORD_GUILD_ID)).filter(member=>!member.user.bot);
 }
 
 function memberIdentityValues(member) {
@@ -390,116 +372,87 @@ function enrichDiscordStaffWithTruckersMp(currentStaff, crossCheck) {
   });
 }
 
-function roleAssignmentCount(roleId, members) {
-  const wanted = String(roleId);
-  return (members || []).filter((member) =>
-    (member.roles || []).map(String).includes(wanted)
-  ).length;
-}
-
-function hierarchyCandidateScore(role, members) {
-  const name = String(role.name || '');
-  let score = roleAssignmentCount(role.id, members) * 100;
-
-  if (/^\s*\|/.test(name)) score += 25;
-  if (/[━─═]{2,}/.test(name)) score -= 25;
-
-  return score;
-}
-
 function resolveHierarchyRoles(roles, members) {
-  const found = new Map();
+  const {selected}=resolveStaffHierarchyRoles(members,roles);
+  return new Map(selected.map((entry,i)=>[entry.id,{
+    key:normalize(entry.label),label:entry.label,level:selected.length-i,
+    role:roles.find(role=>String(role.id)===entry.id)
+  }]));
+}
 
-  for (const definition of HIERARCHY) {
-    const matches = (roles || []).filter((role) => normalize(role.name) === definition.key);
-    if (!matches.length) continue;
-
-    const ranked = matches
-      .map((role) => ({
-        role,
-        assignments: roleAssignmentCount(role.id, members),
-        score: hierarchyCandidateScore(role, members)
-      }))
-      .sort((a, b) => b.score - a.score || Number(b.role.position || 0) - Number(a.role.position || 0));
-
-    if (ranked.length > 1 && ranked[0].score === ranked[1].score && ranked[0].assignments === ranked[1].assignments) {
-      throw new Error(
-        `Ambiguous Discord Staff hierarchy role "${definition.label}" (${ranked.length} competing candidates).`
-      );
-    }
-
-    const selected = ranked[0];
-    console.log(
-      `Hierarchy role ${definition.label}: selected one role with ${selected.assignments} member assignment(s).`
-    );
-
-    if (ranked.length > 1) {
-      console.log(
-        `  Ignored ${ranked.length - 1} same-name hierarchy candidate(s).`
-      );
-    }
-
-    found.set(String(selected.role.id), { ...definition, role: selected.role });
+// Only explicit department names and narrowly defined professional titles are
+// interpreted. Generic access, awards, loyalty, streamer and driver roles
+// never become Staff positions. Unknown role labels are not guessed.
+const DEPARTMENTS=[
+  ['Human Resources',['human resources','hr','support community','community support','support']],
+  ['Events',['events','event','event coordination']],
+  ['Media',['media','creative design','creative']],
+  ['Add-On',['add on','addon','add ons','addons']],
+  ['Development',['development','dev']],
+  ['Driver Operations',['driver operations','driver ops']]
+];
+const SPECIALTIES={
+  'Human Resources':['recruiter','support agent','moderator'],
+  'Events':['event coordinator','event planner','convoy coordinator','event team'],
+  'Media':['designer','graphic designer','photographer','media team','media editor'],
+  'Add-On':['add on developer','addon developer','add on team'],
+  'Development':['developer','software developer','development team'],
+  'Driver Operations':['driver operations specialist','driver operations team']
+};
+const RANK_TITLES=['manager','director','team lead','leadership','head','head of','lead'];
+function cleanRoleDisplay(value=''){
+  return String(value).replace(/^\s*[|｜│┃]\s*/,'').replace(/\s*[|｜│┃]\s*$/,'').trim();
+}
+function classifyStaffRole(role){
+  const label=cleanRoleDisplay(role?.name);
+  const name=normalize(label);
+  if(!name||/[━─═]{2,}/.test(label)||/\b(access|award|loyalty|notification|streamer|trial|supporter)\b|of the month|with kings$/.test(name))return null;
+  for(const [department,aliases] of DEPARTMENTS){
+    if(aliases.includes(name))return {id:String(role.id),label,department,kind:'department'};
+    const specialized=SPECIALTIES[department]||[];
+    if(specialized.includes(name)||aliases.some(alias=>
+      RANK_TITLES.some(title=>name===alias+' '+title||name===title+' '+alias)||
+      specialized.some(title=>name===alias+' '+title||name===title+' '+alias)
+    ))return {id:String(role.id),label,department,kind:'position'};
   }
-
-  if (![...found.values()].some((entry) => entry.key === 'staff')) {
-    throw new Error('Discord Staff hierarchy role "Staff" was not found.');
-  }
-
-  return found;
+  return null;
+}
+function staffRoleDetails(allRoles){
+  return allRoles.map(classifyStaffRole).filter(Boolean).sort((a,b)=>a.id.localeCompare(b.id));
+}
+function departmentsOf(details){
+  return [...new Set((details||[]).map(role=>role.department))].sort();
+}
+function positionsOf(details){
+  return (details||[]).filter(role=>role.kind==='position').map(role=>role.label);
+}
+function displayStaffPosition(member){
+  const positions=positionsOf(member.staffRoleDetails);
+  return positions.length?positions.join(' / ')+' ('+member.hierarchyLabel+')':member.hierarchyLabel;
+}
+function comparableRoleDetails(member){
+  return (member?.staffRoleDetails||[]).map(({id,label,department,kind})=>({id,label,department,kind}));
+}
+function roleChange(old,current){
+  const before=comparableRoleDetails(old),after=comparableRoleDetails(current);
+  const previous=new Map(before.map(role=>[role.id,role]));
+  const beforeNames=new Map((old.roleIds||[]).map((id,i)=>[id,(old.roleNames||[])[i]]));
+  const afterNames=new Map((current.roleIds||[]).map((id,i)=>[id,(current.roleNames||[])[i]]));
+  const involved=new Set([...before,...after].map(role=>role.id));
+  const renamed=[...involved].some(id=>beforeNames.has(id)&&afterNames.has(id)&&beforeNames.get(id)!==afterNames.get(id))||
+    after.some(role=>previous.has(role.id)&&JSON.stringify(previous.get(role.id))!==JSON.stringify(role));
+  const signature=rows=>JSON.stringify(rows.map(({label,department,kind})=>({label,department,kind})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
+  const differentIds=JSON.stringify(before.map(r=>r.id))!==JSON.stringify(after.map(r=>r.id));
+  const sameMeaning=signature(before)===signature(after);
+  const newUnknown=[...afterNames].some(([id,name])=>!beforeNames.has(id)&&!involved.has(id)&&
+    /\b(recruiter|support agent|moderator|manager|management|coordinator|planner|designer|developer|director|lead|head|specialist|team)\b/.test(normalize(name))&&
+    !/\b(access|award|loyalty|notification|streamer|trial|supporter)\b|of the month/.test(normalize(name))&&
+    !['staff','team lead','director','management','leadership'].includes(normalize(name)));
+  if(renamed||(differentIds&&sameMeaning)||newUnknown)return 'review';
+  if(differentIds&&!sameMeaning)return 'changed';
+  return 'unchanged';
 }
 
-function isDecorativeOrNonStaffRole(roleName) {
-  const raw = String(roleName || '');
-  const name = normalize(raw);
-
-  if (!name) return true;
-  if (/[━─═]{2,}/.test(raw)) return true;
-  if (/^\s*\|\s*(staff|team lead|director|management|head management)\s*$/i.test(raw)) return true;
-
-  return [
-    'kings drivers',
-    'kings driver',
-    'kings trial',
-    'ets2 driver',
-    'ats driver',
-    'trucky driver',
-    'promods driver',
-    'convoy driver',
-    'community member',
-    'rules accepted',
-    'kings booster',
-    'kings supporter',
-    'head staff of the month',
-    'high staff of the month',
-    'staff of the month',
-    'all notifications',
-    'event notifications',
-    'news notifications',
-    'update notifications'
-  ].includes(name) ||
-    /with kings$/.test(name) ||
-    /^(english|german|dutch|polish|arabic|french|spanish|portuguese|russian|danish)$/.test(name);
-}
-
-function isStaffPositionRole(roleName) {
-  if (isDecorativeOrNonStaffRole(roleName)) return false;
-  const name = normalize(roleName);
-
-  return /\b(ceo|coo|recruiter|moderator|planner|coordinator|designer|specialist|developer|lead|director|management)\b/.test(name);
-}
-
-function cleanRoleDisplay(value = '') {
-  return String(value)
-    .replace(/^\s*[|｜]\s*/, '')
-    .replace(/\s*[|｜]\s*$/, '')
-    .trim();
-}
-
-function primaryStaffPosition(allRoles, highestHierarchy) {
-  const candidate = (allRoles || []).find((role) => isStaffPositionRole(role.name));
-  return candidate ? cleanRoleDisplay(candidate.name) : highestHierarchy.label;
-}
 function memberStaffSnapshot(member, hierarchyRoles, roleById) {
   const hierarchy = (member.roles || [])
     .map(String)
@@ -512,10 +465,10 @@ function memberStaffSnapshot(member, hierarchyRoles, roleById) {
   const highest = hierarchy[0];
   const allRoles = (member.roles || [])
     .map((roleId) => roleById.get(String(roleId)))
-    .filter(Boolean)
-    .sort((a, b) => Number(b.position || 0) - Number(a.position || 0));
-
-  const primaryRole = primaryStaffPosition(allRoles, highest);
+    .sort((a, b) => Number(b?.position || 0) - Number(a?.position || 0));
+  if(allRoles.some(role=>!role))throw new Error('Staff member references an unknown Discord role; refusing incomplete snapshot.');
+  const staffRoleDetailsForMember=staffRoleDetails(allRoles);
+  const primaryRole=displayStaffPosition({staffRoleDetails:staffRoleDetailsForMember,hierarchyLabel:highest.label});
 
   return {
     discordUserId: String(member.user.id),
@@ -526,31 +479,19 @@ function memberStaffSnapshot(member, hierarchyRoles, roleById) {
     hierarchyRoleId: String(highest.role.id),
     hierarchyRoleIds: hierarchy.map((entry) => String(entry.role.id)),
     primaryRole,
+    staffRoleDetails:staffRoleDetailsForMember,
+    departments:departmentsOf(staffRoleDetailsForMember),
     roleIds: allRoles.map((role) => String(role.id)),
-    roleNames: allRoles.map((role) => String(role.name || '')).filter(Boolean),
+    roleNames: allRoles.map((role) => String(role.name || '')),
     currentStaff: true
   };
 }
 
-function snapshotsEqual(a, b) {
-  return JSON.stringify({
-    hierarchyKey: a?.hierarchyKey || null,
-    hierarchyLevel: Number(a?.hierarchyLevel || 0),
-    hierarchyRoleIds: a?.hierarchyRoleIds || []
-  }) === JSON.stringify({
-    hierarchyKey: b?.hierarchyKey || null,
-    hierarchyLevel: Number(b?.hierarchyLevel || 0),
-    hierarchyRoleIds: b?.hierarchyRoleIds || []
-  });
-}
-
-function eventKey(event) {
-  return [
-    event.type,
-    event.discordUserId,
-    event.oldHierarchyKey || 'none',
-    event.newHierarchyKey || 'none'
-  ].join(':');
+function eventKey(event,baselineAt) {
+  return crypto.createHmac('sha256',deriveKey(STATE_DOMAIN))
+    .update(JSON.stringify([POSITION_SCHEMA,baselineAt,event.type,event.discordUserId,
+      event.oldHierarchyKey,event.newHierarchyKey,event.oldRole,event.newRole,
+      event.oldDepartments,event.newDepartments])).digest('hex');
 }
 
 function detectChanges(previous, currentStaff, currentTmpIds) {
@@ -562,6 +503,7 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
   );
   const changes = [];
   const mismatches = [];
+  const reviews=[];
 
   for (const current of currentStaff) {
     const id = String(current.discordUserId);
@@ -585,11 +527,19 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
         oldHierarchyKey: null,
         oldRole: null,
         newHierarchyKey: current.hierarchyKey,
-        newRole: current.primaryRole || current.hierarchyLabel
+        newRole: current.primaryRole || current.hierarchyLabel,
+        newDepartments:current.departments||[]
       });
       continue;
     }
 
+    const change=roleChange(old,current);
+    const hierarchyChanged=Number(current.hierarchyLevel)!==Number(old.hierarchyLevel);
+    const hierarchyReplaced=!hierarchyChanged&&old.hierarchyRoleId!==current.hierarchyRoleId;
+    if(change==='review'||hierarchyReplaced||Number(current.hierarchyLevel)<Number(old.hierarchyLevel)){
+      reviews.push({discordUserId:id,reason:change==='review'?'role-renamed-or-replaced':hierarchyReplaced?'hierarchy-role-replaced':'observed-lower-hierarchy',before:old,after:current});
+      continue;
+    }
     if (Number(current.hierarchyLevel || 0) > Number(old.hierarchyLevel || 0)) {
       if (!current.truckersmpVerified) {
         mismatches.push({
@@ -607,16 +557,20 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
         tmpId: current.tmpId ?? old.tmpId ?? null,
         oldHierarchyKey: old.hierarchyKey || null,
         oldRole: old.primaryRole || old.hierarchyLabel || 'Staff',
+        oldDepartments:old.departments||[],
         newHierarchyKey: current.hierarchyKey,
-        newRole: current.primaryRole || current.hierarchyLabel
+        newRole: current.primaryRole || current.hierarchyLabel,
+        newDepartments:current.departments||[]
       });
       continue;
     }
 
-    if (!snapshotsEqual(old, current)) {
-      console.log(
-        `Staff role structure changed without an upward promotion (no public announcement).`
-      );
+    if(change==='changed') {
+      // A neutral observed position/department change, not an HR decision.
+      changes.push({type:'staff_position_changed',discordUserId:id,username:current.username,
+        oldHierarchyKey:old.hierarchyKey,newHierarchyKey:current.hierarchyKey,
+        oldRole:old.primaryRole||old.hierarchyLabel,newRole:current.primaryRole||current.hierarchyLabel,
+        oldDepartments:old.departments||[],newDepartments:current.departments||[]});
     }
 
     if (!current.truckersmpVerified) {
@@ -658,6 +612,7 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
       tmpId: Number.isFinite(tmpId) ? tmpId : null,
       oldHierarchyKey: old.hierarchyKey || null,
       oldRole: old.primaryRole || old.hierarchyLabel || 'Staff',
+      oldDepartments:old.departments||[],
       newHierarchyKey: null,
       newRole: null
     });
@@ -666,6 +621,7 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
   return {
     changes,
     mismatches,
+    reviews,
     nextMembers: currentStaff
       .map((member) => ({ ...member, currentStaff: true }))
       .sort((a, b) => String(a.username || '').localeCompare(String(b.username || '')))
@@ -674,10 +630,24 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
 
 function buildPublicMessage(event) {
   const mention = `<@${event.discordUserId}>`;
+  const formatDepartments=(departments)=>departments?.length?departments.join(', '):'Not specified';
+  const departmentLine=(event.oldDepartments?.length||event.newDepartments?.length)
+    ? 'Department: '+(event.type==='staff_joined'?formatDepartments(event.newDepartments):formatDepartments(event.oldDepartments)+' → '+formatDepartments(event.newDepartments)) : '';
+  if(event.type==='staff_position_changed'){
+    return [
+      `${mention} has an updated position or department within **Kings Staff**.`,
+      `Previous position: **${event.oldRole}**`,
+      `Current position: **${event.newRole}**`,
+      departmentLine,
+      '',
+      'Thank you for your continued support of Kings Logistics! :kings_heart:'
+    ].filter((line)=>line!==null).join('\n');
+  }
 
   if (event.type === 'staff_joined') {
     return [
       `Please welcome ${mention} to the <:Kings_Logistics_Logo:1545254529648431124> **Kings Staff** as **${event.newRole}**!`,
+      departmentLine,
       '',
       'We’re happy to have you on the team. Thank you for your interest, motivation, and willingness to support Kings Logistics.',
       '',
@@ -686,12 +656,13 @@ function buildPublicMessage(event) {
   }
 
   if (event.type === 'staff_promoted') {
-    const highResponsibility = ['team lead', 'director', 'management', 'head management']
+    const highResponsibility = ['team lead', 'director', 'management', 'leadership']
       .includes(String(event.newHierarchyKey || ''));
 
     if (highResponsibility) {
       return [
         `🎉 **Big promotion!** ${mention} has been promoted from **${event.oldRole}** to **${event.newRole}**!`,
+        departmentLine,
         '',
         'This is a role with responsibility — and we trust you fully.',
         'Thank you for your work, reliability, and commitment.',
@@ -702,6 +673,7 @@ function buildPublicMessage(event) {
 
     return [
       `🎉 ${mention} has been promoted from **${event.oldRole}** to **${event.newRole}**!`,
+      departmentLine,
       '',
       'Well deserved — thank you for your work, reliability, and commitment.',
       '',
@@ -714,6 +686,8 @@ function buildPublicMessage(event) {
       return [
         `Please note that ${mention} is no longer part of the <:Kings_Logistics_Logo:1545254529648431124> **Kings Staff**.`,
         '',
+        ...(event.oldRole?[`Previous position: **${event.oldRole}**`]:[]),
+        ...(event.oldDepartments?.length?[`Department: ${formatDepartments(event.oldDepartments)}`]:[]),
         'They remain part of **Kings Logistics** as a **Kings Driver**.',
         'Thank you for the time, effort, and support you contributed as part of the Staff Team. :kings_heart:'
       ].join('\n');
@@ -722,6 +696,8 @@ function buildPublicMessage(event) {
     return [
       `Please note that ${mention} is no longer part of the <:Kings_Logistics_Logo:1545254529648431124> **Kings Staff**.`,
       '',
+      ...(event.oldRole?[`Previous position: **${event.oldRole}**`]:[]),
+      ...(event.oldDepartments?.length?[`Department: ${formatDepartments(event.oldDepartments)}`]:[]),
       'Thank you for your time, effort, and support as part of the staff.',
       'We truly appreciate what you have done for Kings Logistics and wish you all the best going forward. :kings_heart:'
     ].join('\n');
@@ -733,6 +709,7 @@ function buildPublicMessage(event) {
 const PUBLIC_STAFF_EMBED_TITLES = Object.freeze({
   staff_joined: '👑 Welcome to the Kings Staff!',
   staff_promoted: '🎉 Kings Staff Promotion',
+  staff_position_changed: '🛡️ Kings Staff Position Update',
   staff_left: '🛡️ Kings Staff Update'
 });
 
@@ -750,7 +727,7 @@ function buildPublicEmbed(event) {
     title,
     description,
     color: 0x182DFF,
-    footer: { text: 'Kings Logistics • Staff Update' },
+    footer: { text: 'Kings Logistics • Staff Update'+(event.reference?' • Ref '+event.reference:'') },
     timestamp: nowISO()
   };
   if (KINGS_UPDATES_BANNER_URL) {
@@ -763,6 +740,25 @@ function buildPublicEmbed(event) {
 
 async function findExistingPublicPost(channelId, botId, event) {
   const messages = await discord(`/channels/${channelId}/messages?limit=100`);
+  if(!Array.isArray(messages))throw new Error('Staff post history unavailable.');
+  if(event.reference){
+    const matches=message=>String(message.author?.id||'')===String(botId)&&
+      (message.embeds||[]).some(embed=>embed.title===PUBLIC_STAFF_EMBED_TITLES[event.type]&&
+        embed.footer?.text==='Kings Logistics • Staff Update • Ref '+event.reference&&
+        embed.description===buildPublicEmbed(event).description);
+    let page=messages;
+    for(let i=0;i<20;i++){
+      const existing=page.find(matches);
+      if(existing)return existing;
+      if(page.length<100)return null;
+      const last=page[page.length-1];
+      if(!last?.id||!Number.isFinite(Date.parse(last.timestamp)))throw new Error('Staff post history cursor unavailable.');
+      if(Date.parse(last.timestamp)<Date.parse(event.baselineAt))return null;
+      page=await discord(`/channels/${channelId}/messages?limit=100&before=${last.id}`);
+      if(!Array.isArray(page))throw new Error('Staff post history unavailable.');
+    }
+    throw new Error('Staff post history review limit reached; refusing uncertain duplicate delivery.');
+  }
   const mention = `<@${event.discordUserId}>`;
 
   return (messages || []).find((message) => {
@@ -821,10 +817,15 @@ async function publishEvent(channel, botId, event) {
     method: 'POST',
     body: {
       embeds: [embed],
-      allowed_mentions: { parse: [] }
+      allowed_mentions: { parse: [] },
+      ...(event.reference?{nonce:event.reference.slice(0,24),enforce_nonce:true}:{})
     }
   });
 
+  if(event.reference&&(!sent?.id||String(sent.author?.id)!==String(botId)||
+      !(sent.embeds||[]).some(item=>item.footer?.text===embed.footer.text&&item.title===embed.title&&item.description===embed.description))){
+    throw new Error('Staff publication response does not prove exact bot-authored event; will recheck history on retry.');
+  }
   console.log(
     `Staff event ${event.type}: published to configured Staff channel; message evidence ${sent?.id ? 'present' : 'missing'}.`
   );
@@ -880,24 +881,35 @@ async function main() {
   // never in public GitHub job logs.
   console.log(`Public Staff Updates channel: #${channel.name} (${channel.id})`);
 
+  const hierarchySignature=[...hierarchyRoles.keys()].sort().join(',');
   let state = loadState();
   const firstRun = !state;
 
-  if (!state) {
+  if (!state || state.positionSchema!==POSITION_SCHEMA) {
+    const prior=state;
+    const migrated=!firstRun;
     state = {
+      ...prior,
       version: 1,
-      initializedAt: nowISO(),
+      initializedAt: prior?.initializedAt||nowISO(),
       updatedAt: nowISO(),
+      baselineAt:nowISO(),
+      positionSchema:POSITION_SCHEMA,
+      hierarchySignature,
       members: currentStaff,
-      delivered: []
+      delivered: prior?.delivered||[],
+      // Preserve old role evidence for authorized manual review; never announce a schema migration as a staff change.
+      migrationReview:prior?.members||[]
     };
 
-    writeJson(STATE_FILE, encrypt(state));
+    if(MODE==='live')writeJson(STATE_FILE, encrypt(state));
     writeJson(SUMMARY_FILE, {
       version: 1,
       mode: MODE,
       updatedAt: state.updatedAt,
       currentStaff: currentStaff.length,
+      staffWithConcretePosition:currentStaff.filter(member=>positionsOf(member.staffRoleDetails).length>0).length,
+      staffWithKnownDepartment:currentStaff.filter(member=>member.departments.length>0).length,
       truckersmpCurrentStaff: crossCheck.currentTmpStaff.length,
       crossConfirmedStaff: currentStaff.filter((person) => person.truckersmpVerified).length,
       sourceMismatches: crossCheck.unresolved.length,
@@ -907,7 +919,11 @@ async function main() {
       joined: 0,
       promotions: 0,
       left: 0,
-      baselineCreated: true,
+      positionChanges:0,
+      reviewRequired:0,
+      positionSchema:POSITION_SCHEMA,
+      baselineCreated: firstRun,
+      positionBaselineMigrated:migrated,
       publicChannelId: String(channel.id),
       hierarchyRoles: [...hierarchyRoles.values()]
         .sort((a, b) => a.level - b.level)
@@ -915,11 +931,12 @@ async function main() {
     });
 
     console.log(
-      'Initial Discord Staff baseline created. Existing Staff were NOT announced retroactively.'
+      'Discord Staff position baseline prepared. Existing Staff were NOT announced retroactively.'
     );
     return;
   }
 
+  if(state.hierarchySignature!==hierarchySignature)throw new Error('Staff hierarchy IDs changed; authorized review required before public updates.');
   const detection = detectChanges(state, currentStaff, crossCheck.currentTmpIds);
   const changes = detection.changes;
   const sourceMismatches = detection.mismatches;
@@ -942,7 +959,9 @@ async function main() {
   let dryRun = 0;
 
   for (const event of changes) {
-    const key = eventKey(event);
+    const key = eventKey(event,state.baselineAt);
+    event.reference=key.slice(0,32);
+    event.baselineAt=state.baselineAt;
     if (delivered.has(key)) {
       duplicate += 1;
       continue;
@@ -967,6 +986,8 @@ async function main() {
 
   if (MODE === 'live') {
     state.members = detection.nextMembers;
+    state.baselineAt=nowISO();
+    state.reviewQueue=[...(state.reviewQueue||[]),...detection.reviews.map(review=>({...review,observedAt:state.baselineAt}))];
     state.updatedAt = nowISO();
     state.delivered = [...delivered].slice(-500);
     writeJson(STATE_FILE, encrypt(state));
@@ -975,6 +996,8 @@ async function main() {
   const counts = {
     joined: changes.filter((event) => event.type === 'staff_joined').length,
     promotions: changes.filter((event) => event.type === 'staff_promoted').length,
+    positionChanges:changes.filter(event=>event.type==='staff_position_changed').length,
+    reviewRequired:detection.reviews.length,
     left: changes.filter((event) => event.type === 'staff_left').length
   };
 
@@ -983,6 +1006,8 @@ async function main() {
     mode: MODE,
     updatedAt: nowISO(),
     currentStaff: currentStaff.length,
+    staffWithConcretePosition:currentStaff.filter(member=>positionsOf(member.staffRoleDetails).length>0).length,
+    staffWithKnownDepartment:currentStaff.filter(member=>member.departments.length>0).length,
     truckersmpCurrentStaff: crossCheck.currentTmpStaff.length,
     crossConfirmedStaff: currentStaff.filter((person) => person.truckersmpVerified).length,
     sourceMismatches: sourceMismatches.length + crossCheck.unresolved.length,
@@ -995,6 +1020,9 @@ async function main() {
     duplicatesSuppressed: duplicate,
     dryRunPosts: dryRun,
     baselineCreated: false,
+    positionSchema:POSITION_SCHEMA,
+    positionBaselineMigrated:false,
+    pendingManualReviews:state.reviewQueue?.length||0,
     publicChannelId: String(channel.id),
     hierarchyRoles: [...hierarchyRoles.values()]
       .sort((a, b) => a.level - b.level)
