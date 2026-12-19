@@ -154,16 +154,6 @@
       },
       "firstAlertedAt": "2026-12-19T13:40:02.837Z"
     },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
-      "details": {
-        "runId": 50494026490,
-        "completedAt": "2026-12-19T13:39:09Z"
-      },
-      "firstAlertedAt": "2026-12-19T13:40:02.837Z"
-    },
     "workflow-overdue:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -172,17 +162,6 @@
         "latestActivityAt": null,
         "ageMinutes": null,
         "maxAgeMinutes": 2160
-      },
-      "firstAlertedAt": "2026-12-19T13:40:02.837Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-19T03:30:27Z",
-        "ageMinutes": 609,
-        "maxAgeMinutes": 90
       },
       "firstAlertedAt": "2026-12-19T13:40:02.837Z"
     },
