@@ -169,4 +169,78 @@ function auditPages(report, checkedAt=new Date(), maxLength=MAX_DISCORD_MESSAGE)
   return pages;
 }
 
-module.exports={GUILD_ID,REPORT_PREFIX,REGISTER_CHANNEL_ID,compareRegister,auditPages};
+// Reverse direction: compare every verified stored identity with the COMPLETE
+// Discord roster. Output is for the same protected register channel only.
+// No joining dates, platform IDs, names, pings or deletion recommendations.
+function membershipComparisonPages({drivers,members,register,checkedAt=new Date()}) {
+  if(!Array.isArray(drivers)||!Array.isArray(members)||!members.length||
+     !register?.enabled||register.channelId!==REGISTER_CHANNEL_ID||
+     !(register.identities instanceof Map)||!(register.recordLocations instanceof Map)||
+     !(checkedAt instanceof Date)||!Number.isFinite(checkedAt.getTime())||
+     register.recordLocations.size!==register.identities.size)
+    throw Error('Complete private register and Discord roster required for membership comparison.');
+  const memberIds=new Set(), activeIds=new Set();
+  for(const member of members){
+    const id=member?.user?.id;
+    if(typeof id!=='string'||!snowflake(id)||memberIds.has(id)||!Array.isArray(member.roles))
+      throw Error('Invalid or overlapping Discord membership comparison roster.');
+    memberIds.add(id);
+  }
+  for(const d of drivers){
+    if(d?.role!=='Driver'||!snowflake(d.discordId)||!memberIds.has(d.discordId)||activeIds.has(d.discordId))
+      throw Error('Invalid current Driver role source for membership comparison.');
+    activeIds.add(d.discordId);
+  }
+  if(!activeIds.size)throw Error('No current Kings Drivers; refusing empty comparison.');
+  let activeRegistered=0,stillOnGuild=0,notOnGuild=0;
+  const rows=[];
+  for(const [id] of register.identities){
+    if(typeof id!=='string'||!snowflake(id))throw Error('Invalid private register identity.');
+    const location=register.recordLocations.get(id);
+    if(!snowflake(location?.messageId)||!Number.isInteger(location.recordsInMessage)||location.recordsInMessage<1)
+      throw Error('Invalid private register source message locator.');
+    if(activeIds.has(id)){activeRegistered++;continue;}
+    const present=memberIds.has(id);
+    if(present)stillOnGuild++;else notOnGuild++;
+    rows.push({id,present,location});
+  }
+  rows.sort((a,b)=>Number(b.present)-Number(a.present)||a.id.localeCompare(b.id));
+  const counts={totalRecords:register.identities.size,currentDrivers:activeIds.size,
+    activeRegistered,missingActive:activeIds.size-activeRegistered,
+    withoutDriverRole:rows.length,stillOnGuild,notOnGuild};
+  const items=rows.map(({id,present,location})=>
+    '• Discord ID: '+id+' — '+(present?'On Discord; no Kings Driver role':'Not in the current Discord roster')+
+    ' — [Open register entry](https://discord.com/channels/'+GUILD_ID+'/'+REGISTER_CHANNEL_ID+'/'+location.messageId+')'+
+    (location.recordsInMessage>1?' (shared message: do NOT delete the whole message)':''));
+  const detail=[];let current=[];
+  for(const item of items){
+    if(item.length>1500)throw Error('Membership comparison item exceeds safe limit.');
+    if(current.length&&current.join('\n').length+item.length>1500){detail.push(current);current=[];}
+    current.push(item);
+  }
+  if(current.length)detail.push(current);
+  const stamp=checkedAt.toISOString().slice(0,19)+' UTC';
+  const prefix='👑 **Kings Driver Register Membership Comparison | '+stamp+' | ';
+  const header=prefix+'Summary**';
+  const summary=[header,
+    'All stored records: **'+counts.totalRecords+'**',
+    'Current Kings Driver role: **'+counts.currentDrivers+'**',
+    'Registered active Drivers: **'+counts.activeRegistered+'/'+counts.currentDrivers+'**',
+    'Active Drivers missing a record: **'+counts.missingActive+'**',
+    'Registered without current Kings Driver role: **'+counts.withoutDriverRole+'**',
+    'Still on the Discord server: **'+counts.stillOnGuild+'**',
+    'Not in the current Discord roster: **'+counts.notOnGuild+'**',
+    'Detail pages: '+detail.length+'. This is a snapshot, not an instruction to delete.',
+    'Keep original membership dates for possible returns. If removal is required, review/archive the record privately first. Never delete an entire shared message. No entries or roles were changed.'].join('\n');
+  const pages=[{marker:header,content:summary}];
+  for(let i=0;i<detail.length;i++){
+    const marker=prefix+'Page '+(i+1)+'/';
+    pages.push({marker,content:[marker+detail.length+'**','Registered IDs without current Kings Driver role — review only.',
+      ...detail[i]].join('\n')});
+  }
+  if(pages.length>31||pages.some(p=>p.content.length>MAX_DISCORD_MESSAGE))
+    throw Error('Membership comparison exceeds safe private report limit.');
+  return {counts,pages};
+}
+
+module.exports={GUILD_ID,REPORT_PREFIX,REGISTER_CHANNEL_ID,compareRegister,auditPages,membershipComparisonPages};

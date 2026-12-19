@@ -160,6 +160,8 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
   const records = new Map();
   // Memory-only identity lookup for later Live Tracker and Driver integrations.
   const identities = new Map();
+  // Optional in-memory source locators, for the CEO's private comparison only.
+  const recordLocations=options.includeRecordLocations?new Map():null;
   const platformIndex = createPlatformIndex();
   let before = '', scannedMessages=0, automaticRecords=0;
   for (let page = 0; page < MAX_MESSAGES / 100; page++) {
@@ -183,10 +185,12 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
         addIdentityToIndex(platformIndex, parsed);
         records.set(parsed.userId, parsed.joinedAt);
         identities.set(parsed.userId, parsed);
+        if(recordLocations)recordLocations.set(parsed.userId,{messageId:message.id,recordsInMessage:parsedRecords.length});
       }
     }
     if (batch.length < 100) return { enabled: true, records, identities, platformIndex, channelId: String(channel.id),
-      ...(automaticRecords?{automaticRecords}:{}), ...(options.includeMessageCount?{scannedMessages}:{}) };
+      ...(automaticRecords?{automaticRecords}:{}), ...(options.includeMessageCount?{scannedMessages}:{}),
+      ...(recordLocations?{recordLocations}:{}) };
     before = nextBefore;
     if (!before) throw new Error('Incomplete private Loyalty record history.');
   }

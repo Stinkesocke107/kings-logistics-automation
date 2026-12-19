@@ -6,11 +6,11 @@ const {publishRegistrationOverview}=require('./driver-registration-overview');
 const {VTC_ID,parseRoster,readPublicProfile,matchProfiles,attachManualNameHints,reportPages} =
   require('./kings-vtc-register-contract');
 const {loadVerifiedLegacyMappings}=require('./driver-legacy-verified-mappings');
-const {loadRegister}=require('./driver-loyalty-register');
+const {loadRegister,MAX_MESSAGES}=require('./driver-loyalty-register');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {activeDriverSourceCoverage}=require('./kings-data-sources');
 const {pendingHrDriverIntake}=require('./hr-driver-intake-review');
-const {compareRegister,auditPages,REPORT_PREFIX,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
+const {compareRegister,auditPages,membershipComparisonPages,REPORT_PREFIX,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {inspectRegisterMessages,diagnosticPages}=require('./driver-register-format-diagnostics');
 
 const GUILD='1114967437788577792';
@@ -143,13 +143,15 @@ async function review({token,transport=fetch,mode='preview'}) {
     ].filter(value=>typeof value==='string' && value.length>0)};
   });
   let register=null;
+  const membershipOnly=mode.startsWith('audit-membership-only-');
   if(mode.startsWith('audit-')) {
     // Read ONLY the existing validated Management register. Fail closed when
     // the private channel is public, roles are unsafe or records conflict.
     try {
       register=await loadRegister(getDiscord,GUILD,roles,members,bot.id,
-        {channelId:REGISTER_CHANNEL_ID});
+        {channelId:REGISTER_CHANNEL_ID,...(membershipOnly?{includeRecordLocations:true,includeMessageCount:true}:{})});
     }catch(error){
+      if(membershipOnly)throw error;
       // Keep the strict Loyalty loader fail-closed. Only formatting, duplicate
       // or authorship failures can produce a private diagnostic report.
       // Permission failures and inaccessible channels still abort the audit.
@@ -168,6 +170,14 @@ async function review({token,transport=fetch,mode='preview'}) {
       };
     }
     if(!register.enabled)throw Error('Private Driver register is not configured.');
+  }
+  if(membershipOnly){
+    const comparison=membershipComparisonPages({drivers,members,register});
+    if(!Number.isInteger(register.scannedMessages)||register.scannedMessages+comparison.pages.length>=MAX_MESSAGES)
+      throw Error('Private register has insufficient report capacity. No publication.');
+    // Historical identities stay in the same private register where they already
+    // exist; never copy them to Leadership or public workflow output.
+    return {type:'audit-membership-only',channelId:REGISTER_CHANNEL_ID,botId:bot.id,...comparison};
   }
   if(mode.startsWith('audit-driver-only-')) {
     const audit=driverOnlyAuditPages(drivers,register);
@@ -264,7 +274,7 @@ async function cleanupObsoleteAuditPages({token,channelId,markers,transport=fetc
 async function main(){
   const mode=String(process.env.KINGS_TMP_VTC_REVIEW_MODE||'preview').trim();
   if(!['preview','publish','audit-preview','audit-publish',
-       'audit-driver-only-preview','audit-driver-only-publish'].includes(mode))
+       'audit-driver-only-preview','audit-driver-only-publish','audit-membership-only-preview','audit-membership-only-publish'].includes(mode))
     throw Error('Invalid VTC review mode.');
   const token=process.env.DISCORD_BOT_TOKEN;
   const result=await review({token,mode});
@@ -275,6 +285,8 @@ async function main(){
       result.counts.invalidMessages+' invalid or unsafe register messages out of '+
       result.counts.scannedMessages+' inspected; '+result.counts.parseableEntries+
       ' initially parseable entries. INCOMPLETE. No IDs/dates printed.');
+  }else if(result.type==='audit-membership-only') {
+    console.log('Private register membership comparison (aggregate only): '+JSON.stringify(result.counts)+'. No register or role modifications.');
   }else if(result.type==='audit-driver-only') {
     console.log('Private active Kings Driver-only register audit: '+
       result.counts.registered+'/'+result.counts.currentDrivers+
@@ -302,7 +314,7 @@ async function main(){
     result.counts.historical+' recovered from previously verified encrypted links, '+
     result.counts.profileFailures+' inaccessible/invalid profiles, '+
     result.counts.conflicts+' ambiguous links.');
-  if(!['publish','audit-publish','audit-driver-only-publish'].includes(mode)){
+  if(!['publish','audit-publish','audit-driver-only-publish','audit-membership-only-publish'].includes(mode)){
     console.log('PREVIEW: no Discord writes, no register entries and no Loyalty role changes.');
     return;
   }
@@ -319,6 +331,13 @@ async function main(){
       userAgent:'Kings TMP VTC Register Review/1.0'
     });
     if(sync.action==='suppressed')throw Error('Leadership report publication disabled.');
+    if(result.type==='audit-membership-only'){
+      if(!/^\d{17,20}$/.test(String(sync.messageId||'')))throw Error('Private comparison delivery unconfirmed.');
+      const stored=await getJson(DISCORD_API+'/channels/'+REGISTER_CHANNEL_ID+'/messages/'+sync.messageId,
+        {Authorization:'Bot '+token,'User-Agent':'Kings Driver Register Membership Comparison/1.0'});
+      if(stored?.author?.id!==result.botId||stored.webhook_id||stored.channel_id!==REGISTER_CHANNEL_ID||stored.content!==page.content)
+        throw Error('Private membership comparison readback mismatch.');
+    }
   }
   if(['audit','audit-diagnostics','audit-driver-only'].includes(result.type)){
     const deleted=await cleanupObsoleteAuditPages({token,channelId:result.channelId,
@@ -326,6 +345,8 @@ async function main(){
       prefix:result.type==='audit-driver-only'?QUEUE_PREFIX:REPORT_PREFIX});
     console.log('Private Kings Driver Register audit published ('+result.type+'); '+
       deleted+' outdated bot-owned audit pages removed. No register or role writes.');
+  }else if(result.type==='audit-membership-only'){
+    console.log('Private membership comparison delivered and read back: '+detailPages.length+' pages in the protected register. No original records or roles changed.');
   }else console.log('Published VTC review candidates to private Driver Leadership; no register or role writes.');
 }
 if(require.main===module){

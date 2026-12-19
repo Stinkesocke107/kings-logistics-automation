@@ -3,6 +3,11 @@ name: Kings Driver Register Onboarding Check
 on:
   workflow_dispatch:
     inputs:
+      compare_all_register_memberships:
+        description: 'Publish an advisory one-time list of stored IDs without the current Kings Driver role in the private register (no record deletion).'
+        type: boolean
+        required: false
+        default: false
       sync_driver_register:
         description: 'Create verified missing Discord-only Driver register entries (no role changes).'
         type: boolean
@@ -19,6 +24,7 @@ on:
       - 'private-text-reader-permissions.js'
       - 'driver-identity-register.js'
       - 'driver-loyalty-register.js'
+      - 'driver-register-completeness.js'
       - 'driver-discord-role-evidence.js'
       - 'driver-discord-register-plan.js'
       - 'driver-discord-register-publisher.js'
@@ -94,6 +100,13 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_TMP_VTC_REVIEW_MODE: audit-driver-only-publish
+        run: node driver-tmp-vtc-register-review.js
+
+      - name: Publish one-time private register membership comparison
+        if: (github.event_name == 'workflow_dispatch' && inputs.compare_all_register_memberships == true) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish private Kings Driver register membership comparison'))
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_TMP_VTC_REVIEW_MODE: audit-membership-only-publish
         run: node driver-tmp-vtc-register-review.js
 
       - name: Read-only HR first-admission and returner decision evidence
