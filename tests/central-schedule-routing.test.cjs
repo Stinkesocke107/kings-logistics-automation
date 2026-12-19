@@ -27,7 +27,7 @@ test('one common recovery scheduler covers live, convoy, driver, news and change
   assert.doesNotMatch(s,/if \[ "\$GITHUB_EVENT_NAME" = "push" \]; then\s*force_all=true/);
 });
 
-test('central scheduler recovery script is valid Bash and reads each producer snapshot once', () => {
+test('central scheduler recovery script is valid Bash and reads once normally and rechecks before dispatch', () => {
   const s=workflow('central-scheduler');
   const pos=s.indexOf('      - name: Run one resilient scheduler pass');
   const begin=s.indexOf('        run: |\n',pos);
@@ -36,7 +36,11 @@ test('central scheduler recovery script is valid Bash and reads each producer sn
   const script=s.slice(begin+'        run: |\n'.length,end).split('\n').map(line=>line.startsWith('          ')?line.slice(10):line).join('\n');
   const check=spawnSync('bash',['-n'],{input:script,encoding:'utf8'});
   assert.equal(check.status,0,check.stderr);
-  assert.equal((script.match(/snapshot="\$\(managed_run_snapshot "\$workflow"\)"/g)||[]).length,1);
+  assert.equal((script.match(/snapshot="\$\(managed_run_snapshot "\$workflow"\)"/g)||[]).length,2);
+  const recheck=script.indexOf('# Recheck immediately before POST');
+  const dispatch=script.indexOf('gh api --method POST',recheck);
+  assert.ok(recheck>=0 && dispatch>recheck);
+  assert.match(script.slice(recheck,dispatch),/if \[ -n "\$\(active_managed_run "\$snapshot"\)" \]; then[\s\S]*?return 0/);
 });
 
 test('delayed daily Loyalty cannot trigger unapproved LIVE role writes via scheduler', () => {

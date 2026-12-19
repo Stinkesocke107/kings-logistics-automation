@@ -198,6 +198,13 @@ jobs:
               fi
             fi
 
+            # Recheck immediately before POST to narrow the race between overlapping
+            # watchdog passes. This is not an atomic lock; producer concurrency remains necessary.
+            snapshot="$(managed_run_snapshot "$workflow")"
+            if [ -n "$(active_managed_run "$snapshot")" ]; then
+              echo "${workflow}: active run appeared during recovery decision; no duplicate dispatch."
+              return 0
+            fi
             echo "${workflow}: overdue with no recent active run; dispatching one safe recovery."
             if [ "$workflow" = "convoy-checker.yml" ]; then
               gh api --method POST \
@@ -319,7 +326,7 @@ jobs:
             echo "- Schedule: **every 5 minutes + workflow_run watchdog wake-ups**"
             echo "- Long-running 5-hour scheduler: **removed**"
             echo "- Scheduler queue starvation protection: **no self-concurrency replacement**"
-            echo "- Active-run protection: **recent queued / pending / in-progress workflows are not duplicated; stuck runs expire after 20 minutes**"
+            echo "- Active-run protection: **queued / pending / in-progress runs block recovery; stuck runs require operator review**"
             echo "- Convoy recovery threshold: **15 minutes**; HR recovery threshold: **20 minutes**"
             echo "- Driver recovery threshold: **75 minutes**"
             echo "- Staff recovery threshold: **20 minutes**"
