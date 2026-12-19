@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - 'core-backup.js'
+      - 'core-recovery.js'
+      - 'recovery-safety-check.js'
       - 'backup-final-check.js'
       - 'backup-restore-verify.js'
       - 'backup-artifact-verifier.js'
@@ -25,6 +27,7 @@ on:
       - 'tests/recovery-path-guard.test.cjs'
       - 'backup-final-check.js'
       - 'backup-restore-verify.js'
+      - 'backup-artifact-verifier.js'
       - '.github/workflows/core-backup.yml'
       - '.github/workflows/core-recovery.yml'
       - '.github/workflows/backup-recovery-verification.yml'
