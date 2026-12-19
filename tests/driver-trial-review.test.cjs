@@ -1,0 +1,94 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const {GUILD_ID}=require('../driver-register-completeness');
+const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
+const {planTrialReview,verifyHrDestination,runDriverTrialReview,HR_CHANNEL_ID}=require('../driver-trial-review');
+const TRIAL='100000000000000001',BOT_ROLE='100000000000000002',HR='100000000000000003',OUT='100000000000000004';
+const BOT='100000000000000005',OWNER='100000000000000006',A='100000000000000007',B='100000000000000008',
+ C='100000000000000009',D='100000000000000010',E='100000000000000011',HUMAN='100000000000000012';
+const state=()=>({version:3,initializedAt:null,updatedAt:null,notified:[]});
+const now=new Date('2026-12-19T20:00:00Z'),join='2026-11-01T00:00:00Z';
+const member=(id,roles,bot=false)=>({user:{id,bot},roles,joined_at:join});
+const role=(id,name,permissions='0',tags)=>({id,name,permissions,...(tags?{tags}:{})});
+const roles=[role(GUILD_ID,'@everyone'),role(TRIAL,'Kings Trial'),role(DRIVER_ROLE_ID,'Kings Driver'),
+ role(BOT_ROLE,'Kings bot','8',{bot_id:BOT}),role(HR,'Head of HR'),role(OUT,'Director')];
+const members=[member(BOT,[BOT_ROLE],true),member(OWNER,[]),member(HUMAN,[HR]),member(A,[TRIAL]),
+ member(B,[TRIAL]),member(C,[TRIAL,DRIVER_ROLE_ID]),member(D,[TRIAL]),member(E,[DRIVER_ROLE_ID])];
+const sf=iso=>String((BigInt(Date.parse(iso))-1420070400000n)<<22n);
+const event=(id,iso,key)=>({id:sf(iso),target_id:id,action_type:25,changes:[{key,new_value:[{id:TRIAL}]}]});
+const entries=[
+ event(A,'2026-12-11T19:00:00Z','$add'),
+ event(B,'2026-12-10T00:00:00Z','$add'),
+ event(B,'2026-12-12T00:00:00Z','$remove'),
+ event(B,'2026-12-17T00:00:00Z','$add'),
+ event(C,'2026-12-10T01:00:00Z','$add')
+].sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:1);
+const channel={id:HR_CHANNEL_ID,guild_id:GUILD_ID,type:0,permission_overwrites:[
+ {id:GUILD_ID,type:0,allow:'0',deny:'1024'},
+ {id:HR,type:0,allow:'1024',deny:'0'}
+]};
+const keyFor=(id,date)=>crypto.createHash('sha256').update(id+'|'+date).digest('hex');
+test('verified Trial role, seven exact days, regrant resets Trial; Driver+Trial excluded; missing evidence never guessed',()=>{
+ const rows=planTrialReview({roles,members,audit:{entries,complete:true},now});
+ assert.deepEqual(rows.map(x=>[x.discordId,x.status]),[[A,'due'],[B,'in-progress'],[D,'unverified']]);
+ assert.equal(rows[2].grantedAt,null);
+ assert.equal(rows[1].grantedAt,'2026-12-17T00:00:00.000Z');
+ assert.throws(()=>planTrialReview({roles,members,audit:{entries,complete:false},now}),/Verified membership batch/);
+ assert.throws(()=>planTrialReview({roles:[...roles,role('100000000000000099','Kings Trial')],members,audit:{entries,complete:true},now}),/ambiguous/);
+ const boundary=planTrialReview({roles,members,audit:{entries:[event(A,'2026-12-12T20:00:00Z','$add')],complete:true},now});
+ assert.equal(boundary.find(x=>x.discordId===A).status,'due');
+ const recent=planTrialReview({roles,members,audit:{entries:[event(A,'2026-12-19T19:59:30Z','$add')],complete:true},now});
+ assert.equal(recent.find(x=>x.discordId===A).status,'settling');
+});
+test('private HR destination rejects unrelated view-role, direct member and effective admin grants',()=>{
+ const ctx={channel,roles,members,botId:BOT,ownerId:OWNER};
+ assert.equal(verifyHrDestination(ctx),true);
+ assert.throws(()=>verifyHrDestination({...ctx,channel:{...channel,permission_overwrites:[...channel.permission_overwrites,{id:OUT,type:0,allow:'1024',deny:'0'}]}}),/unapproved role/);
+ assert.throws(()=>verifyHrDestination({...ctx,channel:{...channel,permission_overwrites:[...channel.permission_overwrites,{id:A,type:1,allow:'1024',deny:'0'}]}}),/unapproved member/);
+ assert.throws(()=>verifyHrDestination({...ctx,roles:roles.map(r=>r.id===OUT?{...r,permissions:'8'}:r),members:members.map(m=>m.user.id===A?{...m,roles:[TRIAL,OUT]}:m)}),/Administrator/);
+});
+function fixture({messages=[],currentMembers=members}={}){
+ const calls=[],writes=[];let counter=100000000000000100n;
+ const json=x=>new Response(JSON.stringify(x),{status:200});
+ const transport=async(url,o)=>{
+  const p=url.replace('https://discord.com/api/v10',''),method=o.method;
+  calls.push({p,method});
+  if(p==='/users/@me')return json({id:BOT,bot:true});
+  if(p==='/guilds/'+GUILD_ID)return json({id:GUILD_ID,owner_id:OWNER});
+  if(p==='/guilds/'+GUILD_ID+'/roles')return json(roles);
+  if(p.startsWith('/guilds/'+GUILD_ID+'/members?'))return json(currentMembers);
+  if(p.startsWith('/guilds/'+GUILD_ID+'/audit-logs?'))return json({audit_log_entries:entries});
+  if(p==='/channels/'+HR_CHANNEL_ID)return json(channel);
+  if(p==='/channels/'+HR_CHANNEL_ID+'/messages?limit=100')return json(messages);
+  if(p.startsWith('/guilds/'+GUILD_ID+'/members/'))return json(currentMembers.find(m=>m.user.id===p.split('/').at(-1)));
+  if(p==='/channels/'+HR_CHANNEL_ID+'/messages'&&method==='POST'){
+   const body=JSON.parse(o.body);assert.deepEqual(body.allowed_mentions,{parse:[]});assert.equal(body.enforce_nonce,true);
+   const msg={id:String(counter++),content:body.content,author:{id:BOT,bot:true},channel_id:HR_CHANNEL_ID};
+   messages.unshift(msg);writes.push(msg);return json(msg);
+  }
+  if(p.startsWith('/channels/'+HR_CHANNEL_ID+'/messages/'))return json(messages.find(m=>m.id===p.split('/').at(-1)));
+  throw Error('Unexpected mocked route');
+ };
+ return {transport,calls,writes,messages};
+}
+test('preview reads real-shaped Discord sources, sends nothing and leaves history intact',async()=>{
+ const f=fixture(),s=state();let saved=0;
+ const r=await runDriverTrialReview({token:'test',state:s,saveState:()=>saved++,keyFor,transport:f.transport,now});
+ assert.equal(r.trialOnly,3);assert.equal(r.due,1);assert.equal(r.unverified,1);assert.equal(r.pending,2);
+ assert.equal(saved,0);assert.ok(f.calls.every(c=>c.method==='GET'&&!c.p.includes('truckersmp')));
+});
+test('live notice only for due and unknown Trial, exact readback, repeat is idempotent and can recover state after failed commit',async()=>{
+ const f=fixture(),s=state();let saved=0;
+ const opt={token:'test',state:s,mode:'live',saveState:()=>saved++,keyFor,transport:f.transport,now};
+ const r=await runDriverTrialReview(opt);
+ assert.equal(r.sent,2);assert.equal(saved,2);assert.equal(s.notified.length,2);
+ assert.ok(f.writes.some(m=>m.content.includes('7 Days Reached')));
+ assert.ok(f.writes.some(m=>m.content.includes('Start Date Needs Verification')));
+ assert.ok(f.writes.every(m=>!m.content.includes(C)&&!m.content.includes(B)&&m.content.includes('No roles are changed automatically')));
+ assert.equal((await runDriverTrialReview(opt)).sent,0);assert.equal(f.writes.length,2);
+ const recovered=await runDriverTrialReview({...opt,state:state()});
+ assert.equal(recovered.recovered,2);assert.equal(f.writes.length,2);
+ assert.ok(f.calls.every(c=>c.method==='GET'||(c.method==='POST'&&c.p==='/channels/'+HR_CHANNEL_ID+'/messages')));
+});
