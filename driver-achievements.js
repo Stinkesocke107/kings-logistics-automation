@@ -45,7 +45,7 @@ function readJson(file, fallback = null) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch {
-    return fallback;
+    throw new Error('Existing Driver achievement source is unreadable.');
   }
 }
 
@@ -166,7 +166,7 @@ async function discord(pathname, options = {}) {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Discord API ${response.status} on ${method} ${pathname}: ${text.slice(0, 500)}`);
+    throw new Error(`Driver achievement Discord API HTTP ${response.status}`);
   }
 
   if (!text) return null;
@@ -218,8 +218,13 @@ function loadDriverManagement() {
 
 function loadAchievementState() {
   const container = readJson(ACHIEVEMENT_STATE_FILE, null);
-  if (!container) return null;
-  return decrypt(container, 'kings-driver-achievements-v1');
+  if (!container) {
+    if (fs.existsSync(ACHIEVEMENT_STATE_FILE)) throw new Error('Existing achievement state is invalid.');
+    return null;
+  }
+  const state = decrypt(container, 'kings-driver-achievements-v1');
+  if (state?.version !== 1 || state.mode !== 'recognition-only' || !Array.isArray(state.drivers)) throw new Error('Existing achievement state is invalid.');
+  return state;
 }
 
 function emptyState() {
@@ -431,7 +436,8 @@ async function main() {
   console.log('=========================================');
 
   const driverState = loadDriverManagement();
-  const currentDrivers = (Array.isArray(driverState.drivers) ? driverState.drivers : [])
+  if (!Array.isArray(driverState?.drivers)) throw new Error('Driver Management source is invalid.');
+  const currentDrivers = driverState.drivers
     .filter((driver) => driver.current);
 
   let state = loadAchievementState();
