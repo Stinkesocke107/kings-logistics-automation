@@ -76,7 +76,8 @@ function projection(base,rows){
  const open=rows.at(-1);
  const split=open?.categorySplit;
  const categoryNote=split?' '+open.key+' classified non-Kings: Partner '+split.partner+' · External '+split.external+'. Earlier combined totals are not split.':'';
- return {total:sum(Object.values(years)),years,months,changes,
+ const categorySplits=Object.fromEntries(rows.filter(x=>x.categorySplit).map(x=>[x.key,x.categorySplit]));
+ return {total:sum(Object.values(years)),years,months,changes,categorySplits,
   liveNote:(open&&!open.closed?'Current UTC month is updated from elapsed registered convoys.':'Monthly registered-convoy totals retained in GitHub.')+categoryNote};
 }
 function projectedPanel(base,rows,now){

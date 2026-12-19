@@ -37,6 +37,7 @@ test('first automatic monthly revision is persisted before ack and preserves his
  assert.equal(displayed.platforms.Unverified,46);
  const embeds=renderEmbeds(s.baseline,projection(s.baseline,s.pending),{},DEC);
  assert.match(embeds[0].footer.text,/Partner 1 · External 0/);
+ assert.match(embeds.find(e=>e.title==='Convoy Statistics — 2026').fields.at(-1).value,/Partner 1 · External 0 · Combined legacy 57\nDecember: Partner 1 · External 0/);
  assert.match(embeds[0].description,/Other Convoys Attended:\*\* 1/);
  assert.doesNotMatch(embeds.at(-1).fields[0].value,/Unverified/);
  assert.deepEqual(parsePanel({embeds}),displayed);

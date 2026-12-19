@@ -195,6 +195,21 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
   fields:[{name:'By Year',value:Object.keys(preview.years).sort().map(y=>fmt(y,preview.years[y])).join('\n'),inline:false}],
   footer:{text:'Kings Logistics • '+status+note},timestamp:new Date(now).toISOString()};
  const years=Object.keys(grouped).sort().map(y=>({title:'Convoy Statistics — '+y,color,description:totals(preview.years[y]),fields:[{name:'Monthly Statistics',value:Object.entries(grouped[y]).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>fmt(MONTHS[Number(k.slice(5))-1],v)).join('\n'),inline:false}]}));
+ for(const e of years){
+  const y=e.title.slice(-4),entries=Object.entries(grouped[y]);
+  const known=entries.filter(([k])=>Object.hasOwn(preview.categorySplits||{},k));
+  if(!known.length)continue;
+  let partner=0,external=0;
+  const detail=known.sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>{
+   const s=preview.categorySplits[k];
+   if(!validCount(s.partner)||!validCount(s.external)||s.partner+s.external!==v.external)fail();
+   partner+=s.partner;external+=s.external;
+   return MONTHS[Number(k.slice(5))-1]+': Partner '+s.partner+' · External '+s.external;
+  });
+  const combined=preview.years[y].external-partner-external;
+  if(combined<0)fail();
+  e.fields.push({name:'Verified category breakdown',value:'Partner '+partner+' · External '+external+' · Combined legacy '+combined+'\n'+detail.join('\n'),inline:false});
+ }
  const rank=arr=>arr.sort((a,b)=>b[1].total-a[1].total||a[0].localeCompare(b[0]))[0];
  const bestYear=rank(Object.entries(preview.years)),bestMonth=rank(Object.entries(preview.months));
  const visiblePlatforms=Object.entries(platforms).filter(([k])=>k!=='Unverified');
