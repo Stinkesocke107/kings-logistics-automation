@@ -9,10 +9,11 @@ const workflow = name => fs.readFileSync(path.join(root,'.github','workflows',na
 
 test('one common recovery scheduler covers live, convoy, driver, news and changelog jobs', () => {
   const s=workflow('central-scheduler');
-  for (const name of ['live-tracker','driver-updates','convoy-checker','news','changelog','hr-leadership','staff-management','staff-leadership-live-overview','convoy-announcement-verifier','self-healing','probation','system-monitoring','news-production-verification']) {
+  for (const name of ['live-tracker','driver-updates','convoy-checker','news','changelog','staff-management','staff-leadership-live-overview','convoy-announcement-verifier','self-healing','probation','system-monitoring','news-production-verification']) {
     assert.ok(s.includes('dispatch_if_due '+name+'.yml '),name);
     assert.ok(s.includes(name+'.yml; do') || s.includes(' '+name+'.yml '),name+' active-check');
   }
+  assert.doesNotMatch(s,/hr-leadership\.yml/,'Retired HR review must not be dispatched');
   assert.doesNotMatch(s,/social-news\.yml/,'Retired publisher must not be dispatched');
   assert.match(s,/latest_completed_run/);
   assert.match(s,/observing \$\{cooldown_seconds\}-second recovery cooldown/);
