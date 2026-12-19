@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../driver-achievements.js'),'utf8').replace(/main\(\)\.catch\([\s\S]*$/,'');
 function setup(exists,raw){
- const sandbox={require:n=>n==='fs'?{existsSync:()=>exists,readFileSync:()=>raw}:n==='./kings-branding'?{installDiscordBranding(){}}:require(n),__dirname:'/synthetic',process:{env:{DRIVER_STATE_KEY:'x'.repeat(32),DISCORD_BOT_TOKEN:'synthetic'}},console};
+ const sandbox={Buffer,require:n=>n==='fs'?{existsSync:()=>exists,readFileSync:()=>raw}:n==='./kings-branding'?{installDiscordBranding(){}}:require(n),__dirname:'/synthetic',process:{env:{DRIVER_STATE_KEY:'x'.repeat(32),DISCORD_BOT_TOKEN:'synthetic'}},console};
  vm.createContext(sandbox);vm.runInContext(source,sandbox);
  return code=>vm.runInContext(code,sandbox);
 }
