@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
+const { validDay } = require('./statistics-source-provenance');
 const path = require('path');
 
 const ROOT = __dirname;
@@ -338,7 +339,7 @@ function checkStatistics(data, issues, checks) {
   checks.push(check('statistics-history-present', true, { days: history.length }));
 
   const dates = history.map((entry) => String(entry?.date || ''));
-  const validDates = dates.every((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
+  const validDates = dates.every(validDay);
   const uniqueDates = new Set(dates).size === dates.length;
   const sortedDates = dates.every((value, index) => index === 0 || value > dates[index - 1]);
   checks.push(check('statistics-date-series', validDates && uniqueDates && sortedDates, { validDates, uniqueDates, sortedDates }));
@@ -348,6 +349,8 @@ function checkStatistics(data, issues, checks) {
 
   let rowValuesValid = true;
   let continuityValid = true;
+  let missingDays = 0;
+  let gapCount = 0;
   let sampleStructureValid = true;
   let maxPeakOnline = 0;
   let maxPeakETS2 = 0;
@@ -366,10 +369,17 @@ function checkStatistics(data, issues, checks) {
     maxPeakETS2 = Math.max(maxPeakETS2, peakETS2);
     maxPeakATS = Math.max(maxPeakATS, peakATS);
 
-    if (index > 0) {
-      const previousMembers = number(history[index - 1]?.members);
-      const currentStart = number(entry?.startMembers);
-      if (previousMembers !== null && currentStart !== null && previousMembers !== currentStart) continuityValid = false;
+    if (index > 0 && validDates && uniqueDates && sortedDates) {
+      const daysApart = (Date.parse(dates[index] + 'T00:00:00.000Z') - Date.parse(dates[index - 1] + 'T00:00:00.000Z')) / 86400000;
+      if (daysApart > 1) {
+        // Missing observations are never reconstructed from member totals.
+        gapCount += 1;
+        missingDays += daysApart - 1;
+      } else if (daysApart === 1) {
+        const previousMembers = number(history[index - 1]?.members);
+        const currentStart = number(entry?.startMembers);
+        if (previousMembers !== null && currentStart !== null && previousMembers !== currentStart) continuityValid = false;
+      }
     }
 
     const sampledHours = Array.isArray(entry?.sampledHours) ? entry.sampledHours : [];
@@ -379,10 +389,12 @@ function checkStatistics(data, issues, checks) {
 
   checks.push(check('statistics-row-values', rowValuesValid));
   checks.push(check('statistics-member-continuity', continuityValid));
+  checks.push(check('statistics-history-gaps', validDates && uniqueDates && sortedDates && missingDays === 0, { missingDays, gapCount }));
   checks.push(check('statistics-sample-structure', sampleStructureValid));
 
   if (!rowValuesValid) issues.push(issue('integrity-statistics-values', 'critical', 'Statistics', 'Statistics history contains invalid counts or impossible peak relationships.'));
-  if (!continuityValid) issues.push(issue('integrity-statistics-continuity', 'warning', 'Statistics', 'A day startMembers value does not match the previous day members value.'));
+  if (!continuityValid) issues.push(issue('integrity-statistics-continuity', 'warning', 'Statistics', 'Adjacent UTC days have inconsistent closing and opening member counts.'));
+  if (missingDays > 0) issues.push(issue('integrity-statistics-history-gaps', 'warning', 'Statistics', 'Verified daily Statistics observations are missing within retained history; missing days are not zero and must not be reconstructed from membership totals.', { missingDays, gapCount }));
   if (!sampleStructureValid) issues.push(issue('integrity-statistics-samples', 'warning', 'Statistics', 'Hourly sample tracking contains duplicates, a count mismatch, or more than 24 samples in a day.'));
 
   const allTime = statistics.allTime || {};
@@ -581,4 +593,5 @@ function main() {
   }
 }
 
-main();
+if (require.main === module) main();
+module.exports = { checkStatistics };
