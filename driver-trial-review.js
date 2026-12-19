@@ -13,6 +13,10 @@ const {validateRegisterPage}=require('./driver-loyalty-register');
 const {brandMessageContent}=require('./kings-branding');
 const ID=/^[1-9]\d{16,19}$/;
 const HR_CHANNEL_ID='1383508442857340969';
+// Explicitly approved service account, pinned to its official public Discord
+// application identity. Never match a username, nickname or generic bot role.
+const APPROVED_HR_SERVICE_BOT_ID='697498867754729482';
+const approvedServiceBot=m=>m?.user?.bot===true&&m.user.id===APPROVED_HR_SERVICE_BOT_ID;
 const DAY=86400000;
 const LOOKBACK=44*DAY;
 const VIEW=1n<<10n, SEND=1n<<11n, HISTORY=1n<<16n, ADMIN=1n<<3n;
@@ -74,6 +78,7 @@ function verifyHrDestination({channel,roles,members,botId,ownerId}){
     byMember.set(member.user.id,member);
   }
   const humanAuthorized=m=>m?.user&&m.user.bot!==true&&(m.user.id===ownerId||m.roles.some(allowed));
+  const approvedManagedBot=id=>id===botId||approvedServiceBot(byMember.get(id));
   for(const o of channel.permission_overwrites){
     const type=Number(o.type),key=type+':'+o.id;
     if(!ID.test(o.id)||![0,1].includes(type)||seen.has(key)||
@@ -82,9 +87,9 @@ function verifyHrDestination({channel,roles,members,botId,ownerId}){
     const a=permissionBits(o.allow,'HR Trial'),d=permissionBits(o.deny,'HR Trial');
     if(a&d)throw Error('HR Trial overlapping permission overwrite.');
     if(a&VIEW){
-      if(type===0&&!allowed(o.id)&&String(byId.get(o.id)?.tags?.bot_id||'')!==botId)
+      if(type===0&&!allowed(o.id)&&!approvedManagedBot(String(byId.get(o.id)?.tags?.bot_id||'')))
         throw Error('HR Trial destination has an unapproved role view grant.');
-      if(type===1&&o.id!==botId&&!humanAuthorized(byMember.get(o.id)))
+      if(type===1&&o.id!==botId&&!approvedServiceBot(byMember.get(o.id))&&!humanAuthorized(byMember.get(o.id)))
         throw Error('HR Trial destination has an unapproved member view grant.');
     }
   }
@@ -98,7 +103,7 @@ function verifyHrDestination({channel,roles,members,botId,ownerId}){
       botReady=m.user.bot===true&&(admin||(effective&(VIEW|SEND|HISTORY))===(VIEW|SEND|HISTORY));
       continue;
     }
-    if(m.user.id===ownerId)continue;
+    if(m.user.id===ownerId||approvedServiceBot(m))continue;
     if((admin||Boolean(effective&VIEW))&&!humanAuthorized(m)){
       const key=m.user.bot===true?(admin?'botAdmin':'botView'):(admin?'humanAdmin':'humanView');
       blocked[key]++;
@@ -154,6 +159,12 @@ async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor
   // Even a blocked preflight gives a verifiable current Trial source result.
   onSourceSummary({...counts});
   verifyHrDestination({channel,roles,members,botId:bot.id,ownerId:guildData.owner_id});
+  // Aggregate proof only: the exact authorized service bot is present and
+  // has the previously reported Administrator bypass. No identity in logs.
+  const approvedService=members.find(approvedServiceBot);
+  counts.approvedServiceBotPresent=Boolean(approvedService);
+  counts.approvedServiceBotAdministrator=Boolean(approvedService&&
+    (basePermissions(GUILD_ID,approvedService.roles,roles)&ADMIN));
   const known=new Set(state.notified.map(x=>x.key));
   const pending=rows.filter(r=>['due','unverified'].includes(r.status)).map(row=>({row,key:
     keyFor('discord-trial-v2:'+row.discordId,row.grantedAt||'unverified:'+String(row.joinedAt||'unknown'))}))
@@ -201,4 +212,4 @@ async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor
   }
   return counts;
 }
-module.exports={planTrialReview,verifyHrDestination,runDriverTrialReview,makeNotice,HR_CHANNEL_ID};
+module.exports={planTrialReview,verifyHrDestination,runDriverTrialReview,makeNotice,HR_CHANNEL_ID,APPROVED_HR_SERVICE_BOT_ID};
