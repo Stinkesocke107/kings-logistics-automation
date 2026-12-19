@@ -156,15 +156,21 @@
         "maxAgeMinutes": 90
       },
       "firstAlertedAt": "2026-12-19T19:51:17.032Z"
+    },
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected scheduled run within the grace period.",
+      "details": {
+        "status": "missing",
+        "expectedAt": "2026-12-19T19:17:00.000Z",
+        "actualAt": null,
+        "delayMinutes": null,
+        "graceMinutes": 30,
+        "latestScheduledAt": "2026-12-19T13:12:13.000Z"
+      },
+      "firstAlertedAt": "2026-12-19T19:55:39.760Z"
     }
   },
-  "pending": {
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-19T19:53:51.086Z",
-      "lastSeenAt": "2026-12-19T19:53:51.086Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected scheduled run within the grace period."
-    }
-  }
+  "pending": {}
 }
