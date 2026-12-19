@@ -182,7 +182,7 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
       remember('eventLinksMissing',thread.id,source.id);
     }
     const record={threadId:String(thread.id),eventId,lifecycle:tags.length===1&&unrecognized.length===0&&new Set(ids).size===ids.length?tags[0]:null,centerLinked:eventId!==null&&centerIds.has(eventId),malformedReplies:0,replies:[]};
-    const seenVtcs=new Set();
+    const seenVtcs=new Map();
     for(const message of messages){
       if(String(message.id)===String(source.id)||message.author?.bot===true)continue;
       // A formatted invitation line without a verifiable Discord human
@@ -195,12 +195,16 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
       const entry=readEntry(message.content||'');
       if(!entry){count.malformedReplies++;record.malformedReplies++;remember('malformedReplies',thread.id,message.id);continue;}
       record.replies.push({messageId:String(message.id),vtcId:entry.vtcId,response:entry.response});
-      if(seenVtcs.has(entry.vtcId)){count.duplicateVtcReplies++;continue;}
-      seenVtcs.add(entry.vtcId);
+      if(seenVtcs.has(entry.vtcId))count.duplicateVtcReplies++;
+      else seenVtcs.set(entry.vtcId,new Set());
+      if(entry.response!=='not-recorded')seenVtcs.get(entry.vtcId).add(entry.response);
+    }
+    for(const responses of seenVtcs.values()){
       count.invitedVtcs++;
-      if(entry.response==='accepted')count.recordedAccepted++;
-      else if(entry.response==='declined')count.recordedDeclined++;
-      else if(entry.response==='pending')count.recordedPending++;
+      const response=responses.size===1?[...responses][0]:'not-recorded';
+      if(response==='accepted')count.recordedAccepted++;
+      else if(response==='declined')count.recordedDeclined++;
+      else if(response==='pending')count.recordedPending++;
       else count.replyNotRecorded++;
     }
     inventory.push(record);
@@ -266,7 +270,7 @@ function renderInvitationDashboardSource(value,nowMs=Date.now()){
       '**.\nRecorded response labels: accepted **'+invitations.recordedAccepted+
       '** · declined **'+invitations.recordedDeclined+
       '** · pending **'+invitations.recordedPending+
-      '** · not recorded **'+invitations.replyNotRecorded+
+      '** · not recorded / conflicting **'+invitations.replyNotRecorded+
       '**. Source reports only, NOT verified approvals or participation.'
     : 'Unavailable — private Invitation Tracker source missing, stale, unreadable or incomplete; no invitation totals certified.';
   return invitationLine;
