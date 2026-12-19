@@ -34,7 +34,7 @@ function preview({state,target,ledger,report,now=Date.now()}){
   const g=group(key);
   if(!c.membershipDigest)continue;
   const m=membership(ledger,key,now);
-  if(m.digest!==c.membershipDigest||['total','kings','external','other'].some(k=>m[k]!==c[k])){
+  if(m.digest!==c.membershipDigest||['total','kings','external','other'].some(k=>m[k]!==c[k])||(c.categorySplit&&!same(m.categorySplit,c.categorySplit))){
    g.reason='membership-changed';continue;
   }
   g.matched=true;
