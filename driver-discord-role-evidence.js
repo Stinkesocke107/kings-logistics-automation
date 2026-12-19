@@ -55,4 +55,13 @@ async function fetchRoleAuditWindow(discord, guildId, {maxPages=20, since} = {})
   }
   throw Error('Audit window exceeds safe pagination limit.');
 }
-module.exports = {extractRoleGrants, fetchRoleAuditWindow};
+// Compose the existing pure planner with verified audit evidence.
+// A recent audit window alone cannot establish a historical first membership.
+function planFromAudit({roster, audit, roleId, firstMembershipIds, now=new Date()}) {
+  const {planRegister}=require('./driver-discord-register-plan');
+  if (!(firstMembershipIds instanceof Set)) throw Error('Verified first membership scope required.');
+  const grants=extractRoleGrants({...audit,roleId,now});
+  const verifiedJoinDates=new Map([...grants].filter(([id])=>firstMembershipIds.has(id)));
+  return planRegister({...roster,verifiedJoinDates});
+}
+module.exports = {extractRoleGrants, fetchRoleAuditWindow, planFromAudit};
