@@ -54,6 +54,32 @@ const READER_ALLOW=VIEW_CHANNEL|(1n<<16n);
 const READER_WRITE=[4n,6n,11n,12n,13n,28n,29n,31n,34n,35n,36n,38n,46n,49n,50n,51n]
   .reduce((mask,bit)=>mask|(1n<<bit),0n);
 const ADMINISTRATOR=1n<<3n;
+// Safe diagnostic names are fixed public permission flags, never role/member IDs.
+const PERMISSION_LABELS=[
+  'CREATE_INSTANT_INVITE','KICK_MEMBERS','BAN_MEMBERS','ADMINISTRATOR','MANAGE_CHANNELS',
+  'MANAGE_GUILD','ADD_REACTIONS','VIEW_AUDIT_LOG','PRIORITY_SPEAKER','STREAM','VIEW_CHANNEL',
+  'SEND_MESSAGES','SEND_TTS_MESSAGES','MANAGE_MESSAGES','EMBED_LINKS','ATTACH_FILES',
+  'READ_MESSAGE_HISTORY','MENTION_EVERYONE','USE_EXTERNAL_EMOJIS','VIEW_GUILD_INSIGHTS',
+  'CONNECT','SPEAK','MUTE_MEMBERS','DEAFEN_MEMBERS','MOVE_MEMBERS','USE_VAD','CHANGE_NICKNAME',
+  'MANAGE_NICKNAMES','MANAGE_ROLES','MANAGE_WEBHOOKS','MANAGE_GUILD_EXPRESSIONS',
+  'USE_APPLICATION_COMMANDS','REQUEST_TO_SPEAK','MANAGE_EVENTS','MANAGE_THREADS',
+  'CREATE_PUBLIC_THREADS','CREATE_PRIVATE_THREADS','USE_EXTERNAL_STICKERS',
+  'SEND_MESSAGES_IN_THREADS','USE_EMBEDDED_ACTIVITIES','MODERATE_MEMBERS',
+  'VIEW_CREATOR_MONETIZATION_ANALYTICS','USE_SOUNDBOARD','CREATE_GUILD_EXPRESSIONS',
+  'CREATE_EVENTS','USE_EXTERNAL_SOUNDS','SEND_VOICE_MESSAGES',null,'SET_VOICE_CHANNEL_STATUS',
+  'SEND_POLLS','USE_EXTERNAL_APPS','PIN_MESSAGES','BYPASS_SLOWMODE'
+];
+function permissionLabels(mask) {
+  const labels=[];
+  let unknown=mask;
+  for(const [bit,label] of PERMISSION_LABELS.entries()){
+    const flag=1n<<BigInt(bit);
+    if(label&&(mask&flag)){labels.push(label);unknown&=~flag;}
+  }
+  if(unknown)labels.push('OTHER_PERMISSION_BITS');
+  return labels.join(', ')||'none';
+}
+
 function channelRolePermissions(role,everyoneRole,everyoneOverwrite,roleOverwrite) {
   const base=permissionBits(role.permissions)|permissionBits(everyoneRole.permissions);
   if(base&ADMINISTRATOR)throw Error('Driver Leadership review blocked: approved reader has Administrator.');
@@ -108,10 +134,12 @@ function assertPrivateLeadershipChannel(channel, roles, guildId, botId) {
         throw new Error('Driver Leadership review blocked: non-Leadership role with View Channel access (unapproved or ambiguous role).');
       }
       if(reader&&!managedBot) {
-        if((allow&~READER_ALLOW)||(allow&deny))
-          throw Error('Driver Leadership review blocked: approved reader grants permissions beyond read-only access.');
-        if(channelRolePermissions(role,everyoneRole,everyone[0],o)&READER_WRITE)
-          throw Error('Driver Leadership review blocked: approved reader inherits channel write or management permissions.');
+        const extra=allow&~READER_ALLOW,overlap=allow&deny;
+        if(extra||overlap)
+          throw Error('Driver Leadership review blocked: approved reader grants permissions beyond read-only access (extra: '+permissionLabels(extra)+'; conflicting: '+permissionLabels(overlap)+').');
+        const inherited=channelRolePermissions(role,everyoneRole,everyone[0],o)&READER_WRITE;
+        if(inherited)
+          throw Error('Driver Leadership review blocked: approved reader inherits channel write or management permissions ('+permissionLabels(inherited)+').');
       }
     } else if(!snowflake(botId)||id!==String(botId)){
       throw new Error('Driver Leadership review blocked: individual View Channel grant requires role-based authorization.');
