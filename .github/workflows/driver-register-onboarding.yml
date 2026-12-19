@@ -11,6 +11,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'private-text-reader-permissions.js'
       - '.github/workflows/driver-register-onboarding.yml'
       - 'driver-tmp-vtc-register-review.js'
       - 'driver-welcome-register-review.js'
