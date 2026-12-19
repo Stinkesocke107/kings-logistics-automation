@@ -572,3 +572,14 @@ test('private invitation provenance reconciles current aggregates and retains mi
  const base={version:1,lastSnapshot:null,changeLog:[],publishedDailyKeys:[],publishedWeeklyKeys:[],publishedMonthlyKeys:[],weeklyReports:[],monthlyReports:[],invitationHistory:h2,invitationSourceObservation:o2};
  const secret='x'.repeat(32);const encrypted=encryptEventState(base,secret);assert.doesNotMatch(JSON.stringify(encrypted),/777777777777777777|10101/);assert.deepEqual(decryptEventState(encrypted,secret),base);
 });
+
+test('conflicting duplicate response labels never depend on message order',()=>{
+ const f=fixture(),messages=f.messagesByThread.get(A);
+ messages[3].content+=' — Response: Declined';
+ const a=summarizeTracker(f);
+ messages.reverse();
+ const b=summarizeTracker(f);
+ assert.deepEqual(a,b);
+ assert.equal(a.invitedVtcs,3);assert.equal(a.duplicateVtcReplies,1);
+ assert.equal(a.recordedAccepted,0);assert.equal(a.recordedDeclined,1);assert.equal(a.replyNotRecorded,1);
+});
