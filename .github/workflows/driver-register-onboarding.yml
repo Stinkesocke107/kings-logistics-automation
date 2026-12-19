@@ -41,8 +41,8 @@ on:
       - 'hr-driver-case-publisher.js'
       - 'kings-data-sources.js'
   schedule:
-    # Once daily, 07:17 UTC (08:17 CET / 09:17 CEST).
-    - cron: '17 7 * * *'
+    # Every two hours, at minute 17 of odd UTC hours (including 07:17 UTC).
+    - cron: '17 1-23/2 * * *'
     # Full VTC verification weekly, independently of daily registration.
     - cron: '47 8 * * 0'
 
@@ -85,7 +85,7 @@ jobs:
           node --check driver-discord-register-publisher.js
           node --check driver-discord-auto-register.js
 
-      # Push/manual-default are read-only preflight. The daily scheduled run
+      # Push/manual-default are read-only preflight. The two-hour scheduled run
       # applies only the CEO-approved verified-new-grant policy; HR decisions
       # and Discord role writes remain independently outside this scope.
       - name: Reconcile verified new Driver grants into private register
@@ -93,8 +93,8 @@ jobs:
         continue-on-error: true
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 7 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
-          KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 7 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
+          KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
+          KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
         run: node driver-discord-auto-register.js
       - name: Refresh private pending registrations for active Kings Drivers
         env:

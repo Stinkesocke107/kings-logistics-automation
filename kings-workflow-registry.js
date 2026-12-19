@@ -121,13 +121,8 @@ const WORKFLOW_REGISTRY = Object.freeze(
       "label": "Driver Registration Onboarding",
       "mode": "scheduled",
       "area": "Drivers",
-      "maxAgeMinutes": 2160,
-      "severity": "warning",
-      "dailyUtcSchedule": {
-        "hour": 7,
-        "minute": 17,
-        "graceMinutes": 120
-      }
+      "maxAgeMinutes": 240,
+      "severity": "warning"
     },
     {
       "file": "driver-tmp-vtc-review.yml",

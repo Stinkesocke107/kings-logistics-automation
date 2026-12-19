@@ -134,7 +134,8 @@ async function review({token,transport=fetch,mode='preview'}) {
   assertPrivateLeadershipChannel(leadership,roles,GUILD,bot.id);
 
   const members=await readCompleteGuildMembers(getDiscord,GUILD);
-  const drivers=currentDrivers(roles,members)
+  const fullDriverRoster=currentDrivers(roles,members);
+  const drivers=fullDriverRoster
     .filter(driver=>!mode.startsWith('audit-') || driver.role==='Driver')
     .map(driver=>{
     const member=members.find(m=>String(m.user?.id)===driver.discordId);
@@ -172,7 +173,7 @@ async function review({token,transport=fetch,mode='preview'}) {
     if(!register.enabled)throw Error('Private Driver register is not configured.');
   }
   if(membershipOnly){
-    const comparison=membershipComparisonPages({drivers,members,register});
+    const comparison=membershipComparisonPages({drivers:fullDriverRoster,members,register});
     if(!Number.isInteger(register.scannedMessages)||register.scannedMessages+comparison.pages.length>=MAX_MESSAGES)
       throw Error('Private register has insufficient report capacity. No publication.');
     // Historical identities stay in the same private register where they already

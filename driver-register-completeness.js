@@ -179,7 +179,7 @@ function membershipComparisonPages({drivers,members,register,checkedAt=new Date(
      !(checkedAt instanceof Date)||!Number.isFinite(checkedAt.getTime())||
      register.recordLocations.size!==register.identities.size)
     throw Error('Complete private register and Discord roster required for membership comparison.');
-  const memberIds=new Set(), activeIds=new Set();
+  const memberIds=new Set(), activeIds=new Set(), trialIds=new Set();
   for(const member of members){
     const id=member?.user?.id;
     if(typeof id!=='string'||!snowflake(id)||memberIds.has(id)||!Array.isArray(member.roles))
@@ -187,12 +187,13 @@ function membershipComparisonPages({drivers,members,register,checkedAt=new Date(
     memberIds.add(id);
   }
   for(const d of drivers){
-    if(d?.role!=='Driver'||!snowflake(d.discordId)||!memberIds.has(d.discordId)||activeIds.has(d.discordId))
-      throw Error('Invalid current Driver role source for membership comparison.');
-    activeIds.add(d.discordId);
+    if(!['Driver','Trial'].includes(d?.role)||!snowflake(d.discordId)||!memberIds.has(d.discordId)||
+       activeIds.has(d.discordId)||trialIds.has(d.discordId))
+      throw Error('Invalid current Driver or Trial role source for membership comparison.');
+    (d.role==='Driver'?activeIds:trialIds).add(d.discordId);
   }
   if(!activeIds.size)throw Error('No current Kings Drivers; refusing empty comparison.');
-  let activeRegistered=0,stillOnGuild=0,notOnGuild=0;
+  let activeRegistered=0,stillOnGuild=0,notOnGuild=0,registeredTrialOnly=0;
   const rows=[];
   for(const [id] of register.identities){
     if(typeof id!=='string'||!snowflake(id))throw Error('Invalid private register identity.');
@@ -202,14 +203,19 @@ function membershipComparisonPages({drivers,members,register,checkedAt=new Date(
     if(activeIds.has(id)){activeRegistered++;continue;}
     const present=memberIds.has(id);
     if(present)stillOnGuild++;else notOnGuild++;
-    rows.push({id,present,location});
+    const trialOnly=trialIds.has(id);
+    if(trialOnly)registeredTrialOnly++;
+    rows.push({id,present,trialOnly,location});
   }
-  rows.sort((a,b)=>Number(b.present)-Number(a.present)||a.id.localeCompare(b.id));
+  rows.sort((a,b)=>Number(b.trialOnly)-Number(a.trialOnly)||Number(b.present)-Number(a.present)||a.id.localeCompare(b.id));
   const counts={totalRecords:register.identities.size,currentDrivers:activeIds.size,
     activeRegistered,missingActive:activeIds.size-activeRegistered,
-    withoutDriverRole:rows.length,stillOnGuild,notOnGuild};
-  const items=rows.map(({id,present,location})=>
-    '• Discord ID: '+id+' — '+(present?'On Discord; no Kings Driver role':'Not in the current Discord roster')+
+    withoutDriverRole:rows.length,stillOnGuild,notOnGuild,
+    currentTrialOnly:trialIds.size,registeredTrialOnly,unregisteredTrialOnly:trialIds.size-registeredTrialOnly,
+    stillOnGuildWithoutDriverOrTrial:stillOnGuild-registeredTrialOnly};
+  const items=rows.map(({id,present,trialOnly,location})=>
+    '• Discord ID: '+id+' — '+(trialOnly?'Kings Trial only; keep original entry':
+      present?'On Discord; neither Kings Driver nor Kings Trial':'Not in the current Discord roster')+
     ' — [Open register entry](https://discord.com/channels/'+GUILD_ID+'/'+REGISTER_CHANNEL_ID+'/'+location.messageId+')'+
     (location.recordsInMessage>1?' (shared message: do NOT delete the whole message)':''));
   const detail=[];let current=[];
@@ -229,6 +235,9 @@ function membershipComparisonPages({drivers,members,register,checkedAt=new Date(
     'Active Drivers missing a record: **'+counts.missingActive+'**',
     'Registered without current Kings Driver role: **'+counts.withoutDriverRole+'**',
     'Still on the Discord server: **'+counts.stillOnGuild+'**',
+    'Current Kings Trial only: **'+counts.currentTrialOnly+'** ('+counts.registeredTrialOnly+' with an existing register entry; '+counts.unregisteredTrialOnly+' without one)',
+    'Registered still on server, neither Driver nor Trial: **'+counts.stillOnGuildWithoutDriverOrTrial+'**',
+    'Trial-only is not an active Kings Driver for Loyalty. Keep existing original entry.',
     'Not in the current Discord roster: **'+counts.notOnGuild+'**',
     'Detail pages: '+detail.length+'. This is a snapshot, not an instruction to delete.',
     'Keep original membership dates for possible returns. If removal is required, review/archive the record privately first. Never delete an entire shared message. No entries or roles were changed.'].join('\n');
