@@ -171,15 +171,32 @@
         "runId": 50491574473
       },
       "firstAlertedAt": "2026-12-19T13:43:00.001Z"
+    },
+    "integrity-statistics-history-gaps": {
+      "severity": "warning",
+      "system": "Statistics",
+      "message": "Verified daily Statistics observations are missing within retained history; missing days are not zero and must not be reconstructed from membership totals.",
+      "details": {
+        "missingDays": 30,
+        "gapCount": 1
+      },
+      "firstAlertedAt": "2026-12-19T14:32:48.464Z"
     }
   },
   "pending": {
-    "integrity-statistics-history-gaps": {
+    "workflow-failed:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-19T14:30:55.329Z",
-      "lastSeenAt": "2026-12-19T14:30:55.329Z",
-      "system": "Statistics",
-      "message": "Verified daily Statistics observations are missing within retained history; missing days are not zero and must not be reconstructed from membership totals."
+      "firstSeenAt": "2026-12-19T14:32:48.464Z",
+      "lastSeenAt": "2026-12-19T14:32:48.464Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-19T14:32:48.464Z",
+      "lastSeenAt": "2026-12-19T14:32:48.464Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
     }
   }
 }
