@@ -86,11 +86,27 @@ test('Kings monitor warns on missed onboarding even when a recent manual run suc
 test('Kings registry and private audit schedule agree and never auto-dispatch personnel workflows',()=>{
   const registry=require('../kings-workflow-registry.js');
   const entry=registry.WORKFLOW_REGISTRY.find(x=>x.file==='driver-register-onboarding.yml');
-  assert.deepEqual(entry.dailyUtcSchedule,{hour:7,minute:17,graceMinutes:120});
+  assert.deepEqual(entry.dailyUtcSchedule,{hour:1,minute:17,graceMinutes:30,intervalHours:2});
   assert.ok(!entry.optionalUntilFirstRun);
   const workflow=fs.readFileSync(path.join(__dirname,'..','.github','workflows','driver-register-onboarding.yml'),'utf8');
-  assert.match(workflow,/cron: '17 7 \* \* \*'/);
+  assert.match(workflow,/cron: '17 1-23\/2 \* \* \*'/);
   assert.match(workflow,/KINGS_TMP_VTC_REVIEW_MODE: audit-driver-only-publish/);
   const monitor=fs.readFileSync(path.join(__dirname,'..','system-monitoring.js'),'utf8');
   assert.match(monitor,/assessDailyUtcSchedule\(allRuns, config\.dailyUtcSchedule\)/);
+});
+
+const twoHour={hour:1,minute:17,graceMinutes:30,intervalHours:2};
+test('two-hour cadence detects missed native runs despite a manual recovery preview',()=>{
+ const r=assessDailyUtcSchedule([run('2026-12-19T13:18:00Z'),{id:22,event:'workflow_dispatch',created_at:'2026-12-19T15:25:00Z'}],{...twoHour,now:'2026-12-19T16:00:00Z'});
+ assert.equal(r.status,'missing');assert.equal(r.expectedAt,'2026-12-19T15:17:00.000Z');
+});
+test('two-hour cadence distinguishes on-time, late, and previous slot during grace',()=>{
+ const runs=[run('2026-12-19T23:19:00Z',1),run('2026-12-20T01:49:00Z',2)];
+ const within=assessDailyUtcSchedule(runs,{...twoHour,now:'2026-12-20T01:40:00Z'});
+ assert.equal(within.status,'on-time');assert.equal(within.expectedAt,'2026-12-19T23:17:00.000Z');
+ const late=assessDailyUtcSchedule(runs,{...twoHour,now:'2026-12-20T02:00:00Z'});
+ assert.equal(late.status,'late');assert.equal(late.delayMinutes,32);
+ const healthy=assessDailyUtcSchedule([run('2026-12-20T01:18:00Z')],{...twoHour,now:'2026-12-20T02:00:00Z'});
+ assert.equal(healthy.status,'on-time');
+ assert.throws(()=>assessDailyUtcSchedule([],{...twoHour,intervalHours:5}),/Invalid/);
 });

@@ -121,12 +121,13 @@ const WORKFLOW_REGISTRY = Object.freeze(
       "label": "Driver Registration Onboarding",
       "mode": "scheduled",
       "area": "Drivers",
-      "maxAgeMinutes": 2160,
+      "maxAgeMinutes": 240,
       "severity": "warning",
       "dailyUtcSchedule": {
-        "hour": 7,
+        "hour": 1,
         "minute": 17,
-        "graceMinutes": 120
+        "graceMinutes": 30,
+        "intervalHours": 2
       }
     },
     {

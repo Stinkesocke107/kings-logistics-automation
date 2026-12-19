@@ -566,7 +566,7 @@ async function checkWorkflow(config, issues) {
       'warning',
       config.label,
       missing
-        ? `${config.label} did not deliver the expected daily scheduled run within the grace period.`
+        ? `${config.label} did not deliver the expected scheduled run within the grace period.`
         : `${config.label} scheduled run started ${scheduleCadence.delayMinutes} minutes after its UTC slot.`,
       scheduleCadence
     ));

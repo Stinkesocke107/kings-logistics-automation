@@ -286,7 +286,7 @@ jobs:
             # Daily private registration audit: recover only after 26 hours.
             # Manual default is read-only personnel review with summary update;
             # weekly full VTC and private case publication remain separate.
-            dispatch_if_due driver-register-onboarding.yml 93600 '' 1200 3600
+            dispatch_if_due driver-register-onboarding.yml 10800 '' 1200 3600
             # A missed 10-minute Discord Staff Review cron may be recovered
             # ONLY when the owner already activated the protected source
             # through its private GitHub Actions mode secret. Disabled means
