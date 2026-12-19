@@ -170,16 +170,6 @@
         "gapCount": 1
       },
       "firstAlertedAt": "2026-12-19T14:32:48.464Z"
-    },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 52,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-19T19:10:36.439Z"
     }
   },
   "pending": {}
