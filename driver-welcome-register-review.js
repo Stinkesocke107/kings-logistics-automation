@@ -48,7 +48,9 @@ const DRIVER_LEADERSHIP_READERS=new Set([
 const DRIVER_LEADERSHIP_CEO_NAMES=new Set([
   'founder-ceo','ceo-founder','ceo','kings-founder-ceo','kings-ceo-founder','kings-ceo'
 ]);
-const READER_ALLOW=VIEW_CHANNEL|(1n<<16n);
+// CONNECT applies only to voice/stage channels, never to the validated type-0 text destination.
+// https://github.com/discord/discord-api-docs/blob/main/developers/topics/permissions.mdx
+const READER_ALLOW=VIEW_CHANNEL|(1n<<16n)|(1n<<20n);
 // Channel mutations: channel/role/message/webhook management, reactions,
 // messaging/thread creation or posting, application commands, voice/polls/pins.
 const READER_WRITE=[4n,6n,11n,12n,13n,28n,29n,31n,34n,35n,36n,38n,46n,49n,50n,51n]
