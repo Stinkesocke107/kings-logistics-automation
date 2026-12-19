@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { resilientFetchJson } = require('./api-resilience');
+const {validateOfficialRoster}=require('./official-driver-roster');
 
 const KINGS_VTC_ID = 64284;
 const RETENTION_DAYS = 730;
@@ -166,7 +167,7 @@ async function getCurrentMembers() {
     'TruckersMP VTC members',
     (payload) => Array.isArray(payload?.response?.members)
   );
-  const members = data.response.members;
+  const members = validateOfficialRoster(data,{details:true});
 
   return members
     .map((member) => ({
@@ -174,8 +175,7 @@ async function getCurrentMembers() {
       vtcMemberId: Number(member.id),
       username: String(member.username || '').trim(),
       joinDate: safeISO(member.joinDate)
-    }))
-    .filter((member) => Number.isFinite(member.tmpId) && member.username);
+    }));
 }
 
 async function getOnlineKingsDrivers() {
