@@ -31,21 +31,14 @@ function planRegister({activeIds, identities, previouslyActiveIds, verifiedJoinD
 // Prepare parser-compatible private messages, never send them here.
 // The caller must reload the verified register immediately before any write.
 function prepareRegisterMessages(plan, identities, now = new Date()) {
-  const {parseDriverIdentityRecords} = require('./driver-identity-register');
+  const {formatAutomaticRecord} = require('./driver-identity-register');
   if (!Array.isArray(plan?.create) || !(identities instanceof Map))
     throw Error('Verified register plan required.');
   const seen = new Set(identities.keys());
   const messages = [];
   for (const entry of plan.create) {
     if (seen.has(entry.userId)) throw Error('Duplicate planned register identity.');
-    const d = entry.joinedAt;
-    if (!(d instanceof Date) || !Number.isFinite(d.getTime()) || d > now)
-      throw Error('Invalid verified joining date.');
-    const content = 'discord_id: ' + entry.userId + '\n' +
-      'kings_join_date: ' + d.getUTCDate() + '.' + (d.getUTCMonth()+1) + '.' + d.getUTCFullYear();
-    const parsed = parseDriverIdentityRecords(content, now);
-    if (parsed.length !== 1 || parsed[0].userId !== entry.userId)
-      throw Error('Invalid planned register message.');
+    const content = formatAutomaticRecord(entry.userId,entry.joinedAt,now);
     seen.add(entry.userId);
     messages.push(content);
   }

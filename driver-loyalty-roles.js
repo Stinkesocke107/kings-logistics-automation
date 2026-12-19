@@ -431,7 +431,8 @@ async function main() {
     safety: {
       fullDiscordRosterRequired: true,
       safeJoinDateRequired: true,
-      authorizedManagementRecordsOnly: true,
+      authorizedManagementRecordsOnly: !register.automaticRecords,
+      authorizedManagementOrVerifiedBotRecordsOnly: true,
       unregisteredDriversPreserved: true,
       verifiedKingsDriverRoleRequired: true,
       dangerousRolePermissionsBlocked: true,

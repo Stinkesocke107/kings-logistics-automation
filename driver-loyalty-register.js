@@ -1,8 +1,9 @@
 // Private, read-only Kings Driver Loyalty + identity register.
 // Legacy two-line records remain supported; verified platform IDs are optional.
 // No IDs or dates are written to the public GitHub repository.
-const { parseDriverIdentityRecord, parseDriverIdentityRecords, createPlatformIndex, addIdentityToIndex } = require('./driver-identity-register');
+const { parseDriverIdentityRecord, parseDriverIdentityRecords, formatAutomaticRecord, createPlatformIndex, addIdentityToIndex } = require('./driver-identity-register');
 const {assertReadOnlyTextRole}=require('./private-text-reader-permissions');
+const {GUILD_ID,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const VIEW_CHANNEL = 1n << 10n;
 // Channel readers only; never use this allowlist in authorizedManager.
 const REGISTER_READERS=new Set(['head of hr','hr manager']);
@@ -112,7 +113,28 @@ function validateRegisterPage(batch, before='') {
   }
   return batch.length ? batch.at(-1).id : before;
 }
-function authorizedRegisterMessage(message, members, roles, ownerId) {
+// Accept only the authenticated Kings automation account in the exact private
+// register, and only the single canonical two-field format. No other bot,
+// webhook, embed, batch, edited record or platform-ID claim is authorized.
+function authorizedAutomaticRegisterMessage(message,{botId,guildId,channelId}={}) {
+  if (guildId!==GUILD_ID || channelId!==REGISTER_CHANNEL_ID ||
+      typeof botId!=='string' || !/^[1-9]\d{16,19}$/.test(botId) ||
+      message?.author?.id!==botId || message.author.bot!==true ||
+      message.channel_id!==channelId || message.webhook_id ||
+      message.type!==0 || message.edited_timestamp!==null ||
+      !Array.isArray(message.embeds) || message.embeds.length ||
+      !Array.isArray(message.attachments) || message.attachments.length ||
+      typeof message.id!=='string' || !/^[1-9]\d{16,19}$/.test(message.id))
+    return false;
+  try {
+    const records=parseDriverIdentityRecords(message.content);
+    return records.length===1 && message.content===formatAutomaticRecord(records[0].userId,records[0].joinedAt);
+  } catch {
+    return false;
+  }
+}
+function authorizedRegisterMessage(message, members, roles, ownerId, scope) {
+  if (message?.author?.bot===true) return authorizedAutomaticRegisterMessage(message,scope);
   return Boolean(message && !message.webhook_id && !message.author?.bot &&
     authorizedManager(message.author?.id, members, roles, ownerId));
 }
@@ -139,18 +161,21 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
   // Memory-only identity lookup for later Live Tracker and Driver integrations.
   const identities = new Map();
   const platformIndex = createPlatformIndex();
-  let before = '';
+  let before = '', scannedMessages=0, automaticRecords=0;
   for (let page = 0; page < MAX_MESSAGES / 100; page++) {
     const params = new URLSearchParams({limit:'100'});
     if (before) params.set('before', before);
     const batch = await discord('/channels/' + channel.id + '/messages?' + params);
     const nextBefore = validateRegisterPage(batch, before);
+    scannedMessages+=batch.length;
     for (const message of batch) {
       const parsedRecords = parseDriverIdentityRecords(message.content);
       if (!parsedRecords.length) continue;
-      if (!authorizedRegisterMessage(message, members, roles, guild.owner_id)) {
+      if (!authorizedRegisterMessage(message, members, roles, guild.owner_id,
+        {botId,guildId:String(guildId),channelId:String(channel.id)})) {
         throw new Error('Loyalty record was posted by a non-Management member; no role changes allowed.');
       }
+      if (message.author?.bot===true) automaticRecords++;
       for (const parsed of parsedRecords) {
         if (records.has(parsed.userId)) {
           throw new Error('Duplicate Loyalty register entry for the same Discord ID; remove outdated entry first.');
@@ -160,10 +185,11 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
         identities.set(parsed.userId, parsed);
       }
     }
-    if (batch.length < 100) return { enabled: true, records, identities, platformIndex, channelId: String(channel.id) };
+    if (batch.length < 100) return { enabled: true, records, identities, platformIndex, channelId: String(channel.id),
+      ...(automaticRecords?{automaticRecords}:{}), ...(options.includeMessageCount?{scannedMessages}:{}) };
     before = nextBefore;
     if (!before) throw new Error('Incomplete private Loyalty record history.');
   }
   throw new Error('Private Loyalty record channel exceeds the safe reading limit.');
 }
-module.exports = {parseRecord, managementRole, authorizedManager, assertPrivateChannel, validateRegisterPage, authorizedRegisterMessage, loadRegister};
+module.exports = {MAX_MESSAGES,parseRecord, managementRole, authorizedManager, assertPrivateChannel, validateRegisterPage, authorizedRegisterMessage, authorizedAutomaticRegisterMessage, loadRegister};
