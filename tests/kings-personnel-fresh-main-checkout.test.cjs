@@ -7,7 +7,6 @@ const path=require('node:path');
 const ROOT=path.resolve(__dirname,'..');
 const producers=[
   'driver-management.yml',
-  'hr-leadership.yml',
   'staff-management.yml'
 ];
 
