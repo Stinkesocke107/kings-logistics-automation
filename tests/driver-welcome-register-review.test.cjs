@@ -45,7 +45,7 @@ function roles() {
     {id:GUILD,name:'@everyone',permissions:'0'},
     {id:DRIVER_ROLE,name:'Kings Driver'},
     {id:TRIAL_ROLE,name:'Kings Trial'},
-    {id:MANAGEMENT_ROLE,name:'Driver Operations Manager'}
+    {id:MANAGEMENT_ROLE,name:'Driver Operations Manager',permissions:'0'}
   ];
 }
 function members() {
@@ -177,15 +177,16 @@ test('Leadership output is private: @everyone and Driver roles cannot view expli
   assert.throws(()=>assertPrivateLeadershipChannel(driverAccess,roles(),GUILD),/non-Leadership role/);
 });
 
-test('current department Manager, Head, CEO and authenticated bot can access Driver Leadership',()=>{
+test('CEO-approved readers, CEO and authenticated bot can access Driver Leadership',()=>{
   const access=[
-    {id:'170000000000000010',name:'│ Head of Driver Operations'},
+    {id:'170000000000000010',name:'│ Head of HR',permissions:'0'},
+    {id:'170000000000000016',name:'HR Manager',permissions:'0'},
     {id:'170000000000000011',name:'Founder & CEO'},
     {id:'170000000000000012',name:'Kings automation',tags:{bot_id:BOT}}
   ];
   const channel={...privateChannel(),permission_overwrites:[
     ...privateChannel().permission_overwrites,
-    ...access.map(role=>({id:role.id,type:0,allow:'1024',deny:'0'})),
+    ...access.map(role=>({id:role.id,type:0,allow:'66560',deny:'0'})),
     {id:BOT,type:1,allow:'1024',deny:'0'}
   ]};
   assert.doesNotThrow(()=>assertPrivateLeadershipChannel(channel,[...roles(),...access],GUILD,BOT));
@@ -194,7 +195,7 @@ test('current department Manager, Head, CEO and authenticated bot can access Dri
 
 test('generic ranks, former Driver leads, unrelated departments and arbitrary grants fail closed',()=>{
   const nameList=['Management','Leadership','Advisor','Driver Director','Driver Team Lead',
-    'Team Lead - Driver Services','Director - Driver Operations','HR Manager','Staff',
+    'Team Lead - Driver Services','Director - Driver Operations','Head of Driver Operations','Driver Operations Head','Staff',
     'External Staff','Kings Trial','Kings Driver','Driver Operations Manager Assistant','UNEXPECTED PRIVATE NAME'];
   for(const name of nameList){
     const role={id:'170000000000000013',name};
@@ -305,4 +306,19 @@ test('reuses existing 42-workflow registry and only runs manual welcome review m
   assert.match(workflow,/DRIVER_WELCOME_REVIEW_MODE: preflight/);
   assert.match(workflow,/continue-on-error: true/);
   assert.doesNotMatch(workflow,/run: node driver-welcome-register-review.js[\s\S]*Save.+Register/i);
+});
+
+
+test('approved reader roles cannot have explicit or inherited channel writes or Administrator',()=>{
+  const readRole={id:'170000000000000020',name:'HR Manager',permissions:'0'};
+  const channel=(allow,deny='0')=>({...privateChannel(),permission_overwrites:[
+    ...privateChannel().permission_overwrites,{id:readRole.id,type:0,allow,deny}]});
+  assert.doesNotThrow(()=>assertPrivateLeadershipChannel(channel('66560'),[...roles(),readRole],GUILD,BOT));
+  assert.throws(()=>assertPrivateLeadershipChannel(channel(String(66560+2048)),[...roles(),readRole],GUILD,BOT),/beyond read-only/);
+  assert.throws(()=>assertPrivateLeadershipChannel(channel('66560'),[...roles(),{...readRole,permissions:'2048'}],GUILD,BOT),/inherits channel write/);
+  assert.doesNotThrow(()=>assertPrivateLeadershipChannel(channel('66560','2048'),[...roles(),{...readRole,permissions:'2048'}],GUILD,BOT));
+  assert.throws(()=>assertPrivateLeadershipChannel(channel('66560'),[...roles(),{...readRole,permissions:'8'}],GUILD,BOT),/Administrator/);
+  assert.throws(()=>assertPrivateLeadershipChannel(channel('66560'),[...roles(),{...readRole,permissions:undefined}],GUILD,BOT),/invalid permission metadata/);
+  const duplicate={id:'170000000000000021',name:'HR Manager',permissions:'0'};
+  assert.throws(()=>assertPrivateLeadershipChannel(channel('66560'),[...roles(),readRole,duplicate],GUILD,BOT),/ambiguous role/);
 });
