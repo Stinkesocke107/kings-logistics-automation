@@ -90,17 +90,6 @@
   "applied": [
     {
       "key": "2026-12",
-      "total": 15,
-      "kings": 0,
-      "external": 0,
-      "other": 15,
-      "observedAt": "2026-12-15T14:39:27.271Z",
-      "closed": false
-    }
-  ],
-  "pending": [
-    {
-      "key": "2026-12",
       "total": 16,
       "kings": 0,
       "external": 0,
@@ -108,5 +97,6 @@
       "observedAt": "2026-12-19T01:27:07.389Z",
       "closed": false
     }
-  ]
+  ],
+  "pending": null
 }
