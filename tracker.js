@@ -367,7 +367,7 @@ function coverageError(reason,population=null){
   return Object.assign(Error('Live map coverage cannot be verified.'),{coverageReason:reason,population});
 }
 
-async function scanKingsOnline(memberIds = null) {
+async function scanKingsOnline(memberIds = null, {includeCities=true, reportCoverage=writeCoverage}={}) {
   // The player map is the critical dependency. Do NOT spend API calls and
   // time on optional city labels until every official server was verified.
   // This prevents the city API's own outages from delaying recovery checks.
@@ -375,7 +375,7 @@ async function scanKingsOnline(memberIds = null) {
   const scanStartedAt=Date.now();
   let servers;
   try{servers=await getServers();}
-  catch(error){writeCoverage('directory-unverified');throw error;}
+  catch(error){reportCoverage('directory-unverified');throw error;}
 
   console.log("");
 
@@ -384,7 +384,7 @@ async function scanKingsOnline(memberIds = null) {
   );
 
   if (!servers.length) {
-    writeCoverage('directory-unverified');
+    reportCoverage('directory-unverified');
     throw new Error("No usable online TruckersMP servers; keeping the last known good tracker state.");
   }
 
@@ -495,8 +495,8 @@ async function scanKingsOnline(memberIds = null) {
           : error?.code === 'CIRCUIT_OPEN' ? 'provider-circuit-open'
           : error?.code === 'API_INVALID_RESPONSE' ? 'provider-response-unverified'
           : Number.isInteger(error?.status) ? 'provider-http' : 'provider-request-failed';
-      if(reason==='directory-unverified'||reason==='directory-changed')writeCoverage(reason);
-      else writeCoverage(reason,successfulServerChecks,servers.length,error?.population);
+      if(reason==='directory-unverified'||reason==='directory-changed')reportCoverage(reason);
+      else reportCoverage(reason,successfulServerChecks,servers.length,error?.population);
       if(reason==='population-mismatch'&&error?.population){
         const p=error.population;
         const count=value=>knownPopulation(value)===null?'unknown':String(value);
@@ -532,7 +532,7 @@ async function scanKingsOnline(memberIds = null) {
       throw coverageError('directory-changed');
   }catch(error){
     const reason=error?.coverageReason==='directory-changed'?'directory-changed':'directory-unverified';
-    writeCoverage(reason);
+    reportCoverage(reason);
     throw coverageError(reason);
   }
 
@@ -540,7 +540,7 @@ async function scanKingsOnline(memberIds = null) {
     Prevent duplicate Drivers.
   */
 
-  writeCoverage('all-servers-verified',successfulServerChecks,servers.length);
+  reportCoverage('all-servers-verified',successfulServerChecks,servers.length);
 
   const uniquePlayers =
     new Map();
@@ -554,6 +554,8 @@ async function scanKingsOnline(memberIds = null) {
       player
     );
   }
+
+  if(!includeCities)return Array.from(uniquePlayers.values()).map(({X,Y,...safe})=>safe);
 
   // City metadata is cosmetic; download only once a *complete* player
   // scan has succeeded. Failed city APIs must not invalidate verified players.
@@ -581,16 +583,17 @@ async function scanKingsOnline(memberIds = null) {
 // merge two partial scans or retry a transport/identity failure.
 async function waitForMapRefresh(){await new Promise(resolve=>setTimeout(resolve,10000));}
 
-async function getKingsOnline(memberIds = null){
-  writeCoverage('scan-started');
-  try{return await scanKingsOnline(memberIds);}
+async function getKingsOnline(memberIds = null, options={}){
+  const reportCoverage=options.reportCoverage||writeCoverage;
+  reportCoverage('scan-started');
+  try{return await scanKingsOnline(memberIds, options);}
   catch(error){
     if(!['population-mismatch','directory-changed'].includes(error?.coverageReason))throw error;
     console.log('Rechecking complete map with a fresh official server directory (one bounded retry).');
     // Give independently refreshed providers time to converge; never merge partial scans.
     if(error.coverageReason==='population-mismatch') await waitForMapRefresh();
-    writeCoverage('scan-started');
-    return await scanKingsOnline(memberIds);
+    reportCoverage('scan-started');
+    return await scanKingsOnline(memberIds, options);
   }
 }
 
@@ -1063,6 +1066,8 @@ function publicTrackerFailureReason(error) {
 // ======================================================
 
 async function start() {
+  // Reuse the read-only scanner without activating Tracker publication.
+  if(typeof module!=='undefined' && require.main!==module)return;
   const memberIds = await getOfficialMemberIds();
   const kingsOnline = await getKingsOnline(memberIds);
   const confirmedIds = await getOfficialMemberIds();
@@ -1145,6 +1150,8 @@ async function start() {
     "Kings Live Tracker completed successfully."
   );
 }
+
+if(typeof module!=='undefined')module.exports={getKingsOnline,getOfficialMemberIds};
 
 start().catch(error => {
   console.error('Kings Live Tracker failed: '+publicTrackerFailureReason(error));

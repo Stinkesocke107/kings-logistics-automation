@@ -9,7 +9,7 @@ function positiveId(value) {
 }
 function validateOfficialRoster(payload, {details=false}={}) {
   const members=payload?.response?.members;
-  if(payload?.error || !Array.isArray(members)||!members.length)
+  if((payload?.error!==undefined&&payload.error!==false&&payload.error!=='false') || !Array.isArray(members)||!members.length)
     throw Error('Official Kings VTC roster is unavailable or empty.');
   const ids=new Set(), membershipIds=new Set();
   for(const member of members) {

@@ -60,7 +60,7 @@ test('Driver Management keeps fresh roster while map outage leaves online unknow
       throw Error('Unexpected external request '+url);
     }
   });
-  const result=await s.run('getOnlineObservation()');
+  const result=await s.run('getOnlineObservation(new Set([14351]))');
   assert.equal(result.available,false);
   assert.equal(result.onlineMap,null);
   const old=isoDaysAgo(90);
@@ -82,18 +82,18 @@ test('Driver Management keeps fresh roster while map outage leaves online unknow
   assert.match(message,/Online now:\*\* Unavailable \(map service\)/);
 });
 
-test('Driver Management reports zero online only on an actual successful empty map response', async () => {
+test('Driver Management reports zero Kings online when a complete population contains no Kings member', async () => {
   const {sandbox}=require('./sandbox.cjs');
   const s=sandbox('driver-management.js',{
     fetch:async url=>{
-      if(url.includes('/v2/servers'))return new Response(JSON.stringify({response:[{
-        name:'Simulation 1',online:true,mapid:1,game:'ETS2'
+      if(url.includes('/v2/servers'))return new Response(JSON.stringify({error:false,response:[{
+        name:'Simulation 1',online:true,mapid:1,game:'ETS2',players:1
       }]}),{status:200});
-      if(url.includes('tracker.ets2map.com'))return new Response(JSON.stringify({Success:true,Data:[]}),{status:200});
+      if(url.includes('tracker.ets2map.com'))return new Response(JSON.stringify({Success:true,Data:[{VtcId:0,MpId:9000,Name:'Nonmember'}]}),{status:200});
       throw Error('Unexpected external request '+url);
     }
   });
-  const result=await s.run('getOnlineObservation()');
+  const result=await s.run('getOnlineObservation(new Set([14351]))');
   assert.equal(result.available,true);
   assert.equal(result.onlineMap.size,0);
   const state={drivers:[{tmpId:10,current:true,username:'A',joinDate:isoDaysAgo(5)}],updatedAt:new Date().toISOString()};
@@ -800,7 +800,7 @@ test('Driver Management treats empty official server directory as unknown, never
     assert.ok(url.includes('/v2/servers'));
     return new Response(JSON.stringify({error:false,response:[]}),{status:200});
   }});
-  const result=await s.run('getOnlineObservation()');
+  const result=await s.run('getOnlineObservation(new Set([14351]))');
   assert.equal(result.available,false);
   assert.equal(result.onlineMap,null);
   assert.equal(s.calls.length,1,'Missing server list must never produce a fake map result');
@@ -813,7 +813,7 @@ test('Driver Management cannot silently skip malformed online server metadata',a
       {online:true,name:'Bad server',game:'ETS2',players:24}
     ]}),{status:200});
   }});
-  const result=await s.run('getOnlineObservation()');
+  const result=await s.run('getOnlineObservation(new Set([14351]))');
   assert.equal(result.available,false);
   assert.equal(result.onlineMap,null);
   assert.equal(s.calls.length,1);
@@ -827,26 +827,27 @@ test('Driver Management accepts true zero only for verified empty official serve
       {online:true,name:'Empty ATS',mapid:2,game:'ATS',players:0}
     ]}),{status:200});
   }});
-  const result=await s.run('getOnlineObservation()');
+  const result=await s.run('getOnlineObservation(new Set([14351]))');
   assert.equal(result.available,true);
   assert.equal(result.onlineMap.size,0);
-  assert.equal(s.calls.length,1);
+  assert.equal(s.calls.length,2);
 });
 
 test('Driver Management does not interpret string zero player counts as verified empty',async()=>{
+  let directoryReads=0;
   const s=sandbox('driver-management.js',{fetch:async url=>{
     if(url.includes('/v2/servers'))return new Response(JSON.stringify({error:false,response:[
-      {online:true,name:'Simulation 1',mapid:1,game:'ETS2',players:'0'}
+      {online:true,name:'Simulation 1',mapid:1,game:'ETS2',players:++directoryReads===1?'0':1}
     ]}),{status:200});
     assert.ok(url.includes('tracker.ets2map.com'));
     return new Response(JSON.stringify({Success:true,Data:[
       {VtcId:64284,MpId:14351,Name:'Member'}
     ]}),{status:200});
   }});
-  const result=await s.run('getOnlineObservation()');
+  const result=await s.run('getOnlineObservation(new Set([14351]))');
   assert.equal(result.available,true);
   assert.equal(result.onlineMap.size,1);
-  assert.equal(s.calls.length,2);
+  assert.equal(s.calls.length,4);
 });
 
 test('Driver Management skips slow map requests during a recently verified shared map outage',async()=>{
@@ -859,7 +860,7 @@ test('Driver Management skips slow map requests during a recently verified share
     fetch:async()=>{throw Error('No map/network calls permitted during confirmed provider incident');}
   });
   assert.equal(s.run('mapProviderRecentlyUnavailable()'),true);
-  const observation=await s.run('getOnlineObservation()');
+  const observation=await s.run('getOnlineObservation(new Set([14351]))');
   assert.equal(observation.available,false);
   assert.equal(observation.onlineMap,null);
   assert.equal(s.calls.length,0);
@@ -890,10 +891,10 @@ test('Driver Management resumes map checks if shared outage evidence expires or 
       }
     });
     assert.equal(s.run('mapProviderRecentlyUnavailable()'),false,status);
-    const r=await s.run('getOnlineObservation()');
+    const r=await s.run('getOnlineObservation(new Set([14351]))');
     assert.equal(r.available,true,status);
     assert.equal(r.onlineMap.size,0,status);
-    assert.equal(s.calls.length,1,status);
+    assert.equal(s.calls.length,2,status);
   }
 });
 
@@ -962,4 +963,18 @@ test('Driver Updates production path no longer uses cached or name-based account
   assert.match(body,/loadRegister\(discordGet/);
   assert.match(body,/buildRegisterTmpEnrichment/);
   assert.doesNotMatch(body,/buildTmpEnrichment\(|loadLoyaltyMappings\(/);
+});
+
+
+test('Driver Management shares Tracker identity checks and cannot claim conflicting membership',async()=>{
+  const s=sandbox('driver-management.js',{fetch:async url=>{
+    if(url.includes('/v2/servers'))return new Response(JSON.stringify({error:false,response:[{online:true,name:'Simulation',mapid:1,game:'ETS2',players:1}]}),{status:200});
+    if(url.includes('tracker.ets2map.com'))return new Response(JSON.stringify({Success:true,Data:[{VtcId:0,MpId:14351,Name:'Member'}]}),{status:200});
+    throw Error('Unexpected request');
+  }});
+  const result=await s.run('getOnlineObservation(new Set([14351]))');
+  assert.equal(result.available,false);
+  assert.equal(result.onlineMap,null);
+  assert.ok(!s.calls.some(c=>c.url.includes('discord.com')||c.url.includes('locations_')));
+  assert.equal(s.files.has('output/live-map-coverage.json'),false);
 });
