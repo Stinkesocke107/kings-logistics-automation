@@ -35,6 +35,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'private-text-reader-permissions.js'
       - 'driver-loyalty-roles.js'
       - 'driver-loyalty-register.js'
       - 'driver-identity-register.js'
