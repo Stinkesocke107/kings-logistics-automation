@@ -161,5 +161,13 @@
       "firstAlertedAt": "2026-12-19T21:23:55.263Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:event-leadership-reports.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-19T22:05:58.052Z",
+      "lastSeenAt": "2026-12-19T22:05:58.052Z",
+      "system": "Event Leadership Reports",
+      "message": "Event Leadership Reports latest completed run ended with failure."
+    }
+  }
 }
