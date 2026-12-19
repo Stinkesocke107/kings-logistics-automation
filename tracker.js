@@ -1,5 +1,6 @@
 require('./kings-branding').installDiscordBranding();
 const { resilientFetchJson } = require('./api-resilience');
+const {validateOfficialRoster}=require('./official-driver-roster');
 const {writeCoverage}=require('./live-map-coverage');
 const { loadTrackerTruckersMpIdentityIndex, markLinkedTruckersMpPlayers } = require('./tracker-driver-identity');
 const fs = require("fs");
@@ -141,9 +142,7 @@ async function getOfficialMemberIds() {
     }
   );
 
-  const ids=data.response.members.map(member=>Number(member?.user_id));
-  if(!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0)||new Set(ids).size!==ids.length)
-    throw Error('Official Kings VTC roster has invalid or duplicate identities.');
+  const ids=validateOfficialRoster(data).map(member=>Number(member.user_id));
   return new Set(ids);
 }
 
