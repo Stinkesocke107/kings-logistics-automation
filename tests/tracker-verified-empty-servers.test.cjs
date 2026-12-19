@@ -140,3 +140,13 @@ test('Explicit map membership conflicts still fail closed',async()=>{
     await assert.rejects(s.run('getKingsOnline(new Set([123]))'),/Only 0\/1/);
   }
 });
+
+
+test('Population mismatch waits once before a fresh complete scan',async()=>{
+  const s=sandbox('tracker.js');
+  s.run("var waits=0, reads=0; waitForMapRefresh=async()=>{waits++;};getCities=async()=>[];getServers=async()=>[{name:'Busy',mapId:1,game:'ATS',reportedPlayers:2}];getPlayers=async()=>{reads++;return reads===1?[{MpId:123,Name:'Kings',VtcId:64284}]:[{MpId:123,Name:'Kings',VtcId:64284},{MpId:456,Name:'Other',VtcId:0}];};");
+  const players=await s.run('getKingsOnline(new Set([123]))');
+  assert.equal(players.length,1);
+  assert.equal(s.run('waits'),1);
+  assert.equal(s.run('reads'),2);
+});
