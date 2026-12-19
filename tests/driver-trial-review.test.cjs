@@ -47,7 +47,9 @@ test('private HR destination rejects unrelated view-role, direct member and effe
  assert.equal(verifyHrDestination(ctx),true);
  assert.throws(()=>verifyHrDestination({...ctx,channel:{...channel,permission_overwrites:[...channel.permission_overwrites,{id:OUT,type:0,allow:'1024',deny:'0'}]}}),/unapproved role/);
  assert.throws(()=>verifyHrDestination({...ctx,channel:{...channel,permission_overwrites:[...channel.permission_overwrites,{id:A,type:1,allow:'1024',deny:'0'}]}}),/unapproved member/);
- assert.throws(()=>verifyHrDestination({...ctx,roles:roles.map(r=>r.id===OUT?{...r,permissions:'8'}:r),members:members.map(m=>m.user.id===A?{...m,roles:[TRIAL,OUT]}:m)}),/Administrator/);
+ assert.throws(()=>verifyHrDestination({...ctx,roles:roles.map(r=>r.id===OUT?{...r,permissions:'8'}:r),members:members.map(m=>m.user.id===A?{...m,roles:[TRIAL,OUT]}:m)}),/Administrator accounts \(human=1, other bots=0\)/);
+ const otherBot=member('100000000000000090',[BOT_ROLE],true);
+ assert.throws(()=>verifyHrDestination({...ctx,members:[...members,otherBot]}),/Administrator accounts \(human=0, other bots=1\)/);
 });
 function fixture({messages=[],currentMembers=members}={}){
  const calls=[],writes=[];let counter=100000000000000100n;
@@ -74,8 +76,9 @@ function fixture({messages=[],currentMembers=members}={}){
  return {transport,calls,writes,messages};
 }
 test('preview reads real-shaped Discord sources, sends nothing and leaves history intact',async()=>{
- const f=fixture(),s=state();let saved=0;
- const r=await runDriverTrialReview({token:'test',state:s,saveState:()=>saved++,keyFor,transport:f.transport,now});
+ const f=fixture(),s=state();let saved=0,source=null;
+ const r=await runDriverTrialReview({token:'test',state:s,saveState:()=>saved++,keyFor,transport:f.transport,now,onSourceSummary:summary=>{source=summary;}});
+ assert.equal(source.trialOnly,3);assert.equal(source.due,1);
  assert.equal(r.trialOnly,3);assert.equal(r.due,1);assert.equal(r.unverified,1);assert.equal(r.pending,2);
  assert.equal(saved,0);assert.ok(f.calls.every(c=>c.method==='GET'&&!c.p.includes('truckersmp')));
 });

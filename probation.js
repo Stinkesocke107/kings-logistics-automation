@@ -316,7 +316,8 @@ async function start() {
 
   const {runDriverTrialReview}=require('./driver-trial-review');
   const result=await runDriverTrialReview({token:DISCORD_BOT_TOKEN,
-    mode:process.env.KINGS_TRIAL_MODE||'preview',state:loadState(),saveState,keyFor:membershipKey});
+    mode:process.env.KINGS_TRIAL_MODE||'preview',state:loadState(),saveState,keyFor:membershipKey,
+    onSourceSummary:summary=>console.log('Verified Discord Trial source (aggregates only): '+JSON.stringify(summary))});
   console.log('Private Discord Kings Trial review (aggregates only): '+JSON.stringify(result));
 
   console.log("Kings Probation Tracker completed successfully.");

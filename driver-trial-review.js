@@ -89,6 +89,7 @@ function verifyHrDestination({channel,roles,members,botId,ownerId}){
     }
   }
   let botReady=false;
+  const blocked={humanAdmin:0,botAdmin:0,humanView:0,botView:0};
   for(const m of members){
     const base=basePermissions(GUILD_ID,m.roles,roles);
     const effective=effectiveChannelPermissions(channel,GUILD_ID,m.user.id,m.roles,base);
@@ -98,9 +99,15 @@ function verifyHrDestination({channel,roles,members,botId,ownerId}){
       continue;
     }
     if(m.user.id===ownerId)continue;
-    if((admin||Boolean(effective&VIEW))&&!humanAuthorized(m))
-      throw Error('HR Trial destination has an unapproved effective viewer or Administrator.');
+    if((admin||Boolean(effective&VIEW))&&!humanAuthorized(m)){
+      const key=m.user.bot===true?(admin?'botAdmin':'botView'):(admin?'humanAdmin':'humanView');
+      blocked[key]++;
+    }
   }
+  if(Object.values(blocked).some(n=>n>0))
+    throw Error('HR Trial destination unapproved effective access: Administrator accounts (human='+blocked.humanAdmin+
+      ', other bots='+blocked.botAdmin+'); channel viewers without Administrator (human='+blocked.humanView+
+      ', other bots='+blocked.botView+').');
   if(!botReady)throw Error('HR Trial bot read, send or history permission unverified.');
   return true;
 }
@@ -116,9 +123,9 @@ function makeNotice(row,key){
     'Trial notice reference: '+key
   ].join('\n'));
 }
-async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor,transport=fetch,now=new Date()}={}){
+async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor,transport=fetch,now=new Date(),onSourceSummary=()=>{}}={}){
   if(!token||!['preview','live'].includes(mode)||!state||!Array.isArray(state.notified)||
-     typeof saveState!=='function'||typeof keyFor!=='function')throw Error('Trial review configuration invalid.');
+     typeof saveState!=='function'||typeof keyFor!=='function'||typeof onSourceSummary!=='function')throw Error('Trial review configuration invalid.');
   const guild='/guilds/'+GUILD_ID,route='/channels/'+HR_CHANNEL_ID,messages=route+'/messages';
   async function call(p,method='GET',body){
     const read=p==='/users/@me'||p===guild||p===guild+'/roles'||p.startsWith(guild+'/members?')||
@@ -143,6 +150,9 @@ async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor
   const counts={mode,trialOnly:rows.length,inProgress:rows.filter(r=>r.status==='in-progress').length,
     settling:rows.filter(r=>r.status==='settling').length,due:rows.filter(r=>r.status==='due').length,unverified:rows.filter(r=>r.status==='unverified').length,
     sent:0,recovered:0,deferred:0};
+  // Publish only aggregate source counts before the separate privacy gate.
+  // Even a blocked preflight gives a verifiable current Trial source result.
+  onSourceSummary({...counts});
   verifyHrDestination({channel,roles,members,botId:bot.id,ownerId:guildData.owner_id});
   const known=new Set(state.notified.map(x=>x.key));
   const pending=rows.filter(r=>['due','unverified'].includes(r.status)).map(row=>({row,key:
