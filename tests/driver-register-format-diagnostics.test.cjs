@@ -25,7 +25,7 @@ const roles=[
   {id:DRIVER_ROLE,name:'Kings Driver'},
   {id:HR_ROLE,name:'HR Management'},
   {id:HEAD_HR_ROLE,name:'Head Management HR'},
-  {id:OPS_ROLE,name:'Driver Operations Manager'},{id:GUILD,name:'@everyone',permissions:'0'}
+  {id:OPS_ROLE,name:'Driver Operations Manager',permissions:'0'},{id:GUILD,name:'@everyone',permissions:'0'}
 ];
 const members=[
   {user:{id:D1,bot:false},roles:[DRIVER_ROLE]},
