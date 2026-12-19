@@ -17,6 +17,7 @@ function setup(history, message=stored){
     require(name){
       if(name==='./kings-branding')return {...branding,installDiscordBranding(){}};
       if(name==='path')return path;
+      if(name==='./monthly-report-verifier')return require('../monthly-report-verifier');
       return {};
     },
     __dirname:'/isolated',
@@ -68,4 +69,18 @@ test('closed-month incomplete or missing original statistics fail visibly before
 test('Monthly Report workflow never exposes raw private Convoy source pipeline in logs or summaries',()=>{
  const w=fs.readFileSync(path.join(__dirname,'../.github/workflows/monthly-report.yml'),'utf8');
  assert.match(w,/unset GITHUB_STEP_SUMMARY/);assert.match(w,/node "\$script" >\/dev\/null 2>&1/);assert.match(w,/MONTHLY_REPORT_CONVOY_SOURCE_UNAVAILABLE/);
+});
+
+test('December cutover preserves historical months and requires every new reporting day',()=>{
+ const {expectedDates,statisticsPeriod}=require('../monthly-report-verifier');
+ const make=(start,end)=>({start:new Date(start),end:new Date(end)});
+ const dec=make('2026-12-01','2027-01-01');
+ assert.equal(expectedDates(dec,new Date('2026-12-19'),false).join(','),'2026-12-19');
+ assert.equal(expectedDates(dec,new Date('2027-01-01'),true).length,13);
+ for(const [start,end,count] of [['2026-11-01','2026-12-01',30],['2027-01-01','2027-02-01',31]]){
+  const p=make(start,end);assert.equal(statisticsPeriod(p).start,p.start);assert.equal(expectedDates(p,new Date(end),true).length,count);
+ }
+ const s=setup([]);
+ const result=s.run("verifyCalendarCoverage([{date:'2026-12-19'}],statisticsPeriod({start:new Date('2026-12-01'),end:new Date('2027-01-01')}))");
+ assert.equal(result.complete,false);assert.equal(result.expectedDays,13);assert.equal(result.missingDates[0],'2026-12-20');
 });
