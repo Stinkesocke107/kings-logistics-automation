@@ -16,6 +16,7 @@ function applyMembershipEvent(history,event,roleId) {
   const at=new Date(Number((BigInt(event.id)>>22n)+1420070400000n)).toISOString();
   const next=new Map(history);
   next.set(event.target_id,{...old,active,lastEventId:event.id,lastChangedAt:at,
+    events:[...(old?.events??[]),{id:event.id,active,at}],
     firstJoinedAt:old?.firstJoinedAt??null});
   return next;
 }
@@ -35,4 +36,34 @@ function seedMembershipHistory(history, records) {
   }
   return next;
 }
-module.exports={applyMembershipEvent,seedMembershipHistory};
+// Apply a verified complete batch in chronological order. The caller must
+// establish that entries cover the interval after the checkpoint without gaps.
+// Persist history AND cursor together in an authorized private store, never GitHub.
+// No inference of first membership dates, server-leave events or audit retention.
+function applyMembershipBatch(state,{entries,complete,roleId,now=new Date()}={}) {
+  const valid=id=>typeof id==='string' && /^[1-9]\d{16,19}$/.test(id);
+  if (!(state?.history instanceof Map) ||
+      !(state.cursor===null || valid(state.cursor)) ||
+      complete!==true || !Array.isArray(entries) || !valid(roleId) ||
+      !(now instanceof Date) || !Number.isFinite(now.getTime()))
+    throw Error('Verified membership batch and checkpoint required.');
+  const seen=new Set();
+  for (const e of entries) {
+    if (!valid(e?.id) || e.action_type!==25 || seen.has(e.id) ||
+        (state.cursor!==null && BigInt(e.id)<=BigInt(state.cursor)) ||
+        Number((BigInt(e.id)>>22n)+1420070400000n)>now.getTime())
+      throw Error('Invalid or overlapping membership batch.');
+    seen.add(e.id);
+  }
+  const ordered=[...entries].sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1);
+  let history=state.history, cursor=state.cursor;
+  for (const event of ordered) {
+    const previous=history.get(event.target_id);
+    if (previous?.lastEventId && BigInt(event.id)<=BigInt(previous.lastEventId))
+      throw Error('Membership history is ahead of checkpoint.');
+    history=applyMembershipEvent(history,event,roleId);
+    cursor=event.id;
+  }
+  return {history,cursor};
+}
+module.exports={applyMembershipEvent,seedMembershipHistory,applyMembershipBatch};
