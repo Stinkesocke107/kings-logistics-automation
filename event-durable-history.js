@@ -202,17 +202,26 @@ function participationRollups(ledger,nowMs=Date.now()){
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(row);
   }
-  const years={};let all=0,allConfirmed=0;
+  const years={},yearTypes={};const allTypes={kings:0,partner:0,external:0,unclassified:0};let all=0,allConfirmed=0;
   for(const [key,rows] of groups){
     const value=attendedRegisteredConvoysForPeriod({registeredConvoys:rows,
       overall:{convoyReadErrors:0}},monthPeriod(key),new Date(nowMs));
     const year=key.slice(0,4);
     const target=years[year]||={participated:0,confirmedSlots:0};
+    const selected=new Set(value.recordIds);
+    const types=yearTypes[year]||={kings:0,partner:0,external:0,unclassified:0};
+    for(const row of rows){
+      const id=row.eventId?'event:'+row.platformId+':'+row.eventId:'thread:'+row.threadId;
+      if(!selected.delete(id))continue;
+      const kind=row.eventType==='Kings Convoy'?'kings':row.eventType==='Partner Convoy'?'partner':row.eventType==='External Convoy'?'external':'unclassified';
+      types[kind]++;allTypes[kind]++;
+    }
+    if(selected.size)fail();
     target.participated+=value.count;
     target.confirmedSlots+=value.confirmedSlotCount;
     all+=value.count;allConfirmed+=value.confirmedSlotCount;
   }
-  return {years,allObserved:all,allConfirmedSlots:allConfirmed,historyComplete:false,
+  return {years,yearTypes,allTypes,allObserved:all,allConfirmedSlots:allConfirmed,historyComplete:false,
     attendanceVerified:false};
 }
 // Current-month participation projection for the public statistics integration.
@@ -238,7 +247,7 @@ function currentMonthParticipation(ledger,nowMs=Date.now()){
   }
   if(Object.values(types).reduce((a,b)=>a+b,0)!==result.count)fail();
   return {key,observedAt:ledger.observedAt,participated:result.count,
-    kings:types.kings,external:types.partner+types.external,unclassified:types.unclassified,
+    kings:types.kings,partner:types.partner,externalOnly:types.external,external:types.partner+types.external,unclassified:types.unclassified,
     classificationComplete:types.unclassified===0,source:'registered-past-kings-convoys',
     closed:false,publicationAuthorized:false,deletionAuthorized:false};
 }
