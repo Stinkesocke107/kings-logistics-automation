@@ -97,20 +97,6 @@
       },
       "firstAlertedAt": "2026-12-18T13:49:28.382Z"
     },
-    "workflow-schedule-late:driver-register-onboarding.yml": {
-      "severity": "warning",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 391 minutes after its UTC slot.",
-      "details": {
-        "status": "late",
-        "expectedAt": "2026-12-18T07:17:00.000Z",
-        "actualAt": "2026-12-18T13:48:55.000Z",
-        "delayMinutes": 391,
-        "graceMinutes": 120,
-        "runId": 50308562911
-      },
-      "firstAlertedAt": "2026-12-18T14:59:02.557Z"
-    },
     "workflow-failed:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -178,22 +164,25 @@
       "message": "A day startMembers value does not match the previous day members value.",
       "details": null,
       "firstAlertedAt": "2026-12-19T04:43:24.441Z"
+    },
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
+      "details": {
+        "ageMinutes": 90,
+        "latestCount": 37
+      },
+      "firstAlertedAt": "2026-12-19T09:37:47.334Z"
     }
   },
   "pending": {
-    "workflow-failed:self-healing.yml": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-19T07:50:24.185Z",
-      "lastSeenAt": "2026-12-19T07:50:24.185Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-19T07:50:24.185Z",
-      "lastSeenAt": "2026-12-19T07:50:24.185Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "firstSeenAt": "2026-12-19T09:37:47.334Z",
+      "lastSeenAt": "2026-12-19T09:37:47.334Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected daily scheduled run within the grace period."
     }
   }
 }
