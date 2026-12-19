@@ -1,8 +1,8 @@
 {
   "version": 3,
   "createdAt": "2026-08-30T19:27:30.105Z",
-  "updatedAt": "2026-11-18T16:00:21.434Z",
-  "sourceSnapshotAt": "2026-11-18T16:00:21.037Z",
+  "updatedAt": "2026-12-19T03:28:53.790Z",
+  "sourceSnapshotAt": "2026-12-19T03:28:53.473Z",
   "messageId": "1550301949470048277",
   "allTime": {
     "peakOnline": 8,
@@ -3002,6 +3002,21 @@
         "2026-11-18T13:00:00.000Z",
         "2026-11-18T15:00:00.000Z",
         "2026-11-18T16:00:00.000Z"
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "startMembers": 109,
+      "members": 109,
+      "peakOnline": 0,
+      "peakETS2": 0,
+      "peakATS": 0,
+      "activitySamples": 1,
+      "ets2PlayerSamples": 0,
+      "atsPlayerSamples": 0,
+      "serverPlayerSamples": {},
+      "sampledHours": [
+        "2026-12-19T03:00:00.000Z"
       ]
     }
   ]
