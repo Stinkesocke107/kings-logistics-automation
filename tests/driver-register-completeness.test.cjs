@@ -181,7 +181,7 @@ test('large missing lists paginate without overflowing Discord or publishing any
 test('private audit only reads source APIs and rejects unsafe register permissions',async()=>{
   const allRoles=[
     {id:DR,name:'Kings Driver'},{id:TR,name:'Kings Trial'},
-    {id:MGT,name:'Management'},{id:OPS,name:'Driver Operations Manager'},
+    {id:MGT,name:'Management'},{id:OPS,name:'Driver Operations Manager',permissions:'0'},
     {id:GUILD,name:'@everyone',permissions:'0'}
   ];
   const memberList=[
@@ -251,7 +251,7 @@ test('private audit only reads source APIs and rejects unsafe register permissio
 
 test('Discord-only private audit publishes missing active Kings Driver IDs without TruckersMP requests',async()=>{
   const allRoles=[{id:DR,name:'Kings Driver'},{id:TR,name:'Kings Trial'},{id:MGT,name:'Management'},
-    {id:OPS,name:'Driver Operations Manager'},{id:GUILD,name:'@everyone',permissions:'0'}];
+    {id:OPS,name:'Driver Operations Manager',permissions:'0'},{id:GUILD,name:'@everyone',permissions:'0'}];
   const allMembers=[
     {user:{id:D1,bot:false},roles:[DR]},
     {user:{id:D2,bot:false},roles:[DR]},

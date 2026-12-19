@@ -40,14 +40,26 @@ function selectChannel(channels, kind) {
   if (matching.length !== 1) throw new Error('Cannot uniquely resolve ' + kind + ' channel.');
   return matching[0];
 }
-// Current department policy: the responsible Manager and Head, Founder & CEO,
-// plus the authenticated Kings automation bot. Generic Staff/Leadership
-// hierarchy roles and previous Driver Director/Team Lead aliases are not
-// department-specific approval. No role IDs or names are guessed from usernames.
-const DRIVER_LEADERSHIP_ROLE_NAMES=new Set([
-  'driver-operations-manager','head-of-driver-operations','driver-operations-head',
+// CEO-approved channel-specific read-only audience, not HR decision authority.
+// Keep this separate from the private Loyalty/Identity register authorization.
+const DRIVER_LEADERSHIP_READERS=new Set([
+  'head-of-hr','hr-manager','driver-operations-manager'
+]);
+const DRIVER_LEADERSHIP_CEO_NAMES=new Set([
   'founder-ceo','ceo-founder','ceo','kings-founder-ceo','kings-ceo-founder','kings-ceo'
 ]);
+const READER_ALLOW=VIEW_CHANNEL|(1n<<16n);
+// Channel mutations: channel/role/message/webhook management, reactions,
+// messaging/thread creation or posting, application commands, voice/polls/pins.
+const READER_WRITE=[4n,6n,11n,12n,13n,28n,29n,31n,34n,35n,36n,38n,46n,49n,50n,51n]
+  .reduce((mask,bit)=>mask|(1n<<bit),0n);
+const ADMINISTRATOR=1n<<3n;
+function channelRolePermissions(role,everyoneRole,everyoneOverwrite,roleOverwrite) {
+  const base=permissionBits(role.permissions)|permissionBits(everyoneRole.permissions);
+  if(base&ADMINISTRATOR)throw Error('Driver Leadership review blocked: approved reader has Administrator.');
+  const afterEveryone=(base&~permissionBits(everyoneOverwrite.deny))|permissionBits(everyoneOverwrite.allow);
+  return (afterEveryone&~permissionBits(roleOverwrite.deny))|permissionBits(roleOverwrite.allow);
+}
 function permissionBits(value) {
   if(typeof value!=='string'||!/^\d+$/.test(value))
     throw new Error('Driver Leadership review blocked: invalid permission metadata.');
@@ -88,11 +100,18 @@ function assertPrivateLeadershipChannel(channel, roles, guildId, botId) {
     if(type===0) {
       const role=byId.get(id);
       const name=normalizedName(role?.name);
-      const scoped=DRIVER_LEADERSHIP_ROLE_NAMES.has(name)&&byName.get(name)===1;
+      const reader=DRIVER_LEADERSHIP_READERS.has(name)&&byName.get(name)===1;
+      const ceo=DRIVER_LEADERSHIP_CEO_NAMES.has(name)&&byName.get(name)===1;
       const managedBot=snowflake(botId)&&String(role?.tags?.bot_id||'')===String(botId);
-      if(!role||(!scoped&&!managedBot)){
+      if(!role||(!reader&&!ceo&&!managedBot)){
         // Public Actions logs must not echo unexpected role names or IDs.
         throw new Error('Driver Leadership review blocked: non-Leadership role with View Channel access (unapproved or ambiguous role).');
+      }
+      if(reader&&!managedBot) {
+        if((allow&~READER_ALLOW)||(allow&deny))
+          throw Error('Driver Leadership review blocked: approved reader grants permissions beyond read-only access.');
+        if(channelRolePermissions(role,everyoneRole,everyone[0],o)&READER_WRITE)
+          throw Error('Driver Leadership review blocked: approved reader inherits channel write or management permissions.');
       }
     } else if(!snowflake(botId)||id!==String(botId)){
       throw new Error('Driver Leadership review blocked: individual View Channel grant requires role-based authorization.');
