@@ -5,6 +5,7 @@ const path = require('path');
 
 const KINGS_BLUE = 0x182dff;
 const HISTORY_RETENTION_DAYS = 730;
+const STATISTICS_EPOCH = '2026-12-19'; // UTC, approved reporting restart; historical records retained.
 const MAX_SNAPSHOT_AGE_MINUTES = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -273,7 +274,15 @@ function buildEmbed(state, live, driverHistory) {
   const dayStart = startOfDay(sampleTime);
   const weekStart = startOfWeek(sampleTime);
   const monthStart = startOfMonth(sampleTime);
-  const activity = monthlyActivity(state, monthStart);
+  const epoch = new Date(`${STATISTICS_EPOCH}T00:00:00Z`);
+  const reportingStart = start => start < epoch ? epoch : start;
+  const activity = monthlyActivity(state, reportingStart(monthStart));
+  const coverage = start => {
+    const from = reportingStart(start);
+    const hours = new Set(entriesFrom(state, from).flatMap(day => day.sampledHours));
+    const expected = Math.floor((sampleTime.getTime()-from.getTime())/3600000)+1;
+    return `${hours.size}/${Math.max(1,expected)} UTC hourly samples${start < epoch ? ' (restart period)' : ''}`;
+  };
   const milestone = nextMilestone(live.members);
   const updatedUnix = Math.floor(sampleTime.getTime() / 1000);
 
@@ -290,12 +299,12 @@ function buildEmbed(state, live, driverHistory) {
 
   return {
     title: '👑 Kings Logistics Statistics',
-    description: 'Live and historical TruckersMP statistics for **Kings Logistics**.',
+    description: `Live and historical TruckersMP statistics for **Kings Logistics**.\nReporting restart: **${STATISTICS_EPOCH} UTC**. Missing samples are not zero activity. Historical all-time peaks retained.`,
     color: KINGS_BLUE,
     fields: [
       {
         name: 'Members',
-        value: `**${live.members} TruckersMP Members**\nToday: **${formatSigned(memberGrowth(state, dayStart, live.members))}** • This Week: **${formatSigned(memberGrowth(state, weekStart, live.members))}** • This Month: **${formatSigned(memberGrowth(state, monthStart, live.members))}**`,
+        value: `**${live.members} TruckersMP Members**\nToday: **${formatSigned(memberGrowth(state, dayStart, live.members))}** • This Week: **${formatSigned(memberGrowth(state, reportingStart(weekStart), live.members))}** • This Month: **${formatSigned(memberGrowth(state, reportingStart(monthStart), live.members))}**`,
         inline: false
       },
       {
@@ -305,7 +314,7 @@ function buildEmbed(state, live, driverHistory) {
       },
       {
         name: 'Online Peaks',
-        value: `Today: **${peakFrom(state, dayStart, 'peakOnline')}** • This Week: **${peakFrom(state, weekStart, 'peakOnline')}** • This Month: **${peakFrom(state, monthStart, 'peakOnline')}**\nAll-Time Tracked: **${state.allTime.peakOnline}**`,
+        value: `Today: **${peakFrom(state, dayStart, 'peakOnline')}** • This Week: **${peakFrom(state, reportingStart(weekStart), 'peakOnline')}** • This Month: **${peakFrom(state, reportingStart(monthStart), 'peakOnline')}**\nAll-Time Tracked: **${state.allTime.peakOnline}**`,
         inline: false
       },
       {
@@ -318,6 +327,7 @@ function buildEmbed(state, live, driverHistory) {
         inline: false
       },
       { name: 'Activity This Month', value: activityText, inline: false },
+      { name: 'Activity Sample Coverage', value: `Today: ${coverage(dayStart)}\nWeek: ${coverage(weekStart)}\nMonth: ${coverage(monthStart)}`, inline: false },
       { name: 'Next Milestone', value: `${milestoneText}\n\nLast updated <t:${updatedUnix}:R>`, inline: false }
     ],
     footer: { text: 'Kings Logistics • Advanced Statistics' }
