@@ -19,3 +19,20 @@ test('membership replay cannot undo newer state',()=>{
  assert.equal(applyMembershipEvent(h,event('1300000000000000010','$remove'),role),h);
  assert.equal(h.get(user).firstJoinedAt,null);
 });
+
+const {seedMembershipHistory}=require('../driver-membership-history');
+test('verified register seeds history without inventing active status',()=>{
+ const original=new Map();
+ const date=new Date('2024-01-01T00:00:00Z');
+ const h=seedMembershipHistory(original,new Map([[user,date]]));
+ assert.equal(h.get(user).firstJoinedAt,date.toISOString());
+ assert.equal(h.get(user).active,undefined);
+ assert.equal(original.size,0);
+ const left=applyMembershipEvent(h,event('1300000000000000010','$remove'),role);
+ assert.equal(left.get(user).firstJoinedAt,date.toISOString());
+});
+test('historical seed rejects conflicting or invalid dates',()=>{
+ const h=seedMembershipHistory(new Map(),new Map([[user,new Date('2024-01-01')]]));
+ assert.throws(()=>seedMembershipHistory(h,new Map([[user,new Date('2025-01-01')]])),/Conflicting/);
+ assert.throws(()=>seedMembershipHistory(h,new Map([[user,new Date('invalid')]])),/Invalid/);
+});
