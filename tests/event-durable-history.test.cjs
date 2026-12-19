@@ -117,6 +117,8 @@ test('Annual and all-observed rollups count distinct past registrations only, no
   const result=participationRollups(ledger,NOW);
   assert.deepEqual(result.years,{'2025':{participated:1,confirmedSlots:1},
     '2026':{participated:3,confirmedSlots:2}});
+  assert.deepEqual(result.yearTypes['2026'],{kings:1,partner:1,external:1,unclassified:0});
+  assert.deepEqual(result.allTypes,{kings:1,partner:2,external:1,unclassified:0});
   assert.equal(result.allObserved,4);
   assert.equal(result.allConfirmedSlots,3);
   assert.equal(result.historyComplete,false);
@@ -141,6 +143,7 @@ test('current month projection counts only elapsed registered occurrences, prese
  const p=currentMonthParticipation(ledger,NOW);
  assert.deepEqual({key:p.key,participated:p.participated,kings:p.kings,external:p.external,unclassified:p.unclassified},
   {key:'2026-12',participated:4,kings:1,external:2,unclassified:1});
+ assert.equal(p.partner,1);assert.equal(p.externalOnly,1);
  assert.equal(p.classificationComplete,false);
  assert.equal(p.closed,false);assert.equal(p.publicationAuthorized,false);assert.equal(p.deletionAuthorized,false);
  assert.throws(()=>currentMonthParticipation(ledger,NOW+37*3600000),/unverified/);
