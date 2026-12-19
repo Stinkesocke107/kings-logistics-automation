@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
 const {GUILD_ID}=require('../driver-register-completeness');
 const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
-const {planTrialReview,verifyHrDestination,runDriverTrialReview,HR_CHANNEL_ID}=require('../driver-trial-review');
+const {planTrialReview,verifyHrDestination,runDriverTrialReview,HR_CHANNEL_ID,APPROVED_HR_SERVICE_BOT_ID}=require('../driver-trial-review');
 const TRIAL='100000000000000001',BOT_ROLE='100000000000000002',HR='100000000000000003',OUT='100000000000000004';
 const BOT='100000000000000005',OWNER='100000000000000006',A='100000000000000007',B='100000000000000008',
  C='100000000000000009',D='100000000000000010',E='100000000000000011',HUMAN='100000000000000012';
@@ -94,4 +94,18 @@ test('live notice only for due and unknown Trial, exact readback, repeat is idem
  const recovered=await runDriverTrialReview({...opt,state:state()});
  assert.equal(recovered.recovered,2);assert.equal(f.writes.length,2);
  assert.ok(f.calls.every(c=>c.method==='GET'||(c.method==='POST'&&c.p==='/channels/'+HR_CHANNEL_ID+'/messages')));
+});
+
+test('only the pinned service bot identity is trusted, not lookalikes or humans',()=>{
+ const serviceRole='100000000000000099';
+ const extra=role(serviceRole,'Service integration','8',{bot_id:APPROVED_HR_SERVICE_BOT_ID});
+ const service={...member(APPROVED_HR_SERVICE_BOT_ID,[serviceRole],true),user:{id:APPROVED_HR_SERVICE_BOT_ID,bot:true,username:'Different username'}};
+ const grant={...channel,permission_overwrites:[...channel.permission_overwrites,{id:serviceRole,type:0,allow:'1024',deny:'0'},{id:APPROVED_HR_SERVICE_BOT_ID,type:1,allow:'1024',deny:'0'}]};
+ const ctx={channel:grant,roles:[...roles,extra],members:[...members,service],botId:BOT,ownerId:OWNER};
+ assert.equal(verifyHrDestination(ctx),true);
+ const impersonator={...member('100000000000000091',[serviceRole],true),user:{id:'100000000000000091',bot:true,username:'GalaxyBot'}};
+ assert.throws(()=>verifyHrDestination({...ctx,members:[...ctx.members,impersonator]}),/other bots=1/);
+ assert.throws(()=>verifyHrDestination({...ctx,members:[...members,{...service,user:{...service.user,bot:false}}]}),/unapproved role/);
+ assert.throws(()=>verifyHrDestination({...ctx,members:[...members]}),/unapproved role/);
+ assert.throws(()=>verifyHrDestination({...ctx,members:ctx.members.map(m=>m.user.id===A?member(A,[serviceRole]):m)}),/human=1, other bots=0/);
 });
