@@ -2,6 +2,8 @@ require('./kings-branding').installDiscordBranding();
 const { resilientFetchJson } = require('./api-resilience');
 const {validateOfficialRoster}=require('./official-driver-roster');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {currentDrivers,resolveDriverMembershipRoles}=require('./driver-welcome-register-review');
+const {HIERARCHY}=require('./kings-staff-role-source');
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -546,6 +548,7 @@ function saveHistory(
 }
 
 function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identitySourceStatus='unavailable') {
+  const available=Array.isArray(tmpMembers);
   const core = {
     version: 1,
     authority: DRIVER_AUTHORITY,
@@ -554,8 +557,9 @@ function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identi
     currentTrialDrivers: currentMembers.filter((member) => member.membershipRole === 'trial').length,
     discordDriverRoleId: String(driverRole?.id || ''),
     discordDriverRoleName: String(driverRole?.name || ''),
-    truckersmpAdvisoryDrivers: tmpMembers.length,
-    safelyMatchedToTruckersmp: currentMembers.filter((member) => member.truckersmpVerified).length,
+    truckersmpAdvisoryDrivers: available?tmpMembers.length:null,
+    truckersmpAdvisoryStatus:available?'available':'unavailable',
+    safelyMatchedToTruckersmp: available&&identitySourceStatus==='verified-register'?currentMembers.filter((member) => member.truckersmpVerified).length:null,
     identitySourceStatus
   };
 
@@ -570,6 +574,7 @@ function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identi
         discordDriverRoleId: previous.discordDriverRoleId,
         discordDriverRoleName: previous.discordDriverRoleName,
         truckersmpAdvisoryDrivers: previous.truckersmpAdvisoryDrivers,
+        truckersmpAdvisoryStatus: previous.truckersmpAdvisoryStatus,
         safelyMatchedToTruckersmp: previous.safelyMatchedToTruckersmp,
         identitySourceStatus: previous.identitySourceStatus
       }
@@ -582,11 +587,11 @@ function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identi
   writeJson(SUMMARY_FILE, {
     ...core,
     updatedAt: nowISO(),
-    note: 'Discord Kings Driver and Kings Trial roles are authoritative. currentDrivers is the combined total; TruckersMP roster is advisory only.'
+    note: 'Discord Kings Driver and Kings Trial roles are authoritative. currentDrivers is the combined total; TruckersMP roster is advisory only; null means unavailable, not zero.'
   });
 
   console.log(
-    `Driver Updates summary saved: Discord ${core.currentDrivers}; TruckersMP advisory ${core.truckersmpAdvisoryDrivers}; matched ${core.safelyMatchedToTruckersmp}.`
+    `Driver Updates summary saved: Discord ${core.currentDrivers}; TruckersMP advisory ${core.truckersmpAdvisoryDrivers??'unavailable'}; matched ${core.safelyMatchedToTruckersmp??'unavailable'}.`
   );
 
   return true;
@@ -615,7 +620,7 @@ function memberSnapshotFingerprint(currentMembers) {
   const stable = currentMembers
     .map((member) =>
       member.discordUserId
-        ? `discord:${member.discordUserId}`
+        ? `discord:${member.discordUserId}:${member.membershipRole||'unknown'}`
         : Number.isFinite(Number(member.tmpId))
           ? `tmp:${Number(member.tmpId)}`
           : null
@@ -762,124 +767,6 @@ async function discordGet(pathname) {
 async function listDiscordMembers() {
   const members = await readCompleteGuildMembers(discordGet, DISCORD_GUILD_ID);
   return members.filter(member => !member.user.bot);
-}
-
-function driverRoleScore(
-  role,
-  members
-) {
-  const assigned =
-    members.filter(
-      member =>
-        (member.roles || [])
-          .map(String)
-          .includes(
-            String(role.id)
-          )
-    ).length;
-
-  const raw =
-    String(role.name || "");
-
-  let score =
-    assigned * 100;
-
-  if (/^\s*[|｜]/.test(raw)) {
-    score += 25;
-  }
-
-  if (/[━─═]{2,}/.test(raw)) {
-    score -= 25;
-  }
-
-  return {
-    role,
-    assigned,
-    score
-  };
-}
-
-function resolveKingsDriverRole(
-  roles,
-  members
-) {
-  const candidates =
-    (roles || [])
-      .filter(role => {
-        const normalized =
-          normalizeRoleName(
-            role.name
-          );
-
-        return (
-          normalized === "kings drivers" ||
-          normalized === "kings driver"
-        );
-      })
-      .map(role =>
-        driverRoleScore(
-          role,
-          members
-        )
-      )
-      .sort(
-        (a, b) =>
-          b.score - a.score ||
-          Number(
-            b.role.position || 0
-          ) -
-            Number(
-              a.role.position || 0
-            )
-      );
-
-  if (!candidates.length) {
-    throw new Error(
-      'Could not find the Kings Driver Discord role.'
-    );
-  }
-
-  if (
-    candidates.length > 1 &&
-    candidates[0].score ===
-      candidates[1].score &&
-    candidates[0].assigned ===
-      candidates[1].assigned
-  ) {
-    throw new Error(
-      "Kings Driver Discord role is ambiguous: " +
-      candidates
-        .map(
-          item =>
-            `${item.role.name} (${item.role.id}, assignments ${item.assigned})`
-        )
-        .join(", ")
-    );
-  }
-
-  const selected =
-    candidates[0];
-
-  console.log(
-    `Discord Driver authority role: "${selected.role.name}" (${selected.role.id}) with ${selected.assigned} assignment(s).`
-  );
-
-  if (
-    candidates.length > 1
-  ) {
-    console.log(
-      "Ignored same-name Driver role candidate(s): " +
-      candidates
-        .slice(1)
-        .map(
-          item =>
-            `"${item.role.name}" (${item.role.id}, assignments ${item.assigned})`
-        )
-        .join(", ")
-    );
-  }
-
-  return selected.role;
 }
 
 function memberIdentityValues(
@@ -1066,17 +953,11 @@ async function getDiscordAuthoritativeDrivers(
       listDiscordMembers()
     ]);
 
-  const driverRole =
-    resolveKingsDriverRole(
-      roles,
-      discordMembers
-    );
-
-  const trialCandidates = roles.filter(role => normalizeRoleName(role.name) === 'kings trial').map(role => driverRoleScore(role, discordMembers)).sort((a,b) => b.score - a.score);
-  if (!trialCandidates.length || (trialCandidates.length > 1 && trialCandidates[0].score === trialCandidates[1].score)) {
-    throw new Error('Kings Trial role missing or ambiguous; refusing to sync.');
-  }
-  const trialRole = trialCandidates[0].role;
+  const {driverRole,trialRole}=resolveDriverMembershipRoles(roles,{requireTrial:true});
+  const authoritativeRoster=currentDrivers(roles,discordMembers);
+  const byDiscordId=new Map(discordMembers.map(member=>[String(member.user.id),member]));
+  const membershipById=new Map(authoritativeRoster.map(row=>[row.discordId,row.role]));
+  const selectedMembers=authoritativeRoster.map(row=>byDiscordId.get(row.discordId));
 
   // Only the permission-validated Management register can assert a link.
   // The old loyalty cache and exact nickname matching are not identity proof.
@@ -1089,7 +970,7 @@ async function getDiscordAuthoritativeDrivers(
       channelId:process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_ID||'1572736232969084948'
     });
     if(register.enabled){
-      enrichment=buildRegisterTmpEnrichment(tmpMembers,register,discordMembers);
+      if(Array.isArray(tmpMembers))enrichment=buildRegisterTmpEnrichment(tmpMembers,register,discordMembers);
       identitySourceStatus='verified-register';
     }
   }catch{
@@ -1097,8 +978,7 @@ async function getDiscordAuthoritativeDrivers(
   }
 
   const drivers =
-    discordMembers
-      .filter(member => (member.roles || []).map(String).some(id => id === String(driverRole.id) || id === String(trialRole.id)))
+    selectedMembers
       .map(member => {
         const discordUserId =
           String(
@@ -1113,7 +993,7 @@ async function getDiscordAuthoritativeDrivers(
 
         return {
           discordUserId,
-          membershipRole: (member.roles || []).map(String).includes(String(driverRole.id)) ? 'driver' : 'trial',
+          membershipRole: membershipById.get(discordUserId)==='Driver'?'driver':'trial',
           username:
             String(
               member.nick ||
@@ -1277,59 +1157,18 @@ function compareDiscordDrivers(
   };
 }
 
-function logTruckersMpAdvisories(
-  changes,
-  tmpMembers
-) {
-  const currentTmpIds =
-    new Set(
-      tmpMembers
-        .map(
-          member =>
-            Number(
-              member.tmpId
-            )
-        )
-        .filter(
-          Number.isFinite
-        )
-    );
-
-  for (
-    const member
-    of changes.joined
-  ) {
-    if (
-      !member.truckersmpVerified
-    ) {
-      console.warn(
-        `ADVISORY SOURCE MISMATCH: Discord-authoritative Driver join for ${member.username} is not safely matched to TruckersMP yet.`
-      );
-    }
+function logTruckersMpAdvisories(changes,tmpMembers) {
+  if(!Array.isArray(tmpMembers)){
+    console.warn('TruckersMP advisory roster unavailable; Discord membership remains authoritative.');
+    return;
   }
-
-  for (
-    const member
-    of changes.left
-  ) {
-    const tmpId =
-      Number(
-        member.tmpId
-      );
-
-    if (
-      Number.isFinite(
-        tmpId
-      ) &&
-      currentTmpIds.has(
-        tmpId
-      )
-    ) {
-      console.warn(
-        `ADVISORY SOURCE MISMATCH: Discord-authoritative Driver leave for ${member.username}, while TruckersMP still lists TMP ${tmpId} as a current Kings member.`
-      );
-    }
-  }
+  const currentTmpIds=new Set(tmpMembers.map(member=>Number(member.tmpId)).filter(Number.isFinite));
+  const unmatchedJoins=changes.joined.filter(member=>!member.truckersmpVerified).length;
+  const stillListed=changes.left.filter(member=>member.truckersmpMatchSource==='management-private-register'&&
+    member.tmpId!==null&&currentTmpIds.has(Number(member.tmpId))).length;
+  // Do not leak member names, Discord IDs or linked platform IDs in public CI.
+  console.log('TruckersMP advisory mismatches (aggregates only): unmatched Discord joins '+unmatchedJoins+
+    '; verified former Discord members still listed '+stillListed+'.');
 }
 
 // ======================================================
@@ -1431,7 +1270,7 @@ function validateMemberChange(
     currentMembers.length === 0
   ) {
     throw new Error(
-      "Safety stop: TruckersMP returned zero Kings members. No Driver Updates were processed."
+      "Safety stop: Discord returned zero Kings Driver or Trial members. No Driver Updates were processed."
     );
   }
 }
@@ -1491,11 +1330,14 @@ function buildJoinMessage(member) {
 // TruckersMP presence and not by merely remaining on the Discord server.
 // Some official Kings staff hierarchy roles do not contain "Kings" in the name.
 const KINGS_TEAM_ROLES = new Set([
-  'ceo', 'coo', 'head management', 'management', 'director',
-  'team lead', 'staff', 'head staff', 'high staff',
+  ...HIERARCHY.map(normalizeRoleName),
+  'ceo', 'founder ceo', 'ceo founder', 'coo', 'advisor', 'head management',
+  'head staff', 'high staff', 'external staff', 'official streamer', 'staff trial',
   'human resources', 'hr', 'recruitment', 'recruiter',
   'driver operations', 'community support', 'event coordination',
-  'events', 'development', 'media', 'creative design'
+  'events', 'development', 'media', 'creative design', 'add on', 'support community',
+  ...['hr','human resources','events','event','media','add on','development','driver operations','support community']
+    .flatMap(department=>['head of '+department,department+' manager',department+' director',department+' team lead'])
 ]);
 
 function isKingsAffiliationRole(name) {
@@ -1660,8 +1502,11 @@ async function sendDiscordMessage(
 // ======================================================
 
 async function checkDriverUpdates() {
-  const tmpMembers =
-    await getCurrentMembers();
+  // TruckersMP enrichment is optional; a genuine outage must not delay
+  // authoritative Discord membership synchronization or be reported as zero.
+  let tmpMembers=null;
+  try{tmpMembers=await getCurrentMembers();}
+  catch{console.warn('TruckersMP advisory roster unavailable; continuing with Discord.');}
 
   const discordAuthority =
     await getDiscordAuthoritativeDrivers(
@@ -1672,7 +1517,7 @@ async function checkDriverUpdates() {
     discordAuthority.drivers;
 
   console.log(
-    `Driver authority: Discord role "${discordAuthority.driverRole.name}" (${discordAuthority.driverRole.id}).`
+    "Driver authority: verified fixed Discord Driver and Trial roles."
   );
 
   console.log(
@@ -1680,18 +1525,11 @@ async function checkDriverUpdates() {
   );
 
   console.log(
-    `TruckersMP advisory roster: ${tmpMembers.length}`
+    `TruckersMP advisory roster: ${Array.isArray(tmpMembers)?tmpMembers.length:'unavailable'}`
   );
 
   console.log(
-    `Discord Drivers safely matched to TruckersMP: ${currentMembers.filter(member => member.truckersmpVerified).length}/${currentMembers.length}`
-  );
-
-  saveDriverUpdatesSummary(
-    currentMembers,
-    tmpMembers,
-    discordAuthority.driverRole,
-    discordAuthority.identitySourceStatus
+    `Discord Drivers safely matched to TruckersMP: ${Array.isArray(tmpMembers)&&discordAuthority.identitySourceStatus==='verified-register'?currentMembers.filter(member=>member.truckersmpVerified).length:'unavailable'}/${currentMembers.length}`
   );
 
   const loadedState =
@@ -1718,6 +1556,7 @@ async function checkDriverUpdates() {
       "Creating Discord-authoritative Driver Updates baseline."
     );
 
+    saveDriverUpdatesSummary(currentMembers,tmpMembers,discordAuthority.driverRole,discordAuthority.identitySourceStatus);
     saveState(
       currentMembers
     );
@@ -1785,6 +1624,8 @@ async function checkDriverUpdates() {
     return;
   }
 
+  // Do not persist a misleading count from an unconfirmed destructive poll.
+  saveDriverUpdatesSummary(currentMembers,tmpMembers,discordAuthority.driverRole,discordAuthority.identitySourceStatus);
   const previousPending = Array.isArray(state.pendingDepartures)
     ? state.pendingDepartures : [];
   const departurePlan = planKingsDepartures(
@@ -1800,7 +1641,7 @@ async function checkDriverUpdates() {
     }
     // Refresh private enrichment without creating membership events. Never
     // retain a legacy nickname-based match as a verified platform identity.
-    if(discordAuthority.identitySourceStatus==='verified-register'&&
+    if(Array.isArray(tmpMembers)&&discordAuthority.identitySourceStatus==='verified-register'&&
        JSON.stringify(oldMembers)!==JSON.stringify(currentMembers))
       saveState(currentMembers,previousPending,state.publicationReceipts||[]);
     console.log("No new Driver changes or Kings departure confirmations.");

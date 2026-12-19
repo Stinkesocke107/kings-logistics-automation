@@ -169,17 +169,25 @@ function selectEarliestWelcomes(messages, webhookId) {
   }
   return byId;
 }
+// One authoritative membership-role resolver for Driver Updates, register,
+// Trial notices and onboarding. Never select a competing role by holder count.
+function resolveDriverMembershipRoles(roles,{requireTrial=false}={}) {
+  if (!Array.isArray(roles)) throw Error('Current Kings Discord roles unavailable.');
+  const matches=roles.filter(r=>String(r.id)===DRIVER_ROLE_ID);
+  if(matches.length!==1||normalizedName(matches[0].name)!=='kings-driver')
+    throw Error('Authoritative Kings Driver role not found or ambiguous.');
+  const trials=roles.filter(r=>normalizedName(r.name)==='kings-trial');
+  if(trials.length>1)throw Error('Ambiguous Kings Trial roles.');
+  if((requireTrial&&!trials.length)||(trials.length&&!snowflake(trials[0].id)))
+    throw Error('Authoritative Kings Trial role unavailable.');
+  return {driverRole:matches[0],trialRole:trials[0]||null};
+}
 function currentDrivers(roles, members) {
-  if (!Array.isArray(roles) || !Array.isArray(members) || !members.length) {
+  if (!Array.isArray(members) || !members.length) {
     throw new Error('Current Kings Discord roles or roster unavailable.');
   }
-  const driver = roles.find(r => String(r.id) === DRIVER_ROLE_ID);
-  if (!driver || normalizedName(driver.name) !== 'kings-driver') {
-    throw new Error('Authoritative Kings Driver role not found.');
-  }
-  const trials = roles.filter(r => normalizedName(r.name) === 'kings-trial');
-  if (trials.length > 1) throw new Error('Ambiguous Kings Trial roles.');
-  const trialId = trials.length ? String(trials[0].id) : null;
+  const {trialRole}=resolveDriverMembershipRoles(roles);
+  const trialId=trialRole?String(trialRole.id):null;
   const ids = new Set();
   const out = [];
   for (const member of members) {
@@ -376,6 +384,6 @@ if (require.main === module) {
 }
 module.exports = {
   DRIVER_ROLE_ID, officialWebhookId, selectChannel, assertPrivateLeadershipChannel,
-  parseWelcomeMessage, selectEarliestWelcomes, currentDrivers,
+  parseWelcomeMessage, selectEarliestWelcomes, currentDrivers, resolveDriverMembershipRoles,
   buildWelcomeRows, buildWelcomePages, generateWelcomeReview
 };

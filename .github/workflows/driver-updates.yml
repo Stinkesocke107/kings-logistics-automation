@@ -9,6 +9,9 @@ on:
     paths:
       - '.github/workflows/driver-updates.yml'
       - 'driver-updates.js'
+      - 'driver-welcome-register-review.js'
+      - 'kings-staff-role-source.js'
+      - 'kings-discord-member-pagination.js'
       - 'driver-publication-proof.js'
       - 'driver-loyalty-register.js'
       - 'driver-identity-register.js'
