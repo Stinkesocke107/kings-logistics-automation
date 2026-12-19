@@ -182,26 +182,15 @@
       },
       "firstAlertedAt": "2026-12-19T14:32:48.464Z"
     },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
+    "convoy-completeness-stale": {
+      "severity": "critical",
+      "system": "Convoy Completeness",
+      "message": "No healthy convoy snapshot in the last 45 minutes.",
       "details": {
-        "runId": 50507566054,
-        "completedAt": "2026-12-19T15:55:06Z"
+        "ageMinutes": 83,
+        "latestCount": 37
       },
-      "firstAlertedAt": "2026-12-19T15:55:21.530Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-19T03:30:27Z",
-        "ageMinutes": 744,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-19T15:55:21.530Z"
+      "firstAlertedAt": "2026-12-19T17:18:02.469Z"
     }
   },
   "pending": {}
