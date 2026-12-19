@@ -2,6 +2,7 @@
 // Kings Live Systems: show honest availability when an attempted live refresh
 // fails. Read-only on stored measurements and history; Discord message edits only.
 require('./kings-branding').installDiscordBranding();
+const {loadConvoyField}=require('./central-overview-convoy');
 const fs=require('fs');
 const path=require('node:path');
 const { fetchOfficialSnapshot,fetchOfficialMembership }=require('./truckersmp-official-live');
@@ -164,6 +165,7 @@ function outageEmbed(config,state,official=null){
     if(historical)fields.push(historical);
   }
   if(config.label==='Central Overview'){
+    fields.push(loadConvoyField());
     const changelog=archivedChangelogField();
     if(changelog)fields.push(changelog);
   }
