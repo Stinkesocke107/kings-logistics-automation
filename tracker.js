@@ -580,12 +580,16 @@ async function scanKingsOnline(memberIds = null) {
 // Refresh the entire scan ONCE on those specific mismatches. Both attempts
 // independently require exact counts and globally unique identities. Never
 // merge two partial scans or retry a transport/identity failure.
+async function waitForMapRefresh(){await new Promise(resolve=>setTimeout(resolve,10000));}
+
 async function getKingsOnline(memberIds = null){
   writeCoverage('scan-started');
   try{return await scanKingsOnline(memberIds);}
   catch(error){
     if(!['population-mismatch','directory-changed'].includes(error?.coverageReason))throw error;
     console.log('Rechecking complete map with a fresh official server directory (one bounded retry).');
+    // Give independently refreshed providers time to converge; never merge partial scans.
+    if(error.coverageReason==='population-mismatch') await waitForMapRefresh();
     writeCoverage('scan-started');
     return await scanKingsOnline(memberIds);
   }
