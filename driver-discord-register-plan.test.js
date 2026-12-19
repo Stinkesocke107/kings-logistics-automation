@@ -26,3 +26,12 @@ test('future or invalid dates require review',()=>{
  const p=planRegister({...base,verifiedJoinDates:new Map([[b,new Date('2999-01-01')]])});
  assert.deepEqual(p.review,[b,c]); assert.deepEqual(p.create,[]);
 });
+
+const {prepareRegisterMessages}=require('./driver-discord-register-plan');
+test('prepares compatible records without optional platform IDs',()=>{
+ const messages=prepareRegisterMessages(planRegister(base),base.identities);
+ assert.deepEqual(messages,['discord_id: '+b+'\nkings_join_date: 1.1.2025']);
+});
+test('rejects stale plan when register already contains identity',()=>{
+ assert.throws(()=>prepareRegisterMessages(planRegister(base),new Map([[b,{}]])));
+});
