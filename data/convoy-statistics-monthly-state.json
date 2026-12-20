@@ -102,5 +102,19 @@
       "closed": false
     }
   ],
-  "pending": null
+  "pending": [
+    {
+      "key": "2026-12",
+      "total": 18,
+      "kings": 0,
+      "external": 0,
+      "other": 18,
+      "categorySplit": {
+        "partner": 0,
+        "external": 0
+      },
+      "observedAt": "2026-12-20T05:22:03.044Z",
+      "closed": false
+    }
+  ]
 }
