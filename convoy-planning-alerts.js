@@ -3,6 +3,8 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
+const {reviewEventLeadershipAccess}=require('./kings-staff-access-review');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const REPORT='output/convoy-planning-limits.json';
 const STATE='data/convoy-planning-alert-state.json';
 const ID=/^\d{17,22}$/;
@@ -55,6 +57,38 @@ function sourceTriageNotices(report,at=new Date().toISOString()){
     unknownTypes:unknown,missingDepartures:missing,undatedSourceClaims:undated
   }];
 }
+// Refuse malformed/unknown advisory codes instead of sending arbitrary report text.
+function validPlanningWarning(w){
+  if(!w||typeof w.code!=='string'||typeof w.period!=='string')return false;
+  const month=/^\d{4}-(0[1-9]|1[0-2])$/.test(w.period);
+  const day=/^\d{4}-\d{2}-\d{2}$/.test(w.period)&&
+    Number.isFinite(Date.parse(w.period+'T00:00:00Z'))&&
+    new Date(Date.parse(w.period+'T00:00:00Z')).toISOString().slice(0,10)===w.period;
+  const count=Number.isSafeInteger(w.count)&&w.count>=0;
+  if(/^(partner|external)-month-threshold$/.test(w.code))
+    return month&&count&&[20,25,30].includes(w.threshold)&&w.count>=w.threshold;
+  if(/^(partner|external)-month-over-limit$/.test(w.code))
+    return month&&count&&w.count>30&&w.limit===30;
+  if(w.code==='total-day-threshold'||w.code==='total-day-over-limit')
+    return day&&count&&w.limit===3&&w.count>=(w.code==='total-day-over-limit'?4:3);
+  if(w.code==='duplicate-source-claim'||w.code==='unidentified-source-claim')
+    return day&&count&&w.count>0;
+  if(w.code==='departure-under-two-hours'){
+    const identity=x=>typeof x==='string'&&/^(event|thread):[A-Za-z0-9._:-]{1,120}$/.test(x);
+    return day&&identity(w.first)&&identity(w.second)&&w.first!==w.second&&
+      Number.isSafeInteger(w.minutesApart)&&w.minutesApart>=0&&w.minutesApart<120;
+  }
+  return false;
+}
+function assertAdvisoryReport(source){
+  if(source?.version!==2||source.mode!=='advisory-only'||source.sourceClaimsOnly!==true||
+     source.freeSlotsCertified!==false||source.historicalApprovalsVerified!==false||
+     source.includesUnclassified!==true||!Array.isArray(source.warnings)||
+     !source.warnings.every(validPlanningWarning)||!Array.isArray(source.unknownTypes)||
+     !Array.isArray(source.missingDepartures)||!Number.isSafeInteger(source.undatedSourceClaims)||
+     source.undatedSourceClaims<0)throw Error('Invalid advisory report');
+  return source;
+}
 function describe(w){
   if(w.code==='unidentified-source-claim')
     return 'Convoy Center has **'+w.count+
@@ -76,7 +110,7 @@ function describe(w){
   if(w.code==='external-month-threshold'||w.code==='partner-month-threshold'){
     const type=w.code.startsWith('partner')?'Partner':'External';
     return type+' Convoy source claims: '+w.count+'/30 in '+w.period+
-      ' (review threshold '+w.threshold+'/30; not automatic approval).';
+      ' (review threshold '+w.threshold+'/30; '+({20:'first warning',25:'increased warning',30:'monthly maximum reached'}[w.threshold]||'Staff review')+'; not automatic approval).';
   }
   if(w.code==='external-month-over-limit'||w.code==='partner-month-over-limit'){
     const type=w.code.startsWith('partner')?'Partner':'External';
@@ -87,19 +121,19 @@ function describe(w){
     w.count+'/3 on '+w.period+' (UTC). The daily planning threshold is reached; review any further request BEFORE approval. Source claims are not certified bookings.';
   if(w.code==='total-day-over-limit')return 'Combined Kings + Partner + External + unclassified Convoy source claims: '+
     w.count+'/3 on '+w.period+' (UTC); Staff review required, no automatic refusal or reschedule.';
-  if(w.code==='departure-under-two-hours')return 'Departure spacing review: '+w.first+' and '+w.second+
+  if(w.code==='departure-under-two-hours')return 'Departure spacing review ('+w.period+' UTC): '+w.first+' and '+w.second+
     ' are '+w.minutesApart+' minutes apart (under 120 minutes is WARNING ONLY, not automatic refusal).';
   return 'Planning advisory: '+w.code;
 }
 // Only the authenticated bot's own notices count as delivered. A human
 // or webhook may copy a marker but must never suppress a genuine reminder.
-function keysFromPage(history,botId){
-  const keys=new Set();
+function matchedKeys(history,botId){
+  const keys=[];
   for(const message of history){
     if(String(message?.author?.id||'')!==String(botId) ||
        message?.author?.bot!==true || message?.webhook_id)continue;
     const match=String(message.content||'').match(/(?:^|\n)Convoy Alert Key: ([a-f0-9]{24})$/);
-    if(match)keys.add(match[1]);
+    if(match)keys.push(match[1]);
   }
   return keys;
 }
@@ -107,16 +141,16 @@ function keysFromPage(history,botId){
 function botOwnedAlertKeys(history,botId){
   if(!Array.isArray(history)||history.length>=PAGE_SIZE||!ID.test(String(botId||'')))
     throw Error('Convoy alert history incomplete');
-  return keysFromPage(history,botId);
+  return new Set(matchedKeys(history,botId));
 }
 // Scan backwards until Discord returns a final short page, or all pending
 // keys have been positively recovered. Never infer absence from a full
 // page, a repeated cursor, a malformed response, or a bounded-out scan.
-async function scanAlertHistory(call,channelId,botId,notices,{maxPages=MAX_HISTORY_PAGES}={}){
+async function scanAlertHistory(call,channelId,botId,notices,{maxPages=MAX_HISTORY_PAGES,completeAudit=false}={}){
   if(!ID.test(String(channelId||''))||!ID.test(String(botId||''))||
      !Number.isSafeInteger(maxPages)||maxPages<1)throw Error('Convoy alert history incomplete');
   const wanted=new Set(notices.map(n=>n.key));
-  const recovered=new Set();
+  const recovered=new Set(),counts=new Map();
   let before=null;
   for(let page=0;page<maxPages;page++){
     const recent=await call('/channels/'+channelId+'/messages?limit='+PAGE_SIZE+
@@ -132,8 +166,11 @@ async function scanAlertHistory(call,channelId,botId,notices,{maxPages=MAX_HISTO
       ids.add(id);
       if(oldest===null||BigInt(id)<BigInt(oldest))oldest=id;
     }
-    for(const key of keysFromPage(recent,botId))if(wanted.has(key))recovered.add(key);
-    if(recovered.size===wanted.size||recent.length<PAGE_SIZE)return recovered;
+    for(const key of matchedKeys(recent,botId))if(wanted.has(key)){
+      recovered.add(key);counts.set(key,(counts.get(key)||0)+1);
+    }
+    if(completeAudit&&recent.length<PAGE_SIZE)return {recovered,duplicateKeys:[...counts.values()].filter(n=>n>1).length};
+    if(!completeAudit&&(recovered.size===wanted.size||recent.length<PAGE_SIZE))return recovered;
     before=oldest;
   }
   throw Error('Convoy alert history incomplete');
@@ -200,8 +237,7 @@ function validAlertDelivery(message, {id, botId, channelId, content}) {
 async function main(){
   const report=await atStage('REPORT',()=>{
     const source=JSON.parse(fs.readFileSync(REPORT,'utf8'));
-    if(source.mode!=='advisory-only'||!Array.isArray(source.warnings))throw Error('Invalid advisory report');
-    return source;
+    return assertAdvisoryReport(source);
   });
   const existing=await atStage('STATE_READ',()=>{
     const state=fs.existsSync(STATE)?JSON.parse(fs.readFileSync(STATE,'utf8')):{version:1,sent:[]};
@@ -210,11 +246,12 @@ async function main(){
       throw Error('Invalid alert state');
     return state;
   });
+  const auditOnly=process.env.CONVOY_ALERT_AUDIT_ONLY==='true';
   const monthNow=new Date().toISOString().slice(0,7);
   const activeWarnings=report.warnings.filter(w=>String(w.period||'').slice(0,7)>=monthNow);
   const notices=pending([...activeWarnings,...sourceTriageNotices(report)],existing);
-  if(!notices.length){console.log('No new convoy planning warnings.');return;}
-  if(process.env.CONVOY_DRY_RUN==='true'){
+  if(!notices.length&&!auditOnly){console.log('No new convoy planning warnings.');return;}
+  if(process.env.CONVOY_DRY_RUN==='true'&&!auditOnly){
     // PUBLIC Actions logs: never print Staff/Event names, event IDs, links
     // or routes when running a restricted dry-run.
     console.log('Read-only Kings capacity planning advisories: '+notices.length+
@@ -225,6 +262,7 @@ async function main(){
   const guild=process.env.DISCORD_GUILD_ID;
   if(!token||!ID.test(String(guild||'')))throw new AlertStageError('CONFIG');
   async function call(uri,options={}){
+    if(auditOnly&&options.method&&options.method!=='GET')throw Error('Read-only audit write blocked');
     const res=await fetch('https://discord.com/api/v10'+uri,{
       ...options,redirect:'error',signal:AbortSignal.timeout(15000),
       headers:{Authorization:'Bot '+token,'Content-Type':'application/json',
@@ -275,6 +313,44 @@ async function main(){
     assertHistoryAccess(destination,guild,bot.id,member,roles);
   });
 
+  // Reuse the established scoped Staff role/access policy; no roles or overrides are changed.
+  if(auditOnly){
+  const access=await atStage('ROLE_ACCESS',async()=>{
+    const [guildData,roles,members]=await Promise.all([
+      call('/guilds/'+guild),call('/guilds/'+guild+'/roles'),readCompleteGuildMembers(call,guild)
+    ]);
+    return reviewEventLeadershipAccess({guild:guildData,guildId:guild,roles,members,channels:[destination],botId:bot.id});
+  });
+  const accessStatus=['review','matches-observed-policy'].includes(access.status)?access.status:'unavailable';
+  const fields=['departmentRoleCount','unexpectedHumanViewers','unexpectedBotViewers','explicitOtherGrants','eligibleWithoutAccess','adminBypassHuman'];
+  console.log('CONVOY_ALERT_ROLE_ACCESS: '+accessStatus+'; '+fields.map(k=>k+'='+
+    (Number.isSafeInteger(access[k])?access[k]:'unavailable')).join('; '));
+    // Read every page to prove whether matching current keys occur twice.
+    // Never post synthetic warnings or save keys in this explicitly read-only run.
+    const all=pending([...activeWarnings,...sourceTriageNotices(report)],{sent:[]});
+    const saved=new Set(existing.sent);
+    const wanted=[...new Set([...all.map(n=>n.key),...saved])].map(key=>({key}));
+    const result=await atStage('AUDIT_HISTORY',()=>scanAlertHistory(call,channel,bot.id,wanted,{completeAudit:true}));
+    const persistedCurrent=all.filter(n=>saved.has(n.key)).length;
+    const persistedReadback=all.filter(n=>saved.has(n.key)&&result.recovered.has(n.key)).length;
+    const pendingUnsent=all.filter(n=>!saved.has(n.key)&&!result.recovered.has(n.key)).length;
+    const recoverable=all.filter(n=>!saved.has(n.key)&&result.recovered.has(n.key)).length;
+    console.log('CONVOY_ALERT_READONLY_AUDIT: current='+all.length+'; persisted='+persistedCurrent+
+      '; persistedReadback='+persistedReadback+'; ledgerKeys='+saved.size+
+      '; ledgerReadback='+[...saved].filter(k=>result.recovered.has(k)).length+'; duplicateKeys='+result.duplicateKeys+
+      '; pendingUnsent='+pendingUnsent+'; recoverable='+recoverable+
+      '; no Discord or Git writes; no artificial alerts.');
+    return;
+  }
+  await reconcileNotices(call,channel,bot,notices,existing,state=>{
+      fs.mkdirSync(path.dirname(STATE),{recursive:true});
+      const temp=STATE+'.tmp';
+      fs.writeFileSync(temp,JSON.stringify(state,null,2)+'\n');
+      fs.renameSync(temp,STATE);
+  });
+  console.log('Reconciled '+notices.length+' private Convoy planning advisory notices.');
+}
+async function reconcileNotices(call,channel,bot,notices,existing,saveState){
   // Discord is the recovery ledger if Git persistence fails AFTER posting.
   // Ignore copied human/webhook keys; prove absence across pagination.
   const posted=await atStage('HISTORY',()=>scanAlertHistory(call,channel,bot.id,notices));
@@ -306,14 +382,9 @@ async function main(){
     state.sent.push(notice.key);
     // Persist only after a genuine stored bot-owned message or a safe
     // read-only recovery. The workflow will commit the file afterward.
-    await atStage('STATE_WRITE',()=>{
-      fs.mkdirSync(path.dirname(STATE),{recursive:true});
-      const temp=STATE+'.tmp';
-      fs.writeFileSync(temp,JSON.stringify(state,null,2)+'\n');
-      fs.renameSync(temp,STATE);
-    });
+    await atStage('STATE_WRITE',()=>saveState(state));
   }
-  console.log('Reconciled '+notices.length+' private Convoy planning advisory notices.');
+  return state;
 }
 if(require.main===module)main().catch(error=>{
   // Only internally generated stage/status codes; no raw source or HTTP data.
@@ -321,5 +392,5 @@ if(require.main===module)main().catch(error=>{
     'Kings Convoy Planning Alerts: UNEXPECTED_UNAVAILABLE');
   process.exitCode=1;
 });
-module.exports={keyOf,pending,describe,sourceTriageNotices,
+module.exports={keyOf,pending,describe,sourceTriageNotices,validPlanningWarning,assertAdvisoryReport,reconcileNotices,
   botOwnedAlertKeys,scanAlertHistory,assertHistoryAccess,validAlertDelivery,atStage};

@@ -73,3 +73,17 @@ test('production Staff overview emits aggregate access review within field budge
  assert.match(embed.fields.find(x=>x.name==='Staff appointment / HR authorization').value,/Not verified/);
  assert.match(render(review({...f,guild:null})),/Unavailable/);
 });
+
+test('scoped Event Leadership access reuses same policy with no dependency on unrelated Staff hierarchy',()=>{
+ const {reviewEventLeadershipAccess}=require('../kings-staff-access-review');
+ const f=fixture();
+ assert.deepEqual(reviewEventLeadershipAccess(f),review(f).departments[1]);
+ f.channels=f.channels.filter(c=>c.id===EVENT);
+ f.members.push(member(38,[22],true));f.roles.push({...role(22,'Other Bot'),managed:true,tags:{bot_id:id(38)}});
+ f.channels[0].permission_overwrites.push(overwrite(22,VIEW));
+ f.roles.find(r=>r.id===id(12)).permissions=String(ADMIN);
+ const observed=reviewEventLeadershipAccess(f);
+ assert.equal(observed.status,'review');assert.equal(observed.unexpectedBotViewers,1);assert.equal(observed.adminBypassHuman,1);
+ assert.equal(reviewEventLeadershipAccess({...f,guild:null}).status,'unavailable');
+ assert.doesNotMatch(JSON.stringify(observed),new RegExp(id(38)+'|'+id(32)));
+});

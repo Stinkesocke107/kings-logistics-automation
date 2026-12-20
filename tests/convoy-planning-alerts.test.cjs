@@ -308,3 +308,93 @@ test('history access requires private channel and actual bot view, send and read
   assert.throws(check(channel,{...member,user:{id:'777777777777777777'}}),/history access/);
   assert.throws(check(channel,member,[{...roles[0],permissions:'8'},roles[1]]),/Private destination/);
 });
+
+test('all planning advisory kinds use real evaluator, independent staged thresholds and strict validation',()=>{
+ const {evaluate}=require('../convoy-planning-limits');
+ const {assertAdvisoryReport,validPlanningWarning,describe,sourceTriageNotices}=require('../convoy-planning-alerts');
+ const rows=[];
+ for(const category of ['Partner','External'])for(let i=1;i<=31;i++){
+   const eventDate='2027-05-'+String(i).padStart(2,'0');
+   rows.push({eventId:category==='Partner'?String(i):String(100+i),
+     status:'Scheduled',eventType:category+' Convoy',eventDate,
+     departureAtUtc:eventDate+'T10:00:00Z'});
+ }
+ rows.push({eventId:'300',eventType:'Kings Convoy',eventDate:'2027-05-01',departureAtUtc:'2027-05-01T11:00:00Z'});
+ rows.push({eventId:'301',eventDate:'2027-05-01'});
+ rows.push({...rows[0]});
+ rows.push({eventType:'Kings Convoy',eventDate:'2027-05-02'});
+ rows.push({eventId:'302',eventDate:'bad'});
+ rows.push({eventId:'303',eventType:'External Convoy',eventDate:'2027-05-01',status:'Cancelled'});
+ const report=evaluate(rows,{includeUnclassified:true});
+ assert.equal(assertAdvisoryReport(report),report);
+ for(const category of ['partner','external']){
+   const list=report.warnings.filter(w=>w.code===category+'-month-threshold');
+   assert.deepEqual(list.map(w=>w.threshold),[20,25,30]);
+   for(const [w,label] of list.map((w,i)=>[w,['first warning','increased warning','monthly maximum reached'][i]]))
+     assert.ok(describe(w).includes(label));
+   assert.ok(report.warnings.some(w=>w.code===category+'-month-over-limit'));
+ }
+ for(const code of ['total-day-threshold','total-day-over-limit','departure-under-two-hours','duplicate-source-claim','unidentified-source-claim'])
+   assert.ok(report.warnings.some(w=>w.code===code),code);
+ assert.equal(sourceTriageNotices(report,'2027-05-01T12:00:00Z').length,1);
+ for(const bad of [{code:'private-data',period:'2027-05-01'}, {code:'total-day-threshold',period:'2027-02-31',count:3,limit:3},
+  {code:'partner-month-threshold',period:'2027-05',threshold:30,count:20}, {code:'departure-under-two-hours',period:'2027-05-01',first:'event:1',second:'event:2',minutesApart:120}]){
+  assert.equal(validPlanningWarning(bad),false);
+  assert.throws(()=>assertAdvisoryReport({...report,warnings:[bad]}),/Invalid advisory/);
+ }
+ assert.throws(()=>assertAdvisoryReport({...report,freeSlotsCertified:true}),/Invalid advisory/);
+});
+test('full read-only history audit counts duplicate keys even if the first page recovers all keys',async()=>{
+ const first=page(100),second=page(3,100);
+ first[0]=marker(first[0]);first[1]=marker(first[1]);second[0]=marker(second[0]);
+ second[1]={...marker(second[1]),webhook_id:'555555555555555555'};
+ let calls=0;
+ const r=await scanAlertHistory(async()=>++calls===1?first:second,channelId,botId,[notice],{completeAudit:true});
+ assert.equal(calls,2);assert.equal(r.duplicateKeys,1);assert.deepEqual([...r.recovered],[notice.key]);
+});
+test('real delivery loop handles all warning types, exact readbacks, repeat and recovery without double posting',async()=>{
+ const {reconcileNotices,sourceTriageNotices}=require('../convoy-planning-alerts');
+ const warnings=[];
+ for(const category of ['partner','external']){
+   for(const threshold of [20,25,30])warnings.push({code:category+'-month-threshold',period:'2027-05',threshold,count:31});
+   warnings.push({code:category+'-month-over-limit',period:'2027-05',limit:30,count:31});
+ }
+ for(const [code,count] of [['total-day-threshold',3],['total-day-over-limit',4],['duplicate-source-claim',2],['unidentified-source-claim',1]])
+   warnings.push({code,period:'2027-05-01',count,limit:3});
+ warnings.push({code:'departure-under-two-hours',period:'2027-05-01',first:'event:1',second:'event:2',minutesApart:119});
+ warnings.push(...sourceTriageNotices({version:2,mode:'advisory-only',sourceClaimsOnly:true,freeSlotsCertified:false,
+  unknownTypes:[{}],missingDepartures:[{}],undatedSourceClaims:1},'2027-05-01T12:00:00Z'));
+ const initial={version:1,sent:[]};let state=initial,posts=0,reads=0;
+ const stored=[];
+ const call=async(uri,options={})=>{
+   assert.ok(uri.startsWith('/channels/'+channelId+'/messages'));
+   if(options.method==='POST'){
+     posts++;const body=JSON.parse(options.body);assert.deepEqual(body.allowed_mentions,{parse:[]});
+     const record={id:String(base+BigInt(posts)),channel_id:channelId,author:{id:botId,bot:true},content:body.content};
+     stored.unshift(record);return {id:record.id};
+   }
+   if(uri.includes('?limit='))return stored;
+   reads++;return stored.find(m=>uri.endsWith('/'+m.id));
+ };
+ const save=v=>{state=JSON.parse(JSON.stringify(v));};
+ const n=pending(warnings,initial);
+ await reconcileNotices(call,channelId,{id:botId},n,initial,save);
+ assert.equal(posts,14);assert.equal(reads,14);assert.equal(state.sent.length,14);
+ assert.equal(pending(warnings,state).length,0);
+ // Simulate a lost Git push: the same inputs recover bot messages rather than POST again.
+ await reconcileNotices(call,channelId,{id:botId},n,initial,save);
+ assert.equal(posts,14);assert.equal(reads,14);assert.equal(state.sent.length,14);
+ const audit=await scanAlertHistory(call,channelId,botId,n,{completeAudit:true});
+ assert.equal(audit.duplicateKeys,0);assert.equal(audit.recovered.size,n.length);
+});
+test('failed exact readback never persists a warning key',async()=>{
+ const {reconcileNotices}=require('../convoy-planning-alerts');
+ const warning={code:'total-day-threshold',period:'2027-05-01',count:3,limit:3};
+ let saves=0;
+ await assert.rejects(reconcileNotices(async(uri,options={})=>{
+   if(uri.includes('?limit='))return [];
+   if(options.method==='POST')return {id:String(base)};
+   return {id:String(base),channel_id:channelId,author:{id:botId,bot:true},content:'changed'};
+ },channelId,{id:botId},pending([warning],{sent:[]}),{version:1,sent:[]},()=>saves++),/READBACK_UNAVAILABLE/);
+ assert.equal(saves,0);
+});
