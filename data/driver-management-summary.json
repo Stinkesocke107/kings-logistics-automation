@@ -1,7 +1,7 @@
 {
   "version": 3,
   "mode": "advisory-only",
-  "updatedAt": "2026-12-20T17:16:39.518Z",
+  "updatedAt": "2026-12-20T18:43:26.662Z",
   "currentDrivers": 110,
   "onlineNow": null,
   "onlineObservationStatus": "unavailable",
@@ -11,9 +11,9 @@
   "leftLast30Days": 4,
   "activity": {
     "grace": 1,
-    "active": 5,
+    "active": 4,
     "approvedLeave": 0,
-    "info7Days": 3,
+    "info7Days": 4,
     "attention14Days": 0,
     "hrReview30Days": 101,
     "unknown": 0
