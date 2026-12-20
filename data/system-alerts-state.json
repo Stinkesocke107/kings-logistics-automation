@@ -86,24 +86,6 @@
       },
       "firstAlertedAt": "2026-12-18T13:49:28.382Z"
     },
-    "live-map-coverage-unverified": {
-      "severity": "critical",
-      "system": "Live Tracker coverage",
-      "message": "Full player-map coverage is unverified (population-mismatch; 6/10 server checks). Official fallback does not establish Kings online counts.",
-      "details": {
-        "version": 1,
-        "reason": "population-mismatch",
-        "checkedAt": "2026-12-19T04:42:27.647Z",
-        "serversChecked": 6,
-        "serversExpected": 10,
-        "population": {
-          "officialBefore": 11,
-          "mapCount": 10,
-          "officialAfter": 11
-        }
-      },
-      "firstAlertedAt": "2026-12-19T04:43:24.441Z"
-    },
     "stale-data:data/live-tracker-snapshot.json": {
       "severity": "critical",
       "system": "Live Tracker data",
@@ -182,5 +164,20 @@
       "firstAlertedAt": "2026-12-20T16:11:37.822Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-overdue:news.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-20T17:16:21.350Z",
+      "lastSeenAt": "2026-12-20T17:16:21.350Z",
+      "system": "TruckersMP News",
+      "message": "TruckersMP News has not run within the expected time window."
+    },
+    "workflow-overdue:probation.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-20T17:16:21.350Z",
+      "lastSeenAt": "2026-12-20T17:16:21.350Z",
+      "system": "Driver Probation",
+      "message": "Driver Probation has not run within the expected time window."
+    }
+  }
 }
