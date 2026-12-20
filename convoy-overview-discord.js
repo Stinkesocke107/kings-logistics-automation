@@ -1,7 +1,7 @@
 const { installDiscordBranding, brandMessageContent } = require('./kings-branding');
 installDiscordBranding();
 const fs = require('fs');
-const { discordTimestamp } = require('./convoy-time-utils');
+const { discordTimestamp, verifiedUtcInstant } = require('./convoy-time-utils');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -66,14 +66,8 @@ function nextMonthKey(monthKey) {
 }
 
 function verifiedDepartureMs(convoy) {
-  const raw=convoy?.departureAtUtc;
-  // Reject time-zone-less strings; GitHub runners have no authority to
-  // interpret the Event owner's local wall clock.
-  if(typeof raw!=='string' ||
-     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(raw))
-    return null;
-  const ms=Date.parse(raw);
-  return Number.isFinite(ms)&&ms>0 ? ms : null;
+  const ms=verifiedUtcInstant(convoy?.departureAtUtc);
+  return ms!==null&&ms>0?ms:null;
 }
 function fixedUtcLabel(instantMs) {
   if(!Number.isFinite(instantMs)||instantMs<=0)return null;
@@ -245,7 +239,9 @@ function buildMessage(overview) {
     (combinedSource||!(overview.countedConvoys||[]).some(c=>c.legacy)) &&
     Array.isArray(planning.unknownTypes)&&Array.isArray(planning.missingDepartures)&&
     !planning.unknownTypes.some(x=>String(x.date||'').slice(0,7)===currentMonth)&&
-    !planning.missingDepartures.some(x=>String(x.date||'').slice(0,7)===currentMonth);
+    !planning.missingDepartures.some(x=>[-86400000,0,86400000].some(offset=>{
+      const ms=Date.parse(x.date);return Number.isFinite(ms)&&new Date(ms+offset).toISOString().slice(0,7)===currentMonth;
+    }));
   const todayTotal=Number.isSafeInteger(todayClaims.total)?todayClaims.total:
     (todayClaims.external||0)+(todayClaims.partner||0)+(todayClaims.kings||0)+(todayClaims.unclassified||0);
   const departureWarnings = monthWarnings.filter(w => w.code === 'departure-under-two-hours');

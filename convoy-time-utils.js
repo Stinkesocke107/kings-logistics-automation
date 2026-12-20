@@ -76,7 +76,27 @@ function localDateForUnix(unix, offsetMinutes) {
   ].join('-');
 }
 
+// Explicit ISO instant or documented TruckersMP UTC wall-clock format only.
+function verifiedUtcInstant(value) {
+  if(typeof value !== 'string') return null;
+  const raw=value.trim().replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/, '$1T$2Z');
+  const m=/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-](\d{2}):(\d{2}))$/i.exec(raw);
+  if(!m || +m[2]>23 || +m[3]>59 || +(m[4]||0)>59 ||
+    (m[7] && (+m[7]>14 || +m[8]>59 || (+m[7]===14 && +m[8]!==0)))) return null;
+  const day=Date.parse(m[1]+'T00:00:00Z');
+  if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==m[1])return null;
+  const ms=Date.parse(raw);
+  return Number.isFinite(ms)?ms:null;
+}
+function departureFromRecord(row) {
+  const values=[row?.departureAtUtc,row?.validation?.parsed?.departureAtUtc]
+    .filter(v=>v!==null&&v!==undefined&&v!=='');
+  const instants=values.map(verifiedUtcInstant);
+  return instants.length && instants[0]!==null && instants.every(v=>v===instants[0]) ? instants[0] : null;
+}
 module.exports = {
+  verifiedUtcInstant,
+  departureFromRecord,
   parseMeetingTime,
   discordTimestamp,
   localDateForUnix

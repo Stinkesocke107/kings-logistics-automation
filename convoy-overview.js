@@ -1,6 +1,8 @@
 // October Legacy Calendar metadata audit completed; slot-image links are live.
 // Frozen Legacy Convoy Calendar migration is active for Overview and Driver Reminders.
 const fs = require('fs');
+const {departureFromRecord}=require('./convoy-time-utils');
+function verifiedDepartureUtc(row){const ms=departureFromRecord(row);return ms===null?null:new Date(ms).toISOString();}
 
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const FORUM_ID = process.env.DISCORD_CONVOY_FORUM_ID || '1550619824005062697';
@@ -238,7 +240,7 @@ function main() {
       eventDate,
       rawEventDate,
       meetingTime,
-      departureAtUtc: parsed.departureAtUtc || item.departureAtUtc || null,
+      departureAtUtc: verifiedDepartureUtc(item),
       departureTime: parsed.departureTime || null,
       eventUnix,
       eventTimeValid,
@@ -402,7 +404,7 @@ function main() {
   fs.mkdirSync('output', { recursive: true });
   // Planning checks are advisory only; no Discord approval/cancellation side effects.
   const { evaluate } = require('./convoy-planning-limits');
-  const planning = evaluate(realThreads);
+  const planning = evaluate(realThreads,{includeUnclassified:true});
   overview.planning = planning;
   // Public Overview must cover both original sources; keep the existing
   // Center-only advisory intact for approval and Event Leadership consumers.

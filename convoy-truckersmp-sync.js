@@ -1,6 +1,7 @@
 require('./kings-branding').installDiscordBranding();
 const { resilientFetchJson } = require('./api-resilience');
 const fs = require('fs');
+const {verifiedUtcInstant}=require('./convoy-time-utils');
 
 const {threadMessages:readThreadMessages}=require('./event-original-source-pagination');
 const {assertSameSource,assertTruckersMpIdentity}=require('./convoy-center-source');
@@ -108,16 +109,8 @@ function locationLabel(location) {
 // without a literal timezone suffix. Normalize them as UTC, never as the
 // machine's local timezone. Other timestamp formats need an explicit offset.
 function truckersMpUtcInstant(value) {
-  const raw = cleanText(value);
-  if (!raw) return null;
-  const naiveUtc = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(raw);
-  const normalized = naiveUtc ? `${naiveUtc[1]}T${naiveUtc[2]}Z` : raw;
-  if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(normalized)) return null;
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return null;
-  // Reject invalid calendar dates rather than silently rolling them forward.
-  if (naiveUtc && date.toISOString().slice(0, 19) !== `${naiveUtc[1]}T${naiveUtc[2]}`) return null;
-  return date.toISOString();
+  const ms=verifiedUtcInstant(value);
+  return ms===null?null:new Date(ms).toISOString();
 }
 
 function utcDate(value) {
@@ -258,8 +251,16 @@ function applyTruckersMpAuthoritative(item, event) {
   setAuthoritative(parsed, 'destination', authoritative.destination, applied);
   setAuthoritative(parsed, 'meetup', authoritative.meetup, applied);
   setAuthoritative(parsed, 'meetupTime', authoritative.meetupTime, applied);
-  setAuthoritative(parsed, 'departureTime', authoritative.departureTime, applied);
-  setAuthoritative(parsed, 'departureAtUtc', authoritative.departureAtUtc, applied);
+  // A fresh authoritative response with no valid departure cannot preserve a stale instant.
+  if(authoritative.departureAtUtc===null){
+    parsed.departureTime=null;
+    parsed.departureAtUtc=null;
+    item.departureAtUtc=null;
+  }else{
+    setAuthoritative(parsed, 'departureTime', authoritative.departureTime, applied);
+    setAuthoritative(parsed, 'departureAtUtc', authoritative.departureAtUtc, applied);
+    item.departureAtUtc=authoritative.departureAtUtc;
+  }
 
   return { authoritative, applied };
 }

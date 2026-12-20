@@ -332,7 +332,9 @@ test('pre-approval preview warns about under-two-hour gaps and unknown source cl
   assert.equal(result.status,'STAFF_REVIEW_REQUIRED');
   assert.ok(result.reasonCodes.includes('DEPARTURE_UNDER_120_MINUTES'));
   assert.ok(result.reasonCodes.includes('SOURCE_REVIEW_REQUIRED'));
-  assert.equal(result.dailyClaimHeadroom,1);
+  assert.equal(result.dailySourceClaims,3);
+  assert.equal(result.dailyClaimHeadroom,null);
+  assert.equal(result.monthlyClaimHeadroom,null);
   assert.equal(result.freeSlotsCertified,false);
 });
 
@@ -340,7 +342,7 @@ test('pre-approval monthly headroom is unverified when a different day in that U
   const {reviewCandidate}=require('../convoy-planning-limits');
   const candidate=entry(101,'Partner Convoy','2027-08-03','2027-08-03T18:00:00Z','Ready for Approval');
   const other={...entry(102,'External Convoy','2027-08-20','2027-08-20T18:00:00Z'),eventType:'Unknown',
-    validation:{parsed:{eventType:'Unknown',eventDate:'2027-08-20'}}};
+    validation:{parsed:{eventType:'Unknown',eventDate:'2027-08-20',departureAtUtc:'2027-08-20T18:00:00Z'}}};
   const v=reviewCandidate([candidate,other],candidate);
   assert.equal(v.status,'STAFF_REVIEW_REQUIRED');
   assert.equal(v.dailyArithmeticComplete,true);
@@ -349,9 +351,50 @@ test('pre-approval monthly headroom is unverified when a different day in that U
   assert.equal(v.freeSlotsCertified,false);
   assert.equal(v.approvalGranted,false);
   const next={...other,departureAtUtc:'2027-09-20T18:00:00Z',
-    validation:{parsed:{eventType:'Unknown',eventDate:'2027-09-20'}}};
+    validation:{parsed:{eventType:'Unknown',eventDate:'2027-09-20',departureAtUtc:'2027-09-20T18:00:00Z'}}};
   const complete=reviewCandidate([candidate,next],candidate);
   assert.equal(complete.monthlyArithmeticComplete,true);
   assert.equal(complete.status,'PLANNING_ADVISORY');
   assert.equal(complete.freeSlotsCertified,false);
+});
+
+test('strict UTC departure rejects rollover, ambiguous and conflicting instants',()=>{
+ const {verifiedUtcInstant,departureFromRecord}=require('../convoy-time-utils');
+ for(const bad of ['2027-02-31T18:00:00Z','2027-02-29T18:00:00+01:00','2027-03-20T24:00:00Z','2027-03-20T16:00:00+14:01','2027-03-20T16:00:00','March 20 2027 16:00 Z'])assert.equal(verifiedUtcInstant(bad),null,bad);
+ assert.equal(verifiedUtcInstant('2028-02-29T23:59:59-02:00'),Date.parse('2028-03-01T01:59:59Z'));
+ const one=entry(1,'Kings Convoy','2027-03-20','2027-03-20T16:00:00Z');
+ assert.equal(departureFromRecord({...one,departureAtUtc:'2027-03-20T17:00:00+01:00'}),Date.parse('2027-03-20T16:00:00Z'));
+ assert.equal(departureFromRecord({...one,departureAtUtc:'2027-03-20T18:00:00Z'}),null);
+ assert.equal(evaluate([{...one,departureAtUtc:'2027-03-20T18:00:00Z'}]).missingDepartures.length,1);
+});
+test('linked identities are reconciled independently of input order; conflicts are withheld',()=>{
+ const a=entry(1,'Kings Convoy','2027-03-20','2027-03-20T16:00:00Z');
+ const b={...a,eventId:'2'};
+ const c={...b,threadId:'3'};
+ const d={...a,status:'Cancelled'};
+ for(const rows of [[a,b,c],[c,b,a],[a,d],[d,a],[a,{...a,validation:{parsed:{eventType:'Partner Convoy',eventDate:'2027-03-21',departureAtUtc:'2027-03-21T16:00:00Z'}}}]]){
+   const r=evaluate(rows,{includeUnclassified:true});
+   assert.equal(r.counted,0);assert.equal(r.sourceUniquenessVerified,false);assert.equal(r.freeSlotsCertified,false);assert.ok(r.duplicateSourceClaims.length);
+ }
+ assert.equal(evaluate([d,{...d}]).counted,0);
+ const candidate={...a,status:'Ready for Approval'};
+ assert.equal(require('../convoy-planning-limits').reviewCandidate([candidate,b],candidate).status,'SOURCE_UNVERIFIED');
+});
+test('unclassified verified departure counts towards combined daily and spacing ceilings',()=>{
+ const r=evaluate([
+   entry(1,'Kings Convoy','2027-03-20','2027-03-20T16:00:00Z'),
+   entry(2,null,'2027-03-20','2027-03-20T17:59:59Z'),
+   entry(3,'External Convoy','2027-03-20','2027-03-20T20:00:00Z'),
+   entry(4,'Partner Convoy','2027-03-20','2027-03-20T22:00:00Z','Cancelled')
+ ],{includeUnclassified:true});
+ assert.equal(r.days['2027-03-20'].total,3);assert.equal(r.days['2027-03-20'].unclassified,1);
+ assert.equal(r.months['2027-03'].partner,0);
+ assert.equal(r.warnings.find(w=>w.code==='departure-under-two-hours').minutesApart,119);
+ assert.equal(r.warnings.filter(w=>w.code==='departure-under-two-hours').length,1);
+ assert.ok(r.warnings.some(w=>w.code==='total-day-threshold'));
+});
+test('missing departure at UTC month edge prevents numeric headroom on adjacent day',()=>{
+ const candidate=entry(1,'Partner Convoy','2027-04-01','2027-04-01T18:00:00Z','Ready for Approval');
+ const r=require('../convoy-planning-limits').reviewCandidate([candidate,entry(2,'External Convoy','2027-03-31',null)],candidate);
+ assert.equal(r.dailyClaimHeadroom,null);assert.equal(r.monthlyClaimHeadroom,null);
 });
