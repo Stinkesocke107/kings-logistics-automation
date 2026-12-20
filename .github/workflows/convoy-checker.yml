@@ -86,9 +86,12 @@ jobs:
           DISCORD_CONVOY_REMINDER_CHANNEL_NAME: 'convoy-reminders'
           DISCORD_DRIVER_ROLE_ID: '1476774746480709675'
         run: |
-          node convoy-imminent-readiness.js
-          node convoy-driver-reminders.js
-          node convoy-e2e-dry-run.js kings-convoy-announcements.js
+          status=0
+          node convoy-imminent-readiness.js || status=1
+          node convoy-e2e-dry-run.js convoy-driver-reminders.js || status=1
+          node convoy-e2e-dry-run.js kings-convoy-announcements.js || status=1
+          node convoy-e2e-dry-run.js kings-convoy-announcement-verifier.js || status=1
+          exit "$status"
       - name: Read-only audit of existing planning warnings and Event Leadership access
         if: contains(github.event.head_commit.message, '[planning-alert-audit]')
         env:

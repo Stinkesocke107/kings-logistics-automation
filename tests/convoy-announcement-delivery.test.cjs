@@ -106,3 +106,40 @@ test('Driver reminder rejects wrong original attachment, multiple previous messa
   else{await assert.rejects(send());assert.equal(posts,mode==='wrongReadback'?1:0);}
  }
 });
+
+test('Driver role lookup uses the configured guild role, never a channel ID or arbitrary fuzzy match',async()=>{
+ const resolve=async(roles,env={})=>{
+  const s=sandbox('convoy-driver-reminders.js',{env,files:{'output/convoy-check-results.json':'{}'},fetch:(route)=>{
+   assert.ok(new URL(route).pathname.endsWith('/guilds/'+G+'/roles'));
+   return response(roles);
+  }});
+  return s.run('resolveDriverRole()');
+ };
+ assert.equal((await resolve([{id:'400',name:'Convoy Driver'},{id:'401',name:'Convoy Driver'}],{DISCORD_DRIVER_ROLE_ID:'401'})).id,'401');
+ assert.equal((await resolve([{id:'400',name:'Kings Driver'}])).id,'400');
+ await assert.rejects(resolve([{id:'400',name:'Convoy Driver'},{id:'401',name:'Convoy Driver'}]),/DRIVER_ROLE_UNVERIFIED/);
+ await assert.rejects(resolve([{id:'400',name:'Kings Driver'},{id:'401',name:'Driver'}]),/DRIVER_ROLE_UNVERIFIED/);
+ await assert.rejects(resolve([{id:'401',name:'Retired Driver'}]),/DRIVER_ROLE_UNVERIFIED/);
+ await assert.rejects(resolve([{id:G,name:'Convoy Driver'}]),/DRIVER_ROLE_UNVERIFIED/);
+});
+test('independent announcement verifier fails for a bot post before the two-hour window',async()=>{
+ const upcoming=new Date(now+5*3600000).toISOString();
+ const meetUnix=Math.floor(Date.parse(upcoming)/1000);
+ const msg={id:'999999999999999999',channel_id:P,author:{id:B,bot:true},timestamp:new Date(now).toISOString(),
+ content:'Kings Convoy Announcement\n🔗 **Event ID:** `42`\n<t:'+meetUnix+':t> https://truckersmp.com/events/42'};
+ const s=sandbox('kings-convoy-announcement-verifier.js',{fetch:(url,opts)=>{
+  assert.equal(opts.method||'GET','GET');
+  const p=new URL(url).pathname.replace('/api/v10','');
+  if(p==='/users/@me')return response({id:B,bot:true});
+  if(p==='/channels/'+S||p==='/channels/'+P){const id=p.split('/').pop();return response({id,guild_id:G,type:id===S?15:0});}
+  if(p==='/guilds/'+G+'/threads/active')return response({threads:[{id:T,parent_id:S,name:'Kings convoy',thread_metadata:{archived:false,locked:false}}]});
+  if(p==='/channels/'+T+'/messages')return response([{id:T,channel_id:T,author:{id:'987654321098765439'},content:'Event ID: 42'}]);
+  if(p.endsWith('/events/42'))return response({response:{id:42,meetup_at:upcoming,start_at:new Date(now+6*3600000).toISOString()}});
+  if(p==='/channels/'+P+'/messages')return response([msg]);
+  if(p==='/channels/'+P+'/messages/'+msg.id)return response(msg);
+  throw Error('Unexpected request');
+ }});
+ await s.run('main()');
+ const report=JSON.parse(s.files.get('output/kings-convoy-announcement-verification.json'));
+ assert.equal(report.summary.premature,1);assert.equal(s.process.exitCode,1);
+});

@@ -261,7 +261,7 @@ async function main() {
           stored.content.includes(`<t:${meetingUnix}:t>`)&&
           created!==null&&created>=meetingMs-WINDOW_2H*1000&&
           created<=meetingMs+WINDOW_2H*1000&&created<departureMs;
-        if(!verified&&secondsUntilMeeting>=-WINDOW_2H&&nowUnix*1000<departureMs)throw Error('ANNOUNCEMENT_DELIVERY_UNVERIFIED');
+        if(!verified&&secondsUntilMeeting<=WINDOW_2H&&secondsUntilMeeting>=-WINDOW_2H&&nowUnix*1000<departureMs)throw Error('ANNOUNCEMENT_DELIVERY_UNVERIFIED');
       }
       const due=secondsUntilMeeting<=WINDOW_2H&&secondsUntilMeeting>=-WINDOW_2H&&nowUnix*1000<departureMs;
       if(due){
@@ -291,6 +291,7 @@ async function main() {
     skipped: results.filter((item) => item.state === 'skipped').length,
     errors: results.filter((item) => item.state === 'error').length,
     duplicates: results.filter((item) => item.state === 'duplicate').length,
+    premature: results.filter((item) => item.state === 'upcoming' && item.announcementFound).length,
     announcementsFound: results.filter((item) => item.announcementFound).length,
     verifiedInWindow: results.filter((item) => item.state === 'in-window' && item.verified).length,
     missingInWindow: results.filter((item) => item.state === 'in-window' && !item.verified).length
@@ -312,9 +313,9 @@ async function main() {
 
   console.log(`Kings public convoy announcement verification: ${summary.entries} source entries.`);
   // Keep source thread names, Event IDs, message IDs and dates out of public CI logs.
-  console.log(`Verified in-window: ${summary.verifiedInWindow}. Missing in-window: ${summary.missingInWindow}. Duplicates: ${summary.duplicates}. Errors: ${summary.errors}.`);
+  console.log(`Verified in-window: ${summary.verifiedInWindow}. Missing in-window: ${summary.missingInWindow}. Duplicates: ${summary.duplicates}. Premature: ${summary.premature}. Errors: ${summary.errors}.`);
 
-  if (summary.missingInWindow > 0 || summary.duplicates > 0 || summary.errors > 0) {
+  if (summary.missingInWindow > 0 || summary.duplicates > 0 || summary.premature > 0 || summary.errors > 0) {
     process.exitCode = 1;
   }
 }

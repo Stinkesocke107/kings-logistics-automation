@@ -9,7 +9,9 @@ if (!target) {
 }
 
 const allowedTargets = new Set([
-  'kings-convoy-announcements.js'
+  'kings-convoy-announcements.js',
+  'convoy-driver-reminders.js',
+  'kings-convoy-announcement-verifier.js'
 ]);
 
 if (!allowedTargets.has(target)) {
@@ -57,6 +59,7 @@ process.env.CONVOY_DRY_RUN = 'true';
 process.on('beforeExit', () => {
   console.log(`Convoy E2E dry-run summary: blocked unexpected Discord writes=${blockedDiscordWrites}. Candidates are validated by the dry-run producer; no delivery claimed.`);
   console.log('No Discord mutation was sent by the dry-run wrapper.');
+  if (blockedDiscordWrites > 0) process.exitCode = 1;
 });
 
 require(path.resolve(process.cwd(), target));

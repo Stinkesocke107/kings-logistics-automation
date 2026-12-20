@@ -156,30 +156,23 @@ async function resolveReminderChannel() {
 }
 
 async function resolveDriverRole() {
-  if (DRIVER_ROLE_ID) {
-    const roles = await discord(`/guilds/${GUILD_ID}/roles`);
-    const role = (roles || []).find((item) => item.id === DRIVER_ROLE_ID);
-    if (!role) throw new Error(`Driver role ${DRIVER_ROLE_ID} was not found in guild ${GUILD_ID}.`);
-    return role;
-  }
-
   const roles = await discord(`/guilds/${GUILD_ID}/roles`);
-  const wanted = String(DRIVER_ROLE_NAME).trim().toLowerCase();
+  if (!Array.isArray(roles)) throw Error('DRIVER_ROLE_UNVERIFIED');
+  const unique = matches => {
+    if (matches.length !== 1 || !/^\d+$/.test(String(matches[0]?.id || '')) ||
+        String(matches[0].id) === GUILD_ID) throw Error('DRIVER_ROLE_UNVERIFIED');
+    return matches[0];
+  };
+  if (DRIVER_ROLE_ID) return unique(roles.filter(role => role.id === DRIVER_ROLE_ID));
 
-  const exact = (roles || []).find((role) => String(role.name || '').trim().toLowerCase() === wanted);
-  if (exact) return exact;
+  const roleName = role => String(role.name || '').trim().toLowerCase();
+  const exact = roles.filter(role => roleName(role) === String(DRIVER_ROLE_NAME).trim().toLowerCase());
+  if (exact.length) return unique(exact);
 
   const aliases = ['convoy driver', 'driver', 'kings driver', 'kings logistics driver'];
-  const aliasMatch = (roles || []).find((role) => aliases.includes(String(role.name || '').trim().toLowerCase()));
-  if (aliasMatch) return aliasMatch;
-
-  const fuzzy = (roles || []).filter((role) => /\bdriver\b/i.test(role.name || ''));
-  if (fuzzy.length === 1) return verifyChannel(fuzzy[0].id);
-  if (fuzzy.length > 1) {
-    throw new Error(`Multiple Driver-like roles found: ${fuzzy.map((role) => `${role.name} (${role.id})`).join(', ')}`);
-  }
-
-  throw new Error(`Could not find a Discord role matching "${DRIVER_ROLE_NAME}".`);
+  // No fuzzy substitution of unrelated Driver-like roles. A moved or renamed
+  // role must be explicitly configured before the bot can ping it.
+  return unique(roles.filter(role => aliases.includes(roleName(role))));
 }
 
 function loadPrivateLegacyEvidence() {
