@@ -145,22 +145,28 @@
         "latestCount": 37
       },
       "firstAlertedAt": "2026-12-19T21:23:55.263Z"
-    }
-  },
-  "pending": {
+    },
     "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-20T14:39:44.376Z",
-      "lastSeenAt": "2026-12-20T14:39:44.376Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 50643905230,
+        "completedAt": "2026-12-20T15:29:46Z"
+      },
+      "firstAlertedAt": "2026-12-20T15:38:03.520Z"
     },
     "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-20T14:39:44.376Z",
-      "lastSeenAt": "2026-12-20T14:39:44.376Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-20T15:38:03.520Z"
     }
-  }
+  },
+  "pending": {}
 }
