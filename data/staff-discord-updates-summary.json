@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "live",
-  "updatedAt": "2026-12-20T04:14:58.273Z",
+  "updatedAt": "2026-12-20T04:29:56.085Z",
   "currentStaff": 12,
   "staffWithConcretePosition": 9,
   "staffWithKnownDepartment": 9,
@@ -26,6 +26,54 @@
   "baselineCreated": false,
   "positionSchema": "discord-staff-positions-v2",
   "positionBaselineMigrated": false,
+  "discordStatistics": {
+    "version": 1,
+    "source": "discord-staff-role-observations",
+    "startedAt": "2026-12-20T04:29:56.083Z",
+    "lastObservedAt": "2026-12-20T04:29:56.083Z",
+    "currentStaff": 12,
+    "periods": {
+      "today": {
+        "start": "2026-12-20T00:00:00.000Z",
+        "endExclusive": "2026-12-21T00:00:00.000Z",
+        "observedDays": 1,
+        "status": "partial-observations",
+        "counts": {
+          "joined": 0,
+          "left": 0,
+          "promotions": 0,
+          "positionChanges": 0,
+          "reviewRequired": 0
+        },
+        "startStaff": 12,
+        "endStaff": 12,
+        "firstObservedAt": "2026-12-20T04:29:56.083Z",
+        "lastObservedAt": "2026-12-20T04:29:56.083Z"
+      },
+      "week": {
+        "start": "2026-12-07T00:00:00.000Z",
+        "endExclusive": "2026-12-14T00:00:00.000Z",
+        "observedDays": 0,
+        "status": "unavailable",
+        "counts": null,
+        "startStaff": null,
+        "endStaff": null,
+        "firstObservedAt": null,
+        "lastObservedAt": null
+      },
+      "month": {
+        "start": "2026-11-01T00:00:00.000Z",
+        "endExclusive": "2026-12-01T00:00:00.000Z",
+        "observedDays": 0,
+        "status": "unavailable",
+        "counts": null,
+        "startStaff": null,
+        "endStaff": null,
+        "firstObservedAt": null,
+        "lastObservedAt": null
+      }
+    }
+  },
   "pendingManualReviews": 0,
   "publicChannelId": "1494095653096128604",
   "hierarchyRoles": [
