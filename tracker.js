@@ -367,7 +367,10 @@ function coverageError(reason,population=null){
   return Object.assign(Error('Live map coverage cannot be verified.'),{coverageReason:reason,population});
 }
 
-async function scanKingsOnline(memberIds = null, {includeCities=true, reportCoverage=writeCoverage}={}) {
+async function scanKingsOnline(memberIds = null, {includeCities=true, reportCoverage=writeCoverage, observedOnly=false}={}) {
+  // The explicitly separate observation mode may SHOW positive source rows,
+  // never infer offline users or generate full snapshots from mismatched counts.
+  if(observedOnly&&(!memberIds||memberIds.size===0))throw Error('Verified roster required for observed map rows.');
   // The player map is the critical dependency. Do NOT spend API calls and
   // time on optional city labels until every official server was verified.
   // This prevents the city API's own outages from delaying recovery checks.
@@ -429,7 +432,7 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
         continue;
       }
 
-      const players=await getPlayers(server,{probe:serverIndex===0});
+      const players=await getPlayers(server,{probe:observedOnly||serverIndex===0});
       const mapCount=Array.isArray(players)?players.length:null;
       // Preserve exact equality. If the observations differ (or the
       // directory has aged), obtain ONE fresh directory observation right
@@ -439,9 +442,11 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
       if(before===null||mapCount!==before||Date.now()-directory.observedAt>MAX_DIRECTORY_AGE_MS){
         await refreshDirectory();
         const after=knownPopulation(observation(server)?.reportedPlayers);
-        if(after===null||mapCount!==after)
-          throw coverageError('population-mismatch',{officialBefore:before,mapCount,officialAfter:after});
-        console.log('Player-map population matched an immediate fresh official observation.');
+        if(after===null||mapCount!==after){
+          if(!observedOnly||before===null||after===null)
+            throw coverageError('population-mismatch',{officialBefore:before,mapCount,officialAfter:after});
+          console.log('Map population differs; only positive map observations are eligible for separate Discord display.');
+        }else console.log('Player-map population matched an immediate fresh official observation.');
       }
       for(const player of players){
         const id=Number(player?.MpId),vtc=Number(player?.VtcId);
@@ -540,7 +545,7 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
     Prevent duplicate Drivers.
   */
 
-  reportCoverage('all-servers-verified',successfulServerChecks,servers.length);
+  if(!observedOnly)reportCoverage('all-servers-verified',successfulServerChecks,servers.length);
 
   const uniquePlayers =
     new Map();
@@ -577,6 +582,19 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
   return safePlayers;
 }
 
+// Fresh observation-only path: no persisted tracker snapshot, coverage success,
+// statistics, or historical data changes. Only invoke after a count mismatch.
+async function getObservedKingsOnline(){
+  const began=Date.now();
+  const ids=await getOfficialMemberIds();
+  const players=await scanKingsOnline(ids,{observedOnly:true,reportCoverage:()=>{}});
+  const confirmed=await getOfficialMemberIds();
+  if(ids.size!==confirmed.size||[...ids].some(id=>!confirmed.has(id))||
+     Date.now()-began>MAX_SCAN_AGE_MS||players.length>ids.size)
+    throw Error('Observed map rows or roster no longer fresh and consistent.');
+  return {players,memberCount:ids.size,observedAt:new Date(began).toISOString()};
+}
+
 // A count or active-server set can change during independent observations.
 // Refresh the entire scan ONCE on those specific mismatches. Both attempts
 // independently require exact counts and globally unique identities. Never
@@ -586,14 +604,14 @@ async function waitForMapRefresh(){await new Promise(resolve=>setTimeout(resolve
 async function getKingsOnline(memberIds = null, options={}){
   const reportCoverage=options.reportCoverage||writeCoverage;
   reportCoverage('scan-started');
-  try{return await scanKingsOnline(memberIds, options);}
+  try{return await scanKingsOnline(memberIds, {...options,observedOnly:false});}
   catch(error){
     if(!['population-mismatch','directory-changed'].includes(error?.coverageReason))throw error;
     console.log('Rechecking complete map with a fresh official server directory (one bounded retry).');
     // Give independently refreshed providers time to converge; never merge partial scans.
     if(error.coverageReason==='population-mismatch') await waitForMapRefresh();
     reportCoverage('scan-started');
-    return await scanKingsOnline(memberIds, options);
+    return await scanKingsOnline(memberIds, {...options,observedOnly:false});
   }
 }
 
@@ -756,7 +774,7 @@ function saveLiveSnapshot(
 // ======================================================
 
 function buildDiscordEmbeds(
-  players
+  players, {includeContent=false}={}
 ) {
   const ets2Count =
     players.filter(
@@ -821,142 +839,90 @@ function buildDiscordEmbeds(
   if (
     players.length === 0
   ) {
-    return embeds;
+    return includeContent?{embeds,content:'',displayed:0}:embeds;
   }
 
-  // ====================================================
-  // GROUP DRIVERS BY GAME + SERVER
-  // ====================================================
+  const layout=appendDriverMapEmbeds(embeds,players,{observed:false});
+  return includeContent?layout:layout.embeds;
+}
 
-  const groups = {};
-
-  for (
-    const player
-    of players
-  ) {
-    const key =
-      `${player.game}|||${player.server}`;
-
-    if (!groups[key]) {
-      groups[key] = [];
-    }
-
-    groups[key].push(
-      player
-    );
+// Discord's per-description, total embed-text and embed-count limits are
+// independent. Pack whole rows, using compact links if needed; never slice a
+// link or silently call omitted players offline. Keep the existing message.
+function safeMapLabel(value,max=80){
+  return String(value??'Unknown').replace(/[\r\n\t\x00-\x1f\x7f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max)
+    .replace(/[\\`*_~|\[\]<>]/g,'\\$&').replace(/💙/g,'');
+}
+function embedTextSize(embed){
+  return (embed.title||'').length+(embed.description||'').length+
+    (embed.footer?.text||'').length+(embed.author?.name||'').length+
+    (embed.fields||[]).reduce((n,f)=>n+f.name.length+f.value.length,0);
+}
+function appendDriverMapEmbeds(base,players,{observed=false}={}){
+  const groups=new Map();
+  for(const player of players){
+    if(!Number.isSafeInteger(player.tmpId)||player.tmpId<=0)throw Error('Invalid map link identity.');
+    const key=JSON.stringify([player.game,player.server]);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(player);
   }
-
-  const sortedGroups =
-    Object.entries(
-      groups
-    ).sort(
-      ([a], [b]) =>
-        a.localeCompare(b)
-    );
-
-  // ====================================================
-  // ONE EMBED PER ACTIVE SERVER
-  // ====================================================
-
-  for (
-    const [
-      key,
-      serverPlayers
-    ]
-    of sortedGroups
-  ) {
-    const [
-      game,
-      server
-    ] =
-      key.split("|||");
-
-    serverPlayers.sort(
-      (a, b) =>
-        a.name.localeCompare(
-          b.name
-        )
-    );
-
-    const driverBlocks =
-      serverPlayers.map(
-        player => {
-          const profile =
-            `https://truckersmp.com/user/${player.tmpId}`;
-
-          const liveMap =
-            `https://map.truckersmp.com/?follow=${player.tmpId}`;
-
-          return (
-            `**${player.name}**\n` +
-            `${player.city}\n` +
-            `TruckersMP ID: ${player.tmpId}` +
-            (player.identityLinked ? ' • Kings Identity Linked' : '') + '\n' +
-            `[Profile](${profile})` +
-            ` • ` +
-            `[Live Map](${liveMap})`
-          );
+  const sorted=[...groups].sort(([a],[b])=>a.localeCompare(b));
+  function pack(style){
+    const embeds=base.map(e=>({...e}));
+    let total=embeds.reduce((sum,e)=>sum+embedTextSize(e),0),displayed=0;
+    const layoutGroups=style==='full'?sorted:[[JSON.stringify(['TruckersMP','All servers']),players]];
+    const remaining=[];
+    let capacityReached=false;
+    for(const [key,rows] of layoutGroups){
+      const [game,server]=JSON.parse(key);
+      const title=safeMapLabel(game+' — '+server,150)+' — '+rows.length+(observed?' observed':' online');
+      let current=null;
+      for(const player of [...rows].sort((a,b)=>a.name.localeCompare(b.name))){
+        const url='https://map.truckersmp.com/?follow='+player.tmpId;
+        const name=safeMapLabel(player.name,64)||String(player.tmpId);
+        const row=style==='full'?
+          '**'+name+'**\n'+safeMapLabel(player.city||'Location unavailable',100)+'\nTruckersMP ID: '+player.tmpId+
+          (player.identityLinked?' • Kings Identity Linked':'')+'\n[Profile](https://truckersmp.com/user/'+player.tmpId+') • [Live Map]('+url+')':
+          style==='compact'?'['+name+']('+url+') · '+safeMapLabel(player.server,35):'['+player.tmpId+']('+url+')';
+        const separator=style==='full'?'\n\n':'\n';
+        const newEmbed=!current||current.description.length+separator.length+row.length>3900;
+        const cost=row.length+(newEmbed?title.length:separator.length);
+        // Keep a small reserve for status text and brand normalization.
+        if(capacityReached||total+cost>5700||(newEmbed&&embeds.length>=10)){
+          capacityReached=true;remaining.push(player);continue;
         }
-      );
-
-    const separator =
-      "\n\n━━━━━━━━━━━━━━\n\n";
-
-    let description =
-      driverBlocks.join(
-        separator
-      );
-
-    if (
-      description.length >
-      4000
-    ) {
-      description =
-        description.slice(
-          0,
-          3900
-        ) +
-        "\n\n*Additional Kings drivers are currently online.*";
+        if(newEmbed){
+          current={title,description:row,color:KINGS_COLOR};
+          embeds.push(current);
+        }else current.description+=separator+row;
+        displayed++;
+        total+=cost;
+      }
     }
-
-    const hasEventDriver =
-      serverPlayers.some(
-        player =>
-          player.isEvent
-      );
-
-    let serverTitle =
-      `${game} — ${server}`;
-
-    if (
-      hasEventDriver
-    ) {
-      serverTitle +=
-        " — Event Server";
-    }
-
-    serverTitle +=
-      ` — ${serverPlayers.length} online`;
-
-    embeds.push({
-      title:
-        serverTitle,
-
-      description,
-
-      color:
-        KINGS_COLOR
-    });
-
-    if (
-      embeds.length >=
-      10
-    ) {
-      break;
+    return {embeds,displayed,remaining,content:''};
+  }
+  let result;
+  for(const style of ['full','compact','id-only']){
+    result=pack(style);
+    if(result.displayed===players.length){
+      if(style!=='full')result.embeds[0].description+='\n\nCompact view: click a driver '+(style==='id-only'?'ID':'name')+' to open their live map.';
+      return result;
     }
   }
-
-  return embeds;
+  // Use the existing message's independent content budget for remaining
+  // complete ID-follow links instead of creating or deleting more messages.
+  let content='Additional '+(observed?'observed':'online')+' driver map links (TruckersMP IDs):';
+  for(const player of result.remaining){
+    const row='\n['+player.tmpId+'](https://map.truckersmp.com/?follow='+player.tmpId+')';
+    if(content.length+row.length>1900)break;
+    content+=row;result.displayed++;
+  }
+  if(result.displayed>players.length-result.remaining.length)result.content=content;
+  const missing=players.length-result.displayed;
+  result.embeds[0].description+='\n\nCompact view: click a driver ID to open their live map.'+
+    (result.content?' Additional links are above the embeds.':'')+
+    (missing?' Discord message capacity reached: '+missing+' additional '+(observed?'observed':'online')+' driver(s) not listed. [Open TruckersMP Map](https://map.truckersmp.com/).':'');
+  return result;
 }
 
 // ======================================================
@@ -974,9 +940,9 @@ async function updateDiscordMessage(
     );
   }
 
-  const embeds =
+  const {embeds,content} =
     buildDiscordEmbeds(
-      players
+      players,{includeContent:true}
     );
 
   const messageId =
@@ -1004,9 +970,7 @@ async function updateDiscordMessage(
 
         body:
           JSON.stringify({
-            content:
-              "",
-
+            content,
             embeds,
             allowed_mentions: { parse: [] }
           }),
@@ -1151,7 +1115,7 @@ async function start() {
   );
 }
 
-if(typeof module!=='undefined')module.exports={getKingsOnline,getOfficialMemberIds};
+if(typeof module!=='undefined')module.exports={getKingsOnline,getOfficialMemberIds,getObservedKingsOnline,appendDriverMapEmbeds};
 
 start().catch(error => {
   console.error('Kings Live Tracker failed: '+publicTrackerFailureReason(error));
