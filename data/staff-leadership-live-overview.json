@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-20T09:46:45.318Z",
+  "updatedAt": "2026-12-20T12:16:45.093Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -72,8 +72,8 @@
         "status": "ambiguous"
       }
     ],
-    "changeJournalStatus": "unavailable",
-    "pendingStaffChangeObservations": null,
+    "changeJournalStatus": "verified",
+    "pendingStaffChangeObservations": 0,
     "items": [
       {
         "key": "position-coverage",
@@ -88,13 +88,6 @@
         "count": null,
         "status": "review",
         "action": "Clarify External Staff role identity (ambiguous)."
-      },
-      {
-        "key": "staff-change-source",
-        "area": "Authorized Staff leadership / HR",
-        "count": null,
-        "status": "unavailable",
-        "action": "Staff change review journal status not verified; consult the existing producer."
       }
     ]
   },
