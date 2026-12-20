@@ -28,61 +28,64 @@ function dateFrom(value) {
   const ms=Date.parse(text+'T00:00:00Z');
   return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===text?text:null;
 }
-// TruckersMP supplies UTC timestamps like "2027-03-20 16:00:00" without
-// a timezone suffix. Only this known API format may omit an explicit zone.
-function departureMsFrom(value) {
-  const raw = typeof value === 'string' ? value.trim() : '';
-  const tmpUtc = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(raw);
-  const normalized = tmpUtc ? tmpUtc[1] + 'T' + tmpUtc[2] + 'Z' : raw;
-  if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(normalized)) return NaN;
-  const timestamp = Date.parse(normalized);
-  if (!Number.isFinite(timestamp)) return NaN;
-  if (tmpUtc && new Date(timestamp).toISOString().slice(0, 19) !== tmpUtc[1] + 'T' + tmpUtc[2]) return NaN;
-  return timestamp;
-}
-function evaluate(input, {includeUnclassified=false}={}) {
-  const records = [], seen = new Set(), unknownTypes = [], missingDepartures = [], resolvedEventTypes = [], duplicateSourceClaims = [], unidentifiedSourceClaims = [];
-  let undatedSourceClaims = 0;
-  for (const original of input || []) {
-    if (!original || original.ignored || original.error || original.testThread || /^\s*\[?test\]?(?:\s|[-_:])/i.test(original.name || '')) continue;
-    if (/^(Cancelled|Canceled)$/i.test(String(original.status || ''))) continue;
+const {departureFromRecord}=require('./convoy-time-utils');
+const relevant = original => original && !original.ignored && !original.error && !original.testThread &&
+  !/^\s*\[?test\]?(?:\s|[-_:])/i.test(original.name || '');
+const identities = row => [String(row.eventId || '').trim(),String(row.threadId || row.legacyId || '').trim()];
+function planningGroups(input) {
+  const rows=(input||[]).filter(relevant).map(original=>{
     let type = typeOf(original.validation?.parsed?.eventType || original.eventType);
     const verified = type ? null : publiclyVerifiedKingsHost(original);
-    if (verified) type = verified.type;
-    const rawStart = original.departureAtUtc || original.validation?.parsed?.departureAtUtc;
-    const departureMs = departureMsFrom(rawStart);
-    // A verified departure instant always determines the actual UTC planning
-    // day/month, even if the display eventDate is in another timezone.
-    // When no departure is verified, retain the tentative day only for
-    // conservative Staff review. This never certifies a free slot.
-    const date = Number.isFinite(departureMs)
-      ? new Date(departureMs).toISOString().slice(0,10)
-      : dateFrom(original.validation?.parsed?.eventDate || original.eventDate);
+    if(verified)type=verified.type;
+    const departureMs=departureFromRecord(original);
+    const date=departureMs!==null?new Date(departureMs).toISOString().slice(0,10):
+      dateFrom(original.validation?.parsed?.eventDate || original.eventDate);
+    const [eventIdentity,sourceIdentity]=identities(original);
+    return {original,type,verified,departureMs,date,eventIdentity,sourceIdentity,
+      cancelled:/^(Cancelled|Canceled)$/i.test(String(original.status||'').trim())};
+  });
+  const parent=rows.map((_,i)=>i),byKey=new Map();
+  function root(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;}
+  rows.forEach((row,i)=>{
+    for(const key of [row.eventIdentity&&'event:'+row.eventIdentity,row.sourceIdentity&&'thread:'+row.sourceIdentity]){
+      if(!key)continue;
+      if(byKey.has(key))parent[root(i)]=root(byKey.get(key));else byKey.set(key,i);
+    }
+  });
+  const groups=new Map();
+  rows.forEach((row,i)=>{const key=root(i);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);});
+  return [...groups.values()];
+}
+function evaluate(input, {includeUnclassified=false}={}) {
+  const records = [], unknownTypes = [], missingDepartures = [], resolvedEventTypes = [], duplicateSourceClaims = [], unidentifiedSourceClaims = [];
+  let undatedSourceClaims = 0;
+  let disputedIdentity = false;
+  for (const group of planningGroups(input)) {
+    if(group.every(row=>row.cancelled))continue;
+    const signatures=new Set(group.map(row=>JSON.stringify([row.type,row.date,row.departureMs,row.cancelled])));
+    const events=new Set(group.map(row=>row.eventIdentity).filter(Boolean));
+    const conflict=signatures.size>1||events.size>1;
+    if(group.length>1){
+      disputedIdentity=true;
+      for(const date of new Set(group.map(row=>row.date))){
+        if(date)duplicateSourceClaims.push({date,count:conflict?1:group.length-1});
+        else undatedSourceClaims++;
+      }
+      // Conflicting records have no trustworthy single count or UTC day.
+      if(conflict)continue;
+    }
+    const row=group.find(r=>r.eventIdentity)||group[0];
+    const {original,type,verified,date,eventIdentity,sourceIdentity}=row;
+    const departureMs=row.departureMs===null?NaN:row.departureMs;
     if (!date) {
-      // Missing or invalid original calendar dates must not vanish silently.
-      // With no trustworthy UTC day, aggregate only the total for private
-      // Staff triage; never invent a date, a slot or an Event approval.
-      undatedSourceClaims++;
+      if(group.length===1)undatedSourceClaims++;
       continue;
     }
-    const eventIdentity = String(original.eventId || '').trim();
-    const sourceIdentity = String(original.threadId || original.legacyId || '').trim();
-    // Two original records without any verifiable identity are NOT the same
-    // event. Never collapse them under the shared "thread:" key or count
-    // them as a verified single source claim. Human source review is required.
     if (!eventIdentity && !sourceIdentity) {
       unidentifiedSourceClaims.push({date});
       continue;
     }
     const key = eventIdentity ? 'event:' + eventIdentity : 'thread:' + sourceIdentity;
-    if (seen.has(key)) {
-      // Repeated event IDs or Forum references must not count twice, but
-      // silently dropping them could hide a source conflict from Event Staff.
-      // Store only UTC day/category in the advisory, never private thread IDs.
-      duplicateSourceClaims.push({date,kind:eventIdentity?'event':'thread'});
-      continue;
-    }
-    seen.add(key);
     if (verified) resolvedEventTypes.push({ threadId: original.threadId || null, eventId: verified.eventId, type: verified.type, source: 'truckersmp-authoritative-kings-host' });
     if (!type) {
       const eventId = String(original.eventId || '').trim();
@@ -108,7 +111,7 @@ function evaluate(input, {includeUnclassified=false}={}) {
     months[month][field]=(months[month][field]||0)+1; days[r.date][field]=(days[r.date][field]||0)+1;
   }
   for (const duplicate of duplicateSourceClaims) {
-    duplicateDays[duplicate.date]=(duplicateDays[duplicate.date]||0)+1;
+    duplicateDays[duplicate.date]=(duplicateDays[duplicate.date]||0)+duplicate.count;
   }
   for (const [period,count] of Object.entries(duplicateDays)) {
     warnings.push({
@@ -166,14 +169,14 @@ function evaluate(input, {includeUnclassified=false}={}) {
   // This changes the review notice key only, never an Event or Staff decision.
   const timed = records.filter(r => r.departureMs !== null).sort((a,b)=>a.departureMs-b.departureMs);
   for (let i=0;i<timed.length;i++) for (let j=i+1;j<timed.length && timed[j].departureMs-timed[i].departureMs<LIMITS.separationMinutes*60000;j++) {
-    warnings.push({ code: 'departure-under-two-hours', period: timed[j].date, first: timed[i].id, second: timed[j].id, minutesApart: Math.round((timed[j].departureMs-timed[i].departureMs)/60000) });
+    warnings.push({ code: 'departure-under-two-hours', period: timed[j].date, first: timed[i].id, second: timed[j].id, minutesApart: Math.floor((timed[j].departureMs-timed[i].departureMs)/60000) });
   }
   // Classified and/or undated Center claims are incomplete historical
   // evidence. NEVER calculate or publish certified remaining/bookable slots.
   return { version:2, mode:'advisory-only', limits:LIMITS, months, days,
     warnings, unknownTypes, missingDepartures, resolvedEventTypes,
     duplicateSourceClaims:Object.entries(duplicateDays).map(([period,count])=>({period,count})),
-    sourceUniquenessVerified:duplicateSourceClaims.length===0 && unidentifiedSourceClaims.length===0,
+    sourceUniquenessVerified:!disputedIdentity && unidentifiedSourceClaims.length===0,
     unidentifiedSourceClaims:Object.entries(unidentifiedDays).map(([period,count])=>({period,count})),
     undatedSourceClaims,
     counted:records.length, freeSlotsCertified:false,
@@ -190,10 +193,11 @@ function reviewCandidate(input, candidate) {
      candidate.status!=='Ready for Approval'||candidate.ignored||candidate.error||
      candidate.testThread)return unavailable;
   const type=typeOf(candidate.validation?.parsed?.eventType||candidate.eventType);
-  const departure=departureMsFrom(candidate.departureAtUtc||candidate.validation?.parsed?.departureAtUtc);
-  if(!type||!Number.isFinite(departure))return unavailable;
+  const departure=departureFromRecord(candidate);
+  if(!type||!Number.isFinite(departure)||!relevant(candidate))return unavailable;
+  if(planningGroups(input).some(group=>group.length>1&&group.some(row=>row.original===candidate)))return unavailable;
   const day=new Date(departure).toISOString().slice(0,10),month=day.slice(0,7);
-  const planning=evaluate(input);
+  const planning=evaluate(input,{includeUnclassified:true});
   const counts=planning.days[day],monthly=planning.months[month];
   if(!counts||!monthly||!Number.isSafeInteger(counts.total)||!planning.sourceClaimsOnly||
      planning.freeSlotsCertified!==false)return unavailable;
@@ -209,9 +213,11 @@ function reviewCandidate(input, candidate) {
   // Partner/External count. Keep arithmetic separate from source completeness.
   const commonUncertain=!planning.sourceUniquenessVerified||planning.undatedSourceClaims>0;
   const unresolved=[...planning.unknownTypes,...planning.missingDepartures];
-  const dailyArithmeticComplete=!commonUncertain&&!unresolved.some(w=>w.date===day);
+  const dailyArithmeticComplete=!commonUncertain&&!unresolved.some(w=>w.date===day)&&
+    !planning.missingDepartures.some(w=>Math.abs(Date.parse(w.date)-Date.parse(day))<=86400000);
   const monthlyArithmeticComplete=monthlyLimit===null?null:
-    !commonUncertain&&!unresolved.some(w=>String(w.date||'').slice(0,7)===month);
+    !commonUncertain&&!unresolved.some(w=>String(w.date||'').slice(0,7)===month)&&
+    !planning.missingDepartures.some(w=>[-86400000,86400000].some(offset=>new Date(Date.parse(w.date)+offset).toISOString().slice(0,7)===month));
   const uncertain=!dailyArithmeticComplete||monthlyArithmeticComplete===false;
   const reasonCodes=[
     ...(counts.total>LIMITS.dailyTotal?['DAILY_OVER_LIMIT']:
@@ -225,9 +231,9 @@ function reviewCandidate(input, candidate) {
     status:reasonCodes.length?'STAFF_REVIEW_REQUIRED':'PLANNING_ADVISORY',
     utcDay:day,utcMonth:month,eventType:type,
     dailySourceClaims:counts.total,dailyLimit:LIMITS.dailyTotal,
-    dailyClaimHeadroom:Math.max(0,LIMITS.dailyTotal-counts.total),
+    dailyClaimHeadroom:dailyArithmeticComplete?Math.max(0,LIMITS.dailyTotal-counts.total):null,
     monthlySourceClaims:monthly[field],monthlyLimit,
-    monthlyClaimHeadroom:monthlyLimit===null?null:Math.max(0,monthlyLimit-monthly[field]),
+    monthlyClaimHeadroom:monthlyArithmeticComplete?Math.max(0,monthlyLimit-monthly[field]):null,
     dailyArithmeticComplete,monthlyArithmeticComplete,
     reasonCodes,sourceClaimsOnly:true,freeSlotsCertified:false,
     approvalGranted:false
