@@ -95,7 +95,7 @@ function convoyDateLabel(convoy) {
   const verified = verifiedConvoyMs(convoy);
   const ms = verified ?? dateOnlyMs(convoy);
   return ms === null ? 'Date unavailable' : new Date(ms).toISOString().slice(0,10) +
-    (verified === null ? ' (source date)' : ' UTC');
+    (verified === null ? ' (source date; UTC+0 time unverified)' : ' UTC+0');
 }
 function isPlannedUpcoming(convoy, today, nowMs=Date.now()) {
   if (['Completed','Cancelled','Canceled','Legacy Past'].includes(convoy.status)) return false;
@@ -191,7 +191,7 @@ function convoyDepartureLabel(convoy) {
 }
 
 function compactUpcoming(c) {
-  const date = convoyDateLabel(c).replace(' (source date)','?');
+  const date = convoyDateLabel(c).replace(' (source date; UTC+0 time unverified)','?');
   const status = c.status === 'Scheduled' ? 'Scheduled' : 'Pending';
   return `${statusIcon(c.status)} ${date} — **${truncate(c.publicEventName || c.name,36)}** · ${status}${reviewPending(c)?' ⚠️':''}`;
 }
@@ -258,7 +258,7 @@ function buildMessage(overview) {
 
   const lines = [
     MESSAGE_MARKER,
-    `Snapshot <t:${generatedUnix}:R>`,
+    `Kings Convoy Center snapshot <t:${generatedUnix}:R>`,
     '',
     `## ${monthLabel(currentMonth)}`,
     `**${month.countedConvoys} Registered** · ${month.scheduled} Scheduled · ${month.completed} Completed · ${month.cancelled} Cancelled`,
@@ -266,7 +266,7 @@ function buildMessage(overview) {
     `Next month: **${view.followingStats.countedConvoys}** registered · ${view.followingStats.scheduled} scheduled · ${view.followingStats.completed} completed · ${view.followingStats.cancelled} cancelled`,
     '',
     '## Planning — UTC claims only',
-    combinedSource?'Center + Legacy; not approvals.':null,
+    combinedSource?'Center + Legacy; not Staff approvals.':null,
     capacitySourceChecked
       ? `External **${planning.months?.[currentMonth]?.external ?? 0}/30** · Partner **${planning.months?.[currentMonth]?.partner ?? 0}/30** · Kings **${planning.months?.[currentMonth]?.kings ?? 0}** (unlimited)${combinedSource?` · **${planning.months?.[currentMonth]?.unclassified??0}** Unclassified`:''}`
       : '⚪ Capacity source not verified; no quotas or available slots certified.',
@@ -275,14 +275,14 @@ function buildMessage(overview) {
       : null,
     headroomSourceChecked
       ? `Source headroom: Partner **${Math.max(0,30-(planning.months?.[currentMonth]?.partner||0))}** · External **${Math.max(0,30-(planning.months?.[currentMonth]?.external||0))}** · UTC Today **${Math.max(0,3-todayTotal)}** (not free slots).`
-      : 'Headroom unverified; review required.',
+      : 'Remaining headroom UNVERIFIED; review required.',
     capacitySourceChecked
-      ? `⚠️ Alerts **${monthWarnings.length}** · Days at/over 3 **${dailyWarnings.length}** · <120m spacing **${departureWarnings.length}**`
+      ? `⚠️ Alerts **${monthWarnings.length}** · Daily cap reviews **${dailyWarnings.length}** · <120m spacing **${departureWarnings.length}**`
       : null,
     capacitySourceChecked ? `Unclassified **${unresolvedTypes.length}** · Missing departure **${unknownDeparture.length}**` : null,
     capacitySourceChecked && futureUnclassified!==null &&
       historicUnclassified!==null && undatedClaims!==null
-      ? `Type reviews: **${futureUnclassified}** future · **${historicUnclassified}** older · **${undatedClaims}** undated.`
+      ? `Manual Event-type reviews: **${futureUnclassified}** future · **${historicUnclassified}** older · **${undatedClaims}** undated originals.`
       : '⚪ Event-type review backlog UNVERIFIED — original Convoy Center source missing.',
     '',
     '## Next scheduled convoy'
@@ -292,9 +292,9 @@ function buildMessage(overview) {
     lines.push('No scheduled convoy with verified future time in the current or next month.');
   } else {
     lines.push(
-      `**${truncate(next.publicEventName || next.name,42)}** · ${truncate(next.eventType || 'Type pending',24)}`,
+      `**${truncate(next.publicEventName || next.name,42)}** · Event Type: ${truncate(next.eventType || 'Pending',24)}`,
       `Organizer: ${truncate(next.organizer || next.hostVtc || 'Not verified',30)} · Server: ${truncate(next.server || 'Pending',28)}`,
-      `Meeting: ${convoyTimeLabel(next)} · Departure: ${convoyDepartureLabel(next)||'Pending'}`,
+      `Meeting Time: ${convoyTimeLabel(next)} · Departure Time: ${convoyDepartureLabel(next)||'Pending'}`,
       `Point: ${truncate(next.meetingPoint || 'Pending',35)} · Route: ${truncate(next.route || 'Pending',30)}`,
       `Kings Slot: ${truncate(next.kingsSlot || 'Pending',32)} (${next.confirmedKingsSlot?'confirmed':'unconfirmed'})`,
       next.slotImageMessageUrl && /^https:\/\/discord(?:app)?\.com\/channels\/\d+\/\d+\/\d+$/.test(next.slotImageMessageUrl) ? `[Slot image](${next.slotImageMessageUrl})` : 'Slot image: not verified',
@@ -304,7 +304,7 @@ function buildMessage(overview) {
     );
   }
 
-  const upcomingHeader=`## 📅 Upcoming — ${currentMonth} & ${followingMonth}`;
+  const upcomingHeader=`## 📅 Upcoming Convoys — ${currentMonth} & ${followingMonth}`;
   const upcomingStart=lines.length;
   lines.push('', upcomingHeader);
   const shown = upcoming.slice(0, 5);
@@ -321,7 +321,7 @@ function buildMessage(overview) {
     '## System Overview',
     `Confirmed Kings Slots: **${overview.overall?.confirmedKingsSlots ?? overview.overall?.countedConvoys ?? 0}** · Center: **${overview.overall?.realConvoySubmissions || 0}**`,
     `Legacy: **${overview.overall?.legacyActiveConvoys || 0}** active · **${overview.overall?.legacyDuplicatesSuppressed || 0}** duplicates hidden`,
-    `🗓️ Upcoming **${upcoming.length}** · Info pending **${view.missing}** · Date unknown **${view.undated}**
+    `🗓️ Upcoming: **${upcoming.length}** · Info pending **${view.missing}** · Date unknown **${view.undated}**
 Identity withheld **${view.withheld}** · Center not registered **${overview.overall?.centerWithoutRegistration ?? "?"}**`,
     '',
     'Checks ~15 min (GitHub may delay).'
@@ -332,8 +332,8 @@ Identity withheld **${view.withheld}** · Center not registered **${overview.ove
   const clean=a=>a.filter(v=>v!==null&&v!==undefined);
   const head=clean(lines.slice(0,upcomingStart)),tail=clean(lines.slice(systemStart));
   const rows=shown.map(compactUpcoming);
-  const footer='Details: Kings Convoy Center.';
-  let shortened=Boolean(next&&String(next.route||'').length>120);
+  const footer='More convoy details: Kings Convoy Center.';
+  let shortened=Boolean(next&&[next.route,next.meetingPoint,next.publicEventName||next.name,next.server,next.kingsSlot].some(v=>String(v||'').length>30));
   const fit=()=>[...head,'',upcomingHeader,...(rows.length?rows:['— No upcoming convoys scheduled.']),
     ...(upcoming.length>rows.length?['…and **'+(upcoming.length-rows.length)+'** more.']:[]),
     ...tail,...(shortened?[footer]:[])].join('\n');
