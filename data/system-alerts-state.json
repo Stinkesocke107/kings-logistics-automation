@@ -146,16 +146,6 @@
       },
       "firstAlertedAt": "2026-12-19T21:23:55.263Z"
     },
-    "workflow-failed:event-leadership-reports.yml": {
-      "severity": "warning",
-      "system": "Event Leadership Reports",
-      "message": "Event Leadership Reports latest completed run ended with failure.",
-      "details": {
-        "runId": 50545351603,
-        "completedAt": "2026-12-19T22:04:12Z"
-      },
-      "firstAlertedAt": "2026-12-19T22:24:07.572Z"
-    },
     "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
