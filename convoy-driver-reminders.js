@@ -119,6 +119,12 @@ function normalizeName(value = '') {
     .replace(/[^a-z0-9]+/g, '-');
 }
 
+async function verifyChannel(id) {
+  const channel=await discord(`/channels/${id}`);
+  if(channel?.id!==id||channel.guild_id!==GUILD_ID||![0,5].includes(channel.type))throw Error('ANNOUNCEMENT_HISTORY_UNVERIFIED');
+  return channel;
+}
+
 async function resolveReminderChannel() {
   if (REMINDER_CHANNEL_ID) {
     const channel = await discord(`/channels/${REMINDER_CHANNEL_ID}`);
@@ -134,14 +140,14 @@ async function resolveReminderChannel() {
 
   const exact = textChannels.filter((channel) => normalizeName(channel.name) === wanted);
   if(exact.length>1)throw Error('ANNOUNCEMENT_HISTORY_UNVERIFIED');
-  if(exact.length===1)return exact[0];
+  if(exact.length===1)return verifyChannel(exact[0].id);
 
   const fuzzy = textChannels.filter((channel) => {
     const name = normalizeName(channel.name);
     return name.includes('convoy') && name.includes('reminder');
   });
 
-  if (fuzzy.length === 1) return fuzzy[0];
+  if (fuzzy.length === 1) return verifyChannel(fuzzy[0].id);
   if (fuzzy.length > 1) {
     throw new Error(`Multiple convoy reminder channels found: ${fuzzy.map((channel) => `${channel.name} (${channel.id})`).join(', ')}`);
   }
@@ -168,7 +174,7 @@ async function resolveDriverRole() {
   if (aliasMatch) return aliasMatch;
 
   const fuzzy = (roles || []).filter((role) => /\bdriver\b/i.test(role.name || ''));
-  if (fuzzy.length === 1) return fuzzy[0];
+  if (fuzzy.length === 1) return verifyChannel(fuzzy[0].id);
   if (fuzzy.length > 1) {
     throw new Error(`Multiple Driver-like roles found: ${fuzzy.map((role) => `${role.name} (${role.id})`).join(', ')}`);
   }
