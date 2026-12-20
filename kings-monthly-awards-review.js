@@ -2,7 +2,7 @@
 // Kings Monthly Awards: human-operated, public-safe cycle checklist only.
 // This source NEVER chooses winners, stores candidate identities, changes
 // Discord roles or publishes awards. Private nominations stay with Staff.
-const catalog=require('./data/awards-catalog.json');
+const defaultCatalog=()=>require('./data/awards-catalog.json');
 const {previousClosedUtcMonth}=require('./kings-non-event-contracts');
 const EXPECTED=Object.freeze([
   'driver-of-the-month','staff-of-the-month',
@@ -19,7 +19,7 @@ const EVIDENCE=Object.freeze({
   'recruiter-of-the-month':'Verified genuine completed Driver onboarding, not unverified invites or spam.',
   'photo-of-the-month':'Original photo eligibility, consent/usage rights and recognition of the selected winning livery.'
 });
-function assertCatalog(value=catalog){
+function assertCatalog(value=defaultCatalog()){
   if(!value||value.mode!=='manual-recognition-only'||
      !Array.isArray(value.awards)||value.awards.length!==4||
      value.awards.some((a,i)=>a.id!==EXPECTED[i]||
@@ -38,7 +38,7 @@ function monthBounds(month){
   const end=new Date(Date.UTC(y,m,1));
   return {month,startUtc:start.toISOString(),endExclusiveUtc:end.toISOString()};
 }
-function monthlyAwardsReview(month,value=catalog){
+function monthlyAwardsReview(month,value=defaultCatalog()){
   assertCatalog(value);
   const period=monthBounds(month);
   const awards=value.awards.map(a=>Object.freeze({

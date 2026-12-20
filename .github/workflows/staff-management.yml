@@ -8,6 +8,7 @@ on:
     paths:
       - 'staff-management.js'
       - 'staff-discord-updates.js'
+      - 'kings-staff-statistics-source.js'
       - 'staff-trial-review.js'
       - '.github/workflows/staff-management.yml'
 
@@ -60,6 +61,7 @@ jobs:
         run: |
           node --check staff-management.js
           node --check staff-discord-updates.js
+          node --check kings-staff-statistics-source.js
           node --check staff-trial-review.js
 
       - name: Update Staff Management
