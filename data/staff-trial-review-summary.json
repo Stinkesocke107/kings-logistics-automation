@@ -1,18 +1,18 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T04:02:32.302Z",
+  "updatedAt": "2026-12-20T04:07:28.547Z",
   "mode": "live",
   "source": "discord-staff-trial-role",
-  "roleStatus": "missing",
-  "trialMembers": null,
+  "roleStatus": "verified",
+  "trialMembers": 1,
   "inProgress": 0,
   "settling": 0,
-  "due": 0,
+  "due": 1,
   "unverified": 0,
   "conflict": 0,
-  "pending": 0,
-  "sent": 0,
+  "pending": 1,
+  "sent": 1,
   "recovered": 0,
   "deferred": 0,
-  "deliveryGate": "no-role"
+  "deliveryGate": "verified"
 }
