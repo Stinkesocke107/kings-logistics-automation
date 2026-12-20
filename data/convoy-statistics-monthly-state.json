@@ -98,21 +98,6 @@
         "partner": 0,
         "external": 0
       },
-      "observedAt": "2026-12-20T05:22:03.044Z",
-      "closed": false
-    }
-  ],
-  "pending": [
-    {
-      "key": "2026-12",
-      "total": 18,
-      "kings": 0,
-      "external": 0,
-      "other": 18,
-      "categorySplit": {
-        "partner": 0,
-        "external": 0
-      },
       "observedAt": "2026-12-20T23:57:40.329Z",
       "closed": false,
       "registration": {
@@ -126,5 +111,6 @@
         "confirmedSlots": 21
       }
     }
-  ]
+  ],
+  "pending": null
 }
