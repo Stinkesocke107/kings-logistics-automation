@@ -3,7 +3,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const {resolveStaffHierarchyRoles}=require('./kings-staff-role-source');
+const {resolveStaffHierarchyRoles,classifyStaffRole,cleanRoleDisplay,staffRoleDetails,departmentsOf,positionsOf}=require('./kings-staff-role-source');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const POSITION_SCHEMA='discord-staff-positions-v2';
 
@@ -380,52 +380,6 @@ function resolveHierarchyRoles(roles, members) {
   }]));
 }
 
-// Only explicit department names and narrowly defined professional titles are
-// interpreted. Generic access, awards, loyalty, streamer and driver roles
-// never become Staff positions. Unknown role labels are not guessed.
-const DEPARTMENTS=[
-  ['Human Resources',['human resources','hr','support community','community support','support']],
-  ['Events',['events','event','event coordination']],
-  ['Media',['media','creative design','creative']],
-  ['Add-On',['add on','addon','add ons','addons']],
-  ['Development',['development','dev']],
-  ['Driver Operations',['driver operations','driver ops']]
-];
-const SPECIALTIES={
-  'Human Resources':['recruiter','support agent','moderator'],
-  'Events':['event coordinator','event planner','convoy coordinator','event team'],
-  'Media':['designer','graphic designer','photographer','media team','media editor'],
-  'Add-On':['add on developer','addon developer','add on team'],
-  'Development':['developer','software developer','development team'],
-  'Driver Operations':['driver operations specialist','driver operations team']
-};
-const RANK_TITLES=['manager','director','team lead','leadership','head','head of','lead'];
-function cleanRoleDisplay(value=''){
-  return String(value).replace(/^\s*[|｜│┃]\s*/,'').replace(/\s*[|｜│┃]\s*$/,'').trim();
-}
-function classifyStaffRole(role){
-  const label=cleanRoleDisplay(role?.name);
-  const name=normalize(label);
-  if(!name||/[━─═]{2,}/.test(label)||/\b(access|award|loyalty|notification|streamer|trial|supporter)\b|of the month|with kings$/.test(name))return null;
-  for(const [department,aliases] of DEPARTMENTS){
-    if(aliases.includes(name))return {id:String(role.id),label,department,kind:'department'};
-    const specialized=SPECIALTIES[department]||[];
-    if(specialized.includes(name)||aliases.some(alias=>
-      RANK_TITLES.some(title=>name===alias+' '+title||name===title+' '+alias)||
-      specialized.some(title=>name===alias+' '+title||name===title+' '+alias)
-    ))return {id:String(role.id),label,department,kind:'position'};
-  }
-  return null;
-}
-function staffRoleDetails(allRoles){
-  return allRoles.map(classifyStaffRole).filter(Boolean).sort((a,b)=>a.id.localeCompare(b.id));
-}
-function departmentsOf(details){
-  return [...new Set((details||[]).map(role=>role.department))].sort();
-}
-function positionsOf(details){
-  return (details||[]).filter(role=>role.kind==='position').map(role=>role.label);
-}
 function displayStaffPosition(member){
   const positions=positionsOf(member.staffRoleDetails);
   return positions.length?positions.join(' / ')+' ('+member.hierarchyLabel+')':member.hierarchyLabel;

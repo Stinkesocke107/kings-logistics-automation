@@ -4,7 +4,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {currentStaffRoleSnapshot,HIERARCHY}=require('../kings-staff-role-source');
+const {currentStaffRoleSnapshot,currentStaffOrganizationSnapshot,HIERARCHY}=require('../kings-staff-role-source');
 const {sourceFor,SOURCES}=require('../kings-data-sources');
 
 const A='123456789012345678',B='123456789012345679',C='123456789012345680';
@@ -105,4 +105,41 @@ test('actual live Staff Discord publisher imports the shared source but cannot c
   assert.match(workflow,/node --check kings-staff-role-source\.js/);
   assert.doesNotMatch(source, /fetch\s*\(|writeFileSync\s*\(|appendFileSync\s*\(|console\.(?:log|warn|error)\s*\(/);
   assert.doesNotMatch(source, /(?:POST|PATCH|DELETE)\s*.*(?:guilds|roles|members)/);
+});
+
+test('organization snapshot counts six departments and positions without inferring appointment or doubling people',()=>{
+ const extra=[
+  {id:'223456789012345690',name:'HR Recruiter',position:1},
+  {id:'223456789012345691',name:'Support Agent',position:1},
+  {id:'223456789012345692',name:'Media Designer',position:1},
+  {id:'223456789012345693',name:'Development Access',position:1},
+  {id:'223456789012345694',name:'Trial Staff',position:1},
+  {id:'223456789012345695',name:'External Staff',position:1},
+  {id:'223456789012345696',name:'Advisor',position:1},
+  {id:'223456789012345697',name:'Kings Trial',position:1}
+ ];
+ const roster=[
+  {user:{id:A},roles:[roleIds[0],roleIds[4],extra[0].id,extra[1].id,extra[2].id,extra[6].id]},
+  {user:{id:B},roles:[roleIds[4],extra[3].id,extra[5].id]},
+  {user:{id:C},roles:[extra[4].id,extra[7].id]},
+  {user:{id:BOT,bot:true},roles:[roleIds[4],extra[2].id,extra[4].id]}
+ ];
+ const o=currentStaffOrganizationSnapshot(roster,[...roleList(),...extra]);
+ assert.equal(o.hierarchyStaff,2);
+ assert.equal(o.staffWithConcretePosition,1);
+ assert.equal(o.staffWithKnownDepartment,1);
+ assert.equal(o.staffWithoutKnownDepartment,1);
+ assert.deepEqual(o.departmentCounts.map(r=>[r.label,r.count]),[['Human Resources',1],['Events',0],['Media',1],['Add-On',0],['Development',0],['Driver Operations',0]]);
+ assert.deepEqual(o.supplemental.map(r=>[r.label,r.status,r.count,r.hierarchyOverlap]),[['Trial Staff','verified',1,0],['External Staff','verified',1,1],['Advisor','verified',1,1]]);
+ for(const privateValue of [A,B,C,BOT,...extra.map(r=>r.id),'HR Recruiter','Support Agent','Media Designer'])
+   assert.equal(JSON.stringify(o).includes(privateValue),false);
+});
+test('missing or ambiguous supplementary roles are unknown, not zero; unknown assigned metadata fails closed',()=>{
+ const missing=currentStaffOrganizationSnapshot(guildMembers,roleList());
+ assert.ok(missing.supplemental.every(row=>row.status==='missing'&&row.count===null));
+ const duplicate=[{name:'Trial Staff',id:'223456789012345690'},{name:'| Trial Staff',id:'223456789012345691'}];
+ const ambiguous=currentStaffOrganizationSnapshot(guildMembers,[...roleList(),...duplicate]);
+ assert.equal(ambiguous.supplemental[0].status,'ambiguous');
+ assert.equal(ambiguous.supplemental[0].count,null);
+ assert.throws(()=>currentStaffOrganizationSnapshot([...guildMembers,{user:{id:'123456789012345699'},roles:['223456789012345699']}],roleList()),/unknown role/);
 });

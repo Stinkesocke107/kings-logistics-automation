@@ -22,8 +22,9 @@ const WRONG={...OWN,author:{id:STRANGER}};
 const CHANNEL_DESCRIPTOR={id:CHANNEL,guild_id:GUILD,type:0,name:'staff-leadership'};
 const ROOT=path.resolve(__dirname,'..');
 
-function setup({state=stored,existing=OWN,status=200,recent=[OWN],invalidJson=false,mutate}={}){
+function setup({state=stored,existing=OWN,status=200,recent=[OWN],invalidJson=false,mutate,readbackOverride}={}){
   const files=state===null?{}:{'data/staff-leadership-live-overview.json':state};
+  let patched=null;
   const transport=async(url,options={})=>{
     const parsed=new URL(url);
     const p=parsed.pathname.replace(/^\/api\/v10/,'')+parsed.search;
@@ -33,6 +34,7 @@ function setup({state=stored,existing=OWN,status=200,recent=[OWN],invalidJson=fa
     if(p==='/users/@me')return new Response(JSON.stringify({id:BOT}));
     if(p==='/channels/'+CHANNEL+'/messages/'+MESSAGE&&options.method!=='PATCH'){
       if(invalidJson)return new Response('Private Staff: Sensitive Test Name', {status:200});
+      if(patched)return new Response(JSON.stringify(readbackOverride??{...OWN,embeds:patched.embeds}));
       return new Response(JSON.stringify(status===200?existing:{
         message:'Sensitive Test Name, private username',
         content:'PRIVATE TMP/Discord user '+STAFF
@@ -40,6 +42,7 @@ function setup({state=stored,existing=OWN,status=200,recent=[OWN],invalidJson=fa
     }
     if(p==='/channels/'+CHANNEL+'/messages?limit=100')return new Response(JSON.stringify(recent));
     if(options.method==='PATCH'&&p==='/channels/'+CHANNEL+'/messages/'+MESSAGE){
+      patched=JSON.parse(options.body);
       return new Response(JSON.stringify(mutate??{id:MESSAGE}));
     }
     throw Error('Unexpected Staff Discord URL/method in test');
@@ -142,4 +145,11 @@ test('Staff live overview has no message-create or personnel-write path',()=>{
   assert.doesNotMatch(src,/result\.slice\(0,400\)/);
   const management=fs.readFileSync(path.join(ROOT,'staff-management.js'),'utf8');
   assert.doesNotMatch(management,/text\.slice\(0,\s*500\)/);
+});
+
+test('unverified updated overview content never advances persisted message state',async()=>{
+ const s=setup({readbackOverride:OWN});
+ await assert.rejects(s.run('main()'),/exact message readback not verified/);
+ assert.equal(s.files.get('data/staff-leadership-live-overview.json'),stored);
+ assert.equal(s.calls.filter(c=>c.options.method==='PATCH').length,1);
 });
