@@ -2,6 +2,7 @@
 // A single immutable human-input generation in the existing in-runner report.
 // No separate event store, no Discord writes, no raw message text in logs.
 const crypto=require('node:crypto');
+const {departureFromRecord,verifiedUtcInstant}=require('./convoy-time-utils');
 const ID=/^\d{17,22}$/;
 const eventId=value=>typeof value==='string'&&/^\d{1,12}$/.test(value)&&BigInt(value)>0n?String(BigInt(value)):null;
 const order=(a,b)=>BigInt(a.id)<BigInt(b.id)?-1:BigInt(a.id)>BigInt(b.id)?1:0;
@@ -87,4 +88,79 @@ function assertTruckersMpIdentity(event,expected){
   if(!eventId(String(expected||''))||eventId(String(event?.id||''))!==String(expected))
     throw Error('CONVOY_TRUCKERSMP_IDENTITY_MISMATCH');
 }
-module.exports={resolveIdentity,fingerprint,assertSameSource,assertTruckersMpIdentity,explicitIds};
+// Do not let a blank form field consume the next labelled line or resurrect
+// an older value after a later explicit field correction.
+function readLabeledField(text,labels){
+  const wanted=new Set(labels.map(x=>x.toLowerCase()));
+  for(const raw of String(text||'').replace(/\r/g,'').split('\n')){
+    const line=raw.replace(/[*_`~]/g,'').trim();
+    if(line.startsWith('>'))continue;
+    const match=/^(?:[-#]+[ \t]*)?([^:\n]+?)[ \t]*(?::|[ \t]+-[ \t]+)[ \t]*(.*)$/.exec(line);
+    if(!match||!wanted.has(match[1].trim().toLowerCase()))continue;
+    const rawValue=match[2].trim();
+    return {value:rawValue&&!/^(?:n\/?a|none|tbd|todo|unknown|-|hh:mm(?:\s+utc)?)$/i.test(rawValue)?rawValue:null,rawValue};
+  }
+  return null;
+}
+function slotReview(text,image,slotField){
+  const raw=String(text||slotField?.rawValue||'').trim();
+  const negative=/^(?:no|none|n\/?a|tbd|unknown|pending|waiting|unconfirmed|requested|request)(?:\s|$)|\b(?:not\s+confirmed|not\s+booked|slot\s+(?:cancelled|canceled|pending|requested|unconfirmed))\b/i.test(raw);
+  if(!image||!slotField)return {imageUsable:!!image,conflict:false};
+  const imageId=String(image.messageId||''),fieldId=String(slotField.messageId||'');
+  const comparable=ID.test(imageId)&&ID.test(fieldId);
+  // A later pending/cleared slot entry cannot be overridden by an older
+  // image. Keep the evidence for Staff review without certifying a slot.
+  const explicitClear=slotField.value===null;
+  const olderImage=comparable?BigInt(imageId)<BigInt(fieldId):true;
+  const sameImage=comparable&&imageId===fieldId;
+  const conflict=(negative&&(olderImage||sameImage))||(explicitClear&&olderImage);
+  return {imageUsable:!conflict,conflict};
+}
+const FIELD_NAMES=Object.freeze({
+  eventName:'Event name',organizer:'Organizer',category:'Event category',date:'Event date',
+  meetingTime:'Meeting time',departureTime:'Departure time (UTC)',server:'Server',
+  meetingPoint:'Meeting point',route:'Route',kingsSlot:'Kings slot',slotImage:'Slot image',
+  eventLink:'TruckersMP event link',status:'Status'
+});
+const FIELD_STATES=new Set(['observed','missing','unavailable','review','optional']);
+const hasText=x=>typeof x==='string'&&x.trim().length>0;
+function inspectConvoyFields(item){
+  const p=item.validation?.parsed||{},ck=item.validation?.checks||{};
+  const synced=item.truckersmpSync?.ok===true&&item.truckersmpSync?.authoritative===true&&
+    String(item.truckersmp?.id||'')===String(item.eventId||'')&&item.centerSource?.identityStatus==='verified';
+  const publicField=value=>synced?(hasText(value)?'observed':'missing'):'unavailable';
+  const observed=bool=>bool?'observed':'missing';
+  const image=!!(p.kingsSlotImage||item.kingsSlotImage);
+  return {version:1,advisoryOnly:true,fields:{
+    eventName:publicField(item.truckersmp?.name),
+    organizer:publicField(item.truckersmp?.hostVtc||item.truckersmp?.organizer),
+    category:observed(['Kings Convoy','Partner Convoy','External Convoy'].includes(p.eventType)),
+    date:observed(typeof p.eventDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(p.eventDate)&&verifiedUtcInstant(p.eventDate+'T00:00:00Z')!==null),
+    meetingTime:item.eventTimeValid===true?'observed':hasText(p.meetupTime)?'review':'missing',
+    departureTime:synced?observed(departureFromRecord(item)!==null):'unavailable',
+    server:publicField(item.truckersmp?.server),
+    meetingPoint:observed(hasText(p.meetup)),
+    route:observed(hasText(p.route)||(hasText(p.start)&&hasText(p.destination))),
+    kingsSlot:item.slotEvidenceConflict?'review':observed(ck.kingsSlotConfirmed===true),
+    slotImage:image?'observed':'missing',
+    eventLink:item.centerSource?.identityStatus==='conflict'||item.duplicateEventId?'review':
+      item.centerSource?.identityStatus==='verified'?(synced?'observed':'unavailable'):'missing',
+    status:['Submitted','Ready for Approval','Needs Information','Scheduled','Completed','Cancelled'].includes(item.status)?'observed':'review'
+  }};
+}
+function summarizeConvoyFields(items){
+  const fields=Object.fromEntries(Object.keys(FIELD_NAMES).map(k=>[k,{observed:0,missing:0,unavailable:0,review:0,optional:0}]));
+  let reviewed=0,notReviewed=0;
+  for(const item of items||[]){
+    if(item.ignored||item.testThread)continue;
+    const result=item.fieldReview;
+    if(item.error||result?.version!==1||result.advisoryOnly!==true||
+       Object.keys(fields).some(k=>!FIELD_STATES.has(result.fields?.[k]))){notReviewed++;continue;}
+    reviewed++;
+    for(const k of Object.keys(fields))fields[k][result.fields[k]]++;
+  }
+  return {version:1,advisoryOnly:true,reviewed,notReviewed,fields};
+}
+module.exports={resolveIdentity,fingerprint,assertSameSource,assertTruckersMpIdentity,explicitIds,
+  readLabeledField,slotReview,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES};
+
