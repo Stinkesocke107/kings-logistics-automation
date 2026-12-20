@@ -1,7 +1,9 @@
 'use strict';
 // Kings Live Systems: show honest availability when an attempted live refresh
 // fails. Read-only on stored measurements and history; Discord message edits only.
-require('./kings-branding').installDiscordBranding();
+const {installDiscordBranding,brandDiscordPayload}=require('./kings-branding');
+installDiscordBranding();
+const {readCoverage}=require('./live-map-coverage');
 const {loadConvoyField}=require('./central-overview-convoy');
 const fs=require('fs');
 const path=require('node:path');
@@ -128,7 +130,7 @@ function officialDisplayMode(){
   // whenever a map canary/full-scan fails. No stale player-map links or counts.
   return ['official','auto'].includes(process.env.KINGS_TRACKER_SOURCE_MODE);
 }
-function outageEmbed(config,state,official=null){
+function outageEmbed(config,state,official=null,observed=null){
   const mapFree=officialDisplayMode();
   const fields=[
     mapFree&&official?
@@ -170,11 +172,13 @@ function outageEmbed(config,state,official=null){
     if(changelog)fields.push(changelog);
   }
   return {
-    title:mapFree?
+    title:observed?'👑 Kings Live Tracker — Observed Drivers':mapFree?
       (official?'👑 Kings '+config.label+' — Official Data':
         '👑 Kings '+config.label+' — Official Feed Unavailable'):
       config.title,
-    description:mapFree&&official?
+    description:observed?
+      'Fresh TruckersMP map observations from <t:'+Math.floor(Date.parse(observed.observedAt)/1000)+':R>. Only roster-matched players actually returned by the map are listed below. **The complete Kings online count is unavailable; unlisted members are not considered offline.**\n\n'+
+      'Click Live Map (or a linked name/ID in compact view) to follow a driver in game. Statistics remain unchanged until full coverage is verified.':mapFree&&official?
       '✅ **Map-independent Tracker active.**\n\n'+
       'Kings VTC membership and global TruckersMP server populations are verified directly from the official source. '+
       'No live-map connection is required.\n\n'+
@@ -185,7 +189,7 @@ function outageEmbed(config,state,official=null){
       'Previously confirmed statistics and historical records remain preserved.',
     color:KINGS_BLUE,
     fields,
-    footer:{text:mapFree?
+    footer:{text:observed?'Kings Systems | Map observations only — not a complete online census.':mapFree?
       'Kings Systems | Official TruckersMP source; Kings player presence unavailable without verified player data.':
       'Kings Systems | Live source unavailable; refresh will resume automatically after a successful verified run.'}
   };
@@ -198,7 +202,7 @@ function webhookBase(value){
   if(!/^\/api(?:\/v\d+)?\/webhooks\/\d{17,20}\/[A-Za-z0-9._-]+\/?$/.test(url.pathname))return null;
   return url.origin+url.pathname.replace(/\/$/,'');
 }
-async function updateExisting(config,official=null){
+async function updateExisting(config,official=null,observed=null){
   const state=readSafeState(config.file);
   const id=String(state?.[config.idKey]||'');
   const url=webhookBase(process.env[config.env]);
@@ -214,31 +218,47 @@ async function updateExisting(config,official=null){
   }
   if(!get.ok)throw new Error(config.label+': failed to inspect existing Discord message (HTTP '+get.status+').');
   const existing=await get.json();
-  const desired=outageEmbed(config,state,official);
+  const trackerObservation=config.label==='Live Tracker'?observed:null;
+  const desired=outageEmbed(config,state,official,trackerObservation);
+  const layout=trackerObservation?require('./tracker').appendDriverMapEmbeds([desired],trackerObservation.players,{observed:true}):{embeds:[desired],displayed:0,content:''};
+  const branded=brandDiscordPayload({content:layout.content,embeds:layout.embeds,allowed_mentions:{parse:[]}});
+  const intended=branded.embeds;
+  const shape=embeds=>JSON.stringify((embeds||[]).map(e=>[e.title||'',e.description||'',(e.fields||[]).map(x=>[x.name,x.value]),e.footer?.text||'']));
   const current=existing?.embeds?.[0];
   // An already-visible outage title alone is not enough: membership may
   // have been freshly verified, or a previously verified count may be stale.
   // Only edit when the actually displayed fields need an honest update.
-  const alreadyShown=current?.title===desired.title &&
-    current?.description===desired.description &&
-    JSON.stringify((current.fields||[]).map(x=>[x.name,x.value]))===
-    JSON.stringify(desired.fields.map(x=>[x.name,x.value]));
+  const alreadyShown=(existing?.content||'')===(branded.content||'') && existing?.embeds?.length===layout.embeds.length &&
+    (trackerObservation?shape(existing.embeds)===shape(intended):
+      current?.title===desired.title &&
+      current?.description===desired.description &&
+      JSON.stringify((current.fields||[]).map(x=>[x.name,x.value]))===
+      JSON.stringify(desired.fields.map(x=>[x.name,x.value])));
   if(alreadyShown){
     console.log(config.label+': outage notice already shown with current verified fields; avoiding duplicate edits.');
-    return {label:config.label,changed:false,reason:'already-shown'};
+    return {label:config.label,changed:false,reason:'already-shown',observedLinks:layout.displayed};
   }
   const response=await fetch(endpoint,{
     method:'PATCH',
     headers:{'content-type':'application/json'},
     signal:AbortSignal.timeout(12000),
     body:JSON.stringify({
-      content:'',embeds:[desired],
+      content:layout.content,embeds:layout.embeds,
       allowed_mentions:{parse:[]}
     })
   });
   if(!response.ok)throw new Error(config.label+': failed to update existing Discord message (HTTP '+response.status+').');
+  // When adding or clearing observed driver links, independently read back the
+  // stored message. The full intended embed array must match, not only its title.
+  if(trackerObservation||(config.label==='Live Tracker'&&(existing?.embeds?.length>1||existing?.content))){
+    const verify=await fetch(endpoint,{method:'GET',signal:AbortSignal.timeout(12000)});
+    const stored=verify.ok?await verify.json():null;
+    if(!stored||shape(stored.embeds)!==shape(intended)||(stored.content||'')!==(branded.content||''))
+      throw Error('Live Tracker observed-link display readback failed.');
+    console.log('LIVE_TRACKER_OBSERVED_LINKS_READBACK_VERIFIED: displayed='+layout.displayed);
+  }
   console.log(config.label+': outage notice updated existing Discord message.');
-  return {label:config.label,changed:true};
+  return {label:config.label,changed:true,observedLinks:layout.displayed};
 }
 async function main(){
   let problems=0;
@@ -260,10 +280,25 @@ async function main(){
       }
     }
   }
+  // Only a real recent population mismatch activates this bounded additional
+  // observation; do not hammer a failed/offline map transport or bypass manual
+  // official-only mode. No per-player data is stored, logged or used for stats.
+  let observed=null,observedLinks=0;
+  const coverage=readCoverage();
+  if(process.env.KINGS_TRACKER_SOURCE_MODE==='auto'&&official&&
+     coverage?.reason==='population-mismatch'&&Date.now()-Date.parse(coverage.checkedAt)<=5*60000){
+    try{
+      const candidate=await require('./tracker').getObservedKingsOnline();
+      if(candidate.memberCount===official.vtcMemberCount&&candidate.players.length>0){
+        observed=candidate;
+        console.log('Fresh roster-matched map observation available; complete online counts remain unavailable.');
+      }
+    }catch{console.warn('Observed player links unavailable; retaining safe official display.');}
+  }
   const displayResults=[];
   for(const config of SETTINGS){
     try{
-      const result=await updateExisting(config,official);
+      const result=await updateExisting(config,official,observed);
       if(result.reason==='no-target' || result.reason==='not-found'){
         // All three existing Live Systems messages are required. A missing
         // one may still show misleading stale Kings online measurements.
@@ -273,6 +308,7 @@ async function main(){
       } else {
         // A verified already-shown notice is a successful no-op.
         displayResults.push({label:config.label,ok:true});
+        if(config.label==='Live Tracker')observedLinks=result.observedLinks||0;
       }
     }
     catch(error){
@@ -301,7 +337,8 @@ async function main(){
   // Persist aggregate delivery evidence even on partial failure. This
   // prevents monitoring from calling an old successful run the current state.
   recordFallbackDelivery({official,displayResults,problems,
-    hasRecentRoster:freshMemberCount()!==null});
+    hasRecentRoster:freshMemberCount()!==null,
+    observedMapDisplay:observed&&observedLinks>0?{observedAt:observed.observedAt,displayedLinks:observedLinks}:null});
   if(problems)process.exitCode=1;
 }
 main().catch(error=>{console.error('Kings outage status could not finish.');process.exitCode=1;});

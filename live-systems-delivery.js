@@ -25,7 +25,7 @@ function save(proof){
   fs.mkdirSync(path.dirname(FILE),{recursive:true});
   fs.writeFileSync(FILE,JSON.stringify({version:1,...proof},null,2)+'\n','utf8');
 }
-function recordFallbackDelivery({official=null,displayResults=[],problems=0,hasRecentRoster=false}={}){
+function recordFallbackDelivery({official=null,displayResults=[],problems=0,hasRecentRoster=false,observedMapDisplay=null}={}){
   const verified=DISPLAYS.filter(label=>displayResults.some(item=>item?.label===label && item.ok===true));
   const complete=problems===0&&verified.length===DISPLAYS.length;
   const hasGlobalTotals=official&&Number.isSafeInteger(official.totalAllPlayers)&&
@@ -43,6 +43,12 @@ function recordFallbackDelivery({official=null,displayResults=[],problems=0,hasR
     livePlayerCountsAvailable:false,
     mapCoverage:readCoverage()
   };
+  if(observedMapDisplay&&verified.includes('Live Tracker')&&
+     validTimestamp(observedMapDisplay.observedAt)&&
+     Number.isSafeInteger(observedMapDisplay.displayedLinks)&&observedMapDisplay.displayedLinks>0&&observedMapDisplay.displayedLinks<=20000){
+    proof.observedMapDisplay={status:'observed-only',observedAt:observedMapDisplay.observedAt,
+      displayedLinks:observedMapDisplay.displayedLinks,complete:false};
+  }
   save(proof);
   return proof;
 }
