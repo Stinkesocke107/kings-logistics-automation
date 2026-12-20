@@ -112,7 +112,7 @@ test('existing workflow gates Center-dependent writes on successful source synch
 test('blank fields never consume the next labelled line or restore an older cleared value',async()=>{
  const {readLabeledField}=require('../convoy-center-source');
  assert.deepEqual(readLabeledField('Kings Slot:\nEvent Type: Partner Convoy',['Kings Slot']),{value:null,rawValue:''});
- assert.equal(readLabeledField('> Kings Slot: Confirmed Slot #9',['Kings Slot']),null);
+ assert.equal(readLabeledField('> **Kings Slot:** Confirmed Slot #9',['Kings Slot']).value,'Confirmed Slot #9');
  const h=fixture();h.messages.push(message(3,'Responsible Staff: unknown'));
  await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
  const r=await h.stage('convoy-finalize.js');
@@ -186,4 +186,20 @@ test('no field review certification for skipped or erroneous source rows; no ide
  assert.equal(a.reviewed,1);assert.equal(a.notReviewed,2);
  assert.equal(a.fields.eventName.unavailable,1);
  assert.doesNotMatch(JSON.stringify(a),/private-name|private-id|1234|private-error/);
+});
+
+test('existing quote-formatted and multiline category fields remain compatible without guessing a category',async()=>{
+ const {readLabeledField,normalizeEventType}=require('../convoy-center-source');
+ for(const text of ['> **Event Type:** Partner Convoy','> **Event Type:**\n> **Partner Convoy**','Event Type-Partner Convoy','**Convoy Type:** partner convoy']){
+   assert.equal(normalizeEventType(readLabeledField(text,['Event Type','Convoy Type']).value),'Partner Convoy',text);
+ }
+ assert.equal(readLabeledField('Event Type:\nMeeting Time: 18:00 UTC',['Event Type']).value,null);
+ for(const line of ['> **Event Type:** Partner Convoy','> **Event Type:**\n> **Partner Convoy**']){
+   const h=fixture();h.messages[0].content=h.messages[0].content.replace('Event Type: Partner Convoy',line);
+   await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+   const r=await h.stage('convoy-finalize.js');
+   assert.equal(r.report.threads[0].validation.parsed.eventType,'Partner Convoy');
+   assert.equal(r.report.threads[0].fieldReview.fields.category,'observed');
+   assert.equal(r.report.fieldReviewSummary.categoryCompatibility.previousCategoriesLost,0);
+ }
 });
