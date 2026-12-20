@@ -130,6 +130,12 @@ function channelAccess(ctx,d){
   return {...base,status:review?'review':'matches-observed-policy',departmentRoleCount,everyoneDenied,
     explicitOtherGrants,unexpectedHumanViewers,unexpectedBotViewers,eligibleWithoutAccess,adminBypassHuman,botCanView};
 }
+// Scoped reuse of the same role/overwrite policy for the Convoy warning destination.
+function reviewEventLeadershipAccess(input){
+  const department=DEPARTMENTS.find(d=>d.label==='Events');
+  try{return channelAccess(sourceContext(input),department);}
+  catch{return {department:department.label,status:'unavailable'};}
+}
 function reviewStaffAccess(input){
   try{
     const ctx=sourceContext(input);
@@ -158,4 +164,4 @@ function renderStaffAccessReview(review){
   // Never publish a truncated label that could hide a review condition.
   return out.length<=1024?out:'Access review indicators exceed display limit — authorized CEO/HR review required. No access changes.';
 }
-module.exports={DEPARTMENTS,reviewStaffAccess,renderStaffAccessReview,unavailable};
+module.exports={DEPARTMENTS,reviewEventLeadershipAccess,reviewStaffAccess,renderStaffAccessReview,unavailable};
