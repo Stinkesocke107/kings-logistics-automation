@@ -357,7 +357,7 @@ jobs:
           EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
         run: node convoy-statistics-existing-panel.js
       - name: Update existing Convoy Statistics message and verify stored embeds
-        if: steps.gate.outputs.run == 'true' && (github.event_name == 'push' || inputs.report == 'convoy-statistics-publish-confirmed')
+        if: steps.gate.outputs.run == 'true' && github.event_name == 'workflow_dispatch' && inputs.report == 'convoy-statistics-publish-confirmed'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: node convoy-statistics-existing-panel.js publish-confirmed
