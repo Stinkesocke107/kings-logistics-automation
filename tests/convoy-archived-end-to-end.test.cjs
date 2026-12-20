@@ -40,19 +40,19 @@ function harness({locked=false,noImage=false,approved=true,cancelled=false}={}){
  const transport=async(url,opts={})=>{
   const pathname=new URL(url).pathname,method=opts.method||'GET';
   operations.push(method+' '+pathname);
-  if(pathname.endsWith('/users/@me'))return j({id:'bot-123',username:'Kings Bot'});
+  if(pathname.endsWith('/users/@me'))return j({id:'bot-123',bot:true,username:'Kings Bot'});
   if(pathname.endsWith('/channels/'+forum))return j({id:forum,guild_id:guild,available_tags:tags,type:15});
   if(pathname.endsWith('/guilds/'+guild+'/threads/active'))return j({threads:[]});
   if(pathname.includes('/threads/archived/public'))return j({threads:[thread],has_more:false});
   if(pathname.endsWith('/guilds/'+guild+'/roles'))return j([{id:driverRole,name:'Convoy Driver'}]);
-  if(pathname.endsWith('/channels/'+channelId))return j({id:channelId,name:'convoy-reminders',guild_id:guild});
+  if(pathname.endsWith('/channels/'+channelId))return j({id:channelId,name:'convoy-reminders',guild_id:guild,type:0});
   if(pathname.endsWith('/guilds/'+guild+'/members/staff'))return j({roles:[]});
   if(pathname.endsWith('/events/'+eventId))return j({response:tmpEvent});
   if(pathname.endsWith('/channels/'+threadId))return j(thread);
   const match=pathname.match(/\/channels\/(1550619824005062101|500)\/messages(?:\/(\d+))?$/);
   if(match){
    const list=match[1]===threadId?messages:reminders;
-   if(method==='GET')return j(match[2] ? (list.find(m=>m.id===match[2])||{}) : [...list].reverse());
+   if(method==='GET')return j(match[2] ? {...(list.find(m=>m.id===match[2])||{}),channel_id:match[1]} : [...list].reverse().map(m=>({...m,channel_id:match[1]})));
    const body=opts.body?JSON.parse(opts.body):{};
    if(method==='POST'){const m={id:String(nextId++),author:{id:'bot-123',bot:true},timestamp:new Date().toISOString(),...body};list.push(m);return j(m);}
    if(method==='PATCH'){const m=list.find(x=>x.id===match[2]);if(!m)throw Error('unknown PATCH');Object.assign(m,body);return j(m);}
@@ -135,3 +135,4 @@ test('An unauthorized apparent approval cannot authorize archived event reminder
  await h.stage('convoy-driver-reminders.js');
  assert.equal(h.reminders.length,0);
 });
+

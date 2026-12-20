@@ -5,6 +5,7 @@
 // change status, assign roles, or log people/slot images/thread details.
 const fs=require('node:fs');
 const {archivedReminderReady}=require('./convoy-archived-reminder-policy');
+const {verifiedUtcInstant}=require('./convoy-time-utils');
 const path=require('node:path');
 const REPORT=path.join(__dirname,'output','convoy-check-results.json');
 const FUTURE_WINDOW_SECONDS=24*60*60;
@@ -15,7 +16,7 @@ function validOfficialMeeting(item){
  const tmp=item?.truckersmp;
  if(sync?.ok!==true||sync?.authoritative!==true||!tmp?.authoritative||
     tmp?.publicCancelled===true)return null;
- const at=Date.parse(tmp.meetupAtUtc||'');
+ const at=verifiedUtcInstant(tmp.meetupAtUtc);
  if(!Number.isFinite(at)||at<=0)return null;
  return Math.floor(at/1000);
 }
@@ -94,3 +95,4 @@ if(require.main===module)try{main();}catch{
  process.exitCode=1;
 }
 module.exports={validOfficialMeeting,approvedUpcoming,summary};
+

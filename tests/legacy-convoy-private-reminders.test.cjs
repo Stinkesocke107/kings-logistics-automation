@@ -34,23 +34,24 @@ function setup({key=secret,alterPrivate=false,includePrivate=true}={}){
  let callCount=0;
  const transport=async(url,opts={})=>{
   const parsed=new URL(url),method=opts.method||'GET',pathname=parsed.pathname;
-  if(pathname.endsWith('/users/@me'))return new Response(JSON.stringify({id:'bot',username:'Kings Bot'}));
+  if(pathname.endsWith('/users/@me'))return new Response(JSON.stringify({id:'bot',bot:true,username:'Kings Bot'}));
   if(pathname.endsWith('/guilds/1114967437788577792/roles'))
    return new Response(JSON.stringify([{id:'400',name:'Convoy Driver'}]));
   if(pathname.endsWith('/channels/500'))
-   return new Response(JSON.stringify({id:'500',guild_id:'1114967437788577792',name:'convoy-reminders'}));
+   return new Response(JSON.stringify({id:'500',guild_id:'1114967437788577792',type:0,name:'convoy-reminders'}));
   if(pathname.endsWith('/channels/101/messages/102'))
-   return new Response(JSON.stringify({id:'102',attachments:[{id:'501',filename:'slot.png',content_type:'image/png',
+   return new Response(JSON.stringify({id:'102',channel_id:'101',attachments:[{id:'501',filename:'slot.png',content_type:'image/png',
     url:'https://cdn.discordapp.com/attachments/101/501/slot.png'}]}));
   if(pathname.endsWith('/channels/500/messages')){
    if(method==='GET')return new Response(JSON.stringify([...posted].reverse()));
    if(method==='POST'){
     callCount++;
     const content=JSON.parse(opts.body);
-    const item={...content,id:'88888'+callCount,author:{id:'bot',bot:true}};
+    const item={...content,id:'88888'+callCount,channel_id:'500',author:{id:'bot',bot:true}};
     posted.push(item);return new Response(JSON.stringify(item));
    }
   }
+  if(pathname.includes('/channels/500/messages/')&&method==='GET')return new Response(JSON.stringify(posted.find(x=>x.id===pathname.split('/').at(-1))));
   if(pathname.includes('/channels/500/messages/')&&method==='PATCH'){
    const id=pathname.split('/').at(-1),body=JSON.parse(opts.body);
    const old=posted.find(x=>x.id===id);
@@ -87,4 +88,16 @@ test('missing key or ciphertext disallows legacy reminder instead of falling bac
   await h.run();
   assert.equal(h.posted.length,0,JSON.stringify(options));
  }
+});
+
+
+test('named reminder channel is verified by direct GET even without guild_id in channel list',async()=>{
+ const guild='1114967437788577792';
+ const s=sandbox('convoy-driver-reminders.js',{env:{DISCORD_CONVOY_REMINDER_CHANNEL_ID:'',DISCORD_CONVOY_REMINDER_CHANNEL_NAME:'convoy-reminders'},files:{'output/convoy-check-results.json':'{}'},fetch:(route)=>{
+  const p=new URL(route).pathname;
+  if(p.endsWith('/guilds/'+guild+'/channels'))return new Response(JSON.stringify([{id:'500',name:'convoy-reminders',type:0}]));
+  if(p.endsWith('/channels/500'))return new Response(JSON.stringify({id:'500',name:'convoy-reminders',guild_id:guild,type:0}));
+  throw Error('Unexpected request');
+ }});
+ assert.equal((await s.run('resolveReminderChannel()')).guild_id,guild);
 });

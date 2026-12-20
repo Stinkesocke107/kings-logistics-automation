@@ -1,6 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const { resilientFetchJson } = require('./api-resilience');
+const { verifiedUtcInstant }=require('./convoy-time-utils');
+const { assertTruckersMpIdentity,readLabeledField }=require('./convoy-center-source');
+const {scanHistory,uniqueMatches,readStored,sourceEventId,publicCancelled}=require('./convoy-announcement-delivery');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -55,15 +58,7 @@ function eventIdFromText(text = '') {
 }
 
 function latestEventId(messages, threadName = '') {
-  const sorted = [...(messages || [])]
-    .filter((message) => !message.author?.bot)
-    .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
-
-  for (const message of sorted) {
-    const id = eventIdFromText(message.content || '');
-    if (id) return id;
-  }
-  return eventIdFromText(threadName);
+  return sourceEventId(messages,threadName);
 }
 
 function unwrapEventPayload(payload) {
@@ -95,7 +90,7 @@ async function fetchTruckersMpEvent(eventId) {
   });
 
   const event = unwrapEventPayload(payload);
-  if (!event) throw new Error(`TruckersMP Event ${eventId} returned no usable event object.`);
+  assertTruckersMpIdentity(event,String(eventId));
   if (!event.meetup_at) throw new Error(`TruckersMP Event ${eventId} has no authoritative meetup_at.`);
   return event;
 }
@@ -103,12 +98,13 @@ async function fetchTruckersMpEvent(eventId) {
 async function listSourceEntries(sourceChannel) {
   if ([15, 16].includes(sourceChannel.type)) {
     const active = await discordGet(`/guilds/${GUILD_ID}/threads/active`);
+    if(!Array.isArray(active?.threads))throw Error('SOURCE_UNVERIFIED');
     const entries = [];
-    for (const thread of active?.threads || []) {
+    for (const thread of active.threads) {
       if (thread.parent_id !== SOURCE_FORUM_ID) continue;
       if (thread.thread_metadata?.archived || thread.thread_metadata?.locked) continue;
       if (/^\s*\[?test\]?(?:\s|[-_:])/i.test(thread.name || '') || /\btemplate\b/i.test(thread.name || '')) continue;
-      const messages = await discordGet(`/channels/${thread.id}/messages?limit=100`);
+      const messages=await scanHistory(discordGet,thread.id);
       entries.push({
         id: thread.id,
         name: thread.name || `Kings Convoy ${thread.id}`,
@@ -119,14 +115,14 @@ async function listSourceEntries(sourceChannel) {
   }
 
   if ([0, 5].includes(sourceChannel.type)) {
-    const messages = await discordGet(`/channels/${SOURCE_FORUM_ID}/messages?limit=100`);
+    const messages=await scanHistory(discordGet,SOURCE_FORUM_ID);
     return (Array.isArray(messages) ? messages : [])
-      .filter((message) => !message.author?.bot && !/^\s*\[?test\]?(?:\s|[-_:])/i.test(message.content || ''))
+      .filter((message) => message.author && !message.author.bot && !message.webhook_id && !/^\s*\[?test\]?(?:\s|[-_:])/i.test(message.content || ''))
       .map((message) => ({
         id: message.id,
         name: `Kings Convoy ${eventIdFromText(message.content || '') || message.id}`,
         messages: [message],
-        eventId: eventIdFromText(message.content || '')
+        eventId: latestEventId([message])
       }))
       .filter((entry) => entry.eventId);
   }
@@ -159,7 +155,7 @@ function loadAnnouncementHistory() {
       let prior = before;
       for (const message of messages) {
         const id = String(message?.id || '');
-        if (!/^\d{17,22}$/.test(id) ||
+        if (String(message.channel_id)!==ANNOUNCEMENT_CHANNEL_ID || !/^\d{17,22}$/.test(id) ||
             (prior !== null && BigInt(id) >= BigInt(prior))) {
           throw new Error('Announcement history is unsorted or overlapping.');
         }
@@ -176,10 +172,8 @@ function loadAnnouncementHistory() {
 async function findAnnouncements(eventId, botId) {
   const lookup = eventIdMarker(eventId);
   const history = await loadAnnouncementHistory();
-  return history.filter(message =>
-    message.author?.id === botId &&
-    (message.content || '').includes(lookup) &&
-    (message.content || '').includes(PUBLIC_LABEL));
+  return uniqueMatches(history,ANNOUNCEMENT_CHANNEL_ID,botId,message=>
+    (message.content||'').includes(lookup)&&(message.content||'').includes(PUBLIC_LABEL));
 }
 
 async function main() {
@@ -189,15 +183,15 @@ async function main() {
   const sourceChannel = await discordGet(`/channels/${SOURCE_FORUM_ID}`);
   const targetChannel = await discordGet(`/channels/${ANNOUNCEMENT_CHANNEL_ID}`);
 
-  if (sourceChannel.guild_id && String(sourceChannel.guild_id) !== String(GUILD_ID)) {
-    throw new Error('Configured Kings convoy source channel does not belong to the configured guild.');
-  }
-  if (targetChannel.guild_id && String(targetChannel.guild_id) !== String(GUILD_ID)) {
-    throw new Error('Configured public convoy announcement channel does not belong to the configured guild.');
-  }
+  if(!bot?.id||bot.bot!==true||sourceChannel?.id!==SOURCE_FORUM_ID||
+     sourceChannel.guild_id!==GUILD_ID||targetChannel?.id!==ANNOUNCEMENT_CHANNEL_ID||
+     targetChannel.guild_id!==GUILD_ID||![0,5].includes(targetChannel.type))
+    throw Error('SOURCE_UNVERIFIED');
 
   const sourceEntries = await listSourceEntries(sourceChannel);
   const results = [];
+  const counts=new Map();
+  for(const entry of sourceEntries){const id=entry.eventId||latestEventId(entry.messages,entry.name);if(id)counts.set(id,(counts.get(id)||0)+1);}
 
   for (const entry of sourceEntries) {
     const result = {
@@ -225,9 +219,17 @@ async function main() {
         continue;
       }
 
-      const event = await fetchTruckersMpEvent(eventId);
-      const meetingUnix = Math.floor(new Date(event.meetup_at).getTime() / 1000);
-      if (!Number.isFinite(meetingUnix)) throw new Error('Invalid TruckersMP meetup_at.');
+      if(counts.get(eventId)>1)throw Error('DUPLICATE_EVENT_SOURCE');
+      const event=await fetchTruckersMpEvent(eventId);
+      const latestStatus=[...(entry.messages||[])].filter(m=>m.author&&!m.author.bot&&!m.webhook_id)
+        .sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:BigInt(a.id)<BigInt(b.id)?1:0)
+        .map(m=>readLabeledField(String(m.content||''),['Status','Event Status'])).find(Boolean);
+      if(publicCancelled(event)||/^(cancelled|canceled|completed)$/i.test(latestStatus?.value||'')){
+        result.state='skipped';result.reason='cancelled-or-completed';results.push(result);continue;
+      }
+      const meetingMs=verifiedUtcInstant(event.meetup_at),departureMs=verifiedUtcInstant(event.start_at);
+      if(meetingMs===null||departureMs===null||departureMs<meetingMs)throw Error('SOURCE_UNVERIFIED');
+      const meetingUnix=Math.floor(meetingMs/1000);
 
       const secondsUntilMeeting = meetingUnix - nowUnix;
       result.meetingAt = new Date(meetingUnix * 1000).toISOString();
@@ -248,20 +250,30 @@ async function main() {
         results.push(result);
         continue;
       }
-      const announcement = announcements[0] || null;
-
-      if (secondsUntilMeeting <= 0) {
-        result.state = 'past';
-        result.verified = Boolean(announcement);
-        result.reason = announcement ? 'historical-announcement-found' : 'event-past';
-      } else if (secondsUntilMeeting <= WINDOW_2H) {
-        result.state = 'in-window';
-        result.verified = Boolean(announcement);
-        result.reason = announcement ? 'required-announcement-present' : 'required-announcement-missing';
-      } else {
-        result.state = 'upcoming';
-        result.verified = true;
-        result.reason = announcement ? 'announcement-already-present-before-window' : 'not-yet-due';
+      const announcement=announcements[0]||null;
+      let verified=false;
+      if(announcement){
+        const stored=await readStored(discordGet,ANNOUNCEMENT_CHANNEL_ID,bot.id,announcement.id);
+        const created=verifiedUtcInstant(stored.timestamp);
+        verified=stored.content===announcement.content&&
+          stored.content.includes(eventIdMarker(eventId))&&
+          stored.content.includes(`https://truckersmp.com/events/${eventId}`)&&
+          stored.content.includes(`<t:${meetingUnix}:t>`)&&
+          created!==null&&created>=meetingMs-WINDOW_2H*1000&&
+          created<=meetingMs+WINDOW_2H*1000&&created<departureMs;
+        if(!verified&&secondsUntilMeeting<=WINDOW_2H&&secondsUntilMeeting>=-WINDOW_2H&&nowUnix*1000<departureMs)throw Error('ANNOUNCEMENT_DELIVERY_UNVERIFIED');
+      }
+      const due=secondsUntilMeeting<=WINDOW_2H&&secondsUntilMeeting>=-WINDOW_2H&&nowUnix*1000<departureMs;
+      if(due){
+        result.state='in-window';
+        result.verified=verified;
+        result.reason=verified?'required-announcement-present':'required-announcement-missing';
+      }else if(secondsUntilMeeting>WINDOW_2H){
+        result.state='upcoming';result.verified=!announcement;
+        result.reason=announcement?'announcement-already-present-before-window':'not-yet-due';
+      }else{
+        result.state='past';result.verified=verified;
+        result.reason=verified?'historical-announcement-found':'event-past';
       }
     } catch (error) {
       result.state = 'error';
@@ -279,6 +291,7 @@ async function main() {
     skipped: results.filter((item) => item.state === 'skipped').length,
     errors: results.filter((item) => item.state === 'error').length,
     duplicates: results.filter((item) => item.state === 'duplicate').length,
+    premature: results.filter((item) => item.state === 'upcoming' && item.announcementFound).length,
     announcementsFound: results.filter((item) => item.announcementFound).length,
     verifiedInWindow: results.filter((item) => item.state === 'in-window' && item.verified).length,
     missingInWindow: results.filter((item) => item.state === 'in-window' && !item.verified).length
@@ -300,9 +313,9 @@ async function main() {
 
   console.log(`Kings public convoy announcement verification: ${summary.entries} source entries.`);
   // Keep source thread names, Event IDs, message IDs and dates out of public CI logs.
-  console.log(`Verified in-window: ${summary.verifiedInWindow}. Missing in-window: ${summary.missingInWindow}. Duplicates: ${summary.duplicates}. Errors: ${summary.errors}.`);
+  console.log(`Verified in-window: ${summary.verifiedInWindow}. Missing in-window: ${summary.missingInWindow}. Duplicates: ${summary.duplicates}. Premature: ${summary.premature}. Errors: ${summary.errors}.`);
 
-  if (summary.missingInWindow > 0 || summary.duplicates > 0 || summary.errors > 0) {
+  if (summary.missingInWindow > 0 || summary.duplicates > 0 || summary.premature > 0 || summary.errors > 0) {
     process.exitCode = 1;
   }
 }
@@ -318,3 +331,4 @@ main().catch((error) => {
   console.error('Kings public convoy announcement verification failed: SOURCE_UNVERIFIED');
   process.exit(1);
 });
+

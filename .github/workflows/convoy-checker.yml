@@ -43,7 +43,7 @@ concurrency:
 jobs:
   overview-repair:
     # Scoped overview deployment or planning-alert audit; no notifications, reminders, thread changes or new posts.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && (contains(github.event.head_commit.message, '[overview-live]') || contains(github.event.head_commit.message, '[planning-alert-audit]') || contains(github.event.head_commit.message, '[convoy-checker-audit]') || contains(github.event.head_commit.message, '[calendar-audit]'))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && (contains(github.event.head_commit.message, '[overview-live]') || contains(github.event.head_commit.message, '[planning-alert-audit]') || contains(github.event.head_commit.message, '[convoy-checker-audit]') || contains(github.event.head_commit.message, '[calendar-audit]') || contains(github.event.head_commit.message, '[announcement-audit]'))
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -78,6 +78,20 @@ jobs:
       - name: Verify combined twelve-month Convoy Calendar without publishing records
         if: contains(github.event.head_commit.message, '[calendar-audit]')
         run: node event-calendar-inline-checker.js
+      - name: Verify existing announcement and Driver reminder candidates without Discord writes
+        if: contains(github.event.head_commit.message, '[announcement-audit]')
+        env:
+          CONVOY_DRY_RUN: 'true'
+          LEGACY_PRIVATE_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_CONVOY_REMINDER_CHANNEL_NAME: 'convoy-reminders'
+          DISCORD_DRIVER_ROLE_ID: '1476774746480709675'
+        run: |
+          status=0
+          node convoy-imminent-readiness.js || status=1
+          node convoy-e2e-dry-run.js convoy-driver-reminders.js || status=1
+          node convoy-e2e-dry-run.js kings-convoy-announcements.js || status=1
+          node convoy-e2e-dry-run.js kings-convoy-announcement-verifier.js || status=1
+          exit "$status"
       - name: Read-only audit of existing planning warnings and Event Leadership access
         if: contains(github.event.head_commit.message, '[planning-alert-audit]')
         env:
@@ -444,4 +458,5 @@ jobs:
             echo "::warning::Convoy Driver reminders hit a transient delivery failure. Core Convoy/Event health remains valid and reminders will retry on the next run."
           fi
           node -e "if ((process.env.CORE_OUTCOMES || '').split(',').includes('failure')) { console.error('One or more core convoy stages failed; inspect the reports and logs.'); process.exit(1); }"
+
 

@@ -17,12 +17,12 @@ test('convoy pipeline: submission → API sync → approval → reminder → fol
   let files={};
   const transport=async(url,opts={})=>{
     const pathname=new URL(url).pathname,method=opts.method||'GET';
-    if(pathname.endsWith('/users/@me')) return json({id:'bot',username:'Kings'});
+    if(pathname.endsWith('/users/@me')) return json({id:'bot',bot:true,username:'Kings'});
     if(pathname.endsWith(`/channels/${forum}`)) return json({id:forum,guild_id:guild,available_tags:tags,type:15});
     if(pathname.endsWith('/threads/active')) return json({threads:thread.thread_metadata.archived?[]:[thread]});
     if(pathname.includes('/threads/archived/public')) return json({threads:thread.thread_metadata.archived?[thread]:[],has_more:false});
     if(pathname.endsWith(`/guilds/${guild}/roles`)) return json([{id:'400',name:'Convoy Driver'}]);
-    if(pathname.endsWith('/channels/500')) return json({id:'500',name:'convoy-reminders',guild_id:guild});
+    if(pathname.endsWith('/channels/500')) return json({id:'500',name:'convoy-reminders',guild_id:guild,type:0});
     if(pathname.endsWith('/events/42')) return json({response:event});
     if(pathname.endsWith(`/channels/${threadId}`)) {
       if(method==='PATCH') {const body=JSON.parse(opts.body); if(body.archived) thread.thread_metadata.archived=true; if(body.applied_tags) thread.applied_tags=body.applied_tags;}
@@ -31,7 +31,7 @@ test('convoy pipeline: submission → API sync → approval → reminder → fol
     const match=pathname.match(/\/channels\/(1550619824005062101|500)\/messages(?:\/(\d+))?$/);
     if(match) {
       const list=match[1]==='1550619824005062101'?messages:reminders;
-      if(method==='GET') return json(match[2] ? (list.find(m=>m.id===match[2]) || {}) : match[1]===threadId ? [...list].reverse() : list);
+      if(method==='GET') return json(match[2] ? {...(list.find(m=>m.id===match[2]) || {}),channel_id:match[1]} : [...list].reverse().map(m=>({...m,channel_id:match[1]})));
       const payload=opts.body?JSON.parse(opts.body):{};
       if(method==='POST') {const m={id:String(nextId++),author:{id:'bot',bot:true},timestamp:new Date().toISOString(),...payload};list.push(m);return json(m);}
       if(method==='PATCH') {const m=list.find(m=>m.id===match[2]);Object.assign(m,payload);return json(m);}
@@ -94,3 +94,4 @@ test('convoy pipeline: submission → API sync → approval → reminder → fol
   assert.equal(thread.thread_metadata.archived,true);
   assert.ok(thread.applied_tags.includes(tags.find(t=>t.name==='Completed').id));
 });
+

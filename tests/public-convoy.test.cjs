@@ -27,7 +27,7 @@ function publicFixture(mode='valid') {
   if(mode==='missing-meetup') delete event.meetup_at;
 
   const messages=[{
-    id:'101',
+    id:'101',channel_id:'101',
     author:{id:'1'},
     content:'Event ID: 42\nKings Slot: Confirmed — Slot 5\nRoute Map\nRequired DLCs: None',
     timestamp:new Date().toISOString(),
@@ -41,47 +41,49 @@ function publicFixture(mode='valid') {
 
   if(mode==='duplicate') {
     publicPublished.push({
-      id:'500',
-      author:{id:'bot'},
-      content:'📣 **Kings Convoy Announcement — 2 Hours**\n🔗 **Event ID:** `42`'
+      id:'500',channel_id:target,
+      author:{id:'bot',bot:true},
+      content:'📣 **Kings Convoy Announcement — 2 Hours**\n🔗 **Event ID:** `42`\n'+'<t:'+Math.floor(Date.parse(event.meetup_at)/1000)+':t> https://truckersmp.com/events/42'
     });
     internalPublished.push({
-      id:'600',
-      author:{id:'bot'},
+      id:'600',channel_id:internal,
+      author:{id:'bot',bot:true},
       content:'🚛 **Kings Convoy Internal Announcement — 2 Hours**\n🔗 **Event ID:** `42`'
     });
   }
 
   const s=sandbox('kings-convoy-announcements.js',{fetch:async(url,opts={})=>{
     const method=opts.method||'GET';
-    if(url.endsWith('/users/@me')) return json({id:'bot'});
+    if(url.endsWith('/users/@me')) return json({id:'bot',bot:true});
     if(url.endsWith(`/channels/${source}`)) return json({id:source,guild_id:guild,type:15,name:'kings-convoys'});
-    if(url.endsWith(`/channels/${target}`)) return json({id:target,guild_id:mode==='wrong-guild'?'999':guild,name:'public-convoys'});
-    if(url.endsWith(`/channels/${internal}`)) return json({id:internal,guild_id:guild,name:'convoy-reminders'});
+    if(url.endsWith(`/channels/${target}`)) return json({id:target,guild_id:mode==='wrong-guild'?'999':guild,type:0,name:'public-convoys'});
+    if(url.endsWith(`/channels/${internal}`)) return json({id:internal,guild_id:guild,type:0,name:'convoy-reminders'});
     if(url.endsWith('/threads/active')) return json({threads:[thread]});
     if(url.includes('/threads/archived/public')) return json({threads:[],has_more:false});
     if(url.includes('/channels/101/messages')) return json(messages);
     if(url.includes('/events/42')) return mode==='api-failure'?new Response('',{status:404}):json({response:event});
+    if(url.endsWith(`/channels/${target}/messages/500`)&&method==='GET')return json(publicPublished[0]);
     if(url.includes(`/channels/${target}/messages`)&&method==='GET') return json(publicPublished);
+    if(url.endsWith(`/channels/${internal}/messages/600`)&&method==='GET')return json(internalPublished[0]);
     if(url.includes(`/channels/${internal}/messages`)&&method==='GET') return json(internalPublished);
     if(url==='https://fixture.invalid/route.png') return new Response(new Uint8Array([137,80,78,71]),{headers:{'content-type':'image/png'}});
 
     if(url.endsWith(`/channels/${target}/messages`)&&method==='POST') {
       if(mode==='send-failure') return new Response('',{status:403});
-      let payload;
+      let payload,attachments=[];
       if(opts.body instanceof FormData) {
         payload=JSON.parse(opts.body.get('payload_json'));
-        assert.ok(opts.body.get('files[0]'));
+        assert.ok(opts.body.get('files[0]'));attachments=[{filename:opts.body.get('files[0]').name}];
       } else {
         payload=JSON.parse(opts.body);
       }
-      publicPublished.push({id:'500',author:{id:'bot'},...payload});
+      publicPublished.push({id:'500',channel_id:target,author:{id:'bot',bot:true},attachments,...payload});
       return json({id:'500'});
     }
 
     if(url.endsWith(`/channels/${internal}/messages`)&&method==='POST') {
       const payload=JSON.parse(opts.body);
-      internalPublished.push({id:'600',author:{id:'bot'},...payload});
+      internalPublished.push({id:'600',channel_id:internal,author:{id:'bot',bot:true},...payload});
       return json({id:'600'});
     }
 
@@ -138,7 +140,7 @@ for(const mode of ['test','archived','locked','outside-window','duplicate','miss
   test(`Kings announcement handling: ${mode}`,async()=>{
     const {s,publicPublished,internalPublished}=publicFixture(mode);
     if(mode==='wrong-guild') {
-      await assert.rejects(s.run('main()'),/does not belong/);
+      await assert.rejects(s.run('main()'),/SOURCE_OR_DELIVERY_UNVERIFIED/);
       return;
     }
 
@@ -194,3 +196,4 @@ test('finished convoy archives once after 72 hours; failed archive is nonzero',a
     if(!fail) { await s.run('main()'); assert.equal(s.calls.filter(c=>c.options.method==='PATCH').length,1); }
   }
 });
+

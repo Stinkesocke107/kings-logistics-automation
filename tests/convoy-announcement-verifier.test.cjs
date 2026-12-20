@@ -9,7 +9,7 @@ const TARGET='1351613882791366838';
 const BOT='987654321098765432';
 const THREAD='987654321098765433';
 const msg = (id,event='42',author=BOT)=>({
-  id:String(id),author:{id:author,bot:author===BOT},
+  id:String(id),channel_id:TARGET,author:{id:author,bot:author===BOT},
   content:'📣 **Kings Convoy Announcement — 2 Hours**\\n🔗 **Event ID:** `'+event+'`'
 });
 const json = body=>new Response(JSON.stringify(body),{
@@ -18,7 +18,7 @@ const json = body=>new Response(JSON.stringify(body),{
 function fixture(pages) {
   return sandbox('kings-convoy-announcement-verifier.js',{
     fetch:async url=>{
-      if(url.endsWith('/users/@me')) return json({id:BOT});
+      if(url.endsWith('/users/@me')) return json({id:BOT,bot:true});
       if(url.endsWith('/channels/'+FORUM)) return json({id:FORUM,guild_id:GUILD,type:15});
       if(url.endsWith('/channels/'+TARGET)) return json({id:TARGET,guild_id:GUILD,type:0});
       if(url.endsWith('/guilds/'+GUILD+'/threads/active')) return json({threads:[{
@@ -26,11 +26,11 @@ function fixture(pages) {
         thread_metadata:{archived:false,locked:false}
       }]});
       if(url.includes('/channels/'+THREAD+'/messages?')) return json([{
-        id:'987654321098765434',author:{id:'987654321098765435',bot:false},
+        id:'987654321098765434',channel_id:THREAD,author:{id:'987654321098765435',bot:false},
         content:'Event ID: 42',timestamp:new Date().toISOString()
       }]);
       if(url.includes('/events/42')) return json({response:{
-        id:42,meetup_at:new Date(Date.now()+30*60*1000).toISOString()
+        id:42,meetup_at:new Date(Date.now()+30*60*1000).toISOString(),start_at:new Date(Date.now()+60*60*1000).toISOString()
       }});
       if(url.includes('/channels/'+TARGET+'/messages?')) {
         const cursor=new URL(url).searchParams.get('before');
@@ -97,3 +97,4 @@ test('overlapping Discord history pages fail closed',async()=>{
   const s=fixture(cursor=>cursor?[msg(cursor,'42')]:first);
   await assert.rejects(s.run("findAnnouncements('42', '"+BOT+"')"),/overlapping/);
 });
+
