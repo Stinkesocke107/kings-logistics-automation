@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const {resolveStaffHierarchyRoles,classifyStaffRole,cleanRoleDisplay,staffRoleDetails,departmentsOf,positionsOf}=require('./kings-staff-role-source');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {recordStaffStatistics,validateStatistics,projectStaffStatistics}=require('./kings-staff-statistics-source');
 const POSITION_SCHEMA='discord-staff-positions-v2';
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
@@ -124,6 +125,7 @@ function loadState() {
   if(state.positionSchema===POSITION_SCHEMA&&(!Number.isFinite(Date.parse(state.baselineAt))||
       state.members.some(member=>!Array.isArray(member.staffRoleDetails)||!Array.isArray(member.departments))||
       (state.reviewQueue!==undefined&&!Array.isArray(state.reviewQueue))))throw new Error('Kings public Staff Updates position history schema invalid; refusing to reset.');
+  if(state.statistics!==undefined)validateStatistics(state.statistics);
   return state;
 }
 
@@ -856,7 +858,11 @@ async function main() {
       migrationReview:prior?.members||[]
     };
 
-    if(MODE==='live')writeJson(STATE_FILE, encrypt(state));
+    if(MODE==='live'){
+      state.statistics=recordStaffStatistics(null,{at:state.baselineAt,previousStaff:currentStaff.length,currentStaff:currentStaff.length,
+        counts:{joined:0,left:0,promotions:0,positionChanges:0,reviewRequired:0}});
+      writeJson(STATE_FILE, encrypt(state));
+    }
     writeJson(SUMMARY_FILE, {
       version: 1,
       mode: MODE,
@@ -878,6 +884,7 @@ async function main() {
       positionSchema:POSITION_SCHEMA,
       baselineCreated: firstRun,
       positionBaselineMigrated:migrated,
+      discordStatistics:MODE==='live'?projectStaffStatistics(state.statistics):null,
       publicChannelId: String(channel.id),
       hierarchyRoles: [...hierarchyRoles.values()]
         .sort((a, b) => a.level - b.level)
@@ -938,15 +945,6 @@ async function main() {
     console.warn(`Staff cross-source advisory mismatches: ${sourceMismatches.length} (identity details withheld).`);
   }
 
-  if (MODE === 'live') {
-    state.members = detection.nextMembers;
-    state.baselineAt=nowISO();
-    state.reviewQueue=[...(state.reviewQueue||[]),...detection.reviews.map(review=>({...review,observedAt:state.baselineAt}))];
-    state.updatedAt = nowISO();
-    state.delivered = [...delivered].slice(-500);
-    writeJson(STATE_FILE, encrypt(state));
-  }
-
   const counts = {
     joined: changes.filter((event) => event.type === 'staff_joined').length,
     promotions: changes.filter((event) => event.type === 'staff_promoted').length,
@@ -954,6 +952,19 @@ async function main() {
     reviewRequired:detection.reviews.length,
     left: changes.filter((event) => event.type === 'staff_left').length
   };
+
+  if (MODE === 'live') {
+    const nextAt=nowISO();
+    // Commit the observation exactly once with the advanced membership baseline.
+    state.statistics=recordStaffStatistics(state.statistics||null,{at:nextAt,priorAt:state.baselineAt,
+      previousStaff:state.members.filter(member=>member.currentStaff!==false).length,currentStaff:currentStaff.length,counts});
+    state.members = detection.nextMembers;
+    state.baselineAt=nextAt;
+    state.reviewQueue=[...(state.reviewQueue||[]),...detection.reviews.map(review=>({...review,observedAt:state.baselineAt}))];
+    state.updatedAt = nowISO();
+    state.delivered = [...delivered].slice(-500);
+    writeJson(STATE_FILE, encrypt(state));
+  }
 
   writeJson(SUMMARY_FILE, {
     version: 1,
@@ -976,6 +987,7 @@ async function main() {
     baselineCreated: false,
     positionSchema:POSITION_SCHEMA,
     positionBaselineMigrated:false,
+    discordStatistics:MODE==='live'?projectStaffStatistics(state.statistics):null,
     pendingManualReviews:state.reviewQueue?.length||0,
     publicChannelId: String(channel.id),
     hierarchyRoles: [...hierarchyRoles.values()]

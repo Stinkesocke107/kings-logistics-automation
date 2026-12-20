@@ -14,6 +14,8 @@ const {reviewSummary,renderReviewSummary,renderPrivateReviewTokens}=require('./e
 const {renderReviewAgenda,CODES}=require('./event-history-review-agenda');
 const {renderEventReviewCommandGuide}=require('./event-review-command-guide');
 const {fitEventEmbed}=require('./kings-leadership-embed-budget');
+const {trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
+const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
 
 const DRIVER_STATE_KEY = process.env.DRIVER_STATE_KEY;
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -37,6 +39,9 @@ const FILES = {
   hr: path.join(DATA, 'hr-probation.json'),
   staffState: path.join(DATA, 'staff-management.json'),
   staffSummary: path.join(DATA, 'staff-management-summary.json'),
+  staffDiscordSummary:path.join(DATA,'staff-discord-updates-summary.json'),
+  staffLiveOverview:path.join(DATA,'staff-leadership-live-overview.json'),
+  awardsCatalog:path.join(DATA,'awards-catalog.json'),
   driverReports: path.join(DATA, 'driver-leadership-report-state.json'),
   driverWeekly: path.join(DATA, 'driver-weekly-summary-state.json'),
   hrReports: path.join(DATA, 'hr-leadership-report-state.json'),
@@ -187,6 +192,9 @@ function loadAll() {
     hr: decryptFile(FILES.hr, 'kings-hr-probation-v1', { reviews: [] }),
     staff: decryptFile(FILES.staffState, 'kings-staff-management-v1', { staff: [], history: [] }),
     staffSummary: readJson(FILES.staffSummary, {}),
+    staffDiscordSummary:readJson(FILES.staffDiscordSummary,null),
+    staffLiveOverview:readJson(FILES.staffLiveOverview,null),
+    awardsCatalog:readJson(FILES.awardsCatalog,null),
     driverReports: readJson(FILES.driverReports, {}),
     driverWeekly: readJson(FILES.driverWeekly, {}),
     hrReports: readJson(FILES.hrReports, {}),
@@ -301,29 +309,40 @@ function buildHr(data, now = Date.now()) {
 function buildStaff(data, now = Date.now()) {
   const start = now - DAY_MS;
   const history = data.staff.history || [];
-  const recentEvents = history.filter((e) => recent(e.at, start));
-  const joined24 = recentEvents.filter((e) => e.type === 'staff_joined').length;
-  const left24 = recentEvents.filter((e) => e.type === 'staff_left').length;
-  const role24 = recentEvents.filter((e) => e.type === 'role_changed').length;
-  const w = latest(data.staffReports.weeklyReports);
-  const m = latest(data.staffReports.monthlyReports);
-  const s = data.staffSummary;
-  const topDepartments = Object.entries(s.departmentCounts || {}).slice(0,5).map(([k,v]) => `${k} **${v}**`).join(' • ') || 'No department data';
+  const recentEvents = history.filter(e=>recent(e.at,start));
+  const joined24=recentEvents.filter(e=>e.type==='staff_joined').length;
+  const left24=recentEvents.filter(e=>e.type==='staff_left').length;
+  const role24=recentEvents.filter(e=>e.type==='role_changed').length;
+  const w=latest(data.staffReports.weeklyReports),m=latest(data.staffReports.monthlyReports);
+  const s=data.staffSummary||{};
+  const current=verifiedDiscordStaffCount(data.staffLiveOverview,data.staffDiscordSummary,now);
+  const stats=trustedStaffStatistics(data.staffDiscordSummary,now);
+  const topDepartments=Object.entries(s.departmentCounts||{}).slice(0,5).map(([k,v])=>k+' **'+v+'**').join(' • ')||'No VTC department data';
+  const date=new Date(now),closedMonth=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()-1,1)).toISOString().slice(0,7);
+  let award='Unavailable — approved award catalog not verified.';
+  if(data.awardsCatalog)try{
+    const review=monthlyAwardsReview(closedMonth,data.awardsCatalog);
+    const staff=review.awards.find(row=>row.id==='staff-of-the-month');
+    if(staff)award='**'+staff.name+'** · '+review.month+' UTC · includes all Leadership levels. Human nomination, evidence review and CEO final approval only; winner not verified by this system.';
+  }catch{}
+  const tmpPeriod=(doc)=>doc?fmtKey(doc.key)+' · VTC Start **'+doc.startStaff+'** → End **'+doc.endStaff+
+    '** · Joined **'+doc.joined+'** · Left **'+doc.left+'** · Role changes **'+doc.roleChanges+'**':'No recorded VTC period.';
   return {
-    title: '🛡️ Kings Staff Leadership Dashboard',
-    description: 'Staff Management uses tracked TruckersMP VTC classifications. Discord Staff-role membership is a different count in the separate Staff Leadership Live Overview. No automatic role or personnel actions.',
-    color: KINGS_BLUE,
-    fields: [
-      field('🔵 VTC Staff Classification', `VTC-classified Staff **${s.currentStaff ?? 0}** • Tracked Records **${s.trackedStaffRecords ?? 0}**\n${topDepartments}`),
-      field('🎯 Next Staff Review',
-        'Last 24h: joins **'+joined24+'** • departures **'+left24+
-        '** • role changes **'+role24+'**. Verify against authorised Staff-role and appointment records; no automatic personnel action.'),
-      field('🟢 Last 24 Hours', `Joined **${joined24}** • Left **${left24}** • Role changes **${role24}**`),
-      field('🟣 Last Completed Week', w ? `${fmtKey(w.key)} • Start **${w.startStaff}** → End **${w.endStaff}** • Joined **${w.joined}** • Left **${w.left}** • Role Changes **${w.roleChanges}** • Net **${signed(w.netGrowth)}**` : 'No completed weekly report yet.'),
-      field('👑 Last Completed Month', m ? `${fmtKey(m.key)} • Start **${m.startStaff}** → End **${m.endStaff}** • Joined **${m.joined}** • Left **${m.left}** • Role Changes **${m.roleChanges}** • Net **${signed(m.netGrowth)}**` : 'No completed monthly report yet.')
+    title:'🛡️ Kings Staff Leadership Dashboard',
+    description:'Discord Staff-role membership is a different count from TruckersMP VTC classifications. Discord period statistics are observed role transitions only; historical VTC records remain separate. No automatic personnel actions.',
+    color:KINGS_BLUE,
+    fields:[
+      field('🔵 Discord Staff — Verified Current Roles',current?'Discord hierarchy Staff **'+current.count+'** · observed <t:'+Math.floor(Date.parse(current.observedAt)/1000)+':R>. See Staff Leadership Live Overview for departments and Trial Staff.':'Unavailable — no fresh verified Discord role snapshot.'),
+      field('🎯 Next Staff Review','Use the existing Staff Leadership Live Overview and authorized HR records. Review current role observations; no automatic personnel action.'),
+      field('🟢 Discord Today (UTC)',renderStaffPeriod(stats?.periods.today)),
+      field('🟣 Last Completed Week — Discord',renderStaffPeriod(stats?.periods.week)),
+      field('👑 Last Completed Month — Discord',renderStaffPeriod(stats?.periods.month)),
+      field('🔵 VTC Staff Classification — Separate', 'VTC-classified Staff **'+(s.currentStaff??'Unavailable')+'** • Tracked Records **'+(s.trackedStaffRecords??'Unavailable')+'**\n'+topDepartments),
+      field('VTC observations — Last 24 Hours','VTC joined **'+joined24+'** • VTC left **'+left24+'** • VTC role classification changes **'+role24+'**. Not Discord personnel events.'),
+      field('Historical VTC reports — last recorded periods','Week: '+tmpPeriod(w)+'\nMonth: '+tmpPeriod(m)),
+      field('Staff awards — manual monthly review',award)
     ],
-    footer: { text: 'Kings Logistics • Staff Leadership • Advisory only' },
-    timestamp: nowISO()
+    footer:{text:'Kings Logistics • Staff Leadership • Advisory only'},timestamp:nowISO()
   };
 }
 
@@ -413,6 +432,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const mm = latest(data.managementMonthly.monthlyReports);
   const ds = data.driverSummary;
   const ss = data.staffSummary;
+  const discordStaff=verifiedDiscordStaffCount(data.staffLiveOverview,data.staffDiscordSummary,now);
   const eventSource=trustedEventObservation(data.eventReports?.eventSourceObservation,now);
   const invitationSource=trustedInvitationObservation(data.eventReports?.invitationSourceObservation,now);
   const operations=observeOperations({
@@ -435,7 +455,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const attention = (ds.activity?.attention14Days || 0) + (ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
     title: '👑 Kings Management Leadership Dashboard',
-    description: `One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff count uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
+    description: `One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
     color: KINGS_BLUE,
     fields: [
       field('🎯 Management — Next Review',
@@ -445,6 +465,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
         'Event counts require source reconciliation; no automatic personnel decisions or Event approvals.'),
       field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
       field('👥 HR — Live', `Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
+      field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'**':'Unavailable — Discord role source not fresh and verified.'),
       field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
       field('🧾 Event History — Evidence Gaps', eventSource
         ? `Historical outcomes unclear **${eventSource.historyPastCenterOutcomeUnresolved}** · frozen Legacy claims needing original records **${eventSource.historyLegacyEvidencePending}** · future Legacy dated holds to review **${eventSource.historyFutureLegacyHoldReview}**. Priority month: ${historyAgendaSummary}. No original Staff decisions independently verified.`
@@ -455,8 +476,8 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
       field('📅 Events — Live', eventSource ? `Reconciled source: Tracked **${eventSource.tracked}** • Source Scheduled **${eventSource.scheduled}** • Ready **${eventReady}** • Needs Info **${eventNeeds}** (advisory, not approval)` : 'Unavailable — no recent reconciled Event source; historical state is not a verified zero.'),
       field('✉️ Event Invitations — Source Review', invitationSource ? `Documented unique VTC invitations **${invitationSource.invitedVtcs}** • convoy threads **${invitationSource.convoyThreads}** • duplicate replies **${invitationSource.duplicateVtcReplies}** • malformed replies **${invitationSource.malformedReplies}** • Forum lifecycle tags **${invitationSource.tagSchemaVerified?'schema matched':'UNVERIFIED'}** (recorded claims, NOT confirmed attendance)` : 'Unavailable — no verified recent read-only Invitation Tracker scan.'),
       field('🛠️ Event Operations — Staff Review', `Convoy/Calendar source: **${operations.eventSource}** · Invitation source: **${operations.invitationSource}**. Suggested next Staff review: **${nextOperationsReview?.priority||'NONE'}** · ${nextOperationsReview?WORK_LABELS[nextOperationsReview.code]:'No current source-review items'}. Manual checks recorded: **${manualProgress.valid?manualProgress.staffChecksRecorded:'Unavailable'}**; source conflicts remain advisory. Open private Event Leadership dashboard; no auto invitations, approvals or rebookings.`),
-      field('🟣 Last Completed Week', dw ? `${fmtKey(dw.key)} • Drivers **${dw.members}** • Joined **${dw.joined}** • Left **${dw.left}** • Net **${signed(dw.netGrowth)}** • Staff **${dw.currentStaff ?? ss.currentStaff ?? 0}** • Active Event Threads **${dw.activeEventThreads ?? 0}** • Weekly Peak **${dw.weeklyPeak ?? 0}**` : 'No completed Management weekly report yet.'),
-      field('👑 Last Completed Month', mm ? `${fmtKey(mm.key)} • Drivers **${mm.drivers}** • Driver Net **${signed(mm.driverNetGrowth)}** • Staff **${mm.staff}** • Staff Net **${signed(mm.staffNetGrowth)}** • Open Reviews **${mm.openReviews}** • Event Issues **${mm.eventIssues}**` : 'No completed Management monthly report yet.')
+      field('🟣 Last Completed Week', dw ? `${fmtKey(dw.key)} • Drivers **${dw.members}** • Joined **${dw.joined}** • Left **${dw.left}** • Net **${signed(dw.netGrowth)}** • VTC-classified Staff **${dw.currentStaff ?? 'Unavailable'}** • Active Event Threads **${dw.activeEventThreads ?? 0}** • Weekly Peak **${dw.weeklyPeak ?? 0}**` : 'No completed Management weekly report yet.'),
+      field('👑 Last Completed Month', mm ? `${fmtKey(mm.key)} • Drivers **${mm.drivers}** • Driver Net **${signed(mm.driverNetGrowth)}** • VTC-classified Staff **${mm.staff}** • VTC Staff Net **${signed(mm.staffNetGrowth)}** • Open Reviews **${mm.openReviews}** • Event Issues **${mm.eventIssues}**` : 'No completed Management monthly report yet.')
     ],
     footer: { text: 'Kings Logistics • Management Control • One-message dashboard' },
     timestamp: nowISO()
@@ -642,6 +663,23 @@ async function syncEventGuide(state,botId){
   return action;
 }
 
+// Staff reporting owns one existing message. Never create a replacement or
+// delete messages when the saved message identity cannot be verified.
+async function syncFixedStaffDashboard(state,botId,embed){
+  const id=state.messageIds.staff,channel=CHANNELS.staff;
+  if(!/^\d{17,22}$/.test(String(id||'')))throw Error('Staff dashboard pointer unavailable');
+  const route='/channels/'+channel+'/messages/'+id;
+  const owned=m=>String(m?.id)===String(id)&&String(m.channel_id)===String(channel)&&
+    String(m.author?.id)===String(botId)&&m.embeds?.length===1&&m.embeds[0].title===embed.title;
+  if(!owned(await discord(route)))throw Error('Staff dashboard identity unverified');
+  await discord(route,{method:'PATCH',body:{embeds:[embed],allowed_mentions:{parse:[]}}});
+  const actual=await discord(route);
+  if(!owned(actual)||!eventGuideMatches(actual,embed)||
+    Date.parse(actual.embeds[0].timestamp)!==Date.parse(embed.timestamp))
+    throw Error('Staff dashboard delivery unverified');
+  return id;
+}
+
 async function main() {
   const data = loadAll();
   const state = dashboardState();
@@ -658,6 +696,11 @@ async function main() {
   dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, dashboards.staff, dashboards.event);
 
   for (const key of ['driver','hr','staff','event','management']) {
+    if(key==='staff'){
+      const id=await syncFixedStaffDashboard(state,self.id,dashboards.staff);
+      console.log('staff: updated existing '+id+'; exact Discord embed readback verified; no replacement or cleanup.');
+      continue;
+    }
     const result = await syncEmbedMessage({
       token: DISCORD_BOT_TOKEN,
       channelId: CHANNELS[key],

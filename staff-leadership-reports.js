@@ -426,7 +426,7 @@ async function runDaily(state, reportState) {
   const content = buildDailyMessage(data);
 
   if (PREVIEW) {
-    console.log(`PREVIEW Staff Daily Changes for #${channel.name}:\n${content}`);
+    console.log('PREVIEW legacy TMP Staff classification: aggregate-only; no personal records or Discord writes. Observed events '+data.events.length+'; VTC-classified Staff '+data.snapshot.current.length+'.');
     return;
   }
 
@@ -458,7 +458,7 @@ async function runWeekly(state, reportState) {
   const channel = await resolveChannel();
 
   if (PREVIEW) {
-    console.log(`PREVIEW Staff Weekly Review for #${channel.name}:\n${content}`);
+    console.log('PREVIEW legacy TMP Staff classification: aggregate-only; no personal records or Discord writes. Observed events '+data.events.length+'; VTC-classified Staff '+data.snapshot.current.length+'.');
     return;
   }
 
@@ -505,7 +505,7 @@ async function runMonthly(state, reportState) {
   const channel = await resolveChannel();
 
   if (PREVIEW) {
-    console.log(`PREVIEW Staff Monthly Report for #${channel.name}:\n${content}`);
+    console.log('PREVIEW legacy TMP Staff classification: aggregate-only; no personal records or Discord writes. Observed events '+data.events.length+'; VTC-classified Staff '+data.snapshot.current.length+'.');
     return;
   }
 
