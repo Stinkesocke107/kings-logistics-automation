@@ -2,7 +2,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const { archivedThreads: readArchivedThreads, combineThreads, threadMessages: readThreadMessages } = require('./event-original-source-pagination');
 
-const {resolveIdentity,readLabeledField,slotReview}=require('./convoy-center-source');
+const {resolveIdentity,readLabeledField,slotReview,normalizeEventType}=require('./convoy-center-source');
 const {inspect:inspectCompleteness}=require('./convoy-completeness');
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -223,7 +223,8 @@ function isTemplateThread(thread, tagNamesById) {
 }
 
 function checkFields(starterText, messages, threadId = null) {
-  const eventType = getFieldValue(starterText, ['Event Type', 'Convoy Type', 'Type']);
+  const rawType = getFieldValue(starterText, ['Event Type', 'Convoy Type', 'Type']);
+  const eventType=normalizeEventType(rawType)||rawType;
   const eventDateRaw = getFieldValue(starterText, ['Event Date', 'Convoy Date', 'Date']);
   const eventDate = parseEventDate(eventDateRaw);
   const responsibleStaff = getFieldValue(starterText, ['Responsible Staff', 'Responsible Person', 'Staff', 'Organizer']);
