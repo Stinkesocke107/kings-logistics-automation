@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-20T04:14:43.078Z",
+  "updatedAt": "2026-12-20T04:20:38.847Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -11,6 +11,7 @@
     "staffWithoutKnownDepartment": 3,
     "staffWithConcretePosition": 9,
     "staffWithoutConcretePosition": 3,
+    "staffNeedingPositionDepartmentReview": 3,
     "departmentCounts": [
       {
         "label": "Human Resources",
@@ -55,6 +56,38 @@
         "status": "verified",
         "count": 0,
         "hierarchyOverlap": 0
+      }
+    ]
+  },
+  "responsibilityReview": {
+    "version": 1,
+    "readOnly": true,
+    "source": "current-discord-organization-and-existing-staff-change-summary",
+    "individualAssignments": false,
+    "automaticDecisions": false,
+    "coverageReviewPeople": 3,
+    "unclearRoles": [
+      {
+        "label": "External Staff",
+        "status": "ambiguous"
+      }
+    ],
+    "changeJournalStatus": "verified",
+    "pendingStaffChangeObservations": 0,
+    "items": [
+      {
+        "key": "position-coverage",
+        "area": "Responsible department leadership / HR",
+        "count": 3,
+        "status": "review",
+        "action": "Verify incomplete position or department assignments using the original approved Staff records."
+      },
+      {
+        "key": "supplemental-external-staff",
+        "area": "Founder & CEO / authorized leadership",
+        "count": null,
+        "status": "review",
+        "action": "Clarify External Staff role identity (ambiguous)."
       }
     ]
   }
