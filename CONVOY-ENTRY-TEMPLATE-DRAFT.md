@@ -26,3 +26,6 @@ This draft documents the new input split. It is not yet the live Discord forum t
 - **Partner Convoy:** Official partner event, counted under the separate partner daily limits, excluded from the monthly external quota.
 - **External Convoy:** Other external event, counted under the normal external daily and monthly quotas.
 - The 2-hour departure separation rule applies across all three event types, unless a future approved policy explicitly changes it.
+
+### Current Convoy Center correction rule (20 December 2026)
+If a submitted TruckersMP event link must be replaced, authorized Event Staff should add an explicit `TruckersMP Event Link: https://truckersmp.com/events/12345` line. The Checker verifies the replacement and requires a fresh authorized human approval for the new Event ID. An unrelated link in chat does not replace the event. The existing source and Discord template remain intact; no bulk migrations or automated approvals.

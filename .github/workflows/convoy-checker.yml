@@ -70,6 +70,7 @@ jobs:
               exit 1
             fi
           done
+          node -e "const r=require('./output/convoy-check-results.json'); if(r.sourceCompleteness?.status!=='ok'||r.centerSynchronization?.complete!==true||r.centerFinalization?.complete!==true)process.exit(1); console.log('CONVOY_CENTER_SOURCE_RECONCILED: threads='+r.summary.actualConvoys+'; synchronized='+r.centerSynchronization.synced+'; finalized='+r.centerFinalization.prepared+'; duplicate Event IDs='+r.summary.duplicateEventIds+'; identity review='+r.summary.identityReview+'; unavailable public events='+r.centerSynchronization.unavailable+'; no original thread writes.');"
       - name: Update only the existing Convoy Overview and verify stored content
         run: node convoy-overview-discord.js
 
@@ -84,6 +85,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: main
           fetch-depth: 0
 
       - name: Setup Node.js
@@ -113,7 +115,9 @@ jobs:
 
       - name: Verify convoy safety engines
         run: |
+          node --check convoy-center-source.js
           node --check convoy-checker.js
+          node --check convoy-truckersmp-sync.js
           node --check convoy-finalize.js
           node --check convoy-driver-reminders.js
           node --check convoy-overview-discord.js
@@ -138,7 +142,7 @@ jobs:
       - name: Auto-fill convoy data from TruckersMP Event ID
         id: convoy_stage_1
         continue-on-error: true
-        if: steps.mode.outputs.dry_run != 'true'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_VTC_NAME: 'Kings Logistics'
@@ -147,7 +151,7 @@ jobs:
       - name: Finalize TruckersMP data and Kings overrides
         id: convoy_stage_2
         continue-on-error: true
-        if: steps.mode.outputs.dry_run != 'true'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -157,7 +161,7 @@ jobs:
       - name: Audit imminent approved convoy reminder eligibility (read-only, no messages)
         id: convoy_reminder_readiness
         continue-on-error: true
-        if: steps.mode.outputs.dry_run != 'true'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success'
         run: |
           node --test tests/convoy-imminent-readiness.test.cjs
           node convoy-imminent-readiness.js
@@ -165,7 +169,7 @@ jobs:
       - name: Send one-time convoy notifications
         id: convoy_stage_3
         continue-on-error: true
-        if: steps.mode.outputs.dry_run != 'true'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -175,7 +179,7 @@ jobs:
       - name: Handle post-convoy follow-up
         id: convoy_stage_4
         continue-on-error: true
-        if: steps.mode.outputs.dry_run != 'true'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -185,6 +189,7 @@ jobs:
       - name: Check internal Convoy Driver reminders
         id: convoy_stage_5
         continue-on-error: true
+        if: steps.convoy_stage_0.outcome == 'success' && (steps.mode.outputs.dry_run == 'true' || (steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success'))
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           # Private legacy slot/thread evidence is decrypted only inside this authorized reminder job.
@@ -216,7 +221,7 @@ jobs:
       - name: Archive finished convoy threads
         id: convoy_stage_7
         continue-on-error: true
-        if: steps.mode.outputs.dry_run != 'true'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -229,7 +234,7 @@ jobs:
         run: node convoy-completeness.js
 
       - name: Persist healthy convoy count baseline
-        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_completeness.outcome == 'success'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success' && steps.convoy_completeness.outcome == 'success'
         run: |
           if [ -n "$(git status --porcelain -- data/convoy-completeness-state.json)" ]; then
             git config user.name "Kings Logistics Automation"
@@ -264,6 +269,7 @@ jobs:
         if: >-
           steps.mode.outputs.dry_run != 'true' &&
           steps.convoy_stage_0.outcome == 'success' &&
+          steps.convoy_stage_1.outcome == 'success' &&
           steps.convoy_stage_2.outcome == 'success' &&
           steps.convoy_completeness.outcome == 'success' &&
           steps.convoy_stage_8.outcome == 'success'
@@ -336,7 +342,7 @@ jobs:
       - name: Sync convoy overview to Discord
         id: convoy_stage_9
         continue-on-error: true
-        if: steps.mode.outputs.dry_run != 'true'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success' && steps.convoy_completeness.outcome == 'success' && steps.convoy_stage_8.outcome == 'success'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'

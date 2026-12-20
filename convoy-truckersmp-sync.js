@@ -2,6 +2,8 @@ require('./kings-branding').installDiscordBranding();
 const { resilientFetchJson } = require('./api-resilience');
 const fs = require('fs');
 
+const {threadMessages:readThreadMessages}=require('./event-original-source-pagination');
+const {assertSameSource,assertTruckersMpIdentity}=require('./convoy-center-source');
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const REPORT_PATH = 'output/convoy-check-results.json';
 const TMP_API_BASE = process.env.TRUCKERSMP_API_BASE || 'https://api.truckersmp.com/v2';
@@ -37,14 +39,14 @@ async function discord(path, options = {}) {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Discord API ${response.status} on ${method} ${path}: ${text.slice(0, 500)}`);
+    throw new Error('Discord API '+response.status+' (Convoy source response withheld)');
   }
 
   if (!text) return null;
   try {
     return JSON.parse(text);
   } catch {
-    return text;
+    throw Error('Convoy Discord response JSON invalid');
   }
 }
 
@@ -192,9 +194,7 @@ async function fetchTruckersMpEvent(eventId) {
     );
 
     const event = unwrapEventPayload(payload);
-    if (!event || !cleanText(event.id || eventId)) {
-      throw new Error(`TruckersMP Event ${eventId} returned no usable event object.`);
-    }
+    assertTruckersMpIdentity(event,String(eventId));
 
     return event;
   })();
@@ -266,6 +266,7 @@ function applyTruckersMpAuthoritative(item, event) {
 
 async function main() {
   const report = JSON.parse(fs.readFileSync(REPORT_PATH, 'utf8'));
+  if(report.sourceCompleteness?.status!=='ok')throw Error('Convoy original source completeness unavailable');
   let changed = false;
   let synced = 0;
   let skipped = 0;
@@ -279,14 +280,15 @@ async function main() {
     }
 
     try {
-      const messages = await discord(`/channels/${item.threadId}/messages?limit=100`);
-      const eventId = latestHumanEventId(messages, item.eventId || null);
+      const messages=await readThreadMessages(discord,item.threadId);
+      const source=assertSameSource(item,messages);
+      const eventId=source.eventId;
 
       if (!eventId) {
         item.truckersmpSync = {
           ok: false,
           authoritative: false,
-          reason: 'missing-event-id',
+          reason: source.identityStatus==='conflict'?'conflicting-event-identity':'missing-event-id',
           syncedAt: new Date().toISOString()
         };
         skipped += 1;
@@ -302,7 +304,8 @@ async function main() {
       // Keep the Event ID even if the TruckersMP API is temporarily unavailable.
       item.eventId = String(eventId);
       const event = await fetchTruckersMpEvent(eventId);
-      item.eventId = String(event.id || eventId);
+      assertTruckersMpIdentity(event,String(eventId));
+      item.eventId = String(eventId);
       const { authoritative, applied } = applyTruckersMpAuthoritative(item, event);
 
       const eventType = typeof event.event_type === 'string'
@@ -321,7 +324,7 @@ async function main() {
       );
 
       item.truckersmp = {
-        id: Number(event.id || eventId),
+        id: Number(eventId),
         name: cleanText(event.name || event.title),
         publicEventType: eventType,
         game,
@@ -356,20 +359,18 @@ async function main() {
       if (before !== after) changed = true;
       synced += 1;
 
-      console.log(
-        `- ${item.name} | TruckersMP ${item.eventId} authoritative sync | Applied: ${applied.join(', ') || 'none'} | Meeting Time: ${event.meetup_at ? 'API meetup_at' : 'manual required'}`
-      );
     } catch (error) {
       const message = String(error?.message || error);
       const eventNotFound = /\bHTTP 404\b/i.test(message);
+      const identityError=/CONVOY_(?:CENTER_SOURCE_CHANGED_OR_UNVERIFIED|TRUCKERSMP_IDENTITY_MISMATCH)/.test(message);
       const previousSync = item.truckersmpSync || null;
 
       item.truckersmpSync = {
         ok: false,
         authoritative: false,
         uncertain: !eventNotFound,
-        reason: eventNotFound ? 'event-not-found' : 'api-error',
-        error: message,
+        reason: eventNotFound ? 'event-not-found' : identityError?'source-identity-unverified':'api-error',
+        error: 'TruckersMP/Convoy source verification failed (details withheld)',
         lastKnownGoodAt: previousSync?.ok
           ? previousSync.syncedAt || null
           : previousSync?.lastKnownGoodAt || item.truckersmp?.updatedAtUtc || null,
@@ -381,11 +382,12 @@ async function main() {
       // surface it in the report without turning the complete scheduler run red.
       if (eventNotFound) {
         unavailable += 1;
-        console.warn(`- ${item.name} | TruckersMP event is no longer available (404); last-known-good values kept: ${message}`);
+        console.warn('TruckersMP event returned 404; not treated as verified cancellation.');
       } else {
         failed += 1;
+        if(identityError){item.error='Convoy source identity unverified';item.status='Error';}
         // Real API/network failures remain technical failures and must stay red.
-        console.warn(`- ${item.name} | TruckersMP sync uncertain; last-known-good values kept: ${message}`);
+        console.warn(identityError?'Convoy source identity changed or mismatched; synchronization blocked.':'TruckersMP source uncertain (details withheld).');
       }
     }
   }
@@ -413,15 +415,15 @@ async function main() {
   report.summary = report.summary || {};
   report.summary.duplicateEventIds = duplicateEventIds.length;
   report.summary.truckersmpUnavailableEvents = unavailable;
+  report.summary.errors=(report.threads||[]).filter(item=>!item.ignored&&item.error).length;
+  report.centerSynchronization={version:1,complete:failed===0&&report.summary.errors===0,synced,skipped,unavailable,failed};
 
-  if (changed || synced > 0 || unavailable > 0 || failed > 0 || duplicateEventIds.length > 0) {
-    fs.writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2));
-  }
+  fs.writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2));
 
   console.log(
     `Kings TruckersMP Convoy Sync finished. Synced: ${synced}. Skipped: ${skipped}. Unavailable: ${unavailable}. Failed: ${failed}. Report changed: ${changed ? 'yes' : 'no'}.`
   );
-  if (failed > 0) process.exitCode = 1;
+  if (!report.centerSynchronization.complete) process.exitCode = 1;
 }
 
 main().catch((error) => {

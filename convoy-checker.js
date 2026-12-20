@@ -2,6 +2,8 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const { archivedThreads: readArchivedThreads, combineThreads, threadMessages: readThreadMessages } = require('./event-original-source-pagination');
 
+const {resolveIdentity}=require('./convoy-center-source');
+const {inspect:inspectCompleteness}=require('./convoy-completeness');
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const FORUM_ID = process.env.DISCORD_CONVOY_FORUM_ID || '1550619824005062697';
@@ -44,14 +46,14 @@ async function discord(path, options = {}) {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Discord API ${response.status} on ${method} ${path}: ${text.slice(0, 500)}`);
+    throw new Error('Discord API '+response.status+' (Convoy source response withheld)');
   }
 
   if (!text) return null;
   try {
     return JSON.parse(text);
   } catch {
-    return text;
+    throw Error('Convoy Discord response JSON invalid');
   }
 }
 
@@ -93,7 +95,7 @@ function isImageAttachment(attachment) {
 
 function kingsSlotImages(messages = [], threadId = null) {
   return (messages || [])
-    .filter((message) => !message.author?.bot)
+    .filter((message) => !message.author?.bot&&!message.webhook_id)
     .flatMap((message) =>
       (message.attachments || [])
         .filter(isImageAttachment)
@@ -239,7 +241,7 @@ function checkFields(starterText, messages, threadId = null) {
   const start = getFieldValue(starterText, ['Start', 'Starting Point', 'Departure']);
   const destination = getFieldValue(starterText, ['Destination', 'End', 'End Point']);
   const meetup = getFieldValue(starterText, ['Meeting Point', 'Meeting Location', 'Meetup', 'Meetup Point']);
-  const meetupTime = getFieldValue(starterText, ['Meeting Time', 'Meetup Time', 'Departure Time', 'Time']);
+  const meetupTime = getFieldValue(starterText, ['Meeting Time', 'Meetup Time']);
   const slotImages = kingsSlotImages(messages, threadId);
   const slotImage = slotImages[0] || null;
   const kingsSlotConfirmed = Boolean(slotImage) || isConfirmedSlot(kingsSlot) || (String(eventType || '').trim().toLowerCase() === 'kings convoy' && /^(?:Kings Organizer\s*\/\s*Assembly Area|Kings Assembly Area)$/i.test(String(kingsSlot || '').trim()));
@@ -247,7 +249,7 @@ function checkFields(starterText, messages, threadId = null) {
 
   const checks = {
     eventLink: /https?:\/\/(?:www\.)?truckersmp\.com\/events\/\d+/i.test(starterText),
-    eventType: Boolean(eventType),
+    eventType: ['Kings Convoy','Partner Convoy','External Convoy'].includes(eventType),
     eventDate: Boolean(eventDate),
     responsibleStaff: Boolean(responsibleStaff),
     kingsSlotConfirmed,
@@ -298,11 +300,11 @@ function getStarterMessage(messages, threadId) {
   return starter;
 }
 
-async function getStaffStatus(messages) {
+async function getStaffStatus(messages,minimumMessageId=null) {
   const candidates = [];
 
   for (const message of messages) {
-    if (message.author?.bot) continue;
+    if (message.author?.bot || message.webhook_id || (minimumMessageId&&BigInt(message.id)<BigInt(minimumMessageId))) continue;
 
     const status = detectStatusPhrase(message.content || '');
     if (!status) continue;
@@ -360,6 +362,7 @@ function friendlyIssueName(issue) {
     meetup: 'Meeting Point',
     meetupTime: 'Meeting Time',
     imageProof: 'Slot / Event image proof',
+    eventIdentity: 'Conflicting Event ID — authorized Staff correction required',
     duplicateEventId: 'Duplicate TruckersMP Event ID'
   };
   return names[issue] || issue;
@@ -486,44 +489,12 @@ async function syncForumStatusTag(item, statusTagIds, allStatusTagIds) {
 }
 
 function appendGithubSummary(report) {
-  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-  if (!summaryPath) return;
-
-  const lines = [
-    '# Kings Convoy Checker',
-    '',
-    `Mode: **${report.mode}**`,
-    '',
-    `Actual convoys: **${report.summary.actualConvoys}** · Ignored templates: **${report.summary.ignoredTemplates}**`,
-    '',
-    '| Convoy | Status | Event Date | Missing / Issue | Discord message | Forum tag |',
-    '|---|---|---|---|---|---|'
-  ];
-
-  const visible = report.threads.filter((item) => !item.ignored);
-  if (visible.length === 0) {
-    lines.push('| — | No real convoy submissions found | — | — | — | — |');
-  } else {
-    for (const item of visible) {
-      const issue = item.error
-        ? item.error
-        : [
-            ...(item.validation?.missing || []),
-            ...(item.duplicateEventId ? ['duplicateEventId'] : [])
-          ].join(', ') || '—';
-      const eventDate = item.validation?.parsed?.eventDate || '—';
-      const messageSync = item.discordStatusSync?.action || (WRITE_MODE ? 'not-run' : 'disabled');
-      const tagSync = item.forumTagSync?.action
-        ? `${item.forumTagSync.action}${item.forumTagSync.reason ? ` (${item.forumTagSync.reason})` : ''}`
-        : (WRITE_MODE ? 'not-run' : 'disabled');
-
-      lines.push(
-        `| ${String(item.name || '').replace(/\|/g, '\\|')} | ${item.status || 'Error'} | ${eventDate} | ${String(issue).replace(/\|/g, '\\|')} | ${messageSync} | ${tagSync} |`
-      );
-    }
-  }
-
-  fs.appendFileSync(summaryPath, `${lines.join('\n')}\n`);
+  const summaryPath=process.env.GITHUB_STEP_SUMMARY;
+  if(!summaryPath)return;
+  const s=report.summary;
+  fs.appendFileSync(summaryPath,'# Kings Convoy Checker\n\nMode: '+report.mode+
+    '\n\nThreads: '+s.totalThreads+' · Errors: '+s.errors+' · Duplicate Event IDs: '+s.duplicateEventIds+
+    ' · Identity review: '+s.identityReview+'\n');
 }
 
 async function main() {
@@ -566,7 +537,18 @@ async function main() {
       const starter = getStarterMessage(messages, thread.id);
       const starterText = normalize(starter.content || '');
       const validation = checkFields(starterText, messages, thread.id);
-      const staffStatus = await getStaffStatus(messages);
+      const centerSource=await resolveIdentity(messages,thread.id,async message=>{
+        const roleInfo=await getMemberRoles(message);
+        return roleInfo.roles.some(id=>EVENT_TEAM_ROLE_IDS.has(id));
+      });
+      // An existing approval cannot be transferred to a corrected Event ID.
+      const staffStatus=centerSource.identityStatus==='conflict'?null:
+        await getStaffStatus(messages,centerSource.correctionMessageId);
+      validation.checks.eventLink=centerSource.identityStatus==='verified';
+      validation.missing=validation.missing.filter(x=>x!=='eventLink');
+      if(!validation.checks.eventLink)validation.missing.push('eventLink');
+      if(centerSource.identityStatus==='conflict')validation.missing.push('eventIdentity');
+      validation.complete=validation.missing.length===0;
 
       results.push({
         threadId: thread.id,
@@ -576,7 +558,8 @@ async function main() {
         locked: Boolean(thread.thread_metadata?.locked),
         ownerId: thread.owner_id || null,
         starterAuthorId: starter.author?.id || null,
-        eventId: extractEventId(starterText),
+        eventId: centerSource.eventId,
+        centerSource,
         messageCountChecked: messages.length,
         attachmentCount: messages.reduce(
           (count, message) => count + (message.attachments || []).length,
@@ -597,7 +580,7 @@ async function main() {
         testThread: isTestThreadName(thread.name || ''),
         archived: Boolean(thread.thread_metadata?.archived),
         status: 'Error',
-        error: error.message
+        error: 'Convoy original source unreadable (details withheld)'
       });
     }
   }
@@ -641,7 +624,7 @@ async function main() {
         item.forumTagSync = await syncForumStatusTag(item, statusTagIds, allStatusTagIds);
       } catch (error) {
         item.forumTagSync = { action: 'failed', error: error.message };
-        console.warn(`Forum tag sync failed for ${item.name}: ${error.message}`);
+        console.warn('Convoy forum tag sync failed (details withheld).');
       }
 
       try {
@@ -652,7 +635,7 @@ async function main() {
         );
       } catch (error) {
         item.discordStatusSync = { action: 'failed', error: error.message };
-        console.warn(`Discord status sync failed for ${item.name}: ${error.message}`);
+        console.warn('Convoy status sync failed (details withheld).');
       }
     }
   }
@@ -692,12 +675,15 @@ async function main() {
       archivedThreads: results.filter((item) => item.archived).length,
       errors: actualConvoys.filter((item) => item.error).length,
       duplicateEventIds: duplicateEventIds.length,
+      identityReview: actualConvoys.filter(item=>item.centerSource&&item.centerSource.identityStatus!=='verified').length,
       statuses: statusCounts
     },
     duplicateEventIds,
     threads: results
   };
 
+  const baseline=fs.existsSync('data/convoy-completeness-state.json')?JSON.parse(fs.readFileSync('data/convoy-completeness-state.json','utf8')):{};
+  report.sourceCompleteness=inspectCompleteness(report,baseline);
   fs.mkdirSync('output', { recursive: true });
   fs.writeFileSync(
     'output/convoy-check-results.json',
@@ -707,64 +693,21 @@ async function main() {
   appendGithubSummary(report);
 
   console.log('Kings Convoy Checker connected successfully.');
-  console.log(`Bot: ${bot.username} (${bot.id})`);
-  console.log(`Forum: ${forum.name} (${forum.id})`);
-  console.log(`Mode: ${report.mode}`);
-  console.log(`Threads found: ${report.summary.totalThreads}`);
-  console.log(
-    `Actual convoys: ${report.summary.actualConvoys} | Ignored templates: ${report.summary.ignoredTemplates} | Test threads: ${report.summary.testThreads}`
-  );
-  console.log(`Duplicate TruckersMP event IDs: ${report.summary.duplicateEventIds}`);
-  console.log(`Status counts: ${JSON.stringify(report.summary.statuses)}`);
-  console.log(`Status tags available: ${JSON.stringify(statusTagsAvailable)}`);
-
-  console.log('\nConvoy validation details:');
-  if (results.length === 0) console.log('- No convoy threads found.');
-
-  for (const item of results) {
-    if (item.ignored) {
-      console.log(`- IGNORED | ${item.name} (${item.threadId}) | Reason: ${item.ignoreReason}`);
-      continue;
-    }
-
-    if (item.error) {
-      console.log(`- ERROR | ${item.name} (${item.threadId}) | ${item.error}`);
-      continue;
-    }
-
-    const issues = [
-      ...(item.validation.missing || []),
-      ...(item.duplicateEventId ? ['duplicateEventId'] : [])
-    ];
-
-    const approval = item.staffStatus?.authorId
-      ? ` | Staff status by ${item.staffStatus.authorId}: ${item.staffStatus.status} via ${item.staffStatus.roleSource}; matched roles: ${item.staffStatus.matchedRoleIds.join(', ')}`
-      : '';
-    const messageSync = item.discordStatusSync
-      ? ` | Discord message: ${item.discordStatusSync.action}${item.discordStatusSync.reason ? ` (${item.discordStatusSync.reason})` : ''}`
-      : '';
-    const tagSync = item.forumTagSync
-      ? ` | Forum tag: ${item.forumTagSync.action}${item.forumTagSync.reason ? ` (${item.forumTagSync.reason})` : ''}`
-      : '';
-    const date = item.validation?.parsed?.eventDate || 'none';
-
-    console.log(
-      `- ${item.status.toUpperCase()} | ${item.name} (${item.threadId}) | Event: ${item.eventId || 'none'} | Date: ${date} | Issues: ${issues.join(', ') || 'none'}${approval}${messageSync}${tagSync}`
-    );
-  }
-
+  console.log('Convoy Center source: '+report.summary.actualConvoys+' threads; '+report.summary.errors+
+    ' unreadable; '+report.summary.duplicateEventIds+' duplicate Event IDs; '+report.summary.identityReview+' identity review indicators.');
+  console.log('Convoy status counts: '+JSON.stringify(report.summary.statuses));
   console.log(
     WRITE_MODE
       ? '\nDiscord write mode: bot creates/edits its own convoy status message and synchronizes existing forum status tags.'
       : '\nREAD_ONLY mode: no Discord data was changed.'
   );
-  if (actualConvoys.some((item) => item.error || item.forumTagSync?.action === 'failed' || item.discordStatusSync?.action === 'failed')) {
+  if (report.sourceCompleteness.status!=='ok'||actualConvoys.some((item) => item.error || item.forumTagSync?.action === 'failed' || item.discordStatusSync?.action === 'failed')) {
     process.exitCode = 1;
   }
 
 }
 
 main().catch((error) => {
-  console.error('Kings Convoy Checker failed:', error.message);
+  console.error('Kings Convoy Checker failed (private source details withheld).');
   process.exit(1);
 });
