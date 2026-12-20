@@ -90,17 +90,45 @@ function assertTruckersMpIdentity(event,expected){
 }
 // Do not let a blank form field consume the next labelled line or resurrect
 // an older value after a later explicit field correction.
+function normalizeEventType(value){
+  const text=String(value||'').trim().toLowerCase();
+  return ['Kings Convoy','Partner Convoy','External Convoy'].find(type=>type.toLowerCase()===text)||null;
+}
 function readLabeledField(text,labels){
-  const wanted=new Set(labels.map(x=>x.toLowerCase()));
-  for(const raw of String(text||'').replace(/\r/g,'').split('\n')){
-    const line=raw.replace(/[*_`~]/g,'').trim();
-    if(line.startsWith('>'))continue;
-    const match=/^(?:[-#]+[ \t]*)?([^:\n]+?)[ \t]*(?::|[ \t]+-[ \t]+)[ \t]*(.*)$/.exec(line);
-    if(!match||!wanted.has(match[1].trim().toLowerCase()))continue;
-    const rawValue=match[2].trim();
+  const names=labels.map(x=>String(x).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
+  const pattern=new RegExp('^(?:[-#>]+[ \\t]*)?(?:'+names+')[ \\t]*(?::|-)[ \\t]*(.*)$','i');
+  const lines=String(text||'').replace(/\r/g,'').split('\n');
+  const clean=raw=>raw.replace(/[*_`~]/g,'').trim();
+  const category=labels.some(x=>/^(?:event type|convoy type|type)$/i.test(x));
+  for(let i=0;i<lines.length;i++){
+    const match=pattern.exec(clean(lines[i]));
+    if(!match)continue;
+    let rawValue=match[1].trim();
+    // Existing Discord form templates use blockquotes and occasionally the
+    // exact category on the line directly below its heading. Preserve them.
+    // Never consume another field label or arbitrary following discussion.
+    if(category&&!rawValue&&i+1<lines.length){
+      const continuation=clean(lines[i+1]).replace(/^[-#>]+[ \t]*/,'');
+      if(normalizeEventType(continuation))rawValue=continuation;
+    }
     return {value:rawValue&&!/^(?:n\/?a|none|tbd|todo|unknown|-|hh:mm(?:\s+utc)?)$/i.test(rawValue)?rawValue:null,rawValue};
   }
   return null;
+}
+// Compare the previous category parser on the same in-memory source; only
+// boolean evidence is stored. This detects a format regression without
+// publishing Forum text, IDs, authors or labels.
+function previousCategoryObserved(messages,threadId){
+  const legacy=(text,starter=false)=>{
+    const raw=String(text||'').replace(/\r/g,'').trim().replace(/[*_`~]/g,'');
+    const pattern=starter?/(?:^|\n)\s*(?:[-#>]+\s*)?(?:Event Type|Convoy Type|Type)\s*(?::|-)\s*([^\n]+)/i:
+      /(?:^|\n)\s*(?:[-#>]+\s*)?(?:Event Type|Convoy Type)\s*(?::|-)\s*([^\n]+)/i;
+    const value=pattern.exec(raw)?.[1]?.trim();
+    return value&&!/^(?:n\/?a|none|tbd|todo|unknown|-|hh:mm(?:\s+utc)?)$/i.test(value)?value:null;
+  };
+  const ordered=[...messages].filter(m=>!m.author?.bot&&!m.webhook_id).sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:BigInt(a.id)<BigInt(b.id)?1:0);
+  const value=ordered.map(m=>legacy(m.content)).find(Boolean)||legacy(ordered.find(m=>m.id===threadId)?.content,true);
+  return normalizeEventType(value)!==null;
 }
 function slotReview(text,image,slotField){
   const raw=String(text||slotField?.rawValue||'').trim();
@@ -150,17 +178,18 @@ function inspectConvoyFields(item){
 }
 function summarizeConvoyFields(items){
   const fields=Object.fromEntries(Object.keys(FIELD_NAMES).map(k=>[k,{observed:0,missing:0,unavailable:0,review:0,optional:0}]));
-  let reviewed=0,notReviewed=0;
+  let reviewed=0,notReviewed=0,previousCategories=0,previousCategoriesLost=0,explicitCategoryClears=0;
   for(const item of items||[]){
     if(item.ignored||item.testThread)continue;
     const result=item.fieldReview;
     if(item.error||result?.version!==1||result.advisoryOnly!==true||
        Object.keys(fields).some(k=>!FIELD_STATES.has(result.fields?.[k]))){notReviewed++;continue;}
     reviewed++;
+    if(item.categoryCompatibility?.previousObserved){previousCategories++;if(result.fields.category!=='observed'){if(item.categoryCompatibility.explicitClear)explicitCategoryClears++;else previousCategoriesLost++;}}
     for(const k of Object.keys(fields))fields[k][result.fields[k]]++;
   }
-  return {version:1,advisoryOnly:true,reviewed,notReviewed,fields};
+  return {version:1,advisoryOnly:true,reviewed,notReviewed,fields,categoryCompatibility:{previousCategories,previousCategoriesLost,explicitCategoryClears}};
 }
 module.exports={resolveIdentity,fingerprint,assertSameSource,assertTruckersMpIdentity,explicitIds,
-  readLabeledField,slotReview,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES};
+  readLabeledField,slotReview,normalizeEventType,previousCategoryObserved,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES};
 
