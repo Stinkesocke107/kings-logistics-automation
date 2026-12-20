@@ -38,7 +38,7 @@ function buildEventObservation(report,overview,nowMs=Date.now()){
     readyForApproval:count('Ready for Approval'),
     needsInformation:count('Needs Information'),
     completed:count('Completed'),
-    futureUnclassified:review.unclassifiedFutureCenterClaims,
+    futureUnclassified:review.unclassifiedFuturePlanningClaims,
     futureDaysRequiringReview:review.futureDaysRequiringStaffReview,
     futureDaysOverDailyLimit:review.futureDaysOverClaimedDailyLimit,
     futureDaysWithShortDepartureGap:review.futureDaysWithShortDepartureGap,
@@ -170,3 +170,4 @@ function renderEventRepairQueue(state,nowMs=Date.now(),key='types'){
 module.exports={buildEventObservation,trustedEventObservation,
   buildEventRepairQueue,trustedEventRepairQueue,renderEventRepairQueue,
   MAX_AGE_MS,COUNT_FIELDS};
+

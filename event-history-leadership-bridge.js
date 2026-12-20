@@ -136,11 +136,12 @@ function summarizeOperations({report,overview,nowMs=Date.now()}={}){
     outsideHistoryWindowClaims:otherPeriods,
     futureWindowMonths:12,
     unclassifiedFutureCenterClaims:future.reduce((n,m)=>n+m.unclassified,0),
-    futureDaysRequiringStaffReview:future.reduce((n,m)=>n+m.daysRequiringReview,0),
-    futureDaysOverClaimedDailyLimit:future.reduce((n,m)=>n+m.daysOverDailyLimit,0),
-    futureDaysWithShortDepartureGap:future.reduce((n,m)=>n+m.daysWithDepartureSpacingWarning,0),
-    partnerMonthsOverClaimedLimit:future.filter(m=>m.monthlyPartnerOverLimit).length,
-    externalMonthsOverClaimedLimit:future.filter(m=>m.monthlyExternalOverLimit).length,
+    unclassifiedFuturePlanningClaims:future.reduce((n,m)=>n+m.combinedPlanning.unclassified,0),
+    futureDaysRequiringStaffReview:future.reduce((n,m)=>n+m.combinedPlanning.daysRequiringReview,0),
+    futureDaysOverClaimedDailyLimit:future.reduce((n,m)=>n+m.combinedPlanning.daysOverDailyLimit,0),
+    futureDaysWithShortDepartureGap:future.reduce((n,m)=>n+m.combinedPlanning.daysWithDepartureSpacingWarning,0),
+    partnerMonthsOverClaimedLimit:future.filter(m=>m.combinedPlanning.partnerMonthlyOverLimit).length,
+    externalMonthsOverClaimedLimit:future.filter(m=>m.combinedPlanning.externalMonthlyOverLimit).length,
     separateFrozenLegacyClaims:calendar.legacyClaims,
     original24MonthArchiveVerified:false,
     individualHistoricalDecisionsVerified:false,
@@ -154,7 +155,7 @@ function compactLeadershipSection(report,overview,nowMs=Date.now()){
   catch{return '🗓️ **Calendar / Event History:** Source unverified. No available slots certified.';}
   return [
     '🗓️ **12-month Calendar review:** Unclassified: **'+
-      result.unclassifiedFutureCenterClaims+'** · UTC days needing review: **'+
+      result.unclassifiedFuturePlanningClaims+'** · UTC days needing review: **'+
       result.futureDaysRequiringStaffReview+'** · >3/day: **'+
       result.futureDaysOverClaimedDailyLimit+'** · 2h spacing review **'+
       result.futureDaysWithShortDepartureGap+'** · Partner months >30 **'+
@@ -182,3 +183,4 @@ function appendPrivateLeadershipReview(content,report,overview,nowMs=Date.now())
 }
 module.exports={summarizeOperations,compactLeadershipSection,
   appendPrivateLeadershipReview,utcInstant,historyMonthKey};
+

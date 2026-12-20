@@ -5,6 +5,7 @@
 // No private Event dates, IDs, Staff identities, totals or ZIP data are logged.
 // No Discord, writes, bookings, approvals or free-slot certification.
 const {verifiedUtcInstant,departureFromRecord}=require('./convoy-time-utils');
+const {evaluate,LIMITS}=require('./convoy-planning-limits');
 const {parsePrivateConvoyArchive}=require('./event-capacity-pilot-archive');
 const {reconcileSourceInventory}=require('./event-capacity-pilot-reconcile');
 const REPO='Stinkesocke107/kings-logistics-automation';
@@ -107,15 +108,92 @@ function artifactFor(list,run){
     item.workflow_run?.head_sha!==run.head_sha)refuse();
   return item;
 }
+// Calendar uses the same canonical source-claim rules as the Convoy Overview.
+// Keep the older center-only observations for historical compatibility; the
+// combinedPlanning projection is the operational Calendar / Staff review.
+function sourceDay(x) {
+  const ms=departureFromRecord(x);
+  if(ms!==null)return new Date(ms).toISOString().slice(0,10);
+  const date=String(x?.validation?.parsed?.eventDate||x?.eventDate||'');
+  return /^\d{4}-\d{2}-\d{2}$/.test(date)&&verifiedUtcInstant(date+'T00:00:00Z')!==null?date:null;
+}
+function combinedCalendar(months,center,legacy,overview) {
+  const source=[...center,...legacy];
+  const planning=evaluate(source,{includeUnclassified:true});
+  // When the current producer supplies its independently generated planning
+  // snapshot, refuse mixed sources rather than quietly using a different one.
+  if(overview.displayPlanning&&JSON.stringify(planning)!==JSON.stringify(overview.displayPlanning))refuse();
+  const lookup=new Map(months.map(m=>[m.utcMonth,m]));
+  const days=new Map();
+  function dayFor(day){
+    if(!day||!lookup.has(day.slice(0,7)))return null;
+    if(!days.has(day))days.set(day,{utcDay:day,kings:0,partner:0,external:0,unclassified:0,total:0,
+      missingDepartureClaims:0,pendingReview:false,legacyReview:false,cancelledReview:false,duplicateReview:false,
+      dailyThreshold:false,dailyOverLimit:false,spacingWarning:false});
+    return days.get(day);
+  }
+  for(const [date,counts] of Object.entries(planning.days)){
+    const row=dayFor(date);if(!row)continue;
+    for(const key of ['kings','partner','external','unclassified','total'])row[key]=counts[key]||0;
+    if(row.total!==row.kings+row.partner+row.external+row.unclassified)refuse();
+  }
+  for(const item of source){
+    const row=dayFor(sourceDay(item));if(!row)continue;
+    if(item.source==='legacy-calendar')row.legacyReview=true;
+    if(/^(cancelled|canceled)$/i.test(String(item.status||'').trim()))row.cancelledReview=true;
+    else if(!['Scheduled','Completed','Rescheduled','Legacy Past'].includes(item.status))row.pendingReview=true;
+  }
+  for(const item of planning.missingDepartures){
+    const row=dayFor(item.date);if(row)row.missingDepartureClaims++;
+  }
+  for(const warning of planning.warnings){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(warning.period||''))continue;
+    const row=dayFor(warning.period);if(!row)continue;
+    if(warning.code==='total-day-threshold')row.dailyThreshold=true;
+    if(warning.code==='total-day-over-limit')row.dailyOverLimit=true;
+    if(warning.code==='departure-under-two-hours')row.spacingWarning=true;
+    if(['duplicate-source-claim','unidentified-source-claim'].includes(warning.code))row.duplicateReview=true;
+  }
+  for(const month of months){
+    const key=month.utcMonth,counts=planning.months[key]||{};
+    const rows=[...days.values()].filter(row=>row.utcDay.slice(0,7)===key).sort((a,b)=>a.utcDay.localeCompare(b.utcDay));
+    const total=rows.reduce((n,row)=>n+row.total,0);
+    for(const category of ['kings','partner','external','unclassified']){
+      if(rows.reduce((n,row)=>n+row[category],0)!==(counts[category]||0))refuse();
+    }
+    const warnings=planning.warnings.filter(w=>w.period===key);
+    month.combinedPlanning={
+      sourceClaimsOnly:true,freeSlotsCertified:false,
+      kings:counts.kings||0,partner:counts.partner||0,external:counts.external||0,
+      unclassified:counts.unclassified||0,total,
+      partnerMonthlyOverLimit:(counts.partner||0)>LIMITS.partnerMonthly,
+      externalMonthlyOverLimit:(counts.external||0)>LIMITS.externalMonthly,
+      monthlyThresholdWarnings:warnings.filter(w=>/month-threshold$/.test(w.code)).length,
+      daysAtOrOverDailyLimit:rows.filter(r=>r.dailyThreshold).length,
+      daysOverDailyLimit:rows.filter(r=>r.dailyOverLimit).length,
+      daysWithPriorityConflict:rows.filter(r=>r.dailyOverLimit&&[r.kings,r.partner,r.external].filter(n=>n>0).length>1).length,
+      daysWithDepartureSpacingWarning:rows.filter(r=>r.spacingWarning).length,
+      daysRequiringReview:rows.filter(r=>r.dailyThreshold||r.spacingWarning||r.pendingReview||r.legacyReview||
+        r.cancelledReview||r.duplicateReview||r.unclassified>0||r.missingDepartureClaims>0).length,
+      missingDepartureClaims:rows.reduce((sum,r)=>sum+r.missingDepartureClaims,0),
+      // Private in-memory only: never emit exact days or source counts to CI.
+      days:rows
+    };
+  }
+  return {version:2,sourceClaimsOnly:true,freeSlotsCertified:false,
+    sourceUniquenessVerified:planning.sourceUniquenessVerified,
+    undatedSourceClaims:planning.undatedSourceClaims,
+    matchesOverview:!!overview.displayPlanning};
+}
 function monthsFrom(data,nowMs){
   const {report,overview}=data||{};
   if(!report||!overview||report.guildId!==GUILD||overview.guildId!==GUILD||
     report.forumId!==FORUM||overview.forumId!==FORUM||
     !Array.isArray(report.threads)||!Array.isArray(overview.registeredConvoys)||
     reconcileSourceInventory(report,overview).ok!==true)refuse();
-  const created=stamp(report.generatedAt);
-  const finalized=stamp(report.finalization?.finalizedAt);
-  const compiled=stamp(overview.generatedAt);
+  const created=verifiedUtcInstant(report.generatedAt);
+  const finalized=verifiedUtcInstant(report.finalization?.finalizedAt);
+  const compiled=verifiedUtcInstant(overview.generatedAt);
   if(created===null||finalized===null||compiled===null||
     created>finalized||finalized>compiled||compiled-created>60*60000||
     compiled>nowMs+60000||nowMs-compiled>AGE)refuse();
@@ -141,7 +219,7 @@ function monthsFrom(data,nowMs){
     daysRequiringReview:0,daysOverDailyLimit:0,
     daysWithDepartureSpacingWarning:0,
     daysWithPriorityConflict:0,
-    legacyDatedKeptSeparate:0
+    legacyDatedKeptSeparate:0,legacySourceDateOnly:0
   }));
   const days=Array.from({length:12},()=>new Map());
   let undatedCenter=0,undatedLegacy=0,legacyOutside=0;
@@ -187,11 +265,15 @@ function monthsFrom(data,nowMs){
     else day.pending++;
   }
   for(const x of legacy){
-    const departure=verifiedUtcInstant(x.departureAtUtc);
-    if(departure===null){undatedLegacy++;continue;}
-    const idx=starts.findIndex((s,i)=>i<12&&departure>=s&&departure<starts[i+1]);
+    const departure=departureFromRecord(x);
+    const date=sourceDay(x);
+    if(date===null){undatedLegacy++;continue;}
+    const idx=months.findIndex(m=>m.utcMonth===date.slice(0,7));
     if(idx<0){legacyOutside++;continue;}
+    // A strict date-only historic registration is a hold for human review,
+    // never a verified departure or certified capacity.
     months[idx].legacyDatedKeptSeparate++;
+    if(departure===null)months[idx].legacySourceDateOnly++;
   }
   if(undatedLegacy+legacyOutside+
     months.reduce((sum,m)=>sum+m.legacyDatedKeptSeparate,0)!==legacy.length)refuse();
@@ -255,8 +337,9 @@ function monthsFrom(data,nowMs){
   }
   for(const m of months)if(m.daysWithDepartureSpacingWarning>m.daysRequiringReview||
     m.daysOverDailyLimit>m.daysRequiringReview)refuse();
+  const planningReconciliation=combinedCalendar(months,center,legacy,overview);
   // Internal-only structure — NEVER returned from the public job.
-  return {months,undatedCenter,undatedLegacy,legacyClaims:legacy.length,
+  return {months,undatedCenter,undatedLegacy,legacyClaims:legacy.length,planningReconciliation,
     sourcePeriod:first,
     // Confirmed: 3 TOTAL/day, 30 Partner/month, 30 External/month,
     // unlimited Kings/month. There is NO week quota.
@@ -383,3 +466,4 @@ if(require.main===module){
 }
 module.exports={inspect,monthsFrom,prioritizeUnconfirmedRequests,REVIEW_PRIORITY,verdict,contextAllowed,runShape,
   artifactFor,allowedRedirect,createReader,main};
+
