@@ -1,0 +1,75 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {reviewStaffAccess:review,renderStaffAccessReview:render}=require('../kings-staff-access-review');
+const {sandbox}=require('./sandbox.cjs');
+const id=n=>String(100000000000000000n+BigInt(n));
+const G=id(1),OWNER=id(2),BOT=id(3),HR='1383508442857340969',EVENT='1551675735633297418';
+const VIEW=1024,ADMIN=8;
+const role=(n,name,permissions=0)=>({id:id(n),name,position:30-n,permissions:String(permissions)});
+const member=(n,roles,bot)=>({user:{id:id(n),...(bot?{bot:true}:{})},roles:roles.map(id)});
+const overwrite=(n,allow=0,deny=0,type=0)=>({id:id(n),type,allow:String(allow),deny:String(deny)});
+function fixture(){
+ const roles=[role(1,'@everyone'),role(10,'Leadership'),role(11,'Management'),role(12,'Director'),
+  role(13,'Team Lead'),role(14,'Staff'),role(15,'HR Manager'),role(16,'Head of Events'),
+  role(17,'Advisor'),role(18,'External Staff'),role(19,'Trial Staff'),
+  role(20,'Media Designer'),{...role(21,'Kings Systems'),managed:true,tags:{bot_id:BOT}}];
+ const members=[member(2,[]),member(3,[21],true),member(30,[11,15]),member(31,[10,16]),member(32,[12]),member(33,[14])];
+ const channels=[
+  {id:HR,guild_id:G,type:0,name:'📋︱hr-leadership',permission_overwrites:[overwrite(1,0,VIEW),overwrite(15,VIEW),overwrite(21,VIEW)]},
+  {id:EVENT,guild_id:G,type:0,name:'📋︱event-leadership',permission_overwrites:[overwrite(1,0,VIEW),overwrite(16,VIEW),overwrite(21,VIEW)]}
+ ];
+ return {guild:{id:G,owner_id:OWNER},guildId:G,botId:BOT,members,roles,channels};
+}
+test('only CEO and exact department Manager/Head roles are eligible; ordinary Directors and Team Leads do not qualify',()=>{
+ const f=fixture(),r=review(f),hr=r.departments[0],ev=r.departments[1];
+ assert.equal(r.status,'observed');assert.equal(hr.status,'matches-observed-policy');assert.equal(ev.status,'matches-observed-policy');
+ assert.equal(hr.unexpectedHumanViewers,0);assert.equal(hr.eligibleWithoutAccess,0);
+ assert.equal(r.departments[2].status,'channel-not-identified');assert.equal(r.approvedAppointmentSource,'not-configured');
+ f.channels[0].permission_overwrites.push(overwrite(12,VIEW));
+ const changed=review(f).departments[0];
+ assert.equal(changed.status,'review');assert.equal(changed.unexpectedHumanViewers,1);assert.equal(changed.explicitOtherGrants,1);
+});
+test('effective permissions identify Administrator bypass, member role overwrite and denied eligible department head',()=>{
+ const f=fixture();
+ f.roles.find(r=>r.id===id(12)).permissions=String(ADMIN);
+ f.channels[0].permission_overwrites.push(overwrite(30,0,VIEW,1));
+ const r=review(f).departments[0];
+ assert.equal(r.unexpectedHumanViewers,1);assert.equal(r.adminBypassHuman,1);assert.equal(r.eligibleWithoutAccess,1);
+ assert.equal(r.status,'review');
+});
+test('ambiguous Staff roles remain unknown; concrete positions outside hierarchy and Advisor/External/Trial rank conflicts are only review indicators',()=>{
+ const f=fixture();f.members.push(member(34,[20]),member(35,[14,17]),member(36,[12,18]),member(37,[13,19]));
+ f.roles.push(role(22,'External Staff'));
+ const r=review(f);
+ assert.equal(r.alignment.recognizedPositionOutsideHierarchy,1);
+ assert.equal(r.alignment.advisorOutsideLeadership.count,1);
+ assert.equal(r.alignment.externalAboveStaff.count,null);
+ assert.equal(r.alignment.externalAboveStaff.status,'ambiguous');
+ assert.equal(r.alignment.trialAboveStaff.count,1);
+ assert.equal(r.automaticRoleChanges,false);
+ assert.doesNotMatch(JSON.stringify(r),new RegExp(id(34)+'|'+id(35)+'|'+BOT+'|'+HR));
+});
+test('missing owner, unknown role, malformed overwrites and duplicate eligible title fail closed without false zero',()=>{
+ for(const bad of [{...fixture(),guild:null},{...fixture(),members:[...fixture().members,member(39,[99])]}]){
+  const r=review(bad);assert.equal(r.status,'unavailable');assert.equal(r.alignment,null);
+ }
+ const f=fixture();f.channels[0].permission_overwrites.push(overwrite(15,VIEW));assert.equal(review(f).departments[0].status,'unavailable');
+ const g=fixture();g.roles.push(role(22,'HR Manager'));assert.equal(review(g).departments[0].status,'ambiguous-role');
+});
+test('only explicit service identities are allowed: other bots and unassigned grants are separately visible',()=>{
+ const f=fixture();f.members.push(member(38,[22],true));f.roles.push({...role(22,'Other Bot'),managed:true,tags:{bot_id:id(38)}});
+ f.channels[0].permission_overwrites.push(overwrite(22,VIEW));
+ const r=review(f).departments[0];assert.equal(r.unexpectedBotViewers,1);assert.equal(r.explicitOtherGrants,1);
+ assert.equal(r.status,'review');
+});
+test('production Staff overview emits aggregate access review within field budget and keeps appointment status unverified',()=>{
+ const f=fixture(),r=review(f),s=sandbox('staff-leadership-live-overview.js');
+ s.context.f=f;s.context.access=r;
+ const embed=s.run('makeEmbed(f.members,f.roles,undefined,undefined,access)');
+ const field=embed.fields.find(f=>f.name==='Role and department access review');
+ assert.ok(field.value.length<=1024);assert.match(field.value,/Human Resources.*Observed match/);
+ assert.match(field.value,/No appointment source or automatic grants/);
+ assert.match(embed.fields.find(x=>x.name==='Staff appointment / HR authorization').value,/Not verified/);
+ assert.match(render(review({...f,guild:null})),/Unavailable/);
+});

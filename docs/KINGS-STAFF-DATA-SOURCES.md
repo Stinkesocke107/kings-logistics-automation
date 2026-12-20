@@ -14,7 +14,7 @@ Unsere Systeme erfassen drei **fachlich verschiedene** Tatsachen. Sie dürfen ni
 
 **Der letzte geprüfte TMP-VTC-Snapshot enthielt 14 VTC-klassifizierte Staff-Accounts**. Das ist **nicht** automatisch die Zahl der auf Discord aktiven Staff oder der durch HR bestätigten Staff-Anstellungen. Außerdem können VTC-Rollen wie „Official Streamer“ in einer TMP Staff-Rollenklassifikation enthalten sein, ohne dass daraus eine offizielle Kings-Personalentscheidung folgt.
 
-Die Discord-Staff-Struktur nutzt bereits die fünf vorhandenen Hierarchierollen **Head Management, Management, Director, Team Lead, Staff**. Die Rolle **CEO** bleibt die alleinige höchste Entscheidungsinstanz; sie wird in dieser bisherigen fünfstufigen Staff-Zählung nicht als eigener automatisch gezählter Unterbereich eingeführt. Mehrfachrollen zählen beim eindeutigen Gesamtwert nur einmal, innerhalb der einzelnen Rollen jeweils separat.
+Die Discord-Staff-Struktur nutzt bereits die fünf vorhandenen Hierarchierollen **Leadership, Management, Director, Team Lead, Staff**. Die Rolle **CEO** bleibt die alleinige höchste Entscheidungsinstanz; sie wird in dieser bisherigen fünfstufigen Staff-Zählung nicht als eigener automatisch gezählter Unterbereich eingeführt. Mehrfachrollen zählen beim eindeutigen Gesamtwert nur einmal, innerhalb der einzelnen Rollen jeweils separat.
 
 ## Jetzt umgesetzt
 
@@ -54,3 +54,12 @@ Als erste sichere Phase sollte eine vollständige **private Staff-Appointment-Qu
 **Nie versuchen, ein originales Kings-Beitrittsdatum aus dem Staff-Eintritt oder ein Staff-Ernennungsdatum aus einem VTC-/Discord-Join zu rekonstruieren.**
 
 Der zentrale [Kings Data Sources Masterplan](KINGS-DATA-SOURCES-MASTERPLAN.md) enthält die übergreifende Reihenfolge und Datenschutzgrenzen.
+
+## 20. Dezember 2026 – Rollen- und Zugangsabgleich
+
+Das vorhandene Staff Leadership Live Overview prüft zusätzlich **beobachtete** Staff-Rollen und effektive Zugänge zu den eindeutig identifizierten Department-Leadership-Kanälen. Die Prüfung bleibt read-only für Personalrollen und Berechtigungen. Die vorhandene bot-eigene Nachricht wird wie bisher mit Readback aktualisiert; keine neue Nachricht, kein neuer Workflow.
+
+- Advisor außerhalb Leadership, External Staff oberhalb Staff, Trial Staff mit höherer Hierarchie und erkannte fachliche Positionen ohne Staff-Hierarchie sind reine Review-Indikatoren. Mehrdeutige Zusatzrollen werden nicht geraten.
+- Department Leadership: CEO/Server-Owner und jeweilige **konkret benannte Manager/Head-of-Rollen**; weder allgemeine Leadership-/Management-Rollen noch Director/Team Lead allein gelten als Department-Freigabe. Die bekannte HR-Service-Bot-Ausnahme bleibt ausschließlich für HR. Andere Bots, direkte Mitgliedsfreigaben, Administrator-Bypässe, explizite fremde Role-Grants und fehlender erwarteter Zugriff werden getrennt als Prüfhinweise gezählt. Rollen-/Namensübereinstimmung ist keine menschliche Autorisierung. Es werden nur tatsächlich identifizierte Kanäle geprüft; nicht eindeutig identifizierte Kanäle und fehlende Quellen bleiben unbestimmt. Das bestehende Driver-Leadership-Dashboard wird nicht ohne fachliche Bestätigung als Driver Operations Department-Leadership eingestuft.
+- Keine Einzelnamen, Mitglieder- oder Rollen-IDs, privaten HR-Nachrichten oder Entscheidungstexte werden durch diese zusätzliche Prüfung gespeichert, gelesen oder veröffentlicht. Die ohnehin bereits für die Staff-Hierarchie gelesenen Rollen-/Mitgliedsdaten und Kanalmetadaten werden ausschließlich im Arbeitsspeicher verarbeitet; die Server-Owner-Metadaten werden separat verifiziert. Nur aggregierte Prüfergebnisse gelangen in vorhandene Staff-Overview-Datei und Nachricht.
+- Ein genehmigter, geschützter Staff-Appointment-Nachweis bleibt Voraussetzung für einen echten Abgleich bestätigter Personalentscheidungen. Die beobachteten Rollen oder Review-Indikatoren dürfen niemals selbst Rollenänderungen, Ein-/Austritte oder Beförderungen auslösen. Keine automatische Rechtevergabe, kein Entzug, kein Staff LOA.
