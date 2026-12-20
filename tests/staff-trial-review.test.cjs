@@ -8,7 +8,7 @@ const id=n=>String(100000000000000000n+BigInt(n));
 const TRIAL=id(1),BOT=id(2),OWNER=id(3),HR=id(4),BOTROLE=id(5),SERVICE=id(6),A=id(7),B=id(8),C=id(9),D=id(10),E=id(11),F=id(12),HRPERSON=id(13);
 const STAFF=id(25),LEAD=id(21);
 const role=(id,name,permissions='0',tags)=>({id,name,permissions,...(tags?{tags}:{})});
-const roles=[role(GUILD_ID,'@everyone'),role(TRIAL,'Staff Trial'),role(BOTROLE,'Automation','8',{bot_id:BOT}),
+const roles=[role(GUILD_ID,'@everyone'),role(TRIAL,'Trial Staff'),role(BOTROLE,'Automation','8',{bot_id:BOT}),
  role(HR,'Head of HR'),role(SERVICE,'GalaxyBot','8',{bot_id:APPROVED_HR_SERVICE_BOT_ID}),
  ...['Leadership','Management','Director','Team Lead','Staff'].map((name,i)=>role(id(21+i),name))];
 const now=new Date('2026-12-20T04:00:00Z'),join='2026-10-25T00:00:00.000Z';
@@ -30,7 +30,7 @@ test('Staff Trial verified at exact 14 days; current role, regrant, unknown date
   assert.equal(result.rows.find(r=>r.discordId===B).grantedAt,'2026-12-16T03:02:00.000Z');
   assert.equal(result.rows.find(r=>r.discordId===A).grantedAt,'2026-12-06T04:00:00.000Z');
   assert.throws(()=>plan({audit:{entries,complete:false}}),/Verified membership batch/);
-  assert.throws(()=>plan({roles:[...roles,role(id(99),'Kings Staff Trial')]}),/ambiguous/);
+  assert.throws(()=>plan({roles:[...roles,role(id(99),'| Trial Staff')]}),/ambiguous/);
 });
 test('only proven active grant survives retention when audit window overlaps; gaps, repeated grants and rejoin cannot invent a date',()=>{
  const first=plan();
@@ -124,4 +124,12 @@ test('role removal or regrant during notice review aborts before POST even if cu
  }};
  await assert.rejects(runStaffTrialReview(opt),/role evidence changed during review/);
  assert.equal(f.writes.length,0);
+});
+
+test('CEO-confirmed Trial Staff role is authoritative and distinct from Kings Trial driver role',()=>{
+ const driver=role(id(99),'| Kings Trial');
+ assert.equal(staffTrialRole([driver,role(TRIAL,'Trial Staff')]).id,TRIAL);
+ assert.equal(staffTrialRole([driver]),null);
+ assert.equal(staffTrialRole([role(id(98),'Staff Trial'),role(id(97),'Kings Staff Trial'),driver]),null);
+ assert.throws(()=>staffTrialRole([role(TRIAL,'Trial Staff'),role(id(98),'│ Trial Staff')]),/ambiguous/);
 });
