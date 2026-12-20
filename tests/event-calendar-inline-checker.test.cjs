@@ -18,10 +18,13 @@ function fixture(){
     guildId:G,forumId:F,mode:'READ_ONLY',
     generatedAt:'2027-03-20T11:50:00Z',
     finalization:{finalizedAt:'2027-03-20T11:55:00Z'},
+    sourceCompleteness:{status:'ok'},centerSynchronization:{complete:true},centerFinalization:{complete:true},
     summary:{totalThreads:1,actualConvoys:1},threads:[event]
   };
   const overview={
     guildId:G,forumId:F,generatedAt:'2027-03-20T11:56:00Z',
+    sourceVerification:{complete:true,generatedAt:report.generatedAt,finalizedAt:report.finalization.finalizedAt},
+    displayPlanning:require('../convoy-planning-limits').evaluate(report.threads,{includeUnclassified:true}),
     overall:{realConvoySubmissions:1,convoyReadErrors:0,
       legacyImportedConvoys:0,legacyDuplicatesSuppressed:0},
     registeredConvoys:[{
@@ -53,6 +56,9 @@ test('real-shaped finalized Checker reports feed twelve-month Calendar candidate
 test('incomplete/mismatched/unfinalized/stale Checker reports fail closed without bookings',()=>{
   for(const mutate of [
     d=>{delete d.report.finalization;},
+    d=>{d.report.centerSynchronization.complete=false;},
+    d=>{d.overview.sourceVerification.finalizedAt='2027-03-20T11:54:00Z';},
+    d=>{d.overview.displayPlanning.months={};},
     d=>{d.report.mode='DISCORD_MESSAGE_AND_TAG_WRITE';},
     d=>{d.report.summary.actualConvoys=8;},
     d=>{d.overview.registeredConvoys=[];},
@@ -97,3 +103,4 @@ test('live Checker pipeline connects only after successful source finalization w
   assert.ok(wf.indexOf('Generate convoy overview statistics')<start);
   assert.ok(start<wf.indexOf('Upload convoy reports'));
 });
+
