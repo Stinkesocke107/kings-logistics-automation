@@ -92,12 +92,13 @@ jobs:
 
       # A failed/absent recovery probe OR a failed full map scan uses
       # the independently verified official VTC feed on the same run.
-      # It updates only the three existing Discord messages, with Kings online
-      # explicitly unavailable, without resetting their verified history.
+      # It updates only the three existing Discord messages. A count mismatch
+      # can show fresh positive map links, never complete Kings online counts,
+      # without resetting their verified history.
       # If even the stored Tracker message cannot be edited, fail the job.
       - name: Continue Kings Live Systems without the live map
-        # The full verified map (not the canary alone) is the ONLY trigger
-        # to publish Kings member locations. Otherwise use official data.
+        # The full verified map is the only trigger for complete statistics.
+        # A count mismatch may show clearly labeled fresh roster-matched links.
         if: ${{ env.KINGS_TRACKER_SOURCE_MODE == 'official' || steps.live_tracker.outcome == 'failure' || (env.KINGS_TRACKER_SOURCE_MODE == 'auto' && steps.live_tracker.outcome != 'success') }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
