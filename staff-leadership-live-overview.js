@@ -1,7 +1,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const {currentStaffRoleSnapshot}=require('./kings-staff-role-source');
+const {currentStaffRoleSnapshot,currentStaffOrganizationSnapshot}=require('./kings-staff-role-source');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const API = 'https://discord.com/api/v10';
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -24,17 +25,7 @@ async function discord(route, method='GET', body) {
   catch{throw Error('Discord API returned invalid JSON (body withheld)');}
 }
 async function allMembers() {
-  const result = []; let after = '';
-  for(let i=0;i<20;i++) {
-    const q = new URLSearchParams({limit:'1000'}); if(after) q.set('after',after);
-    const page = await discord('/guilds/'+GUILD+'/members?'+q);
-    if(!Array.isArray(page)) throw Error('Invalid Discord members');
-    result.push(...page);
-    if(page.length<1000) return result.filter(m=>m.user?.id && !m.user.bot);
-    after=page.at(-1)?.user?.id;
-    if(!after) throw Error('Missing Discord pagination cursor');
-  }
-  throw Error('Discord member pagination limit reached; refusing incomplete counts');
+  return readCompleteGuildMembers(discord,GUILD);
 }
 async function channel() {
   const channels = await discord('/guilds/'+GUILD+'/channels');
@@ -42,17 +33,20 @@ async function channel() {
   if(matches.length!==1) throw Error('Staff leadership channel missing or ambiguous');
   return matches[0];
 }
-function makeEmbed(members, roles) {
+function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot(members,roles)) {
   const snapshot=currentStaffRoleSnapshot(members,roles);
   const fields=snapshot.roleCounts.map(r=>({
     name:r.label,value:'**'+r.count+'** members',inline:true
   }));
   return {title:'👔 '+MARKER,
-    description:'Current Discord Staff hierarchy roles only. A role does NOT prove an HR-approved Staff appointment, its original date or a department decision. TruckersMP VTC Staff classification is a separate source.',
+    description:'Current Discord Staff role assignments. The hierarchy total counts each person once. Department and supplementary role counts can overlap. TruckersMP VTC Staff classification is separate.',
     color:0x182DFF,
     fields:[
-      {name:'Total unique Staff members',value:'**'+snapshot.uniqueStaffRoleHolders+'**',inline:false},
+      {name:'Total unique Staff hierarchy members',value:'**'+snapshot.uniqueStaffRoleHolders+'**',inline:false},
       ...fields,
+      ...organization.supplemental.map(row=>({name:row.label,value:row.status==='verified'?'**'+row.count+'** members (hierarchy overlap '+row.hierarchyOverlap+')':'Not verified — '+row.status+' role',inline:true})),
+      {name:'Department assignments (hierarchy Staff)',value:organization.departmentCounts.map(row=>row.label+': **'+row.count+'**').join('\n'),inline:false},
+      {name:'Position / department coverage',value:'Concrete position: **'+organization.staffWithConcretePosition+'/'+organization.hierarchyStaff+'**\nRecognized department: **'+organization.staffWithKnownDepartment+'/'+organization.hierarchyStaff+'**\nUnknown positions or departments remain unassigned for review.',inline:false},
       {name:'Staff appointment / HR authorization',value:'**Not verified** — no authorized HR Staff appointment register connected.',inline:false}
     ],
     footer:{text:'Kings Logistics • Verified Discord role snapshot • Advisory only'},
@@ -62,7 +56,8 @@ function makeEmbed(members, roles) {
 async function main() {
   const [members,roles,target,bot]=await Promise.all([allMembers(),discord('/guilds/'+GUILD+'/roles'),channel(),discord('/users/@me')]);
   if (!bot?.id) throw Error('Cannot verify Kings Bot identity; refusing dashboard write');
-  const embed=makeEmbed(members,roles);
+  const organization=currentStaffOrganizationSnapshot(members,roles);
+  const embed=makeEmbed(members,roles,organization);
   let stored=null;
   if(fs.existsSync(STATE)) {
     try {stored=JSON.parse(fs.readFileSync(STATE,'utf8'));}
@@ -81,8 +76,8 @@ async function main() {
     // No GET 404 -> silent discovery/POST fallbacks; never duplicate a fixed
     // dashboard when the original message was removed or access changed.
     const old=await discord('/channels/'+target.id+'/messages/'+messageId);
-    if(String(old?.author?.id||'')!==String(bot.id) ||
-       !old?.embeds?.some(e=>e.title?.includes(MARKER)))
+    if(String(old?.author?.id||'')!==String(bot.id) || old?.webhook_id ||
+       !old?.embeds?.some(e=>e.title==='👔 '+MARKER))
       throw Error('Stored Staff live overview is not bot-owned or has wrong title');
   } else {
     // Migration of an already existing bot-owned dashboard is allowed.
@@ -91,8 +86,8 @@ async function main() {
     const recent=await discord('/channels/'+target.id+'/messages?limit=100');
     if(!Array.isArray(recent)||recent.length>=100)
       throw Error('Staff live overview message history not exhaustive; refusing publication');
-    const owned=recent.filter(m=>String(m.author?.id||'')===String(bot.id) &&
-      m.embeds?.some(e=>e.title?.includes(MARKER)));
+    const owned=recent.filter(m=>String(m.author?.id||'')===String(bot.id) && !m.webhook_id &&
+      m.embeds?.some(e=>e.title==='👔 '+MARKER));
     if(owned.length!==1 || !/^\d{17,20}$/.test(String(owned[0]?.id||'')))
       throw Error('Staff live overview needs exactly one verified existing bot-owned message');
     messageId=owned[0].id;
@@ -100,12 +95,21 @@ async function main() {
   const sent=await discord('/channels/'+target.id+'/messages/'+messageId,'PATCH',payload);
   if(String(sent?.id||'')!==String(messageId))
     throw Error('Staff live overview Discord PATCH did not confirm stored message ID');
+  // A PATCH response ID alone does not prove the actual published counts.
+  const readback=await discord('/channels/'+target.id+'/messages/'+messageId);
+  const published=readback?.embeds?.find(e=>e.title===embed.title);
+  const fieldsEqual=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((f,i)=>f.name===b[i].name&&f.value===b[i].value&&Boolean(f.inline)===Boolean(b[i].inline));
+  if(String(readback?.id||'')!==String(messageId)||String(readback?.author?.id||'')!==String(bot.id)||
+     readback?.webhook_id||!published||published.description!==embed.description||published.color!==embed.color||
+     published.footer?.text!==embed.footer.text||Date.parse(published.timestamp)!==Date.parse(embed.timestamp)||!fieldsEqual(published.fields,embed.fields))
+    throw Error('Staff live overview exact message readback not verified; state unchanged.');
   fs.mkdirSync(path.dirname(STATE),{recursive:true});
   fs.writeFileSync(STATE,JSON.stringify({
     version:1,channelId:target.id,messageId,
     updatedAt:new Date().toISOString(),
-    totalStaff:Number(embed.fields[0].value.replace(/\D/g,''))
+    totalStaff:organization.hierarchyStaff,
+    organization
   },null,2)+'\n');
-  console.log('Live Staff hierarchy overview updated; unique Staff '+embed.fields[0].value+'; message identity preserved.');
+  console.log('Live Staff hierarchy overview updated; unique Staff '+organization.hierarchyStaff+'; concrete position '+organization.staffWithConcretePosition+'; department '+organization.staffWithKnownDepartment+'; exact readback and message identity verified.');
 }
 main().catch(e=>{console.error('Kings Staff hierarchy overview failed: '+String(e?.message||'unknown error'));process.exitCode=1;});
