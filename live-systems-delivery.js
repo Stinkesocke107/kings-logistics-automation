@@ -45,7 +45,7 @@ function recordFallbackDelivery({official=null,displayResults=[],problems=0,hasR
   };
   if(observedMapDisplay&&verified.includes('Live Tracker')&&
      validTimestamp(observedMapDisplay.observedAt)&&
-     Number.isSafeInteger(observedMapDisplay.displayedLinks)&&observedMapDisplay.displayedLinks>0&&observedMapDisplay.displayedLinks<=20000){
+     Number.isSafeInteger(observedMapDisplay.displayedLinks)&&observedMapDisplay.displayedLinks>=0&&observedMapDisplay.displayedLinks<=20000){
     proof.observedMapDisplay={status:'observed-only',observedAt:observedMapDisplay.observedAt,
       displayedLinks:observedMapDisplay.displayedLinks,complete:false};
   }

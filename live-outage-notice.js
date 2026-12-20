@@ -178,7 +178,7 @@ function outageEmbed(config,state,official=null,observed=null){
       config.title,
     description:observed?
       'Fresh TruckersMP map observations from <t:'+Math.floor(Date.parse(observed.observedAt)/1000)+':R>. Only roster-matched players actually returned by the map are listed below. **The complete Kings online count is unavailable; unlisted members are not considered offline.**\n\n'+
-      'Click Live Map (or a linked name/ID in compact view) to follow a driver in game. Statistics remain unchanged until full coverage is verified.':mapFree&&official?
+      (observed.players.length?'Click Live Map (or a linked name/ID in compact view) to follow a driver in game.':'No Kings player was returned by this map observation. This is not a verified zero-online result.')+' Statistics remain unchanged until full coverage is verified.':mapFree&&official?
       '✅ **Map-independent Tracker active.**\n\n'+
       'Kings VTC membership and global TruckersMP server populations are verified directly from the official source. '+
       'No live-map connection is required.\n\n'+
@@ -289,9 +289,9 @@ async function main(){
      coverage?.reason==='population-mismatch'&&Date.now()-Date.parse(coverage.checkedAt)<=5*60000){
     try{
       const candidate=await require('./tracker').getObservedKingsOnline();
-      if(candidate.memberCount===official.vtcMemberCount&&candidate.players.length>0){
+      if(candidate.memberCount===official.vtcMemberCount){
         observed=candidate;
-        console.log('Fresh roster-matched map observation available; complete online counts remain unavailable.');
+        console.log('Fresh roster-matched map observation available; returned matches='+candidate.players.length+'; complete online counts remain unavailable.');
       }
     }catch{console.warn('Observed player links unavailable; retaining safe official display.');}
   }
@@ -338,7 +338,7 @@ async function main(){
   // prevents monitoring from calling an old successful run the current state.
   recordFallbackDelivery({official,displayResults,problems,
     hasRecentRoster:freshMemberCount()!==null,
-    observedMapDisplay:observed&&observedLinks>0?{observedAt:observed.observedAt,displayedLinks:observedLinks}:null});
+    observedMapDisplay:observed?{observedAt:observed.observedAt,displayedLinks:observedLinks}:null});
   if(problems)process.exitCode=1;
 }
 main().catch(error=>{console.error('Kings outage status could not finish.');process.exitCode=1;});
