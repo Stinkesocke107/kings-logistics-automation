@@ -35,6 +35,7 @@ function fixture({count=0,returnedId=42,correction=false}={}){
  if(correction)messages.push(message(2,'TruckersMP Event Link: https://truckersmp.com/events/84',{member:{roles:[role]}}));
  for(let i=3;i<3+count;i++)messages.push(message(i,'ordinary discussion'));
  let files={},counter=1000;
+ let event={id:returnedId,name:'Public Convoy',vtc:{name:'Public Host'},meetup_at:'2027-01-03T17:00:00Z',start_at:'2027-01-03T18:00:00Z',departure:{city:'Berlin'},arrive:{city:'Prague'},server:'Simulation 1',game:'ETS2'};
  const calls=[];
  const fetch=async(url,opt={})=>{
    const u=new URL(url),p=u.pathname,method=opt.method||'GET';calls.push({p,method,q:u.search});
@@ -44,7 +45,7 @@ function fixture({count=0,returnedId=42,correction=false}={}){
    if(p.endsWith('/threads/active'))return j({threads:[thread]});
    if(p.includes('/threads/archived/public'))return j({threads:[],has_more:false});
    if(p.includes('/guilds/')&&p.includes('/members/'))return j({roles:[]});
-   if(p.includes('/events/'))return j({response:{id:returnedId,meetup_at:'2027-01-03T17:00:00Z',start_at:'2027-01-03T18:00:00Z',departure:{city:'Berlin'},arrive:{city:'Prague'},server:'Simulation 1',game:'ETS2'}});
+   if(p.includes('/events/'))return j({response:event});
    if(p.endsWith('/channels/'+T)){
      if(method==='PATCH')thread.applied_tags=JSON.parse(opt.body).applied_tags;
      return j(thread);
@@ -64,9 +65,9 @@ function fixture({count=0,returnedId=42,correction=false}={}){
   const s=sandbox(script,{files,fetch,env:{DISCORD_WRITE_MODE:'false',CONVOY_FINALIZE_WRITE_MODE:String(write)}});
   let error=null;try{await s.run('main()');}catch(e){error=e;}
   files=Object.fromEntries(s.files);
-  return {report:JSON.parse(files['output/convoy-check-results.json']),exit:s.process.exitCode,error};
+  return {report:JSON.parse(files['output/convoy-check-results.json']),overview:files['output/convoy-overview.json']?JSON.parse(files['output/convoy-overview.json']):null,exit:s.process.exitCode,error};
  }
- return {messages,calls,stage};
+ return {messages,calls,stage,thread,getEvent:()=>event,setEvent:v=>event=v};
 }
 test('real Checker -> TMP -> Finalizer scans all >100 original messages; early starter fields and decision remain available',async()=>{
  const h=fixture({count:105});let r=await h.stage('convoy-checker.js');assert.equal(r.exit,0);assert.equal(r.report.threads[0].centerSource.eventId,'42');
@@ -106,4 +107,83 @@ test('existing workflow gates Center-dependent writes on successful source synch
   assert.match(block,/convoy_stage_1.outcome == 'success'/);
   assert.match(block,/convoy_stage_2.outcome == 'success'/);
  }
+});
+
+test('blank fields never consume the next labelled line or restore an older cleared value',async()=>{
+ const {readLabeledField}=require('../convoy-center-source');
+ assert.deepEqual(readLabeledField('Kings Slot:\nEvent Type: Partner Convoy',['Kings Slot']),{value:null,rawValue:''});
+ assert.equal(readLabeledField('> Kings Slot: Confirmed Slot #9',['Kings Slot']),null);
+ const h=fixture();h.messages.push(message(3,'Responsible Staff: unknown'));
+ await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+ const r=await h.stage('convoy-finalize.js');
+ assert.equal(r.report.threads[0].validation.parsed.responsibleStaff,null);
+ assert.equal(r.report.threads[0].status,'Needs Information');
+});
+test('all thirteen field observations are reflected in the existing Overview report; changed API fields update subsequent runs only once',async()=>{
+ const h=fixture();
+ async function cycle(){
+   await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+   const f=await h.stage('convoy-finalize.js',{write:true});assert.equal(f.exit,0);assert.ifError(f.error);
+   const v=await h.stage('convoy-overview.js');assert.equal(v.exit,0);assert.ifError(v.error);
+   const item=f.report.threads[0],entry=v.overview.registeredConvoys[0];
+   assert.equal(Object.keys(item.fieldReview.fields).length,13);
+   assert.deepEqual(entry.fieldReview,item.fieldReview);
+   assert.deepEqual(v.overview.fieldReviewSummary,f.report.fieldReviewSummary);
+   assert.equal(f.report.fieldReviewSummary.reviewed,1);
+   return {item,entry};
+ }
+ let r=await cycle();
+ for(const key of Object.keys(r.item.fieldReview.fields))assert.equal(r.item.fieldReview.fields[key],'observed',key);
+ assert.equal(r.entry.publicEventName,'Public Convoy');assert.equal(r.entry.organizer,'Public Host');
+ const writes=h.calls.filter(c=>c.method==='POST'||c.method==='PATCH').length;
+ await cycle();
+ assert.equal(h.calls.filter(c=>c.method==='POST'||c.method==='PATCH').length,writes,'unchanged source must not publish again');
+ h.setEvent({...h.getEvent(),name:'Changed Public Convoy',vtc:{name:'Changed Host'},server:'Simulation 2',start_at:'2027-01-03T19:00:00Z'});
+ r=await cycle();
+ assert.equal(r.entry.publicEventName,'Changed Public Convoy');assert.equal(r.entry.organizer,'Changed Host');assert.equal(r.entry.server,'Simulation 2');
+ assert.equal(r.entry.departureAtUtc,'2027-01-03T19:00:00.000Z');
+ assert.equal(h.calls.filter(c=>c.method==='POST'||c.method==='PATCH').length,writes+1,'only existing status message changes');
+ const posted=h.messages.find(m=>m.author.bot===true);assert.match(posted.content,/Changed Host/);assert.match(posted.content,/Simulation 2/);
+});
+test('missing public name organizer server and invalid departure are flagged without inventing fields or an approval',async()=>{
+ const h=fixture();
+ h.setEvent({...h.getEvent(),name:null,vtc:null,server:null,start_at:'2027-02-31T12:00:00Z'});
+ await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+ const r=await h.stage('convoy-finalize.js'),v=r.report.threads[0].fieldReview.fields;
+ for(const k of ['eventName','organizer','departureTime','server'])assert.equal(v[k],'missing');
+ assert.equal(r.report.threads[0].departureAtUtc,null);
+ assert.equal(r.report.threads[0].fieldReview.advisoryOnly,true);
+});
+test('new pending slot correction does not silently re-certify an older uploaded image',async()=>{
+ const h=fixture();h.messages.push(message(3,'Kings Slot: pending'));
+ await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+ let r=await h.stage('convoy-finalize.js');
+ assert.equal(r.report.threads[0].slotEvidenceConflict,true);
+ assert.equal(r.report.threads[0].validation.checks.kingsSlotConfirmed,false);
+ assert.equal(r.report.threads[0].fieldReview.fields.kingsSlot,'review');
+ assert.equal(r.report.threads[0].status,'Needs Information');
+ assert.equal(r.report.threads[0].validation.parsed.kingsSlotImages.length,1,'original evidence retained');
+ h.messages.push(message(4,'New slot image',{attachments:[{id:'52',filename:'new-slot.png',content_type:'image/png'}]}));
+ await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+ r=await h.stage('convoy-finalize.js');
+ assert.equal(r.report.threads[0].slotEvidenceConflict,false);
+ assert.equal(r.report.threads[0].validation.checks.kingsSlotConfirmed,true);
+});
+test('changed original thread title or forum tags midway through sync blocks stale status writes',async()=>{
+ for(const change of [h=>h.thread.name='New title',h=>h.thread.applied_tags=['999']]){
+  const h=fixture();await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+  change(h);
+  const r=await h.stage('convoy-finalize.js',{write:true});
+  assert.equal(r.exit,1);assert.equal(r.report.centerFinalization.complete,false);
+  assert.ok(h.calls.every(c=>c.method==='GET'));
+ }
+});
+test('no field review certification for skipped or erroneous source rows; no identifiers or actual values in aggregate',()=>{
+ const {summarizeConvoyFields,inspectConvoyFields}=require('../convoy-center-source');
+ const x={name:'private-name',eventId:'1234',centerSource:{identityStatus:'verified'},status:'Scheduled',validation:{parsed:{}}};
+ x.fieldReview=inspectConvoyFields(x);
+ const a=summarizeConvoyFields([x,{threadId:'private-id',archived:true},{testThread:true},{error:'private-error'}]);
+ assert.equal(a.reviewed,1);assert.equal(a.notReviewed,2);
+ assert.equal(a.fields.eventName.unavailable,1);
+ assert.doesNotMatch(JSON.stringify(a),/private-name|private-id|1234|private-error/);
 });
