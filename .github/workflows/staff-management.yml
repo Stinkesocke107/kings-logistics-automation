@@ -8,6 +8,7 @@ on:
     paths:
       - 'staff-management.js'
       - 'staff-discord-updates.js'
+      - 'staff-trial-review.js'
       - '.github/workflows/staff-management.yml'
 
   schedule:
@@ -59,6 +60,7 @@ jobs:
         run: |
           node --check staff-management.js
           node --check staff-discord-updates.js
+          node --check staff-trial-review.js
 
       - name: Update Staff Management
         env:
@@ -85,12 +87,26 @@ jobs:
         run: |
           echo "::warning::Public Staff Updates could not be posted. Core Staff Management completed successfully; this auxiliary Discord publishing failure is non-critical."
 
+      - name: Review verified 14-day Staff Trial
+        id: staff_trial_review
+        if: always() && !cancelled()
+        continue-on-error: true
+        env:
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          STAFF_TRIAL_MODE: 'live'
+        run: node staff-trial-review.js
+
+      - name: Staff Trial warning
+        if: always() && steps.staff_trial_review.outcome == 'failure'
+        run: echo "::warning::Staff Trial review blocked or incomplete; no personnel decision or role write was attempted."
+
       - name: Save Staff Management Data and API Health Together
         if: always()
         run: |
           git config user.name "Kings Logistics Automation"
           git config user.email "actions@users.noreply.github.com"
-          for file in data/staff-management.json data/staff-management-summary.json data/staff-discord-updates.json data/staff-discord-updates-summary.json data/api-health; do
+          for file in data/staff-management.json data/staff-management-summary.json data/staff-discord-updates.json data/staff-discord-updates-summary.json data/staff-trial-review.json data/staff-trial-review-summary.json data/api-health; do
             if [ -n "$(git status --porcelain -- "$file")" ]; then
               git add -A -- "$file"
             fi
