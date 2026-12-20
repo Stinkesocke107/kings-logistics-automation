@@ -70,6 +70,12 @@ jobs:
         continue-on-error: true
         run: node scripts/map-provider-diagnostic.js
 
+      # Explicit one-time API contract/response audit; never modify provider data.
+      - name: One-time audit of current TruckersMP public endpoints
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[tmp-api-audit]')
+        continue-on-error: true
+        run: node scripts/map-provider-diagnostic.js --official-audit
+
       - name: Probe Kings player-map recovery (read-only)
         id: map_probe
         if: ${{ env.KINGS_TRACKER_SOURCE_MODE == 'auto' }}
