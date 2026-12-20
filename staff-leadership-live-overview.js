@@ -3,11 +3,17 @@ const fs = require('fs');
 const path = require('path');
 const {currentStaffRoleSnapshot,currentStaffOrganizationSnapshot}=require('./kings-staff-role-source');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {staffReviewWorklist,renderStaffWorklist,renderResponsibilityRouting}=require('./kings-staff-responsibility-source');
 const API = 'https://discord.com/api/v10';
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const NAME = process.env.STAFF_LEADERSHIP_CHANNEL_NAME || 'staff-leadership';
 const STATE = path.join(__dirname, 'data', 'staff-leadership-live-overview.json');
+const STAFF_UPDATE_SUMMARY=path.join(__dirname,'data','staff-discord-updates-summary.json');
+function readStaffChangeSummary(){
+  // Read only the existing aggregate; never decrypt or publish personnel records.
+  try{return JSON.parse(fs.readFileSync(STAFF_UPDATE_SUMMARY,'utf8'));}catch{return null;}
+}
 const MARKER = 'Kings Staff Leadership — Live Role Overview';
 function norm(v) { return String(v || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' '); }
 async function discord(route, method='GET', body) {
@@ -33,7 +39,7 @@ async function channel() {
   if(matches.length!==1) throw Error('Staff leadership channel missing or ambiguous');
   return matches[0];
 }
-function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot(members,roles)) {
+function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot(members,roles), review=staffReviewWorklist(organization,null)) {
   const snapshot=currentStaffRoleSnapshot(members,roles);
   const fields=snapshot.roleCounts.map(r=>({
     name:r.label,value:'**'+r.count+'** members',inline:true
@@ -47,6 +53,8 @@ function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot
       ...organization.supplemental.map(row=>({name:row.label,value:row.status==='verified'?'**'+row.count+'** members (hierarchy overlap '+row.hierarchyOverlap+')':'Not verified — '+row.status+' role',inline:true})),
       {name:'Department assignments (hierarchy Staff)',value:organization.departmentCounts.map(row=>row.label+': **'+row.count+'**').join('\n'),inline:false},
       {name:'Position / department coverage',value:'Concrete position: **'+organization.staffWithConcretePosition+'/'+organization.hierarchyStaff+'**\nRecognized department: **'+organization.staffWithKnownDepartment+'/'+organization.hierarchyStaff+'**\nUnknown positions or departments remain unassigned for review.',inline:false},
+      {name:'Staff review priorities',value:renderStaffWorklist(review),inline:false},
+      {name:'Department responsibility routing',value:renderResponsibilityRouting(),inline:false},
       {name:'Staff appointment / HR authorization',value:'**Not verified** — no authorized HR Staff appointment register connected.',inline:false}
     ],
     footer:{text:'Kings Logistics • Verified Discord role snapshot • Advisory only'},
@@ -57,7 +65,8 @@ async function main() {
   const [members,roles,target,bot]=await Promise.all([allMembers(),discord('/guilds/'+GUILD+'/roles'),channel(),discord('/users/@me')]);
   if (!bot?.id) throw Error('Cannot verify Kings Bot identity; refusing dashboard write');
   const organization=currentStaffOrganizationSnapshot(members,roles);
-  const embed=makeEmbed(members,roles,organization);
+  const review=staffReviewWorklist(organization,readStaffChangeSummary());
+  const embed=makeEmbed(members,roles,organization,review);
   let stored=null;
   if(fs.existsSync(STATE)) {
     try {stored=JSON.parse(fs.readFileSync(STATE,'utf8'));}
@@ -108,8 +117,9 @@ async function main() {
     version:1,channelId:target.id,messageId,
     updatedAt:new Date().toISOString(),
     totalStaff:organization.hierarchyStaff,
-    organization
+    organization,
+    responsibilityReview:review
   },null,2)+'\n');
-  console.log('Live Staff hierarchy overview updated; unique Staff '+organization.hierarchyStaff+'; concrete position '+organization.staffWithConcretePosition+'; department '+organization.staffWithKnownDepartment+'; exact readback and message identity verified.');
+  console.log('Live Staff hierarchy overview updated; unique Staff '+organization.hierarchyStaff+'; concrete position '+organization.staffWithConcretePosition+'; department '+organization.staffWithKnownDepartment+'; review indicators '+review.items.length+'; exact readback and message identity verified.');
 }
 main().catch(e=>{console.error('Kings Staff hierarchy overview failed: '+String(e?.message||'unknown error'));process.exitCode=1;});
