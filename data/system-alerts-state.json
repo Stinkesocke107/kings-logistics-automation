@@ -168,5 +168,13 @@
       "firstAlertedAt": "2026-12-20T15:38:03.520Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-20T15:53:06.688Z",
+      "lastSeenAt": "2026-12-20T15:53:06.688Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected scheduled run within the grace period."
+    }
+  }
 }
