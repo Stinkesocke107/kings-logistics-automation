@@ -142,17 +142,6 @@
       },
       "firstAlertedAt": "2026-12-20T22:04:26.205Z"
     },
-    "workflow-overdue:live-tracker.yml": {
-      "severity": "critical",
-      "system": "Live Tracker / Statistics",
-      "message": "Live Tracker / Statistics has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-20T20:47:19Z",
-        "ageMinutes": 93,
-        "maxAgeMinutes": 30
-      },
-      "firstAlertedAt": "2026-12-20T22:21:24.193Z"
-    },
     "workflow-failed:event-leadership-reports.yml": {
       "severity": "warning",
       "system": "Event Leadership Reports",
@@ -162,22 +151,46 @@
         "completedAt": "2026-12-20T22:19:39Z"
       },
       "firstAlertedAt": "2026-12-20T22:26:55.915Z"
-    }
-  },
-  "pending": {
+    },
+    "live-map-coverage-unverified": {
+      "severity": "critical",
+      "system": "Live Tracker coverage",
+      "message": "Full player-map coverage is unverified (population-mismatch; 1/11 server checks). Official fallback does not establish Kings online counts.",
+      "details": {
+        "version": 1,
+        "reason": "population-mismatch",
+        "checkedAt": "2026-12-20T23:38:03.983Z",
+        "serversChecked": 1,
+        "serversExpected": 11,
+        "population": {
+          "officialBefore": 41,
+          "mapCount": 42,
+          "officialAfter": 41
+        }
+      },
+      "firstAlertedAt": "2026-12-20T23:40:39.303Z"
+    },
     "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-20T22:26:55.915Z",
-      "lastSeenAt": "2026-12-20T22:26:55.915Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 50695768552,
+        "completedAt": "2026-12-20T23:39:08Z"
+      },
+      "firstAlertedAt": "2026-12-20T23:40:39.303Z"
     },
     "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-20T22:26:55.915Z",
-      "lastSeenAt": "2026-12-20T22:26:55.915Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-20T23:40:39.303Z"
     }
-  }
+  },
+  "pending": {}
 }
