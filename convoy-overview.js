@@ -139,7 +139,7 @@ function appendGithubSummary(overview) {
     '',
     `Counted convoys: **${month.countedConvoys}** · Scheduled: **${month.scheduled}** · Completed: **${month.completed}** · Cancelled: **${month.cancelled}**`,
     '',
-    next ? `Next convoy: **${next.name}** · ${next.server || 'Server unavailable'}` : 'Next convoy: **None scheduled**',
+    next ? 'Next eligible scheduled convoy exists (details in Discord).' : 'Next convoy: **None scheduled**',
     '',
     `Awaiting valid Event Date: **${overview.overall.undatedCountedConvoys}** · Awaiting valid timezone: **${overview.overall.invalidEventTimeConvoys}**`,
     ''
@@ -376,11 +376,19 @@ function main() {
 
   const overview = {
     generatedAt: new Date().toISOString(),
+    sourceVerification: {
+      generatedAt: report.generatedAt || null,
+      finalizedAt: report.finalization?.finalizedAt || null,
+      complete: report.sourceCompleteness?.status === 'ok' &&
+        report.centerSynchronization?.complete === true &&
+        report.centerFinalization?.complete === true
+    },
     guildId: GUILD_ID,
     forumId: FORUM_ID,
     countingRule: 'Convoy Center confirmed-slot convoys plus the one-time frozen Legacy Calendar migration. Convoy Center Event IDs always override matching Legacy entries. Legacy pending/unknown slots stay visible as Needs Information but do not trigger Driver reminders.',
     overall: {
       realConvoySubmissions: realThreads.length,
+      centerWithoutRegistration: realThreads.filter(item => !item.eventId && item.status !== 'Completed').length,
       convoyReadErrors: (report.threads || []).filter(item => !item.ignored && item.error).length,
       countedConvoys: countedConvoys.length,
       confirmedKingsSlots,
@@ -437,3 +445,4 @@ try {
   console.error('Kings Convoy Overview failed:', error.message);
   process.exit(1);
 }
+
