@@ -146,35 +146,20 @@
       },
       "firstAlertedAt": "2026-12-19T21:23:55.263Z"
     },
-    "workflow-failed:self-healing.yml": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected scheduled run within the grace period.",
       "details": {
-        "runId": 50643905230,
-        "completedAt": "2026-12-20T15:29:46Z"
+        "status": "missing",
+        "expectedAt": "2026-12-20T15:17:00.000Z",
+        "actualAt": null,
+        "delayMinutes": null,
+        "graceMinutes": 30,
+        "latestScheduledAt": "2026-12-20T14:51:24.000Z"
       },
-      "firstAlertedAt": "2026-12-20T15:38:03.520Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-20T15:38:03.520Z"
+      "firstAlertedAt": "2026-12-20T15:54:55.605Z"
     }
   },
-  "pending": {
-    "workflow-schedule-missing:driver-register-onboarding.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-20T15:53:06.688Z",
-      "lastSeenAt": "2026-12-20T15:53:06.688Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding did not deliver the expected scheduled run within the grace period."
-    }
-  }
+  "pending": {}
 }
