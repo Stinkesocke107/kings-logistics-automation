@@ -41,7 +41,7 @@ concurrency:
 jobs:
   overview-repair:
     # Scoped overview deployment or planning-alert audit; no notifications, reminders, thread changes or new posts.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && (contains(github.event.head_commit.message, '[overview-live]') || contains(github.event.head_commit.message, '[planning-alert-audit]'))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && (contains(github.event.head_commit.message, '[overview-live]') || contains(github.event.head_commit.message, '[planning-alert-audit]') || contains(github.event.head_commit.message, '[convoy-checker-audit]'))
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -72,6 +72,7 @@ jobs:
           done
           node -e "const r=require('./output/convoy-check-results.json'); if(r.sourceCompleteness?.status!=='ok'||r.centerSynchronization?.complete!==true||r.centerFinalization?.complete!==true)process.exit(1); console.log('CONVOY_CENTER_SOURCE_RECONCILED: threads='+r.summary.actualConvoys+'; synchronized='+r.centerSynchronization.synced+'; finalized='+r.centerFinalization.prepared+'; duplicate Event IDs='+r.summary.duplicateEventIds+'; identity review='+r.summary.identityReview+'; unavailable public events='+r.centerSynchronization.unavailable+'; no original thread writes.');"
           node -e "const p=require('./output/convoy-overview.json').planning; const l=p.limits; if(p.includesUnclassified!==true||l.dailyTotal!==3||l.partnerMonthly!==30||l.externalMonthly!==30||l.kingsMonthly!==null||l.separationMinutes!==120||p.freeSlotsCertified!==false||p.sourceClaimsOnly!==true||Object.values(p.days).some(d=>d.total!==d.kings+d.partner+d.external+(d.unclassified||0)))process.exit(1); console.log('CONVOY_PLANNING_POLICY_VERIFIED: daily=3; Partner=30; External=30; Kings=unlimited; UTC; spacing=120; no free capacity certified.');"
+          node -e "const r=require('./output/convoy-check-results.json'),o=require('./output/convoy-overview.json'),a=r.fieldReviewSummary; const names=['eventName','organizer','category','date','meetingTime','departureTime','server','meetingPoint','route','kingsSlot','slotImage','eventLink','status']; if(a?.version!==1||a.advisoryOnly!==true||a.reviewed!==r.centerFinalization.prepared||a.reviewed<=0||names.some(k=>!a.fields[k]||Object.values(a.fields[k]).reduce((x,y)=>x+y,0)!==a.reviewed)||JSON.stringify(o.fieldReviewSummary)!==JSON.stringify(a)||o.registeredConvoys.some(c=>c.source==='convoy-center'&&c.fieldReview&&JSON.stringify(c.fieldReview)!==JSON.stringify(r.threads.find(t=>t.threadId===c.threadId)?.fieldReview)))process.exit(1); console.log('CONVOY_CHECKER_FIELDS_VERIFIED: reviewed='+a.reviewed+'; notReviewed='+a.notReviewed+'; fields='+names.length+'; summary='+JSON.stringify(a.fields)+'; Overview source matched; advisory only.');"
       - name: Read-only audit of existing planning warnings and Event Leadership access
         if: contains(github.event.head_commit.message, '[planning-alert-audit]')
         env:

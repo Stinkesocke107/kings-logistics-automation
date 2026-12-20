@@ -227,6 +227,9 @@ function main() {
       source: 'convoy-center',
       legacy: false,
       name: item.name,
+      publicEventName:item.truckersmpSync?.ok&&item.truckersmpSync?.authoritative?item.truckersmp?.name||null:null,
+      organizer:item.truckersmpSync?.ok&&item.truckersmpSync?.authoritative?item.truckersmp?.hostVtc||item.truckersmp?.organizer||null:null,
+      fieldReview:item.fieldReview||null,
       eventId,
       eventUrl: item.truckersmp?.url || (eventId ? `https://truckersmp.com/events/${eventId}` : null),
       eventType: parsed.eventType || null,
@@ -406,6 +409,7 @@ function main() {
   const { evaluate } = require('./convoy-planning-limits');
   const planning = evaluate(realThreads,{includeUnclassified:true});
   overview.planning = planning;
+  overview.fieldReviewSummary=report.fieldReviewSummary||null;
   // Public Overview must cover both original sources; keep the existing
   // Center-only advisory intact for approval and Event Leadership consumers.
   overview.displayPlanning = evaluate([...realThreads,...countedConvoys.filter(c=>c.legacy)],{includeUnclassified:true});

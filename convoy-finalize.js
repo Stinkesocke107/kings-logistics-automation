@@ -5,7 +5,7 @@ const { parseMeetingTime, discordTimestamp } = require('./convoy-time-utils');
 const { isArchivedApprovedFuture } = require('./convoy-archived-reminder-policy');
 
 const {threadMessages:readThreadMessages}=require('./event-original-source-pagination');
-const {assertSameSource,assertTruckersMpIdentity}=require('./convoy-center-source');
+const {assertSameSource,assertTruckersMpIdentity,readLabeledField,slotReview,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES}=require('./convoy-center-source');
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const FORUM_ID = process.env.DISCORD_CONVOY_FORUM_ID || '1550619824005062697';
@@ -62,15 +62,7 @@ function escapeRegex(value) {
 }
 
 function getFieldValue(text, labels) {
-  const cleaned = stripMarkdown(text);
-  const names = labels.map(escapeRegex).join('|');
-  const match = cleaned.match(
-    new RegExp(`(?:^|\\n)\\s*(?:[-#>]+\\s*)?(?:${names})\\s*(?::|-)\\s*([^\\n]+)`, 'i')
-  );
-  if (!match) return null;
-  const value = match[1].trim();
-  if (!value || /^(?:n\/?a|none|tbd|todo|unknown|-|hh:mm(?:\s+utc)?)$/i.test(value)) return null;
-  return value;
+  return readLabeledField(text,labels)?.value||null;
 }
 
 function isImageAttachment(attachment) {
@@ -103,11 +95,11 @@ function latestHumanSlotImages(messages, threadId) {
 function latestHumanField(messages, labels) {
   const sorted = [...(messages || [])]
     .filter((message) => !message.author?.bot&&!message.webhook_id)
-    .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+    .sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:BigInt(a.id)<BigInt(b.id)?1:0);
 
   for (const message of sorted) {
-    const value = getFieldValue(message.content || '', labels);
-    if (value) return { value, messageId: message.id, timestamp: message.timestamp || null };
+    const field = readLabeledField(message.content || '', labels);
+    if (field) return {...field,messageId:message.id,timestamp:message.timestamp||null};
   }
   return null;
 }
@@ -181,6 +173,7 @@ function friendlyIssueName(issue) {
     eventLink: 'TruckersMP Event Link',
     responsibleStaff: 'Responsible Staff (@mention)',
     kingsSlotConfirmed: 'Kings Slot confirmation (uploaded slot image or confirmed slot text)',
+    slotEvidenceConflict: 'Newer slot correction conflicts with earlier image — Event Staff review',
     truckersmpSync: 'TruckersMP event data unavailable',
     eventDate: 'Event Date unavailable from TruckersMP',
     route: 'Route unavailable from TruckersMP',
@@ -210,6 +203,8 @@ function applyFinalFields(item, messages) {
   const kingsSlot = latestHumanField(messages, ['Kings Slot', 'Slot Confirmation', 'Confirmed Slot', 'Slot Number', 'Slot']);
   const slotImages = latestHumanSlotImages(messages, item.threadId);
   const slotImage = slotImages[0] || null;
+  const slotEvidence=slotReview(kingsSlot?kingsSlot.value:parsed.kingsSlot,slotImage,kingsSlot);
+  item.slotEvidenceConflict=slotEvidence.conflict;
   const routeOverride = latestHumanField(messages, ['Route']);
   const meetupOverride = latestHumanField(messages, ['Meeting Point', 'Meeting Location', 'Meetup', 'Meetup Point']);
   const meetupTimeOverride = latestHumanField(messages, ['Meeting Time', 'Meetup Time']);
@@ -232,7 +227,7 @@ function applyFinalFields(item, messages) {
     item.kingsSlotImages = slotImages;
     sources.kingsSlotImage = slotImage;
 
-    if (!parsed.kingsSlot) {
+    if ((!parsed.kingsSlot||!isConfirmedSlot(parsed.kingsSlot)&&!isKingsAssembly(parsed.kingsSlot)) && slotEvidence.imageUsable) {
       parsed.kingsSlot = 'Confirmed — Slot image';
     }
   }
@@ -261,15 +256,15 @@ function applyFinalFields(item, messages) {
     parsed.eventType = eventTypeOverride.value;
     sources.eventTypeOverride = eventTypeOverride;
   }
-  if (routeOverride) {
+  if (routeOverride?.value) {
     parsed.route = routeOverride.value;
     sources.routeOverride = routeOverride;
   }
-  if (meetupOverride) {
+  if (meetupOverride?.value) {
     parsed.meetup = meetupOverride.value;
     sources.meetupOverride = meetupOverride;
   }
-  if (meetupTimeOverride) {
+  if (meetupTimeOverride?.value) {
     parsed.meetupTime = meetupTimeOverride.value;
     sources.meetupTimeOverride = meetupTimeOverride;
   }
@@ -285,7 +280,7 @@ function applyFinalFields(item, messages) {
   const checks = {
     eventLink: Boolean(eventLink),
     responsibleStaff: isResponsibleStaff(parsed.responsibleStaff),
-    kingsSlotConfirmed: (String(parsed.eventType || '').trim().toLowerCase() === 'kings convoy' && isKingsAssembly(parsed.kingsSlot)) || Boolean(slotImage) || isConfirmedSlot(parsed.kingsSlot),
+    kingsSlotConfirmed: (String(parsed.eventType || '').trim().toLowerCase() === 'kings convoy' && isKingsAssembly(parsed.kingsSlot)) || slotEvidence.imageUsable || isConfirmedSlot(parsed.kingsSlot),
     eventType: ['Kings Convoy', 'Partner Convoy', 'External Convoy'].includes(parsed.eventType),
     imageProof: Boolean(slotImage),
     truckersmpSync: tmpOk,
@@ -296,10 +291,11 @@ function applyFinalFields(item, messages) {
   };
 
   const missing = Object.entries(checks)
-    .filter(([, ok]) => !ok)
+    .filter(([,ok]) => !ok)
     .map(([name]) => name);
 
   if (eventDate && meetingTime && !parsedTime) missing.push('meetingTimeTimezone');
+  if(slotEvidence.conflict)missing.push('slotEvidenceConflict');
   if(source.identityStatus==='conflict')missing.push('eventIdentity');
 
   // Store real departure independently from meeting time for future time-spacing checks.
@@ -357,7 +353,9 @@ function buildStatusMessage(item) {
   }
 
   const tmpDisplay = Boolean(item.truckersmpSync?.ok && item.truckersmpSync?.authoritative);
-  return [
+  const advisory=Object.entries(item.fieldReview?.fields||{}).filter(([,v])=>['missing','review','unavailable'].includes(v)).map(([k,v])=>FIELD_NAMES[k]+' ('+v+')');
+  const compact=value=>String(value||'').slice(0,160);
+  const lines=[
     STATUS_MESSAGE_MARKER,
     '',
     `**Status:** \`${item.status}\``,
@@ -365,21 +363,33 @@ function buildStatusMessage(item) {
     approvalLine,
     item.eventId ? `🔗 **TruckersMP Event ID:** ${item.eventId}` : null,
     tmpDisplay ? `🌐 **Event Source:** TruckersMP Event #${item.eventId || item.truckersmp?.id} · authoritative` : null,
-    parsed.eventType ? `📋 **Event Type:** ${parsed.eventType}` : null,
+    tmpDisplay&&item.truckersmp?.name ? `📌 **Event Name:** ${compact(item.truckersmp.name)}` : null,
+    tmpDisplay&&(item.truckersmp?.hostVtc||item.truckersmp?.organizer) ? `🏢 **Organizer:** ${compact(item.truckersmp.hostVtc||item.truckersmp.organizer)}` : null,
+    advisory.length?`🔎 **Additional field review:** ${advisory.join(', ')} (advisory only)` : null,
+    parsed.eventType ? `📋 **Event Type:** ${compact(parsed.eventType)}` : null,
     parsed.departureTime ? `🚦 **Departure Time:** ${parsed.departureTime}` : null,
     parsed.eventDate ? `📅 **Event Date:** ${parsed.eventDate}` : null,
-    parsed.route ? `🛣️ **Route:** ${parsed.route}` : null,
-    parsed.meetup ? `📍 **Meeting Point:** ${parsed.meetup}` : null,
+    parsed.route ? `🛣️ **Route:** ${compact(parsed.route)}` : null,
+    parsed.meetup ? `📍 **Meeting Point:** ${compact(parsed.meetup)}` : null,
     (item.truckersmp?.game || item.truckersmp?.server)
-      ? `🎮 **Game / Server:** ${[item.truckersmp?.game, item.truckersmp?.server].filter(Boolean).join(' · ')}`
+      ? `🎮 **Game / Server:** ${compact([item.truckersmp?.game, item.truckersmp?.server].filter(Boolean).join(' · '))}`
       : null,
     item.eventUnix ? `🕒 **Meeting Time:** ${discordTimestamp(item.eventUnix, 'F')} · ${discordTimestamp(item.eventUnix, 'R')}` : null,
-    parsed.responsibleStaff ? `👤 **Responsible Staff:** ${parsed.responsibleStaff}` : null,
-    parsed.kingsSlot ? `🚚 **Kings Slot:** ${parsed.kingsSlot}` : null,
-    parsed.additionalNotes ? `📝 **Additional Notes:** ${parsed.additionalNotes}` : null,
+    parsed.responsibleStaff ? `👤 **Responsible Staff:** ${compact(parsed.responsibleStaff)}` : null,
+    parsed.kingsSlot ? `🚚 **Kings Slot:** ${compact(parsed.kingsSlot)}` : null,
+    parsed.kingsSlotImage ? `🖼️ **Slot Image:** Uploaded evidence${item.slotEvidenceConflict?' (earlier evidence — review)':''}` : null,
     '',
     '🤖 Kings Convoy Center checks are scheduled about every 15 minutes (GitHub may delay). This message changes only when convoy details or status change.'
-  ].filter(Boolean).join('\n');
+  ].filter(Boolean);
+  // Bound oversized free-text fields without dropping the core review labels.
+  for(const max of [120,90,60]){
+    if(lines.join('\n').length<=1900)break;
+    for(let i=0;i<lines.length;i++)if(/^(?:📌|🏢|🛣️|📍|🎮|👤|🚚)/u.test(lines[i])&&lines[i].length>max)lines[i]=lines[i].slice(0,max-1)+'…';
+  }
+  const base=lines.join('\n');
+  const notes=parsed.additionalNotes?`📝 **Additional Notes:** ${compact(parsed.additionalNotes)}`:null;
+  if(notes&&base.length+notes.length+1<1900)lines.splice(lines.length-1,0,notes);
+  return lines.join('\n');
 }
 
 async function syncStatusMessage(item, messages, botId) {
@@ -476,7 +486,8 @@ async function main() {
     try {
       const thread = await discord(`/channels/${item.threadId}`);
       if(thread?.id!==item.threadId||thread.parent_id!==FORUM_ID||thread.guild_id!==GUILD_ID||
-        Boolean(thread.thread_metadata?.archived)!==Boolean(item.archived)||Boolean(thread.thread_metadata?.locked)!==Boolean(item.locked))throw Error('Convoy thread identity or lifecycle changed');
+        Boolean(thread.thread_metadata?.archived)!==Boolean(item.archived)||Boolean(thread.thread_metadata?.locked)!==Boolean(item.locked)||thread.name!==item.name||
+        !Array.isArray(thread.applied_tags)||JSON.stringify([...thread.applied_tags].sort())!==JSON.stringify([...(item.appliedTagIds||[])].sort()))throw Error('Convoy thread identity, title, tags or lifecycle changed');
       const messages=await readThreadMessages(discord,item.threadId);
       assertSameSource(item,messages);
       const before = JSON.stringify({
@@ -490,6 +501,7 @@ async function main() {
 
       applyFinalFields(item, messages);
       item.status = deriveStatus(item);
+      item.fieldReview=inspectConvoyFields(item);
 
       // Prepare every eligible original before doing ANY Discord status write.
       prepared.push({item,thread,messages});
@@ -531,6 +543,7 @@ async function main() {
   report.summary.errors=(report.threads||[]).filter(item=>!item.ignored&&item.error).length;
   report.centerFinalization={version:1,complete:failed===0&&report.summary.errors===0,prepared:prepared.length,failed};
   refreshReportSummary(report);
+  report.fieldReviewSummary=summarizeConvoyFields(report.threads);
   report.finalization = {
     mode: WRITE_MODE ? 'TRUCKERSMP_FIRST_WITH_KINGS_OVERRIDES' : 'READ_ONLY_TRUCKERSMP_FIRST_WITH_KINGS_OVERRIDES',
     manualRequired: ['TruckersMP Event Link', 'Responsible Staff @mention', 'Kings Slot text OR an uploaded Kings slot image'],

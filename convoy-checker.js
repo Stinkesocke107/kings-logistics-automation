@@ -2,7 +2,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const { archivedThreads: readArchivedThreads, combineThreads, threadMessages: readThreadMessages } = require('./event-original-source-pagination');
 
-const {resolveIdentity}=require('./convoy-center-source');
+const {resolveIdentity,readLabeledField,slotReview}=require('./convoy-center-source');
 const {inspect:inspectCompleteness}=require('./convoy-completeness');
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -70,16 +70,7 @@ function escapeRegex(value) {
 }
 
 function getFieldValue(text, labels) {
-  const cleaned = stripMarkdown(text);
-  const names = labels.map(escapeRegex).join('|');
-  const match = cleaned.match(
-    new RegExp(`(?:^|\\n)\\s*(?:[-#>]+\\s*)?(?:${names})\\s*(?::|-)\\s*([^\\n]+)`, 'i')
-  );
-  if (!match) return null;
-
-  const value = match[1].trim();
-  if (!value || /^(?:n\/?a|none|tbd|todo|unknown|-)$/i.test(value)) return null;
-  return value;
+  return readLabeledField(text,labels)?.value||null;
 }
 
 function extractEventId(text = '') {
@@ -244,8 +235,10 @@ function checkFields(starterText, messages, threadId = null) {
   const meetupTime = getFieldValue(starterText, ['Meeting Time', 'Meetup Time']);
   const slotImages = kingsSlotImages(messages, threadId);
   const slotImage = slotImages[0] || null;
-  const kingsSlotConfirmed = Boolean(slotImage) || isConfirmedSlot(kingsSlot) || (String(eventType || '').trim().toLowerCase() === 'kings convoy' && /^(?:Kings Organizer\s*\/\s*Assembly Area|Kings Assembly Area)$/i.test(String(kingsSlot || '').trim()));
-  const effectiveKingsSlot = kingsSlot || (slotImage ? 'Confirmed — Slot image' : null);
+  const slotSource=readLabeledField(starterText,['Kings Slot','Slot Confirmation','Confirmed Slot','Slot Number','Slot']);
+  const imageUsable=slotReview(kingsSlot,slotImage,slotSource?{...slotSource,messageId:threadId}:null).imageUsable;
+  const kingsSlotConfirmed = imageUsable || isConfirmedSlot(kingsSlot) || (String(eventType || '').trim().toLowerCase() === 'kings convoy' && /^(?:Kings Organizer\s*\/\s*Assembly Area|Kings Assembly Area)$/i.test(String(kingsSlot || '').trim()));
+  const effectiveKingsSlot = kingsSlot || (imageUsable ? 'Confirmed — Slot image' : null);
 
   const checks = {
     eventLink: /https?:\/\/(?:www\.)?truckersmp\.com\/events\/\d+/i.test(starterText),
@@ -262,7 +255,7 @@ function checkFields(starterText, messages, threadId = null) {
   // Slot images are now a valid way to CONFIRM the Kings slot, but an image is
   // not a separate required field when the slot is otherwise confirmed.
   const missing = Object.entries(checks)
-    .filter(([, ok]) => !ok)
+    .filter(([,ok]) => !ok)
     .map(([name]) => name);
 
   return {
