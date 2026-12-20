@@ -1,6 +1,7 @@
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const { discordTimestamp } = require('./convoy-time-utils');
+const {scanHistory,uniqueMatches,nonceFor,readStored,verifyStored}=require('./convoy-announcement-delivery');
 const { decryptLegacyArchive, publicLegacyId, assertPublicLegacyArchiveSafe } = require('./legacy-convoy-privacy');
 const { archivedReminderReady } = require('./convoy-archived-reminder-policy');
 
@@ -49,7 +50,7 @@ async function discord(path, options = {}) {
 
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Discord API ${response.status} on ${method} ${path}: ${text.slice(0, 500)}`);
+    throw new Error(`Discord API ${response.status} on ${method}`);
   }
 
   if (!text) return null;
@@ -85,13 +86,9 @@ async function resolveFreshSlotImage(item) {
 
   try {
     const message = await discord(`/channels/${item.threadId}/messages/${meta.messageId}`);
-    const attachments = (message?.attachments || []).filter(isImageAttachment);
-
-    let attachment = null;
-    if (meta.attachmentId) {
-      attachment = attachments.find((entry) => String(entry.id) === String(meta.attachmentId)) || null;
-    }
-    if (!attachment) attachment = attachments[0] || null;
+    if(String(message?.id)!==String(meta.messageId)||String(message.channel_id)!==String(item.threadId))return null;
+    const attachments=(message.attachments||[]).filter(isImageAttachment);
+    const attachment=meta.attachmentId?attachments.find(entry=>String(entry.id)===String(meta.attachmentId)):null;
 
     if (!attachment?.url) return null;
 
@@ -100,19 +97,9 @@ async function resolveFreshSlotImage(item) {
       attachmentId: String(attachment.id || meta.attachmentId || ''),
       filename: attachment.filename || meta.filename || 'slot-image'
     };
-  } catch (error) {
-    console.warn(`Could not refresh Kings slot image for ${item.name || item.threadId}: ${error.message}`);
-
-    // Archived source images must still be verifiable in the original
-    // Discord attachment; an old captured CDN URL is not sufficient.
-    if (meta.capturedUrl && !item.archived) {
-      return {
-        url: meta.capturedUrl,
-        attachmentId: String(meta.attachmentId || ''),
-        filename: meta.filename || 'slot-image'
-      };
-    }
-
+  } catch {
+    // A cached CDN URL is not independent proof of the original attachment.
+    console.warn('Could not verify original Kings slot image; reminder deferred.');
     return null;
   }
 }
@@ -135,7 +122,7 @@ function normalizeName(value = '') {
 async function resolveReminderChannel() {
   if (REMINDER_CHANNEL_ID) {
     const channel = await discord(`/channels/${REMINDER_CHANNEL_ID}`);
-    if (channel.guild_id && channel.guild_id !== GUILD_ID) {
+    if (channel?.id!==REMINDER_CHANNEL_ID||channel.guild_id!==GUILD_ID||![0,5].includes(channel.type)) {
       throw new Error(`Reminder channel ${REMINDER_CHANNEL_ID} does not belong to guild ${GUILD_ID}.`);
     }
     return channel;
@@ -145,8 +132,9 @@ async function resolveReminderChannel() {
   const textChannels = (channels || []).filter((channel) => [0, 5].includes(channel.type));
   const wanted = normalizeName(REMINDER_CHANNEL_NAME);
 
-  const exact = textChannels.find((channel) => normalizeName(channel.name) === wanted);
-  if (exact) return exact;
+  const exact = textChannels.filter((channel) => normalizeName(channel.name) === wanted);
+  if(exact.length>1)throw Error('ANNOUNCEMENT_HISTORY_UNVERIFIED');
+  if(exact.length===1)return exact[0];
 
   const fuzzy = textChannels.filter((channel) => {
     const name = normalizeName(channel.name);
@@ -318,37 +306,18 @@ function markerFor(item, marker) {
   return `${marker}\n🔒 **${sourceLabel}:** \`${item.threadId}\``;
 }
 
-async function findExistingReminder(channelId, item, marker, botId) {
-  const lookup = markerFor(item, marker);
-  let before = null;
-
-  for (let page = 0; page < 10; page += 1) {
-    const query = new URLSearchParams({ limit: '100' });
-    if (before) query.set('before', before);
-
-    const messages = await discord(`/channels/${channelId}/messages?${query.toString()}`);
-    if (!Array.isArray(messages) || messages.length === 0) return null;
-
-    const found = messages.find((message) => {
-      if (message.author?.id !== botId) return false;
-      const content = message.content || '';
-      if (content.includes(lookup)) return true;
-
-      if (item.eventId) {
-        const sameTier = content.includes(marker);
-        const sameEvent = content.includes(`truckersmp.com/events/${item.eventId}`);
-        if (sameTier && sameEvent) return true;
-      }
-
-      return false;
-    });
-
-    if (found) return found;
-    if (messages.length < 100) return null;
-    before = messages[messages.length - 1].id;
-  }
-
-  return null;
+async function findExistingReminder(channelId,item,marker,botId){
+  const lookup=markerFor(item,marker);
+  const eventLink=item.eventId?new RegExp('https?://(?:www\\.)?truckersmp\\.com/events/'+String(item.eventId)+'(?!\\d)'):null;
+  const matches=uniqueMatches(await scanHistory(discord,channelId),channelId,botId,m=>{
+    const content=String(m.content||'');
+    return content.includes(lookup)||(eventLink&&content.includes(marker)&&eventLink.test(content));
+  });
+  if(matches.length>1)throw Error('DUPLICATE_DRIVER_REMINDER');
+  if(!matches.length)return null;
+  const stored=await readStored(discord,channelId,botId,matches[0].id);
+  if(stored.content!==matches[0].content)throw Error('ANNOUNCEMENT_HISTORY_UNVERIFIED');
+  return stored;
 }
 
 function buildReminder(item, marker, title, description, driverRoleId) {
@@ -396,12 +365,19 @@ async function sendReminder(channelId, item, marker, title, description, botId, 
   }
 
   const embeds = buildSlotImageEmbed(slotImage);
+  const sameSlotImage=m=>{
+    try{
+      const path=new URL(m.embeds?.[0]?.image?.url).pathname.split('/');
+      return path.includes(String(slotImage.attachmentId))&&String(slotImage.attachmentId)!=='';
+    }catch{return false;}
+  };
+  if(require('./kings-branding').brandMessageContent(content).length>2000)throw Error('ANNOUNCEMENT_DELIVERY_UNVERIFIED');
 
   // An archived approved event may already have received a separately
   // authorized recovery reminder. Preserve the existing verified message
   // instead of editing/re-pinging it; changed meeting times need review.
   if (existing && item.archived && !DRY_RUN) {
-    if (!String(existing.content || '').includes(`<t:${item.eventUnix}:F>`)) {
+    if (!String(existing.content || '').includes(`<t:${item.eventUnix}:F>`)||!sameSlotImage(existing)) {
       throw new Error('Archived reminder exists with a different meeting time; manual verification required.');
     }
     return { action: 'already-sent-archived', messageId: existing.id };
@@ -435,10 +411,7 @@ async function sendReminder(channelId, item, marker, title, description, botId, 
 
   if (existing) {
     const branded = require('./kings-branding').brandMessageContent(content).trim();
-    const existingImageUrl = existing.embeds?.[0]?.image?.url || '';
-    const sameAttachment =
-      slotImage.attachmentId &&
-      existingImageUrl.includes(slotImage.attachmentId);
+    const sameAttachment=sameSlotImage(existing);
 
     if (
       String(existing.content || '').trim() === branded &&
@@ -449,18 +422,20 @@ async function sendReminder(channelId, item, marker, title, description, botId, 
 
     const updated = await discord(`/channels/${channelId}/messages/${existing.id}`, {
       method: 'PATCH',
-      body
+      body:{...body,allowed_mentions:{parse:[],roles:[]}}
     });
-
-    return { action: 'updated', messageId: updated?.id || existing.id };
+    await verifyStored(discord,channelId,botId,existing.id,content,sameSlotImage);
+    console.log('CONVOY_DRIVER_REMINDER_READBACK_VERIFIED');
+    return { action: 'updated', messageId: existing.id };
   }
 
   const sent = await discord(`/channels/${channelId}/messages`, {
     method: 'POST',
-    body
+    body:{...body,...nonceFor(channelId,marker+':'+(item.eventId||item.threadId))}
   });
-
-  return { action: 'sent', messageId: sent?.id || null };
+  await verifyStored(discord,channelId,botId,sent?.id,content,sameSlotImage);
+  console.log('CONVOY_DRIVER_REMINDER_READBACK_VERIFIED');
+  return { action: 'sent', messageId: sent.id };
 }
 
 async function main() {
@@ -470,6 +445,7 @@ async function main() {
   const bot = await discord('/users/@me');
   const reminderChannel = await resolveReminderChannel();
   const driverRole = await resolveDriverRole();
+  if(!bot?.id||bot.bot!==true||!reminderChannel?.id||reminderChannel.guild_id!==GUILD_ID||![0,5].includes(reminderChannel.type))throw Error('ANNOUNCEMENT_HISTORY_UNVERIFIED');
   const nowUnix = Math.floor(Date.now() / 1000);
 
   console.log(`Driver reminder channel: ${reminderChannel.name} (${reminderChannel.id})`);
@@ -483,6 +459,11 @@ async function main() {
   let skipped = 0;
   let failed = 0;
 
+  const eventCounts=new Map(),threadCounts=new Map();
+  for(const item of reminderItems.filter(i=>i&&!i.ignored&&!i.error&&!isTestThread(i))){
+    if(item.eventId)eventCounts.set(String(item.eventId),(eventCounts.get(String(item.eventId))||0)+1);
+    if(item.threadId)threadCounts.set(String(item.threadId),(threadCounts.get(String(item.threadId))||0)+1);
+  }
   for (const item of reminderItems) {
     if (item.ignored || item.error || isTestThread(item)) {
       skipped += 1;
@@ -495,7 +476,9 @@ async function main() {
       continue;
     }
 
-    if (!item.eventUnix || !item.eventTimeValid) {
+    if (item.duplicateEventId===true||eventCounts.get(String(item.eventId))>1||threadCounts.get(String(item.threadId))>1||item.truckersmp?.publicCancelled===true||
+        item.validation?.checks?.kingsSlotConfirmed!==true||(!item.legacy&&item.validation?.complete!==true)||
+        !Number.isSafeInteger(item.eventUnix)||item.eventUnix<=0||item.eventTimeValid!==true) {
       skipped += 1;
       continue;
     }
@@ -517,7 +500,7 @@ async function main() {
           bot.id,
           driverRole.id
         );
-        console.log(`- ${item.name} | 1h driver reminder: ${result.action}`);
+        console.log(`1h driver reminder: ${result.action}`);
         if (result.action === 'sent') sent1h += 1;
         if (result.action === 'dry-run') dryRun1h += 1;
         continue;
@@ -532,12 +515,12 @@ async function main() {
         bot.id,
         driverRole.id
       );
-      console.log(`- ${item.name} | 24h driver reminder: ${result.action}`);
+      console.log(`24h driver reminder: ${result.action}`);
       if (result.action === 'sent') sent24h += 1;
       if (result.action === 'dry-run') dryRun24h += 1;
     } catch (error) {
       failed += 1;
-      console.warn(`- Driver reminder failed | ${item.name} | ${error.message}`);
+      console.warn('Driver reminder failed safely; delivery or source unverified.');
     }
   }
 
@@ -552,3 +535,4 @@ main().catch((error) => {
   console.error('Kings Driver Convoy Reminders failed:', error.message);
   process.exit(1);
 });
+
