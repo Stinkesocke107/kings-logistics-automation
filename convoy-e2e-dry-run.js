@@ -24,7 +24,6 @@ if (typeof originalFetch !== 'function') {
 }
 
 let blockedDiscordWrites = 0;
-let validatedPublicAnnouncements = 0;
 
 function requestUrl(input) {
   if (typeof input === 'string') return input;
@@ -36,44 +35,6 @@ function requestMethod(input, init) {
   return String(init?.method || input?.method || 'GET').toUpperCase();
 }
 
-function validatePublicAnnouncement(init) {
-  if (!(init?.body instanceof FormData)) {
-    throw new Error('Public convoy dry-run expected a multipart FormData Discord message.');
-  }
-
-  const rawPayload = init.body.get('payload_json');
-  if (typeof rawPayload !== 'string') {
-    throw new Error('Public convoy dry-run payload_json is missing.');
-  }
-
-  const payload = JSON.parse(rawPayload);
-  const content = String(payload?.content || '');
-  const allowed = payload?.allowed_mentions || {};
-  const file = init.body.get('files[0]');
-
-  if (!content.includes('@everyone')) {
-    throw new Error('Public convoy dry-run expected @everyone in the public announcement.');
-  }
-
-  if (!content.includes('🎙️ **Server:**')) {
-    throw new Error('Public convoy dry-run requires the Server line before a post may be sent.');
-  }
-
-  if (!content.includes('🗺️ **Route Map**')) {
-    throw new Error('Public convoy dry-run requires the Route Map section.');
-  }
-
-  if (!Array.isArray(allowed.parse) || !allowed.parse.includes('everyone')) {
-    throw new Error('Public convoy dry-run expected allowed_mentions.parse to contain everyone.');
-  }
-
-  if (!file || typeof file === 'string') {
-    throw new Error('Public convoy dry-run requires an attached route image.');
-  }
-
-  validatedPublicAnnouncements += 1;
-}
-
 global.fetch = async function convoyDryRunFetch(input, init = {}) {
   const url = requestUrl(input);
   const method = requestMethod(input, init);
@@ -83,31 +44,20 @@ global.fetch = async function convoyDryRunFetch(input, init = {}) {
     return originalFetch(input, init);
   }
 
-  // Fail closed: the public announcement script may only attempt a message POST.
-  if (target === 'kings-convoy-announcements.js') {
-    if (method !== 'POST' || !/\/channels\/\d+\/messages(?:\?|$)/.test(url)) {
-      throw new Error(`Unexpected Discord mutation blocked during convoy dry-run: ${method} ${url}`);
-    }
-    validatePublicAnnouncement(init);
-  }
-
+  // The announcement script must simulate no delivery at all. Never return
+  // a fake message ID which could be treated as an independent readback.
   blockedDiscordWrites += 1;
-  console.log(`[CONVOY DRY-RUN] Blocked Discord write: ${method} ${url}`);
+  console.error('[CONVOY DRY-RUN] Unexpected Discord mutation blocked.');
+  throw Error('CONVOY_DRY_RUN_MUTATION_BLOCKED');
 
-  return new Response(
-    JSON.stringify({ id: `convoy-dry-run-${blockedDiscordWrites}`, dry_run: true }),
-    {
-      status: 200,
-      headers: { 'content-type': 'application/json' }
-    }
-  );
 };
 
 process.env.CONVOY_DRY_RUN = 'true';
 
 process.on('beforeExit', () => {
-  console.log(`Convoy E2E dry-run summary: blocked Discord writes=${blockedDiscordWrites}, validated public announcements=${validatedPublicAnnouncements}.`);
+  console.log(`Convoy E2E dry-run summary: blocked unexpected Discord writes=${blockedDiscordWrites}. Candidates are validated by the dry-run producer; no delivery claimed.`);
   console.log('No Discord mutation was sent by the dry-run wrapper.');
 });
 
 require(path.resolve(process.cwd(), target));
+
