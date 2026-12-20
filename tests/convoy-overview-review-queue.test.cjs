@@ -4,7 +4,7 @@ const {sandbox}=require('./sandbox.cjs');
 
 function preview(overrides={}){
   const planning={
-    version:2,mode:'advisory-only',sourceClaimsOnly:true,
+    version:2,includesUnclassified:true,mode:'advisory-only',sourceClaimsOnly:true,
     freeSlotsCertified:false,sourceUniquenessVerified:true,
     limits:{dailyTotal:3,partnerMonthly:30,externalMonthly:30,
       kingsMonthly:null,separationMinutes:120},
@@ -24,7 +24,7 @@ function preview(overrides={}){
     ...overrides
   };
   const data={generatedAt:'2026-11-30T12:00:00.000Z',
-    overall:{},months:{},countedConvoys:[],registeredConvoys:[],
+    sourceVerification:{complete:true},overall:{},months:{},countedConvoys:[],registeredConvoys:[],
     planning};
   const s=sandbox('convoy-overview-discord.js',{
     files:{'output/convoy-overview.json':JSON.stringify(data)},
@@ -40,19 +40,19 @@ test('Overview shows real future unclassified backlog and undated claims without
   assert.ok(message.includes('**2** undated originals'));
   assert.ok(message.includes('Remaining headroom UNVERIFIED'));
   assert.doesNotMatch(message,/PRIVATE_FORUM_ID|PRIVATE_ORGANIZER|DO_NOT_ECHO_PRIVATE_MARKER/);
-  assert.ok(message.includes('no booking approval'));
+  assert.ok(message.includes('not Staff approvals'));
   assert.ok(message.length<=1950);
 });
 
 test('Overview counts the same 3/3 and 4/3 warning day once',()=>{
   const message=preview();
-  assert.ok(message.includes('Daily combined cap reviews **1** (3/3 or over limit)'));
+  assert.ok(message.includes('Daily cap reviews **1**'));
   const withSecondDate=preview({warnings:[
     {code:'total-day-threshold',period:'2026-11-30',count:3,limit:3},
     {code:'total-day-over-limit',period:'2026-11-30',count:4,limit:3},
     {code:'total-day-threshold',period:'2026-11-17',count:3,limit:3}
   ]});
-  assert.ok(withSecondDate.includes('Daily combined cap reviews **2**'));
+  assert.ok(withSecondDate.includes('Daily cap reviews **2**'));
 });
 
 test('Overview refuses to show a fabricated zero backlog if unknown source array is absent',()=>{
@@ -90,7 +90,7 @@ test('combined display includes unclassified Legacy claims in day totals and spa
  assert.equal(display.months['2026-12'].partner,1);
  assert.ok(display.warnings.some(w=>w.code==='total-day-threshold'));
  assert.ok(display.warnings.some(w=>w.code==='departure-under-two-hours'));
- const data={generatedAt:'2026-12-02T12:00:00Z',months:{'2026-12':{countedConvoys:3,scheduled:3,completed:0,cancelled:0,needsInformation:0,readyForApproval:0}},planning:evaluate(rows),displayPlanning:display,countedConvoys:[],overall:{}};
+ const data={generatedAt:'2026-12-02T12:00:00Z',months:{'2026-12':{countedConvoys:3,scheduled:3,completed:0,cancelled:0,needsInformation:0,readyForApproval:0}},planning:evaluate(rows),displayPlanning:display,sourceVerification:{complete:true},registeredConvoys:rows,countedConvoys:[],overall:{}};
  const sb=sandbox('convoy-overview-discord.js',{files:{'output/convoy-overview.json':JSON.stringify(data)}});
  const text=sb.run('buildMessage('+JSON.stringify(data)+')');
  assert.match(text,/UTC Today \*\*3\/3 total\*\*/);
@@ -102,10 +102,11 @@ test('long details retain upcoming heading, omitted count and System Overview in
  const generatedAt='2026-12-02T12:00:00Z';
  const rows=Array.from({length:8},(_,i)=>({eventId:String(i+1),threadId:'legacy-'+i,name:'Long example convoy '+i+' '+ 'X'.repeat(60),legacy:true,eventType:'Legacy Calendar',eventDate:'2026-12-'+String(i+2).padStart(2,'0'),status:'Scheduled',eventTimeValid:true,eventUnix:Date.parse('2026-12-'+String(i+2).padStart(2,'0')+'T17:00:00Z')/1000,departureAtUtc:'2026-12-'+String(i+2).padStart(2,'0')+'T18:00:00Z',confirmedKingsSlot:true,route:'R'.repeat(3000),meetingPoint:'M'.repeat(3000),kingsSlot:'S'.repeat(3000),server:'Server',eventUrl:'https://truckersmp.com/events/42'}));
  const display=require('../convoy-planning-limits').evaluate(rows,{includeUnclassified:true});
- const data={generatedAt,months:{},displayPlanning:display,countedConvoys:rows,overall:{legacyActiveConvoys:8}};
+ const data={generatedAt,months:{},displayPlanning:display,sourceVerification:{complete:true},registeredConvoys:rows,countedConvoys:rows,overall:{legacyActiveConvoys:8}};
  const sb=sandbox('convoy-overview-discord.js',{files:{'output/convoy-overview.json':JSON.stringify(data)}});
  const text=sb.run('buildMessage('+JSON.stringify(data)+')');
  assert.ok(text.length<=1950);assert.match(text,/Upcoming Convoys/);assert.match(text,/System Overview/);
  assert.match(text,/Upcoming: \*\*8\*\*/);assert.match(text,/and \*\*\d+\*\* more/);
  assert.doesNotMatch(text,/UTC Today \*\*0\/3/);
 });
+
