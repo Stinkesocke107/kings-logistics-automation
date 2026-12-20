@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {mergeHistory}=require('../event-durable-history');
-const {prepareState,acknowledge,projection,projectedPanel,validateState}=require('../convoy-statistics-monthly');
+const {prepareState,acknowledge,projection,projectedPanel,validateState,verifyExisting}=require('../convoy-statistics-monthly');
 const {renderEmbeds,parsePanel}=require('../convoy-statistics-existing-panel');
 const G='1114967437788577792',F='1550619824005062697';
 const DEC=Date.parse('2026-12-02T12:00:00Z'),JAN=Date.parse('2027-01-02T12:00:00Z');
@@ -164,4 +164,19 @@ test('quiet verified days renew the aggregate timestamp rather than falsely beco
  assert.equal(refresh.pending[0].total,applied.applied[0].total);
  assert.equal(refresh.pending[0].observedAt,new Date(later).toISOString());
  assert.deepEqual(refresh.pending[0].registration,applied.applied[0].registration);
+});
+
+test('deploy preflight verifies persisted state and owner without pretending to refresh historical evidence',()=>{
+ const first=prepareState(null,target(baseline),doc,ledger(rows,DEC),DEC);
+ const live=projectedPanel(baseline,first.pending,DEC);
+ assert.deepEqual(verifyExisting(first,target(baseline),doc,DEC),{pending:true,appliedMonths:0});
+ assert.deepEqual(verifyExisting(first,target(live),doc,DEC),{pending:true,appliedMonths:0});
+ const applied=acknowledge(first,live,DEC);
+ assert.deepEqual(verifyExisting(applied,target(live),doc,JAN),{pending:false,appliedMonths:1});
+ assert.throws(()=>verifyExisting(applied,target(baseline),doc,JAN),/unverified/);
+ assert.throws(()=>verifyExisting(applied,{ownerMatches:false,panel:live},doc,JAN),/unverified/);
+ assert.throws(()=>verifyExisting(applied,target(live),{version:1,months:[{...doc.months[0],total:37,external:36}]},JAN),/unverified/);
+ // Fresh original-source history is still enforced when preparing a revision.
+ const stale=ledger(rows,DEC);
+ assert.throws(()=>prepareState(applied,target(live),doc,stale,JAN),/unverified/);
 });

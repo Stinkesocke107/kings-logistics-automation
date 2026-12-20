@@ -9,14 +9,14 @@ const {decryptEventState}=require('./event-leadership-state');
 const {mergeHistory,currentMonthParticipation,summarizePeriod,monthPeriod,registrationSummary}=require('./event-durable-history');
 const {inspect}=require('./convoy-completeness');
 const {membership}=require('./convoy-monthly-membership');
-const {discover,parsePanel,renderEmbeds,publishProjection,confirmedMonthPreview,tuple,sum}=require('./convoy-statistics-existing-panel');
+const {discover,parsePanel,renderEmbeds,publishProjection,confirmedMonthPreview,tuple,sum,safeStatisticsStage}=require('./convoy-statistics-existing-panel');
 const PATH='data/convoy-statistics-monthly-state.json',START='2026-12';
 const API='https://discord.com/api/v10';
 const REFRESH_MS=18*3600000;
 const MONTH=/^\d{4}-(0[1-9]|1[0-2])$/;
 const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000;
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
-function fail(){throw Error('Convoy Statistics durable monthly state unverified');}
+function fail(stage=''){throw Error('Convoy Statistics durable monthly state unverified'+(stage?' '+stage:''));}
 function iso(v){
  if(typeof v!=='string'||!Number.isFinite(Date.parse(v))||new Date(v).toISOString()!==v)fail();
  return Date.parse(v);
@@ -94,6 +94,14 @@ function projection(base,rows){
 function projectedPanel(base,rows,now){
  return parsePanel({embeds:renderEmbeds(base,projection(base,rows),{},now)});
 }
+function verifyExisting(state,target,document,now){
+ try{validateState(state);}catch{fail('STATE_SCHEMA');}
+ if(!target.ownerMatches)fail('PANEL_OWNER');
+ try{checkOwnerBaseline(state.baseline,document,now);}catch{fail('OWNER_BASELINE');}
+ const matches=rows=>same(target.panel,projectedPanel(state.baseline,rows,now));
+ if(!matches(state.applied)&&!(state.pending&&matches(state.pending)))fail('PANEL_STATE_DRIFT');
+ return {pending:state.pending!==null,appliedMonths:state.applied.length};
+}
 function prepareState(previous,target,document,ledger,now){
  if(!target.ownerMatches)fail();
  const s=previous?validateState(previous):validateState({version:1,baseline:target.panel,applied:[],pending:null});
@@ -161,12 +169,20 @@ async function main(){
  };
  const get=route=>call('GET',route),patch=(route,body)=>call('PATCH',route,body);
  const now=Date.now(),document=read('data/convoy-statistics-confirmed-months.json');
- const report=read('data/monthly-report-state.json');
  const target=await discover(get);
+ if(process.argv[2]==='verify-existing'){
+  // Deployment needs verifiable persisted panel identity, not a second
+  // protected-report refresh. Actual fresh source and completeness are
+  // mandatory in prepare before any monthly revision or Discord write.
+  const proof=verifyExisting(read(PATH),target,document,now);
+  console.log('CONVOY_STATISTICS_DURABLE_PANEL_PREFLIGHT_VERIFIED appliedMonths='+proof.appliedMonths+' pending='+proof.pending+' freshSourceRequiredForPrepare=true');
+  return;
+ }
+ const report=read('data/monthly-report-state.json');
  if(process.argv[2]==='prepare'){
   const state=decryptEventState(read('data/event-leadership-report-state.json'),process.env.EVENT_LEADERSHIP_STATE_KEY);
   const original=read('output/convoy-check-results.json'),overview=read('output/convoy-overview.json');
-  if(inspect(original,read('data/convoy-completeness-state.json'),now).status!=='ok')fail();
+  if(inspect(original,read('data/convoy-completeness-state.json'),now).status!=='ok')fail('FRESH_ORIGINAL_SOURCE');
   const ledger=mergeHistory(state.durableEventHistory,original,overview,now);
   const result=prepareState(fs.existsSync(PATH)?read(PATH):null,target,document,ledger,now);
   save(result);
@@ -184,5 +200,10 @@ async function main(){
   console.log('CONVOY_MONTHLY_STORED_READBACK_VERIFIED total='+result.total.total+' kings='+result.total.kings+' external='+result.total.external+' other='+(result.total.other||0)+' cleanupAuthorized=false');
  }else fail();
 }
-if(require.main===module)main().catch(()=>{console.error('CONVOY_MONTHLY_STATE_OR_PUBLICATION_UNVERIFIED');process.exitCode=1;});
-module.exports={validateState,projection,projectedPanel,prepareState,acknowledge,remoteState};
+if(require.main===module)main().catch(error=>{
+ const m=String(error?.message||'').match(/^Convoy Statistics durable monthly state unverified ([A-Z_]+)$/);
+ const allowed=new Set(['STATE_SCHEMA','PANEL_OWNER','OWNER_BASELINE','PANEL_STATE_DRIFT','FRESH_ORIGINAL_SOURCE']);
+ console.error('CONVOY_MONTHLY_STATE_OR_PUBLICATION_UNVERIFIED '+(m&&allowed.has(m[1])?m[1]:safeStatisticsStage(error)));
+ process.exitCode=1;
+});
+module.exports={validateState,projection,projectedPanel,prepareState,acknowledge,remoteState,verifyExisting};
