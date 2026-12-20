@@ -152,15 +152,32 @@
         "maxAgeMinutes": 30
       },
       "firstAlertedAt": "2026-12-20T22:21:24.193Z"
+    },
+    "workflow-failed:event-leadership-reports.yml": {
+      "severity": "warning",
+      "system": "Event Leadership Reports",
+      "message": "Event Leadership Reports latest completed run ended with failure.",
+      "details": {
+        "runId": 50687566633,
+        "completedAt": "2026-12-20T22:19:39Z"
+      },
+      "firstAlertedAt": "2026-12-20T22:26:55.915Z"
     }
   },
   "pending": {
-    "workflow-failed:event-leadership-reports.yml": {
+    "workflow-failed:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-20T22:21:24.193Z",
-      "lastSeenAt": "2026-12-20T22:21:24.193Z",
-      "system": "Event Leadership Reports",
-      "message": "Event Leadership Reports latest completed run ended with failure."
+      "firstSeenAt": "2026-12-20T22:26:55.915Z",
+      "lastSeenAt": "2026-12-20T22:26:55.915Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-20T22:26:55.915Z",
+      "lastSeenAt": "2026-12-20T22:26:55.915Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
     }
   }
 }
