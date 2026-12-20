@@ -5,11 +5,7 @@
 // Returns safe issue codes and counts only; no names, IDs or event content.
 // Standalone copy for minimal pilot PR: no dependency on unfinished
 // Capacity booking core. Ignore all unavailable or malformed dates.
-function timestamp(value){
-  if(typeof value!=='string'||!value.trim())return null;
-  const n=Date.parse(value);
-  return Number.isFinite(n)?n:null;
-}
+const {verifiedUtcInstant,departureFromRecord}=require('./convoy-time-utils');
 const CODES=Object.freeze({
   badShape:'inventory-malformed',reportCount:'report-inventory-mismatch',
   overviewCount:'overview-center-inventory-mismatch',
@@ -31,7 +27,7 @@ const eventId=x=>x?.eventId!==undefined&&x?.eventId!==null&&String(x.eventId).tr
   ?String(x.eventId).trim():null;
 function unix(v){
   if(v===null||v===undefined||v==='')return null;
-  return timestamp(v);
+  return verifiedUtcInstant(v);
 }
 function reconcileSourceInventory(report,overview){
   const issues=[];
@@ -83,7 +79,7 @@ function reconcileSourceInventory(report,overview){
     if(!original){add(CODES.orphan);continue;}
     if(eventId(original)!==eventId(source)){add(CODES.identity);continue;}
     if(String(original.status??'Unknown')!==String(source.status??'Unknown'))add(CODES.status);
-    const sourceDeparture=unix(original.validation?.parsed?.departureAtUtc||original.departureAtUtc);
+    const sourceDeparture=departureFromRecord(original);
     const overviewDeparture=unix(source.departureAtUtc);
     if(sourceDeparture!==overviewDeparture)add(CODES.departure);
   }
