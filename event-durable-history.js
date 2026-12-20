@@ -224,6 +224,24 @@ function participationRollups(ledger,nowMs=Date.now()){
   return {years,yearTypes,allTypes,allObserved:all,allConfirmedSlots:allConfirmed,historyComplete:false,
     attendanceVerified:false};
 }
+// All dated retained registrations for one UTC month, including future and
+// cancelled entries. Separate source status and slot facts from elapsed
+// reporting-policy claims and independently verified attendance (unavailable).
+function registrationSummary(ledger,key){
+  const period=monthPeriod(key);
+  const out={total:0,kings:0,partner:0,external:0,unclassified:0,completed:0,cancelled:0,confirmedSlots:0};
+  for(const row of retainedParticipationRows(ledger)){
+    const date=eventDateInMonth(row,period);
+    if(!date||date<period.start||date>=period.end)continue;
+    const type=row.eventType==='Kings Convoy'?'kings':row.eventType==='Partner Convoy'?'partner':
+      row.eventType==='External Convoy'?'external':'unclassified';
+    out.total++;out[type]++;
+    if(/^cancelled|^canceled/i.test(row.status)){out.cancelled++;continue;}
+    if(row.status==='Completed')out.completed++;
+    if(row.confirmedKingsSlot===true)out.confirmedSlots++;
+  }
+  return out;
+}
 // Current-month participation projection for the public statistics integration.
 // This is a count of the existing CEO reporting policy, not individual attendance.
 // Do not guess missing event categories or authorize cleanup/publication.
@@ -292,4 +310,4 @@ function periodDashboard(state,nowMs=Date.now()){
       '\nCleanup preview: **'+cleanup.candidates+'** archived candidates; deletion disabled.':'')};
   }catch{return null;}
 }
-module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview,participationRollups,currentMonthParticipation};
+module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview,participationRollups,currentMonthParticipation,registrationSummary};

@@ -27,7 +27,7 @@ const rows=[event(1,'2026-12-01','Partner Convoy'),event(2,'2026-12-01',null),ev
 test('first automatic monthly revision is persisted before ack and preserves historical totals and unclassified counts',()=>{
  const s=prepareState(null,target(baseline),doc,ledger(rows,DEC),DEC);
  assert.deepEqual(s.applied,[]);
- assert.deepEqual(s.pending[0],{key:'2026-12',total:2,kings:0,external:1,other:1,categorySplit:{partner:1,external:0},observedAt:new Date(DEC).toISOString(),closed:false});
+ assert.deepEqual(s.pending[0],{key:'2026-12',total:2,kings:0,external:1,other:1,categorySplit:{partner:1,external:0},observedAt:new Date(DEC).toISOString(),closed:false,registration:{total:4,kings:1,partner:1,external:1,unclassified:1,completed:0,cancelled:1,confirmedSlots:0}});
  assert.doesNotMatch(JSON.stringify(s),/PRIVATE ORIGINAL EVENT|777777777777777001/);
  const displayed=projectedPanel(s.baseline,s.pending,DEC);
  assert.deepEqual(displayed.total,{total:60,kings:1,external:58,other:1});
@@ -37,8 +37,8 @@ test('first automatic monthly revision is persisted before ack and preserves his
  assert.equal(displayed.platforms.Unverified,46);
  const embeds=renderEmbeds(s.baseline,projection(s.baseline,s.pending),{},DEC);
  assert.match(embeds[0].footer.text,/Partner 1 · External 0/);
- assert.match(embeds.find(e=>e.title==='Convoy Statistics — 2026').fields.at(-1).value,/Partner 1 · External 0 · Combined legacy 57\nDecember: Partner 1 · External 0/);
- assert.match(embeds[0].description,/Other Convoys Attended:\*\* 1/);
+ assert.match(embeds.find(e=>e.title==='Convoy Statistics — 2026').fields.find(f=>f.name==='Verified category breakdown').value,/Partner 1 · External 0 · Combined legacy 57\nDecember: Partner 1 · External 0/);
+ assert.match(embeds[0].description,/Recorded Unclassified Convoys:\*\* 1/);
  assert.doesNotMatch(embeds.at(-1).fields[0].value,/Unverified/);
  assert.deepEqual(parsePanel({embeds}),displayed);
  assert.deepEqual(prepareState(s,target(baseline),doc,ledger(rows,DEC),DEC),s);
@@ -127,7 +127,41 @@ test('cleanup preflight distinguishes historical aggregate-only, exact closed me
 
 test('legacy aggregate rows remain readable and invalid category splits fail',()=>{
  const s=prepareState(null,target(baseline),doc,ledger(rows,DEC),DEC);
- const {categorySplit,...legacy}=s.pending[0];
+ const {categorySplit,registration,...legacy}=s.pending[0];
  assert.doesNotThrow(()=>validateState({...s,pending:[legacy]}));
  assert.throws(()=>validateState({...s,pending:[{...legacy,categorySplit:{partner:2,external:0}}]}),/unverified/);
+});
+
+test('registration, elapsed claims, completed status, cancellation, slots and unknown attendance are distinct',()=>{
+ const events=[{...event(7,'2026-12-01','Kings Convoy','Completed'),confirmedKingsSlot:true},
+ {...event(8,'2026-12-01','Partner Convoy','Cancelled'),confirmedKingsSlot:true},
+ {...event(9,'2026-12-03','External Convoy'),confirmedKingsSlot:true},
+ event(10,'2026-12-01',null),event(11,'2027-01-01','Kings Convoy')];
+ const observed=ledger(events,DEC);
+ const s=prepareState(null,target(baseline),doc,observed,DEC);
+ const row=s.pending[0];
+ assert.equal(row.total,2); // elapsed claims; not proven attendance
+ assert.deepEqual(row.registration,{total:4,kings:1,partner:1,external:1,unclassified:1,completed:1,cancelled:1,confirmedSlots:2});
+ const embeds=renderEmbeds(s.baseline,projection(s.baseline,s.pending),{},DEC);
+ assert.match(embeds[0].description,/not independently verified attendance/);
+ const field=embeds[0].fields.find(f=>f.name==='Registered Convoys — Observed UTC Months');
+ assert.match(field.value,/4 registered · 1 Kings \/ 1 Partner \/ 1 External \/ 1 unclassified/);
+ assert.match(field.value,/1 Completed status · 1 cancelled · 2 non-cancelled with confirmed slot/);
+ assert.match(field.value,/Actual Kings attendance: not verified/);
+ assert.match(field.value,/Historical reported total before 2026-12: 58/);
+ assert.match(embeds[1].fields.at(-1).value,/Dec: 4 \| 1\/1\/1\/1 \| 1 \| 1 \| 2/);
+ for(const registration of [{...row.registration,total:3},{...row.registration,completed:4},{...row.registration,confirmedSlots:4}]) {
+  assert.throws(()=>validateState({...s,pending:[{...row,registration}]}),/unverified/);
+ }
+ assert.equal(projectedPanel(baseline,s.pending,DEC).total.total,60);
+});
+test('quiet verified days renew the aggregate timestamp rather than falsely becoming stale',()=>{
+ const later=DEC+20*3600000; // keep same elapsed claims by using a single old event
+ const firstStable=prepareState(null,target(baseline),doc,ledger([rows[0]],DEC),DEC);
+ const applied=acknowledge(firstStable,projectedPanel(baseline,firstStable.pending,DEC),DEC);
+ const refresh=prepareState(applied,target(projectedPanel(baseline,applied.applied,later)),doc,ledger([rows[0]],later),later);
+ assert.ok(refresh.pending);
+ assert.equal(refresh.pending[0].total,applied.applied[0].total);
+ assert.equal(refresh.pending[0].observedAt,new Date(later).toISOString());
+ assert.deepEqual(refresh.pending[0].registration,applied.applied[0].registration);
 });

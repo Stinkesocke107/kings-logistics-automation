@@ -6,12 +6,13 @@ const fs=require('node:fs');
 const {isDeepStrictEqual:same}=require('node:util');
 const {execFileSync}=require('node:child_process');
 const {decryptEventState}=require('./event-leadership-state');
-const {mergeHistory,currentMonthParticipation,summarizePeriod,monthPeriod}=require('./event-durable-history');
+const {mergeHistory,currentMonthParticipation,summarizePeriod,monthPeriod,registrationSummary}=require('./event-durable-history');
 const {inspect}=require('./convoy-completeness');
 const {membership}=require('./convoy-monthly-membership');
 const {discover,parsePanel,renderEmbeds,publishProjection,confirmedMonthPreview,tuple,sum}=require('./convoy-statistics-existing-panel');
 const PATH='data/convoy-statistics-monthly-state.json',START='2026-12';
 const API='https://discord.com/api/v10';
+const REFRESH_MS=18*3600000;
 const MONTH=/^\d{4}-(0[1-9]|1[0-2])$/;
 const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000;
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===keys.slice().sort().join(',');
@@ -21,14 +22,22 @@ function iso(v){
  return Date.parse(v);
 }
 function nextMonth(k){const d=new Date(k+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,7);}
-function row(key,counts,observedAt,closed){
- return {key,total:counts.participated,kings:counts.kings,external:counts.external,other:counts.unclassified,categorySplit:{partner:counts.partner,external:counts.externalOnly},observedAt,closed};
+function row(key,counts,observedAt,closed,registration){
+ return {key,total:counts.participated,kings:counts.kings,external:counts.external,other:counts.unclassified,categorySplit:{partner:counts.partner,external:counts.externalOnly},observedAt,closed,registration};
+}
+function validateRegistration(x){
+ const r=x.registration;
+ if(!exact(r,['total','kings','partner','external','unclassified','completed','cancelled','confirmedSlots'])||
+    !Object.values(r).every(count)||r.total!==r.kings+r.partner+r.external+r.unclassified||
+    r.total<r.cancelled+x.total||r.completed>r.total-r.cancelled||r.confirmedSlots>r.total-r.cancelled||
+    r.kings<x.kings||r.unclassified<x.other||r.partner+r.external<x.external||
+    (x.categorySplit&&(r.partner<x.categorySplit.partner||r.external<x.categorySplit.external)))fail();
 }
 function validateRows(rows){
  if(!Array.isArray(rows)||rows.length>84)fail();
  let expected=START;
  for(const x of rows){
-  if(!exact(x,['key','total','kings','external','other','observedAt','closed',...(Object.hasOwn(x,'categorySplit')?['categorySplit']:[]),...(Object.hasOwn(x,'membershipDigest')?['membershipDigest']:[])])||
+  if(!exact(x,['key','total','kings','external','other','observedAt','closed',...(Object.hasOwn(x,'categorySplit')?['categorySplit']:[]),...(Object.hasOwn(x,'membershipDigest')?['membershipDigest']:[]),...(Object.hasOwn(x,'registration')?['registration']:[])])||
     (Object.hasOwn(x,'categorySplit')&&(!exact(x.categorySplit,['partner','external'])||![x.categorySplit.partner,x.categorySplit.external].every(count)||x.categorySplit.partner+x.categorySplit.external!==x.external))||
     (Object.hasOwn(x,'membershipDigest')&&(!x.closed||!/^[a-f0-9]{64}$/.test(x.membershipDigest)))||
     !MONTH.test(x.key)||x.key!==expected||typeof x.closed!=='boolean'||
@@ -36,6 +45,7 @@ function validateRows(rows){
     iso(x.observedAt)<Number(monthPeriod(x.key).start)||
     (x.closed?iso(x.observedAt)<Number(monthPeriod(x.key).end):iso(x.observedAt)>=Number(monthPeriod(x.key).end))||
     (!x.closed&&x!==rows.at(-1)))fail();
+  if(Object.hasOwn(x,'registration'))validateRegistration(x);
   expected=nextMonth(expected);
  }
  return rows;
@@ -77,7 +87,8 @@ function projection(base,rows){
  const split=open?.categorySplit;
  const categoryNote=split?' '+open.key+' classified non-Kings: Partner '+split.partner+' · External '+split.external+'. Earlier combined totals are not split.':'';
  const categorySplits=Object.fromEntries(rows.filter(x=>x.categorySplit).map(x=>[x.key,x.categorySplit]));
- return {total:sum(Object.values(years)),years,months,changes,categorySplits,
+ const registrations=Object.fromEntries(rows.filter(x=>x.registration).map(x=>[x.key,x.registration]));
+ return {total:sum(Object.values(years)),years,months,changes,categorySplits,registrations,registrationMonths:rows.length,baselineTotal:base.total.total,sourceStart:START,
   liveNote:(open&&!open.closed?'Current UTC month is updated from elapsed registered convoys.':'Monthly registered-convoy totals retained in GitHub.')+categoryNote};
 }
 function projectedPanel(base,rows,now){
@@ -105,7 +116,7 @@ function prepareState(previous,target,document,ledger,now){
   // A missed reporting month needs explicit source reconciliation.
   if(!previousOpen||previousOpen.key!==key)fail();
   const p=summarizePeriod(ledger,monthPeriod(key),now);
-  const c=row(key,{participated:p.participated,kings:p.types.kings,external:p.types.partner+p.types.external,partner:p.types.partner,externalOnly:p.types.external,unclassified:p.types.unclassified},ledger.observedAt,true);
+  const c=row(key,{participated:p.participated,kings:p.types.kings,external:p.types.partner+p.types.external,partner:p.types.partner,externalOnly:p.types.external,unclassified:p.types.unclassified},ledger.observedAt,true,registrationSummary(ledger,key));
   if(c.total<previousOpen.total)fail(); // unexplained historical loss
   const m=membership(ledger,key,now);
   if(['total','kings','external','other'].some(k=>m[k]!==c[k]))fail();
@@ -113,13 +124,14 @@ function prepareState(previous,target,document,ledger,now){
   rows.push(c);key=nextMonth(key);
  }
  if(key!==currentKey)fail();
- const open=row(currentKey,current,ledger.observedAt,false);
+ const open=row(currentKey,current,ledger.observedAt,false,registrationSummary(ledger,currentKey));
  if(previousOpen?.key===currentKey&&iso(open.observedAt)<iso(previousOpen.observedAt))fail();
  rows.push(open);
  validateRows(rows);
- // Ignore timestamp-only changes to prevent commit churn.
+ // Renew the actual observation at least daily even if totals did not move.
+ // Otherwise the Central Overview 36h gate falsely becomes stale after quiet days.
  const values=a=>a.map(({observedAt,...x})=>x);
- if(same(values(rows),values(s.applied)))return s;
+ if(same(values(rows),values(s.applied))&&previousOpen&&iso(open.observedAt)-iso(previousOpen.observedAt)<REFRESH_MS)return s;
  return validateState({...s,pending:rows});
 }
 function acknowledge(s,actual,now){
@@ -159,7 +171,7 @@ async function main(){
   const result=prepareState(fs.existsSync(PATH)?read(PATH):null,target,document,ledger,now);
   save(result);
   const open=(result.pending||result.applied).at(-1);
-  console.log('CONVOY_MONTHLY_PREPARED '+open.key+' total='+open.total+' kings='+open.kings+' external='+open.external+' other='+open.other+' pending='+Boolean(result.pending)+' cleanupAuthorized=false');
+  console.log('CONVOY_MONTHLY_PREPARED '+open.key+' total='+open.total+' kings='+open.kings+' external='+open.external+' other='+open.other+' registered='+String(open.registration?.total??'unavailable')+' completed='+String(open.registration?.completed??'unavailable')+' cancelled='+String(open.registration?.cancelled??'unavailable')+' confirmedSlots='+String(open.registration?.confirmedSlots??'unavailable')+' pending='+Boolean(result.pending)+' cleanupAuthorized=false');
  }else if(process.argv[2]==='publish'){
   const state=remoteState();
   checkOwnerBaseline(state.baseline,document,now);

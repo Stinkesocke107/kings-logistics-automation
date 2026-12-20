@@ -39,8 +39,8 @@ function parsePanel(message){
  const main=message.embeds.filter(e=>normal(e.title)==='kingslogisticsconvoystatistics');
  const records=message.embeds.filter(e=>normal(e.title)==='platformsrecords');
  if(main.length!==1||records.length!==1)fail();
- const l=lines(main[0]),total=tuple(single(l,/^Total Convoys Attended:\s*(\d+)$/i),
-   single(l,/^Kings Convoys:\s*(\d+)$/i),single(l,/^External Convoys Attended:\s*(\d+)$/i),optionalCount(l,/^Other Convoys Attended:\s*(\d+)$/i));
+ const l=lines(main[0]),total=tuple(single(l,/^(?:Total Convoys Attended|Recorded Convoy Total):\s*(\d+)$/i),
+   single(l,/^(?:Kings Convoys|Recorded Kings Convoys):\s*(\d+)$/i),single(l,/^(?:External Convoys Attended|Recorded Non-Kings Convoys):\s*(\d+)$/i),optionalCount(l,/^(?:Other Convoys Attended|Recorded Unclassified Convoys):\s*(\d+)$/i));
  const years={},months={};
  for(const line of l){
   const m=line.match(/^(\d{4})\s*[—–-]\s*(\d+)\s+total\s*·\s*(\d+)\s+Kings\s*·\s*(\d+)\s+external(?:\s*·\s*(\d+)\s+other)?$/i);
@@ -189,11 +189,30 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
   }
  }
  const status=conflicts.length?'Owner-confirmed statistics; earlier report differs: '+conflicts.join('; ')+'. Historical report reconciliation pending.':'Confirmed month totals; historic source coverage not independently certified.';
+ const reg=preview.registrations||{};
+ const regKeys=Object.keys(reg).sort();
+ function registrationRollup(keys){
+  const fields=['total','kings','partner','external','unclassified','completed','cancelled','confirmedSlots'];
+  const result=Object.fromEntries(fields.map(k=>[k,0]));
+  for(const key of keys){
+   const r=reg[key];
+   if(!r||!fields.every(k=>validCount(r[k]))||r.total!==r.kings+r.partner+r.external+r.unclassified||
+      r.completed+r.cancelled>r.total||r.confirmedSlots+r.cancelled>r.total)fail();
+   for(const k of fields)result[k]+=r[k];
+  }
+  return result;
+ }
+ const regTotal=registrationRollup(regKeys);
+ const regText=r=>r.total+' registered · '+r.kings+' Kings / '+r.partner+' Partner / '+r.external+' External / '+r.unclassified+' unclassified\n'+r.completed+' Completed status · '+r.cancelled+' cancelled · '+r.confirmedSlots+' non-cancelled with confirmed slot';
  const note=(preview.liveNote?' '+preview.liveNote:'')+(preview.total.other?' Other = registered convoys awaiting category classification.':'');
  const main={title:'Kings Logistics — Convoy Statistics',color,
-  description:'Official convoy history and participation statistics for Kings Logistics.\n\n**Total Convoys Attended:** '+preview.total.total+'\n**Kings Convoys:** '+preview.total.kings+'\n**External Convoys Attended:** '+preview.total.external+(preview.total.other?'\n**Other Convoys Attended:** '+preview.total.other:''),
+  description:'Historical reported totals and elapsed registration claims; not independently verified attendance. The non-Kings column includes Partner and External.\n\n**Recorded Convoy Total:** '+preview.total.total+'\n**Recorded Kings Convoys:** '+preview.total.kings+'\n**Recorded Non-Kings Convoys:** '+preview.total.external+(preview.total.other?'\n**Recorded Unclassified Convoys:** '+preview.total.other:''),
   fields:[{name:'By Year',value:Object.keys(preview.years).sort().map(y=>fmt(y,preview.years[y])).join('\n'),inline:false}],
   footer:{text:'Kings Logistics • '+status+note},timestamp:new Date(now).toISOString()};
+ if(regKeys.length){
+  const missing=preview.registrationMonths-regKeys.length;
+  main.fields.push({name:'Registered Convoys — Observed UTC Months',value:'Historical reported total before '+preview.sourceStart+': '+preview.baselineTotal+' (registration coverage unknown).\n'+regText(regTotal)+'\nMonths with evidence: '+regKeys.length+(missing?' · '+missing+' newer months lack registration detail':'')+'. Counts include future and cancelled records. Actual Kings attendance: not verified. Do not add these registrations to the recorded total.',inline:false});
+ }
  const years=Object.keys(grouped).sort().map(y=>({title:'Convoy Statistics — '+y,color,description:totals(preview.years[y]),fields:[{name:'Monthly Statistics',value:Object.entries(grouped[y]).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>fmt(MONTHS[Number(k.slice(5))-1],v)).join('\n'),inline:false}]}));
  for(const e of years){
   const y=e.title.slice(-4),entries=Object.entries(grouped[y]);
@@ -209,6 +228,15 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
   const combined=preview.years[y].external-partner-external;
   if(combined<0)fail();
   e.fields.push({name:'Verified category breakdown',value:'Partner '+partner+' · External '+external+' · Combined legacy '+combined+'\n'+detail.join('\n'),inline:false});
+ }
+ for(const e of years){
+  const year=e.title.slice(-4),keys=regKeys.filter(k=>k.startsWith(year+'-'));
+  if(!keys.length)continue;
+  const r=registrationRollup(keys);
+  const detail=keys.map(k=>{
+   const x=reg[k];return MONTHS[Number(k.slice(5))-1].slice(0,3)+': '+x.total+' | '+[x.kings,x.partner,x.external,x.unclassified].join('/')+' | '+x.completed+' | '+x.cancelled+' | '+x.confirmedSlots;
+  });
+  e.fields.push({name:'Registered Convoys — Observed Months Only',value:regText(r)+'\nMonth: registered | K/P/E/? | completed | cancelled | slot\n'+detail.join('\n'),inline:false});
  }
  const rank=arr=>arr.sort((a,b)=>b[1].total-a[1].total||a[0].localeCompare(b[0]))[0];
  const bestYear=rank(Object.entries(preview.years)),bestMonth=rank(Object.entries(preview.months));
@@ -264,6 +292,18 @@ async function main(){
    const res=await fetch(API+route,{method:'PATCH',redirect:'error',headers:{Authorization:'Bot '+token,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
    if(!res.ok)fail();return res.json();
   };
+  // Once the durable monthly producer owns the panel, the legacy owner-
+  // correction path must not erase source evidence or invalidate its baseline.
+  if(fs.existsSync('data/convoy-statistics-monthly-state.json')){
+   const target=await discover(get);
+   const preview=confirmedMonthPreview(target.panel,ownerMonths);
+   if(!target.ownerMatches||preview.changes.some(x=>x.delta!==0||x.platformReconciliationRequired)){
+    console.error('Existing durable monthly state requires reconciliation of owner corrections before publication.');
+    fail();
+   }
+   console.log('CONVOY_STATISTICS_OWNER_TOTALS_ALREADY_REFLECTED; durable monthly publisher retained; no Discord write.');
+   return;
+  }
   const result=await publishConfirmed({get,patch,document:ownerMonths,report});
   console.log('CONVOY_STATISTICS_STORED_READBACK_VERIFIED total='+result.total.total+' kings='+result.total.kings+' external='+result.total.external+' unchanged='+result.unchanged);
   return;
