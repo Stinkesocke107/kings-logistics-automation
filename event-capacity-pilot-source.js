@@ -4,6 +4,7 @@
 // this GitHub repository and its Actions logs are PUBLIC.
 // No private Event dates, IDs, Staff identities, totals or ZIP data are logged.
 // No Discord, writes, bookings, approvals or free-slot certification.
+const {verifiedUtcInstant,departureFromRecord}=require('./convoy-time-utils');
 const {parsePrivateConvoyArchive}=require('./event-capacity-pilot-archive');
 const {reconcileSourceInventory}=require('./event-capacity-pilot-reconcile');
 const REPO='Stinkesocke107/kings-logistics-automation';
@@ -151,8 +152,7 @@ function monthsFrom(data,nowMs){
     !/^\s*\[?test\]?(?:\s|[-_:])/i.test(String(x.name||'')));
   const legacy=overview.registeredConvoys.filter(x=>x?.source==='legacy-calendar');
   for(const x of center){
-    const departure=stamp(x.validation?.parsed?.departureAtUtc||
-      x.departureAtUtc);
+    const departure=departureFromRecord(x);
     if(departure===null){undatedCenter++;continue;}
     if(departure>=first-120*60000&&departure<first&&
       ['Scheduled','Completed','Rescheduled'].includes(x.status))
@@ -187,7 +187,7 @@ function monthsFrom(data,nowMs){
     else day.pending++;
   }
   for(const x of legacy){
-    const departure=stamp(x.departureAtUtc);
+    const departure=verifiedUtcInstant(x.departureAtUtc);
     if(departure===null){undatedLegacy++;continue;}
     const idx=starts.findIndex((s,i)=>i<12&&departure>=s&&departure<starts[i+1]);
     if(idx<0){legacyOutside++;continue;}
