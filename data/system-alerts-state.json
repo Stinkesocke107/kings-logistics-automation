@@ -142,42 +142,24 @@
       },
       "firstAlertedAt": "2026-12-20T15:54:55.605Z"
     },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
+    "live-map-coverage-unverified": {
+      "severity": "critical",
+      "system": "Live Tracker coverage",
+      "message": "Full player-map coverage is unverified (population-mismatch; 1/12 server checks). Official fallback does not establish Kings online counts.",
       "details": {
-        "runId": 50647864025,
-        "completedAt": "2026-12-20T16:07:42Z"
+        "version": 1,
+        "reason": "population-mismatch",
+        "checkedAt": "2026-12-20T17:17:01.070Z",
+        "serversChecked": 1,
+        "serversExpected": 12,
+        "population": {
+          "officialBefore": 69,
+          "mapCount": 70,
+          "officialAfter": 69
+        }
       },
-      "firstAlertedAt": "2026-12-20T16:11:37.822Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-20T16:11:37.822Z"
+      "firstAlertedAt": "2026-12-20T17:17:31.077Z"
     }
   },
-  "pending": {
-    "workflow-overdue:news.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-20T17:16:21.350Z",
-      "lastSeenAt": "2026-12-20T17:16:21.350Z",
-      "system": "TruckersMP News",
-      "message": "TruckersMP News has not run within the expected time window."
-    },
-    "workflow-overdue:probation.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-20T17:16:21.350Z",
-      "lastSeenAt": "2026-12-20T17:16:21.350Z",
-      "system": "Driver Probation",
-      "message": "Driver Probation has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
