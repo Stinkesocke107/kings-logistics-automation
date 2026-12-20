@@ -141,12 +141,14 @@ function currentStaffOrganizationSnapshot(members,roles){
     throw Error('Kings Staff organization source references an unknown role.');
   const staff=active.filter(m=>m.roles.some(id=>selectedIds.has(String(id))));
   const departments=new Map(DEPARTMENTS.map(([label])=>[label,0]));
-  let staffWithKnownDepartment=0,staffWithConcretePosition=0;
+  let staffWithKnownDepartment=0,staffWithConcretePosition=0,staffNeedingPositionDepartmentReview=0;
   for(const member of staff){
     const details=staffRoleDetails(member.roles.map(id=>byId.get(String(id))));
     const labels=departmentsOf(details);
     if(labels.length)staffWithKnownDepartment++;
-    if(positionsOf(details).length)staffWithConcretePosition++;
+    const hasPosition=positionsOf(details).length>0;
+    if(hasPosition)staffWithConcretePosition++;
+    if(!labels.length||!hasPosition)staffNeedingPositionDepartmentReview++;
     for(const label of labels)departments.set(label,departments.get(label)+1);
   }
   const supplemental=['Trial Staff','External Staff','Advisor'].map(label=>{
@@ -159,6 +161,7 @@ function currentStaffOrganizationSnapshot(members,roles){
   return {source:'live-discord-observed-staff-organization',hierarchyStaff:staff.length,
     staffWithKnownDepartment,staffWithoutKnownDepartment:staff.length-staffWithKnownDepartment,
     staffWithConcretePosition,staffWithoutConcretePosition:staff.length-staffWithConcretePosition,
+    staffNeedingPositionDepartmentReview,
     departmentCounts:[...departments].map(([label,count])=>({label,count})),supplemental};
 }
 

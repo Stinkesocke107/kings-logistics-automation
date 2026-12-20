@@ -129,6 +129,7 @@ test('organization snapshot counts six departments and positions without inferri
  assert.equal(o.staffWithConcretePosition,1);
  assert.equal(o.staffWithKnownDepartment,1);
  assert.equal(o.staffWithoutKnownDepartment,1);
+ assert.equal(o.staffNeedingPositionDepartmentReview,1);
  assert.deepEqual(o.departmentCounts.map(r=>[r.label,r.count]),[['Human Resources',1],['Events',0],['Media',1],['Add-On',0],['Development',0],['Driver Operations',0]]);
  assert.deepEqual(o.supplemental.map(r=>[r.label,r.status,r.count,r.hierarchyOverlap]),[['Trial Staff','verified',1,0],['External Staff','verified',1,1],['Advisor','verified',1,1]]);
  for(const privateValue of [A,B,C,BOT,...extra.map(r=>r.id),'HR Recruiter','Support Agent','Media Designer'])

@@ -60,10 +60,14 @@ test('verified existing Staff overview is PATCH-only with same message ID and so
   const fields=JSON.parse(writes[0].options.body).embeds[0].fields;
   assert.ok(fields.some(f=>f.name==='Leadership'));
   assert.ok(!fields.some(f=>f.name==='Head Management'));
+  assert.ok(fields.some(f=>f.name==='Staff review priorities'&&f.value.includes('Verify incomplete position')));
+  assert.ok(fields.some(f=>f.name==='Department responsibility routing'&&f.value.includes('existing Event Leadership worklist')));
   const persisted=JSON.parse(s.files.get('data/staff-leadership-live-overview.json'));
   assert.equal(persisted.messageId,MESSAGE);
   assert.equal(persisted.channelId,CHANNEL);
   assert.equal(persisted.totalStaff,1);
+  assert.equal(persisted.responsibilityReview.coverageReviewPeople,1);
+  assert.equal(persisted.responsibilityReview.individualAssignments,false);
   assert.ok(!s.calls.some(c=>c.options.method==='POST'||c.options.method==='DELETE'));
 });
 
