@@ -13,7 +13,7 @@ const T2='900000000000000102';
 const NEXT='900000000000020000';
 const json=v=>new Response(JSON.stringify(v));
 const message=(id,internal=false,event='42',author=BOT)=>({
- id:String(id),author:{id:author,bot:author===BOT},
+ id:String(id),channel_id:internal?INTERNAL:PUBLIC,author:{id:author,bot:author===BOT},
  content:(internal
   ?'🚛 **Kings Convoy Internal Announcement — 2 Hours**'
   :'📣 **Kings Convoy Announcement — 2 Hours**')+
@@ -21,7 +21,7 @@ const message=(id,internal=false,event='42',author=BOT)=>({
 });
 
 function fixture({publicPages=()=>[],internalPages=()=>[],sourceDuplicate=false}={}){
- const sent=[],updated=[];
+ const sent=[],updated=[],stored=new Map();
  const firstThread={id:T1,parent_id:FORUM,name:'PRIVATE ORIGINAL EVENT LABEL',
   thread_metadata:{archived:false,locked:false}};
  const secondThread={...firstThread,id:T2};
@@ -29,7 +29,7 @@ function fixture({publicPages=()=>[],internalPages=()=>[],sourceDuplicate=false}
   const method=options.method||'GET';
   const path=new URL(url).pathname;
   const params=new URL(url).searchParams;
-  if(path.endsWith('/users/@me'))return json({id:BOT});
+  if(path.endsWith('/users/@me'))return json({id:BOT,bot:true});
   if(path.endsWith('/channels/'+FORUM))return json({id:FORUM,guild_id:GUILD,type:15});
   if(path.endsWith('/channels/'+PUBLIC))return json({id:PUBLIC,guild_id:GUILD,type:0});
   if(path.endsWith('/channels/'+INTERNAL))return json({id:INTERNAL,guild_id:GUILD,type:0});
@@ -39,7 +39,7 @@ function fixture({publicPages=()=>[],internalPages=()=>[],sourceDuplicate=false}
   if(path.includes('/threads/archived/public'))return json({threads:[],has_more:false});
   if(path.endsWith('/channels/'+T1+'/messages')||
      path.endsWith('/channels/'+T2+'/messages'))return json([{
-   id:'900000000000000103',author:{id:'900000000000000104',bot:false},
+   id:'900000000000000103',channel_id:path.includes(T1)?T1:T2,author:{id:'900000000000000104',bot:false},
    content:'Event ID: 42\nKings Slot: Confirmed Slot 5',
    timestamp:new Date().toISOString(),attachments:[]
   }]);
@@ -50,12 +50,14 @@ function fixture({publicPages=()=>[],internalPages=()=>[],sourceDuplicate=false}
   }});
   if(path.endsWith('/channels/'+PUBLIC+'/messages')){
    if(method==='GET')return json(publicPages(params.get('before')));
-   if(method==='POST'){sent.push({channel:'public',payload:options.body});return json({id:NEXT});}
+   if(method==='POST'){sent.push({channel:'public',payload:options.body});const m={id:NEXT,channel_id:PUBLIC,author:{id:BOT,bot:true},...JSON.parse(options.body)};stored.set(PUBLIC,m);return json(m);}
   }
   if(path.endsWith('/channels/'+INTERNAL+'/messages')){
    if(method==='GET')return json(internalPages(params.get('before')));
-   if(method==='POST'){sent.push({channel:'internal',payload:options.body});return json({id:NEXT});}
+   if(method==='POST'){sent.push({channel:'internal',payload:options.body});const m={id:NEXT,channel_id:INTERNAL,author:{id:BOT,bot:true},...JSON.parse(options.body)};stored.set(INTERNAL,m);return json(m);}
   }
+  if(method==='GET'&&path.endsWith('/channels/'+PUBLIC+'/messages/'+NEXT))return json(stored.get(PUBLIC));
+  if(method==='GET'&&path.endsWith('/channels/'+INTERNAL+'/messages/'+NEXT))return json(stored.get(INTERNAL));
   if(method==='PATCH'){updated.push({path,body:options.body});return json({id:NEXT});}
   throw Error('Unexpected test route: '+method+' '+path);
  };
@@ -132,3 +134,4 @@ test('a safe original source with no existing announcements still publishes once
  assert.equal(x.s.process.exitCode,0);
  assert.deepEqual(x.sent.map(v=>v.channel),['public','internal']);
 });
+
