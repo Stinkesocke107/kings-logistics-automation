@@ -2,6 +2,60 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-20T03:45:28.005Z",
-  "totalStaff": 12
+  "updatedAt": "2026-12-20T04:14:43.078Z",
+  "totalStaff": 12,
+  "organization": {
+    "source": "live-discord-observed-staff-organization",
+    "hierarchyStaff": 12,
+    "staffWithKnownDepartment": 9,
+    "staffWithoutKnownDepartment": 3,
+    "staffWithConcretePosition": 9,
+    "staffWithoutConcretePosition": 3,
+    "departmentCounts": [
+      {
+        "label": "Human Resources",
+        "count": 3
+      },
+      {
+        "label": "Events",
+        "count": 4
+      },
+      {
+        "label": "Media",
+        "count": 0
+      },
+      {
+        "label": "Add-On",
+        "count": 0
+      },
+      {
+        "label": "Development",
+        "count": 2
+      },
+      {
+        "label": "Driver Operations",
+        "count": 2
+      }
+    ],
+    "supplemental": [
+      {
+        "label": "Trial Staff",
+        "status": "verified",
+        "count": 1,
+        "hierarchyOverlap": 1
+      },
+      {
+        "label": "External Staff",
+        "status": "ambiguous",
+        "count": null,
+        "hierarchyOverlap": null
+      },
+      {
+        "label": "Advisor",
+        "status": "verified",
+        "count": 0,
+        "hierarchyOverlap": 0
+      }
+    ]
+  }
 }
