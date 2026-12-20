@@ -341,7 +341,7 @@ jobs:
           KIND: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-existing-panel.js data/convoy-statistics-confirmed-months.json; then
+          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-existing-panel.js convoy-statistics-monthly.js data/convoy-statistics-confirmed-months.json .github/workflows/event-leadership-reports.yml; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -350,8 +350,13 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         with:
           node-version: '24'
+      - name: Verify persisted monthly state against the existing Discord statistics panel
+        if: steps.gate.outputs.run == 'true' && github.event_name == 'push'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: node convoy-statistics-monthly.js verify-existing
       - name: Verify the original Convoy Statistics message and historical overlap
-        if: steps.gate.outputs.run == 'true'
+        if: steps.gate.outputs.run == 'true' && github.event_name == 'workflow_dispatch'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}

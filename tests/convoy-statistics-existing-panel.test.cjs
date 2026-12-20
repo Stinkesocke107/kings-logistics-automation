@@ -26,7 +26,8 @@ test('refuse inconsistent totals, duplicate years, incomplete months and platfor
 test('exact read-only discovery, duplicate panels and wrong guild are rejected; foreign publisher not assumed editable',async()=>{
  const get=async route=>{
   if(route==='/users/@me')return {id:B};
-  if(route==='/guilds/'+G+'/channels')return [{id:C,guild_id:G,type:0,name:'📊-convoy-statistics'}];
+  if(route==='/guilds/'+G+'/channels')return [{id:C,type:0,name:'📊-convoy-statistics'}];
+  if(route==='/channels/'+C)return {id:C,guild_id:G,type:0,name:'📊-convoy-statistics'};
   if(route==='/channels/'+C+'/messages?limit=100')return [message()];
   if(route==='/channels/'+C+'/messages/'+M)return message();
   throw Error('unexpected GET');
@@ -34,6 +35,7 @@ test('exact read-only discovery, duplicate panels and wrong guild are rejected; 
  assert.equal((await discover(get)).ownerMatches,true);
  await assert.rejects(discover(async r=>r.includes('?limit=100')?[message(),{...message(),id:B}]:get(r)),/unverified/);
  await assert.rejects(discover(async r=>r.endsWith('/channels')?[{id:C,guild_id:B,type:0,name:'convoy-statistics'}]:get(r)),/unverified/);
+ await assert.rejects(discover(async r=>r==='/channels/'+C?{id:C,guild_id:B,type:0,name:'📊-convoy-statistics'}:get(r)),/CHANNEL_IDENTITY/);
  const foreign=async r=>r==='/users/@me'?{id:C}:get(r);
  assert.equal((await discover(foreign)).ownerMatches,false);
 });
@@ -81,7 +83,8 @@ function publishFixture(){
  let stored={...message(),content:'Original Kings header'},writes=0,reads=0;
  const get=async route=>{
   if(route==='/users/@me')return {id:B};
-  if(route==='/guilds/'+G+'/channels')return [{id:C,guild_id:G,type:0,name:'convoy-statistics'}];
+  if(route==='/guilds/'+G+'/channels')return [{id:C,type:0,name:'convoy-statistics'}];
+  if(route==='/channels/'+C)return {id:C,guild_id:G,type:0,name:'convoy-statistics'};
   if(route==='/channels/'+C+'/messages?limit=100')return [structuredClone(stored)];
   if(route==='/channels/'+C+'/messages/'+M){reads++;return structuredClone(stored);}
   throw Error('unexpected GET');
