@@ -128,27 +128,6 @@
       },
       "firstAlertedAt": "2026-12-19T21:23:55.263Z"
     },
-    "workflow-failed:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure.",
-      "details": {
-        "runId": 50685240762,
-        "completedAt": "2026-12-20T22:00:30Z"
-      },
-      "firstAlertedAt": "2026-12-20T22:01:13.605Z"
-    },
-    "workflow-overdue:self-healing.yml": {
-      "severity": "warning",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 90
-      },
-      "firstAlertedAt": "2026-12-20T22:01:13.605Z"
-    },
     "workflow-schedule-missing:driver-register-onboarding.yml": {
       "severity": "warning",
       "system": "Driver Registration Onboarding",
@@ -162,7 +141,26 @@
         "latestScheduledAt": "2026-12-20T19:23:50.000Z"
       },
       "firstAlertedAt": "2026-12-20T22:04:26.205Z"
+    },
+    "workflow-overdue:live-tracker.yml": {
+      "severity": "critical",
+      "system": "Live Tracker / Statistics",
+      "message": "Live Tracker / Statistics has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-20T20:47:19Z",
+        "ageMinutes": 93,
+        "maxAgeMinutes": 30
+      },
+      "firstAlertedAt": "2026-12-20T22:21:24.193Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:event-leadership-reports.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-20T22:21:24.193Z",
+      "lastSeenAt": "2026-12-20T22:21:24.193Z",
+      "system": "Event Leadership Reports",
+      "message": "Event Leadership Reports latest completed run ended with failure."
+    }
+  }
 }
