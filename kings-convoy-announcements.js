@@ -196,7 +196,8 @@ function imageAttachment(message, attachment) {
   if (!imageByType && !imageByName) return null;
 
   const context = `${message?.content || ''} ${filename}`.toLowerCase();
-  if (/\b(slot|booking|parking)\b/.test(context)) return null;
+  if(/(?:^|[^a-z0-9])(?:slot|booking|parking)(?:[^a-z0-9]|$)/i.test(filename)||
+     (/\b(slot|booking|parking)\b/.test(context)&&!/route|map|strecke/i.test(filename)))return null;
 
   let score = 0;
   if (/\b(route|map|strecke|route map|route-map)\b/.test(context)) score += 10;
