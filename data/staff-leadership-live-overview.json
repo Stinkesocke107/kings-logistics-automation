@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-20T04:20:38.847Z",
+  "updatedAt": "2026-12-20T04:37:55.594Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -88,6 +88,79 @@
         "count": null,
         "status": "review",
         "action": "Clarify External Staff role identity (ambiguous)."
+      }
+    ]
+  },
+  "accessReview": {
+    "version": 1,
+    "source": "discord-staff-role-and-access-observation",
+    "status": "observed",
+    "approvedAppointmentSource": "not-configured",
+    "automaticRoleChanges": false,
+    "identityRecordsStored": false,
+    "alignment": {
+      "recognizedPositionOutsideHierarchy": 0,
+      "advisorOutsideLeadership": {
+        "status": "verified",
+        "count": 0
+      },
+      "externalAboveStaff": {
+        "status": "ambiguous",
+        "count": null
+      },
+      "trialAboveStaff": {
+        "status": "verified",
+        "count": 0
+      }
+    },
+    "departments": [
+      {
+        "department": "Human Resources",
+        "status": "matches-observed-policy",
+        "departmentRoleCount": 2,
+        "everyoneDenied": true,
+        "explicitOtherGrants": 0,
+        "unexpectedHumanViewers": 0,
+        "unexpectedBotViewers": 0,
+        "eligibleWithoutAccess": 0,
+        "adminBypassHuman": 0,
+        "botCanView": true
+      },
+      {
+        "department": "Events",
+        "status": "review",
+        "departmentRoleCount": 2,
+        "everyoneDenied": true,
+        "explicitOtherGrants": 4,
+        "unexpectedHumanViewers": 4,
+        "unexpectedBotViewers": 1,
+        "eligibleWithoutAccess": 0,
+        "adminBypassHuman": 0,
+        "botCanView": true
+      },
+      {
+        "department": "Media",
+        "status": "channel-not-identified"
+      },
+      {
+        "department": "Add-On",
+        "status": "channel-not-identified"
+      },
+      {
+        "department": "Development",
+        "status": "review",
+        "departmentRoleCount": 1,
+        "everyoneDenied": true,
+        "explicitOtherGrants": 3,
+        "unexpectedHumanViewers": 4,
+        "unexpectedBotViewers": 2,
+        "eligibleWithoutAccess": 0,
+        "adminBypassHuman": 0,
+        "botCanView": true
+      },
+      {
+        "department": "Driver Operations",
+        "status": "channel-not-identified"
       }
     ]
   }
