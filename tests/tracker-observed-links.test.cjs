@@ -91,3 +91,32 @@ test('fallback delivery records aggregate link evidence only, not a complete sou
   assert.equal(proof.observedMapDisplay.displayedLinks,2);
   assert.doesNotMatch(JSON.stringify(proof),/Private|players/);
 });
+
+test('a completed map observation with no matches is explicit, never a global zero',()=>{
+  const s=sandbox('live-outage-notice.js',{env:{KINGS_TRACKER_SOURCE_MODE:'auto'}});
+  const result=s.run("outageEmbed(SETTINGS[0],null,{observedAt:new Date().toISOString(),vtcMemberCount:109},{observedAt:new Date().toISOString(),players:[]})");
+  assert.match(result.description,/not a verified zero-online result/);
+  const proof=s.run("recordFallbackDelivery({official:{vtcMemberCount:109},displayResults:SETTINGS.map(x=>({label:x.label,ok:true})),observedMapDisplay:{observedAt:new Date().toISOString(),displayedLinks:0}})");
+  assert.equal(proof.livePlayerCountsAvailable,false);assert.equal(proof.observedMapDisplay.complete,false);assert.equal(proof.observedMapDisplay.displayedLinks,0);
+});
+test('one-time public endpoint audit verifies schemas and does not emit IDs or payloads',async()=>{
+  const {officialAudit}=require('../scripts/map-provider-diagnostic.js');
+  const logs=[],calls=[];
+  const results=await officialAudit(async url=>{
+    calls.push(url);const p=new URL(url).pathname;
+    let data;
+    if(p.endsWith('/members'))data={error:false,response:{members:[{user_id:987654321,name:'PRIVATE_TEST_NAME'}]}};
+    else if(p.endsWith('/roles'))data={error:false,response:{roles:[]}};
+    else if(p.endsWith('/news'))data={error:false,response:{news:[]}};
+    else if(p.endsWith('/servers'))data={error:false,response:[{name:'S'}]};
+    else if(p.endsWith('/events'))data={error:false,response:{upcoming:[{id:876543210}]}};
+    else if(p.endsWith('/events/876543210'))data={error:false,response:{id:876543210}};
+    else if(p.endsWith('/player/987654321'))data={error:false,response:{id:987654321}};
+    else if(p.startsWith('/locations_'))data=[{type:'city'}];
+    else throw Error('Unexpected request');
+    return new Response(JSON.stringify(data));
+  },line=>logs.push(line));
+  assert.equal(calls.length,9);assert.ok(Object.values(results).every(Boolean));
+  assert.match(logs.join('\n'),/9\/9 verified/);
+  assert.doesNotMatch(logs.join('\n'),/987654321|876543210|PRIVATE_TEST_NAME/);
+});
