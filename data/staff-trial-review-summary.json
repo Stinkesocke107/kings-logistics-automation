@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-20T04:07:28.547Z",
+  "updatedAt": "2026-12-20T04:08:47.699Z",
   "mode": "live",
   "source": "discord-staff-trial-role",
   "roleStatus": "verified",
@@ -10,8 +10,8 @@
   "due": 1,
   "unverified": 0,
   "conflict": 0,
-  "pending": 1,
-  "sent": 1,
+  "pending": 0,
+  "sent": 0,
   "recovered": 0,
   "deferred": 0,
   "deliveryGate": "verified"
