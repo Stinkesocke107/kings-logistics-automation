@@ -5,7 +5,7 @@ const { parseMeetingTime, discordTimestamp } = require('./convoy-time-utils');
 const { isArchivedApprovedFuture } = require('./convoy-archived-reminder-policy');
 
 const {threadMessages:readThreadMessages}=require('./event-original-source-pagination');
-const {assertSameSource,assertTruckersMpIdentity,readLabeledField,slotReview,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES}=require('./convoy-center-source');
+const {assertSameSource,assertTruckersMpIdentity,readLabeledField,slotReview,normalizeEventType,previousCategoryObserved,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES}=require('./convoy-center-source');
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const FORUM_ID = process.env.DISCORD_CONVOY_FORUM_ID || '1550619824005062697';
@@ -253,7 +253,7 @@ function applyFinalFields(item, messages) {
 
   // Internal classification belongs to Kings Event Staff, not the TruckersMP host.
   if (eventTypeOverride) {
-    parsed.eventType = eventTypeOverride.value;
+    parsed.eventType = normalizeEventType(eventTypeOverride.value)||eventTypeOverride.value;
     sources.eventTypeOverride = eventTypeOverride;
   }
   if (routeOverride?.value) {
@@ -273,6 +273,8 @@ function applyFinalFields(item, messages) {
     sources.additionalNotes = notesOverride;
   }
 
+  // Same-source compatibility evidence, no event or staff identifiers.
+  item.categoryCompatibility={previousObserved:previousCategoryObserved(messages,item.threadId),explicitClear:!!eventTypeOverride&&eventTypeOverride.value===null};
   const eventDate = parsed.eventDate || null;
   const meetingTime = parsed.meetupTime || null;
   const parsedTime = parseMeetingTime(eventDate, meetingTime);
