@@ -18,7 +18,8 @@ const DAY=86400000,LOOKBACK=44*DAY,TRIAL_DAYS=14;
 const DOMAIN='kings-staff-trial-review-v1';
 const STATE=path.join(__dirname,'data','staff-trial-review.json');
 const SUMMARY=path.join(__dirname,'data','staff-trial-review-summary.json');
-const names=new Set(['staff trial','kings staff trial']);
+// CEO-confirmed actual role label. Kings Trial belongs exclusively to Driver Trial.
+const names=new Set(['trial staff']);
 const norm=v=>String(v||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const time=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):NaN;
 const validDate=v=>Number.isFinite(time(v))&&new Date(time(v)).toISOString()===v;
@@ -116,9 +117,9 @@ function makeNotice(row){
   const at=row.grantedAt&&Math.floor(time(row.grantedAt)/1000);
   const header=row.status==='due'?'Kings Staff Trial — 14 Days Reached':row.status==='conflict'?
     'Kings Staff Trial — Role Combination Needs Review':'Kings Staff Trial — Start Date Needs Verification';
-  const details=row.status==='due'?'Verified Staff Trial role grant: <t:'+at+':F>\n14-day review due: <t:'+(at+TRIAL_DAYS*86400)+':F>':
-    row.status==='conflict'?'The Staff Trial role and a higher Staff hierarchy role coexist. Please clarify the status in the relevant Staff/HR ticket.':
-      'Current Staff Trial role verified, but a reliable grant date is unavailable. Check the original Staff/HR ticket; no date has been assumed.';
+  const details=row.status==='due'?'Verified Trial Staff role grant: <t:'+at+':F>\n14-day review due: <t:'+(at+TRIAL_DAYS*86400)+':F>':
+    row.status==='conflict'?'The Trial Staff role and a higher Staff hierarchy role coexist. Please clarify the status in the relevant Staff/HR ticket.':
+      'Current Trial Staff role verified, but a reliable grant date is unavailable. Check the original Staff/HR ticket; no date has been assumed.';
   return brandMessageContent(['**'+header+'**','Discord ID: '+row.discordId,details,
     'Information only. Review in the relevant Staff/HR ticket. The authorized CEO/HR leadership decides; no automatic role change, promotion, dismissal or extension. No reply, command or reaction is required here.',
     'Staff Trial notice reference: '+row.key].join('\n'));
