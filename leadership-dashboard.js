@@ -609,6 +609,36 @@ async function syncFixedStaffDashboard(state,botId,embed){
   return syncFixedLeadershipDashboard(state,botId,embed,'staff');
 }
 
+// Keep independent permission boundaries independent: an operational-channel
+// denial must not freeze the already-authorized restricted review message.
+// Both publishers must prove their own access and exact owner-message delivery.
+function eventTeamAccessDiagnostic(access){
+  const statuses=new Set(['review','unavailable','ambiguous-role','matches-observed-policy','missing-channel','ambiguous-channel']);
+  const status=statuses.has(access?.status)?access.status:'unavailable';
+  const names=['explicitOtherGrants','unexpectedHumanViewers','unexpectedBotViewers','eligibleWithoutAccess','adminBypassHuman'];
+  return 'status='+status+names.map(key=>' '+key+'='+
+    (Number.isSafeInteger(access?.[key])&&access[key]>=0?access[key]:'unknown')).join('');
+}
+async function publishScopedEvent({inspectTeam,publishTeam,publishPrivate,log=console.log}){
+  let eventPublished=false,privateReviewPublished=false;
+  let access;
+  try{access=await inspectTeam();}catch{access=null;}
+  if(eventLeadershipPublicationAllowed(access)){
+    try{
+      await publishTeam();
+      eventPublished=true;
+      log('Event team dashboard + guide updated; no private review codes in team projection.');
+    }catch{log('EVENT_TEAM_READBACK_UNVERIFIED; no replacement or cleanup.');}
+  }else{
+    log('EVENT_TEAM_PUBLICATION_BLOCKED: channel access not verified; no Event team message writes. '+eventTeamAccessDiagnostic(access));
+  }
+  try{
+    privateReviewPublished=(await publishPrivate())===true;
+    log(privateReviewPublished?'EVENT_PRIVATE_REVIEW_STORED_READBACK_VERIFIED':'EVENT_PRIVATE_REVIEW_ACCESS_BLOCKED');
+  }catch{log('EVENT_PRIVATE_REVIEW_UNVERIFIED; private details withheld.');}
+  return {eventPublished,privateReviewPublished};
+}
+
 async function main() {
   const data = loadAll();
   const state = dashboardState();
@@ -627,28 +657,23 @@ async function main() {
   let eventPublished=false,privateReviewPublished=false;
   for (const key of ['driver','hr','staff','event','management']) {
     if(key==='event'){
-      const access=await inspectEventLeadershipAccess({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,channelId:CHANNELS.event});
-      if(!eventLeadershipPublicationAllowed(access)){
-        console.log('EVENT_TEAM_PUBLICATION_BLOCKED: channel access not verified; no Event message writes.');
-        continue;
-      }
-      try{
-        await syncFixedLeadershipDashboard(state,self.id,dashboards.event,'event');
-        eventPublished=true;
-        await syncEventGuide(state,self.id);
-        console.log('Event team dashboard + guide updated; no private review codes in team projection.');
-      }catch{console.log('EVENT_TEAM_READBACK_UNVERIFIED; no replacement or cleanup.');continue;}
-      try{
-        const result=await syncPrivateReview({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,
-          channelId:process.env.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID,
-          roleSecret:process.env.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS,
-          token:DISCORD_BOT_TOKEN,secret:DRIVER_STATE_KEY,pointer:state.eventOperationsPointer,
-          embed:buildEventPrivateReviewEmbed(data.eventReports,DRIVER_STATE_KEY)});
-        if(result.status==='verified'){
-          state.eventOperationsPointer=result.pointer;privateReviewPublished=true;
-          console.log('EVENT_PRIVATE_REVIEW_STORED_READBACK_VERIFIED');
-        }else console.log('EVENT_PRIVATE_REVIEW_ACCESS_BLOCKED');
-      }catch{console.log('EVENT_PRIVATE_REVIEW_UNVERIFIED; private details withheld.');}
+      ({eventPublished,privateReviewPublished}=await publishScopedEvent({
+        inspectTeam:()=>inspectEventLeadershipAccess({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,channelId:CHANNELS.event}),
+        publishTeam:async()=>{
+          await syncFixedLeadershipDashboard(state,self.id,dashboards.event,'event');
+          await syncEventGuide(state,self.id);
+        },
+        publishPrivate:async()=>{
+          const result=await syncPrivateReview({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,
+            channelId:process.env.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID,
+            roleSecret:process.env.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS,
+            token:DISCORD_BOT_TOKEN,secret:DRIVER_STATE_KEY,pointer:state.eventOperationsPointer,
+            embed:buildEventPrivateReviewEmbed(data.eventReports,DRIVER_STATE_KEY)});
+          if(result.status!=='verified')return false;
+          state.eventOperationsPointer=result.pointer;
+          return true;
+        }
+      }));
       continue;
     }
     if(key==='staff'||key==='management'){
