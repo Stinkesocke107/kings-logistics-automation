@@ -117,6 +117,8 @@ jobs:
       - name: Verify real Calendar and History source without public Event data
         continue-on-error: true
         env:
+          # Keep GET-only API health observations in runner-local storage.
+          KINGS_API_HEALTH_DIR: ${{ runner.temp }}/event-calendar-history-api-health
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           DISCORD_CONVOY_FORUM_ID: '1550619824005062697'
@@ -198,6 +200,8 @@ jobs:
           node-version: '24'
       - name: Build private source through GET-only existing Convoy Center pipeline
         env:
+          # Keep GET-only API health observations in runner-local storage.
+          KINGS_API_HEALTH_DIR: ${{ runner.temp }}/event-capacity-preview-api-health
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           DISCORD_CONVOY_FORUM_ID: '1550619824005062697'
@@ -241,6 +245,8 @@ jobs:
           node-version: '24'
       - name: Build original Convoy Center source using GET-only permissions
         env:
+          # Keep GET-only API health observations in runner-local storage.
+          KINGS_API_HEALTH_DIR: ${{ runner.temp }}/event-integrated-preview-api-health
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           DISCORD_CONVOY_FORUM_ID: '1550619824005062697'
@@ -635,6 +641,8 @@ jobs:
 
       - name: Build fresh read-only Event Leadership data
         env:
+          # Keep GET-only API health observations in runner-local storage.
+          KINGS_API_HEALTH_DIR: ${{ runner.temp }}/event-leadership-source-api-health
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           DISCORD_CONVOY_FORUM_ID: '1550619824005062697'
@@ -655,6 +663,8 @@ jobs:
 
       - name: Create Event Leadership report
         env:
+          # Keep GET-only API health observations in runner-local storage.
+          KINGS_API_HEALTH_DIR: ${{ runner.temp }}/event-leadership-report-api-health
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           DISCORD_EVENT_LEADERSHIP_CHANNEL_ID: '1551675735633297418'
