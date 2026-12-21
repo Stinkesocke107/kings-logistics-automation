@@ -150,5 +150,34 @@
       "firstAlertedAt": "2026-12-21T02:56:01.382Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T06:23:15.992Z",
+      "lastSeenAt": "2026-12-21T06:23:15.992Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification latest completed run ended with failure."
+    },
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T06:23:15.992Z",
+      "lastSeenAt": "2026-12-21T06:23:15.992Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T06:23:15.992Z",
+      "lastSeenAt": "2026-12-21T06:23:15.992Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification has not run within the expected time window."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T06:23:15.992Z",
+      "lastSeenAt": "2026-12-21T06:23:15.992Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
