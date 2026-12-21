@@ -12,8 +12,9 @@ function parseRequest(raw){
  let data;
  try{data=JSON.parse(raw);}catch{throw requestError();}
  if(!data||typeof data!=='object'||Array.isArray(data)||
-  Object.keys(data).sort().join(',')!=='backupRunId,requestId,version'||
-  data.version!==1||typeof data.backupRunId!=='string'||!RUN.test(data.backupRunId)||
+  !((data.version===1&&Object.keys(data).sort().join(',')==='backupRunId,requestId,version')||
+    (data.version===2&&data.operation==='attachment-diagnosis'&&Object.keys(data).sort().join(',')==='backupRunId,operation,requestId,version'))||
+  typeof data.backupRunId!=='string'||!RUN.test(data.backupRunId)||
   typeof data.requestId!=='string'||!NONCE.test(data.requestId))throw requestError();
  return data;
 }
@@ -33,7 +34,7 @@ function classify({before,after,git=(args)=>execFileSync('git',args,{encoding:'u
   try{previous=parseRequest(previousRaw);}catch{/* old malformed request is inert */}
   if(previous?.requestId===current.requestId)throw requestError();
  }
- return {route:'discord-recovery',backupRunId:current.backupRunId};
+ return {route:current.version===2?'attachment-diagnosis':'discord-recovery',backupRunId:current.backupRunId};
 }
 if(require.main===module){
  try{

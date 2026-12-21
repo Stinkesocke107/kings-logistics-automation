@@ -72,3 +72,18 @@ test('protected workflow routes all other push jobs away from request; only read
  for(const name of ['capacity_source_verify','event_staff_command_verify'])assert.match(get(name),/if: .*github\.event_name == 'workflow_dispatch'/);
  assert.match(yaml,/retention-days: 90/);assert.match(yaml,/EVENT_ORIGINAL_BACKUP_PARTIAL_NO_CLEANUP/);
 });
+test('attachment diagnosis is a separate explicit schema and route; generic actions are rejected',t=>{
+ const e=fixture(t),req={version:2,operation:'attachment-diagnosis',backupRunId:run,requestId:two};
+ assert.deepEqual(parseRequest(JSON.stringify(req)),req);
+ for(const x of [{...req,operation:'publish'},{...req,operation:'attachment-diagnosis\n'},{...req,extra:true},{...req,version:1}]){
+  assert.throws(()=>parseRequest(JSON.stringify(x)),/EVENT_BACKUP_REQUEST_INVALID/);
+ }
+ e.write(REQUEST,make());const first=e.commit();e.write(REQUEST,JSON.stringify(req));const second=e.commit();
+ assert.deepEqual(classify({before:first,after:second,git:e.git}),{route:'attachment-diagnosis',backupRunId:run});
+ const w=fs.readFileSync(path.join(__dirname,'../.github/workflows/event-leadership-reports.yml'),'utf8');
+ const job=w.slice(w.indexOf('  event_attachment_diagnosis_request:'),w.indexOf('\n  verify:'));
+ assert.match(job,/needs\.classify_event_route\.outputs\.route == 'attachment-diagnosis'/);
+ assert.match(job,/node event-original-attachment-diagnosis-run\.js capture "\$BACKUP_RUN_ID"/);
+ assert.match(job,/git add "\$file"[\s\S]*bash scripts\/git-safe-push\.sh main[\s\S]*node event-original-attachment-diagnosis-run\.js publish "\$BACKUP_RUN_ID"/);
+ assert.doesNotMatch(job,/upload-artifact|event-original-backup\.js capture|continue-on-error|actions: write/);
+});

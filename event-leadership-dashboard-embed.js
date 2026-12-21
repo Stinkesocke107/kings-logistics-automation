@@ -9,6 +9,9 @@ const {reviewSummary,renderReviewSummary,renderPrivateReviewTokens}=require('./e
 const {renderReviewAgenda}=require('./event-history-review-agenda');
 const {renderEventReviewCommandGuide}=require('./event-review-command-guide');
 const {fitEventEmbed}=require('./kings-leadership-embed-budget');
+const {validateDiagnosis}=require('./event-leadership-state');
+const {GUILD}=require('./event-invitation-tracker-source');
+const ATTACHMENT_FIELD='📎 Original attachments — private follow-up';
 const KINGS_BLUE=0x182dff;
 function latest(list) {return Array.isArray(list)&&list.length?list[list.length-1]:null;}
 function fmtKey(key) {return key||'n/a';}
@@ -21,6 +24,16 @@ function renderOperationalReviewSummary(state,now){
     '** · Evidence needed **'+s.needsEvidence+'** · Checks logged **'+s.staffChecksRecorded+
     '** · Recheck **'+s.recheck+'**. Starting a review does not clear a BLOCKED source. Authorized review details and commands are separate.';
 }
+function renderDiagnosis(d){
+ validateDiagnosis(d);
+ const labels={'stable-mismatch':'same wrong-size CDN bytes; request original file','changed-response':'changed CDN response; original unverified',
+  'size-match-recheck':'declared size now matches; fresh full backup still required','source-changed':'original message or declaration changed; verify manually',
+  'source-unavailable':'live source unavailable; verify manually'};
+ return 'Checked <t:'+Math.floor(Date.parse(d.observedAt)/1000)+':R>. Original evidence only; no automatic cleanup.\n'+d.rows.map((r,i)=>
+  (i+1)+'. [Original message](https://discord.com/channels/'+GUILD+'/'+r.threadId+'/'+r.messageId+') · attachment #'+r.attachmentIndex+
+  ' · '+r.declaredBytes+' B declared / '+r.archivedBytes+' B archived · '+labels[r.status]).join('\n');
+}
+
 function buildEventPrivateReviewEmbed(state,key,now=Date.now()){
   return fitEventEmbed({
     title:'🔐 Kings Event Operations — Authorized Review',
@@ -29,7 +42,8 @@ function buildEventPrivateReviewEmbed(state,key,now=Date.now()){
     fields:[
       field('📝 Event Operations — Manual Staff Progress',renderReviewSummary(state,now)),
       field('🔐 Event Operations — Private Review Codes',renderPrivateReviewTokens(state,String(key),now)),
-      field('💬 Event Operations — Discord Staff Commands',renderEventReviewCommandGuide(state))
+      field('💬 Event Operations — Discord Staff Commands',renderEventReviewCommandGuide(state)),
+      ...(state?.originalAttachmentDiagnosis?[field(ATTACHMENT_FIELD,renderDiagnosis(state.originalAttachmentDiagnosis))]:[])
     ],
     footer:{text:'Kings Logistics • Event Operations • Authorized review'},
     timestamp:new Date(now).toISOString()

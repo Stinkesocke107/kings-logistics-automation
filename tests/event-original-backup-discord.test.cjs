@@ -95,3 +95,13 @@ test('existing workflow preserves verified GitHub copy and never runs cleanup fo
  assert.match(w,/retention-days: 90/);assert.match(w,/steps\.restore\.outputs\.complete == 'true'/);assert.match(w,/EVENT_ORIGINAL_BACKUP_PARTIAL_NO_CLEANUP"\s+exit 2/);
  assert.match(w,/DISCORD_SYSTEM_BACKUP_CHANNEL_ID: \$\{\{ secrets\.DISCORD_SYSTEM_BACKUP_CHANNEL_ID \}\}/);assert.match(w,/event-original-backup-discord\.js verify "\$BACKUP_RUN_ID"/);
 });
+test('private diagnostic callback runs only after authenticated archive and full ACL/manifest checks',async()=>{
+ const x=fake();await publish(args(x,encrypted(5,true)));let calls=0;
+ const onVerified=async data=>{calls++;assert.equal(data.counts.mismatched,1);};
+ await restore({...args(x),onVerified});assert.equal(calls,1);
+ await assert.rejects(restore({...args(x),onVerified,requireManifest:false}),e=>e.code==='CONFIG');
+ x.f.channel.permission_overwrites.push(overwrite(OTHERROLE,0,P.VIEW_CHANNEL));
+ await assert.rejects(restore({...args(x),onVerified}),e=>e.code==='ACCESS_BLOCKED');assert.equal(calls,1);
+ const y=fake();await publish(args(y,encrypted()));y.messages.pop();
+ await assert.rejects(restore({...args(y),onVerified}),e=>e.code==='READBACK_UNVERIFIED');assert.equal(calls,1);
+});

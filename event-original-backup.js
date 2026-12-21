@@ -344,4 +344,4 @@ async function main(){
  if(partial&&mode==='verify')process.exitCode=2;
 }
 if(require.main===module)main().catch(e=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED reason='+safeCode(e)+' scope='+safeScope(e));process.exitCode=1;});
-module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL,mismatchDiagnostics,createMismatchAudit};
+module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL,mismatchDiagnostics,createMismatchAudit,reader,signatureMime};

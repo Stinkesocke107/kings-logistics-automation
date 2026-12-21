@@ -15,6 +15,28 @@ function deriveKey(secret) {
   return crypto.createHash('sha256').update(DOMAIN + '\0').update(secret).digest();
 }
 
+const DIAG_ID=/^[1-9][0-9]{16,21}(?![\s\S])/;
+const DIAG_RUN=/^[1-9][0-9]{5,19}(?![\s\S])/;
+const DIAG_MAX=32*1024*1024;
+const DIAG_STATUS=new Set(['stable-mismatch','changed-response','size-match-recheck','source-changed','source-unavailable']);
+const diagKeys=(v,k)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join(',')===k.slice().sort().join(',');
+const diagSnow=x=>typeof x==='string'&&DIAG_ID.test(x);
+const diagSize=x=>Number.isSafeInteger(x)&&x>=0&&x<=DIAG_MAX;
+function failDiagnosis(){throw Error('EVENT_ATTACHMENT_DIAGNOSIS_UNVERIFIED');}
+function validateDiagnosis(d){
+ if(!diagKeys(d,['version','backupRunId','observedAt','rows'])||d.version!==1||typeof d.backupRunId!=='string'||!DIAG_RUN.test(d.backupRunId)||
+  typeof d.observedAt!=='string'||!Number.isFinite(Date.parse(d.observedAt))||new Date(d.observedAt).toISOString()!==d.observedAt||
+  !Array.isArray(d.rows)||d.rows.length!==2)failDiagnosis();
+ const seen=new Set();
+ for(const x of d.rows){
+  if(!diagKeys(x,['threadId','messageId','attachmentIndex','declaredBytes','archivedBytes','status'])||
+   !diagSnow(x.threadId)||!diagSnow(x.messageId)||!Number.isInteger(x.attachmentIndex)||x.attachmentIndex<1||x.attachmentIndex>100||
+   !diagSize(x.declaredBytes)||!diagSize(x.archivedBytes)||x.declaredBytes===x.archivedBytes||!DIAG_STATUS.has(x.status))failDiagnosis();
+  const k=x.threadId+':'+x.messageId+':'+x.attachmentIndex;if(seen.has(k))failDiagnosis();seen.add(k);
+ }
+ return d;
+}
+
 function validateState(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)
       || state.version !== 1
@@ -30,6 +52,7 @@ function validateState(state) {
   // Manual Staff review records are strictly allowlisted and never stored
   // in plaintext or accepted with arbitrary Event/Staff metadata.
   if(state.operationReviews!==undefined)trustedRecords(state.operationReviews);
+  if(state.originalAttachmentDiagnosis!==undefined)validateDiagnosis(state.originalAttachmentDiagnosis);
   if(state.durableEventHistory!==undefined)validateInventory(state.durableEventHistory);
   validateMonthlyState(state);
   if(state.invitationHistory!==undefined)validateInvitationHistory(state.invitationHistory,state.invitationSourceObservation);
@@ -97,4 +120,4 @@ function decryptEventState(container, secret) {
   }
 }
 
-module.exports = { encryptEventState, decryptEventState, validateState };
+module.exports = { encryptEventState, decryptEventState, validateState, validateDiagnosis };
