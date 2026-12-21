@@ -14,6 +14,8 @@ on:
           - integration-check
           - command-proof
           - original-backup-check
+          - original-backup-archive
+          - original-backup-discord-verify
           - convoy-statistics-check
           - convoy-statistics-publish-confirmed
           - convoy-statistics-refresh
@@ -23,6 +25,10 @@ on:
           - weekly-publish
           - monthly-preview
           - monthly-publish
+      backup_run_id:
+        description: "Original GitHub run ID for read-only Discord archive verification"
+        required: false
+        type: string
 
   push:
     branches:
@@ -33,6 +39,7 @@ on:
       - 'event-month-close-observations.js'
       - 'event-original-source-pagination.js'
       - 'event-original-backup.js'
+      - 'event-original-backup-discord.js'
       - 'convoy-statistics-existing-panel.js'
       - 'convoy-statistics-monthly.js'
       - 'convoy-monthly-membership.js'
@@ -98,6 +105,7 @@ jobs:
           node --check event-durable-history.js
           node --check event-month-close-observations.js
           node --check event-original-source-pagination.js
+          node --check event-original-backup-discord.js
           node --check event-leadership-state.js
           node --check event-history-leadership-bridge.js
           node --check event-history-review-agenda.js
@@ -474,7 +482,7 @@ jobs:
         run: node convoy-monthly-cleanup.js
 
   event_original_backup:
-    # Existing monthly schedule and explicit GET-only check. Run after the
+    # Existing monthly schedule and explicit check/authorized archival modes. Run after the
     # monthly statistics attempt; backup remains independent of its success.
     # No new permissions or changes to original Discord threads.
     needs: convoy_statistics_monthly
@@ -483,7 +491,8 @@ jobs:
       (github.event_name == 'push' ||
        (github.event_name == 'schedule' && github.event.schedule == '15 10 1 * *') ||
        (github.event_name == 'workflow_dispatch' &&
-        (inputs.report == 'original-backup-check' || inputs.report == 'monthly-publish')))
+        (inputs.report == 'original-backup-check' || inputs.report == 'monthly-publish' ||
+         inputs.report == 'original-backup-archive' || inputs.report == 'original-backup-discord-verify')))
     permissions:
       contents: read
       actions: read
@@ -505,19 +514,40 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           KIND: ${{ github.event_name }}
+          INPUT_REPORT: ${{ inputs.report }}
+          PUSH_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
+          if [ "$KIND" = workflow_dispatch ] && [ "$INPUT_REPORT" = original-backup-discord-verify ]; then
+            echo "remote=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$KIND" = push ]; then
-            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- event-original-backup.js event-original-source-pagination.js convoy-monthly-cleanup.js convoy-monthly-membership.js; then
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- event-original-backup.js event-original-backup-discord.js event-original-source-pagination.js convoy-monthly-cleanup.js convoy-monthly-membership.js; then
               echo "run=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
+            # Only an expressly scoped activation push may publish. Later
+            # routine code changes retain the original GET-only check.
+            if [[ "$PUSH_MESSAGE" == *"[backup-discord-publish]"* ]] && ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- event-original-backup-discord.js; then
+              echo "discord=true" >> "$GITHUB_OUTPUT"
+            fi
+          elif [ "$KIND" = schedule ] || [ "$INPUT_REPORT" = original-backup-archive ]; then
+            echo "discord=true" >> "$GITHUB_OUTPUT"
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: steps.gate.outputs.run == 'true'
+        if: steps.gate.outputs.run == 'true' || steps.gate.outputs.remote == 'true'
         with:
           node-version: '24'
+      - name: Verify the stored Discord archive independently without an original artifact
+        if: steps.gate.outputs.remote == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_SYSTEM_BACKUP_CHANNEL_ID: ${{ secrets.DISCORD_SYSTEM_BACKUP_CHANNEL_ID }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+        run: node event-original-backup-discord.js verify "$BACKUP_RUN_ID"
       - name: Capture and locally restore encrypted original Discord evidence
         if: steps.gate.outputs.run == 'true'
         env:
@@ -545,17 +575,28 @@ jobs:
           for n in 1 2 3; do
             mkdir -p "output/restore-$n"
             if gh run download "$GITHUB_RUN_ID" --name "$ARTIFACT_NAME" --dir "output/restore-$n" >/dev/null 2>&1; then
+              STATUS=0
               cmp -s output/event-original-backup.encrypted.json "output/restore-$n/event-original-backup.encrypted.json"
-              node event-original-backup.js verify "output/restore-$n/event-original-backup.encrypted.json"
+              node event-original-backup.js verify "output/restore-$n/event-original-backup.encrypted.json" || STATUS=$?
+              if [ "$STATUS" != 0 ] && [ "$STATUS" != 2 ]; then exit "$STATUS"; fi
               echo "file=output/restore-$n/event-original-backup.encrypted.json" >> "$GITHUB_OUTPUT"
+              if [ "$STATUS" = 0 ]; then echo "complete=true" >> "$GITHUB_OUTPUT"; else echo "complete=false" >> "$GITHUB_OUTPUT"; fi
               exit 0
             fi
             sleep 3
           done
           echo "EVENT_ORIGINAL_BACKUP_STORED_READBACK_UNAVAILABLE"
           exit 1
+      - name: Store and independently restore the encrypted copy in the approved private Discord backup channel
+        if: steps.gate.outputs.discord == 'true' && steps.restore.outputs.file != ''
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_SYSTEM_BACKUP_CHANNEL_ID: ${{ secrets.DISCORD_SYSTEM_BACKUP_CHANNEL_ID }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          RESTORED_BACKUP: ${{ steps.restore.outputs.file }}
+        run: node event-original-backup-discord.js publish "$RESTORED_BACKUP"
       - name: Reconcile restored original evidence with closed-month cleanup candidates
-        if: steps.gate.outputs.run == 'true'
+        if: steps.gate.outputs.run == 'true' && steps.restore.outputs.complete == 'true'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
@@ -572,6 +613,11 @@ jobs:
             fi
           done
           node convoy-monthly-cleanup.js "$RESTORED_BACKUP"
+      - name: Preserve partial-backup failure and prohibit cleanup
+        if: always() && steps.restore.outputs.complete == 'false'
+        run: |
+          echo "EVENT_ORIGINAL_BACKUP_PARTIAL_NO_CLEANUP"
+          exit 2
 
   report:
     # On main Event code/policy pushes, safely refresh both original source
@@ -586,6 +632,8 @@ jobs:
        inputs.report != 'integration-check' &&
        inputs.report != 'command-proof' &&
        inputs.report != 'original-backup-check' &&
+       inputs.report != 'original-backup-archive' &&
+       inputs.report != 'original-backup-discord-verify' &&
        inputs.report != 'convoy-statistics-check' &&
        inputs.report != 'convoy-statistics-publish-confirmed' &&
        inputs.report != 'convoy-statistics-refresh'))
