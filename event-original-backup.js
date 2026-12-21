@@ -43,6 +43,48 @@ function attachmentURL(a,t,forum=null){
    p.length!==5||p[1]!=='attachments'||(p[2]!==t&&!(FORUMS.includes(forum)&&p[2]===forum))||p[3]!==a.id||!p[4])fail('ATTACHMENT_URL');
  return u.href;
 }
+// Diagnostic-only evidence from the original CDN response. Never output raw
+// headers, paths, filenames, MIME strings or hashes. No signature heuristic
+// is sufficient to certify an original when the declared size differs.
+const KNOWN_MIMES=new Set(['image/png','image/jpeg','image/gif','image/webp','application/pdf','application/zip']);
+const mime=x=>typeof x==='string'?x.split(';',1)[0].trim().toLowerCase():'';
+function signatureMime(bytes){
+ const prefix=x=>bytes.subarray(0,x.length).equals(x);
+ if(prefix(Buffer.from('89504e470d0a1a0a','hex')))return 'image/png';
+ if(prefix(Buffer.from('ffd8ff','hex')))return 'image/jpeg';
+ if(prefix(Buffer.from('GIF87a'))||prefix(Buffer.from('GIF89a')))return 'image/gif';
+ if(bytes.length>=12&&prefix(Buffer.from('RIFF'))&&bytes.subarray(8,12).equals(Buffer.from('WEBP')))return 'image/webp';
+ if(prefix(Buffer.from('%PDF-')))return 'application/pdf';
+ if(prefix(Buffer.from('504b0304','hex'))||prefix(Buffer.from('504b0506','hex')))return 'application/zip';
+ return '';
+}
+function mismatchObservation(response,bytes,a){
+ const length=response.headers?.get('content-length'),encoding=response.headers?.get('content-encoding');
+ const actual=mime(response.headers?.get('content-type')),declared=mime(a.content_type),signature=signatureMime(bytes);
+ return {digest:hash(bytes),length:bytes.length,lengthAbsent:length==null,lengthDiffers:length!=null&&Number(length)!==bytes.length,
+  nonIdentityEncoding:encoding!=null&&encoding.trim().toLowerCase()!=='identity',
+  declaredImage:declared.startsWith('image/'),signatureImage:signature.startsWith('image/'),
+  headerDisagrees:KNOWN_MIMES.has(actual)&&KNOWN_MIMES.has(declared)&&actual!==declared,
+  signatureDisagrees:!!signature&&KNOWN_MIMES.has(declared)&&signature!==declared};
+}
+function createMismatchAudit(){
+ return {unresolved:0,threeResponsesIdentical:0,changedResponseBytes:0,insufficientResponses:0,
+  allResponseLengthsMatch:0,missingResponseLength:0,transportLengthDiffers:0,nonIdentityEncoding:0,
+  declaredImage:0,imageSignature:0,headerTypeDisagrees:0,signatureTypeDisagrees:0};
+}
+function recordMismatchAudit(summary,attempts){
+ if(!summary)return;
+ summary.unresolved++;
+ if(attempts.length===3&&new Set(attempts.map(x=>x.digest)).size===1)summary.threeResponsesIdentical++;
+ if(new Set(attempts.map(x=>x.digest)).size>1)summary.changedResponseBytes++;
+ if(attempts.length<3)summary.insufficientResponses++;
+ if(attempts.length===3&&attempts.every(x=>!x.lengthAbsent&&!x.lengthDiffers))summary.allResponseLengthsMatch++;
+ for(const [field,source] of [['missingResponseLength','lengthAbsent'],['transportLengthDiffers','lengthDiffers'],
+  ['nonIdentityEncoding','nonIdentityEncoding'],['declaredImage','declaredImage'],['imageSignature','signatureImage'],
+  ['headerTypeDisagrees','headerDisagrees'],['signatureTypeDisagrees','signatureDisagrees']]){
+  if(attempts.some(x=>x[source]))summary[field]++;
+ }
+}
 async function boundedBody(response,limit,code){
  if(!response||response.ok!==true||response.status!==200){
   const n=response?.status;
@@ -85,10 +127,12 @@ function reader(token,transport){
     try{return JSON.parse(b.toString('utf8'));}catch{fail('JSON');}
    }catch(e){fail(safeCode(e),routeScope(route));}
   },
-  async file(a,t,forum,bypassCache=false){
+  async file(a,t,forum,bypassCache=false,observations=null){
    // No token forwarded to the allowlisted CDN; no external embeds or links.
-   const b=await boundedBody(await request(transport,attachmentURL(a,t,forum),()=>({method:'GET',redirect:'error',
-    headers:{'Accept-Encoding':'identity',...(bypassCache?{'Accept':'application/octet-stream','Cache-Control':'no-cache','Pragma':'no-cache'}:{})},signal:AbortSignal.timeout(60000)})),MAX_FILE,'ATTACHMENT_BODY_LIMIT');
+   const response=await request(transport,attachmentURL(a,t,forum),()=>({method:'GET',redirect:'error',
+    headers:{'Accept-Encoding':'identity',...(bypassCache?{'Accept':'application/octet-stream','Cache-Control':'no-cache','Pragma':'no-cache'}:{})},signal:AbortSignal.timeout(60000)}));
+   const b=await boundedBody(response,MAX_FILE,'ATTACHMENT_BODY_LIMIT');
+   if(observations&&b.length!==a.size)observations.push(mismatchObservation(response,b,a));
    // Content-Length is the transport length, not necessarily decoded bytes.
    // Enforce the global bound, then independently compare actual original bytes.
    return b; // Preserve returned bytes; manifest records any size mismatch.
@@ -163,7 +207,7 @@ function validateBackup(data){
  if(v2&&data.completeOriginalBytes!==(b.counts.mismatched===0&&(!v3||b.counts.omitted===0)))fail();
  return b.counts;
 }
-async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPartial=false,byteBudget=MAX_BYTES}={}){
+async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPartial=false,byteBudget=MAX_BYTES,mismatchAudit=null}={}){
  if(!Number.isSafeInteger(byteBudget)||byteBudget<0||byteBudget>MAX_BYTES||(!retainPartial&&byteBudget!==MAX_BYTES))fail();
  const {get,file}=reader(token,transport),b=budget(true,retainPartial),signatures=new Map();
  // Fail early if either required forum is unavailable, rather than scan
@@ -190,12 +234,12 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPar
     if(!messageValid(m,thread.id))fail('MESSAGE_SHAPE');b.add('messages',m);
     for(const a of m.attachments){
      attachmentURL(a,thread.id,f);
-     let bytes=null,omittedReason=null;
+     let bytes=null,omittedReason=null;const observations=mismatchAudit?[]:null;
      // Preserve message metadata for every declared attachment; never pretend
      // a skipped/failed fetch was an original empty file.
      if(retainPartial&&a.size>byteBudget-b.counts.bytes)omittedReason='BYTE_LIMIT';
      else{
-      try{bytes=await file(a,thread.id,f);}catch(e){
+      try{bytes=await file(a,thread.id,f,false,observations);}catch(e){
        if(!retainPartial||!OMIT_REASONS.has(e.backupCode))throw e;
        omittedReason=e.backupCode;
       }
@@ -206,14 +250,16 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPar
         const refreshed=await get('/channels/'+thread.id+'/messages/'+m.id);
         if(!messageValid(refreshed,thread.id)||refreshed.id!==m.id)fail('SOURCE_CHANGED');
         const matches=refreshed.attachments.filter(x=>x?.id===a.id);
-        if(matches.length!==1||matches[0].size!==a.size)fail('SOURCE_CHANGED');
-        const retry=await file(matches[0],thread.id,f);
+        if(matches.length!==1||matches[0].size!==a.size||matches[0].filename!==a.filename||
+          matches[0].content_type!==a.content_type||
+          new URL(attachmentURL(matches[0],thread.id,f)).pathname!==new URL(attachmentURL(a,thread.id,f)).pathname)fail('SOURCE_CHANGED');
+        const retry=await file(matches[0],thread.id,f,false,observations);
         if(retry.length===a.size)bytes=retry;
         else{
          // Same refreshed signed URL only; request an untransformed response
          // and cache revalidation. CDN support is not guaranteed. Never
          // accept a wrong-length response as verified or relax the byte cap.
-         const original=await file(matches[0],thread.id,f,true);
+         const original=await file(matches[0],thread.id,f,true,observations);
          if(original.length===a.size)bytes=original;
         }
        }catch(e){if(!OMIT_REASONS.has(e.backupCode))throw e;}
@@ -221,6 +267,7 @@ async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPar
       if(retainPartial&&bytes&&bytes.length>byteBudget-b.counts.bytes){bytes=null;omittedReason='BYTE_LIMIT';}
      }
      const record={attachmentId:a.id,messageId:m.id,size:bytes?.length??0,declaredSize:a.size,originalSizeMatches:bytes!==null&&bytes.length===a.size,sha256:bytes===null?null:hash(bytes),bytes:bytes===null?null:bytes.toString('base64'),...(retainPartial?{omittedReason}:{})};
+     if(mismatchAudit&&!omittedReason&&record.originalSizeMatches===false)recordMismatchAudit(mismatchAudit,observations);
      b.add('files',record);row.files.push(record);
     }
    }
@@ -279,10 +326,12 @@ async function main(){
  const mode=process.argv[2],file=process.argv[3],secret=process.env.EVENT_LEADERSHIP_STATE_KEY;
  if(!file||!['capture','verify'].includes(mode))fail();derive(secret);
  if(mode==='capture'){
-  const data=await captureBackup({token:process.env.DISCORD_BOT_TOKEN,retainPartial:true});
+  const mismatchAudit=createMismatchAudit();
+  const data=await captureBackup({token:process.env.DISCORD_BOT_TOKEN,retainPartial:true,mismatchAudit});
   const envelope=sealBackup(data,secret);
   fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});
   fs.writeFileSync(file,JSON.stringify(envelope),{flag:'wx',mode:0o600});
+  if(mismatchAudit.unresolved)console.log('EVENT_ORIGINAL_BACKUP_CDN_DIAGNOSTICS '+Object.entries(mismatchAudit).map(([k,v])=>k+'='+v).join(' '));
  }
  const data=verifyFile(file,secret),c=data.counts,partial=data.completeOriginalBytes===false;
  const status=partial?(mode==='capture'?'SEALED_PARTIAL':'STORED_PARTIAL_VERIFIED'):(mode==='capture'?'SEALED_AND_VERIFIED':'STORED_READBACK_VERIFIED');
@@ -295,4 +344,4 @@ async function main(){
  if(partial&&mode==='verify')process.exitCode=2;
 }
 if(require.main===module)main().catch(e=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED reason='+safeCode(e)+' scope='+safeScope(e));process.exitCode=1;});
-module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL,mismatchDiagnostics};
+module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL,mismatchDiagnostics,createMismatchAudit};

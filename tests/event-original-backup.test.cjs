@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,attachmentURL,mismatchDiagnostics}=require('../event-original-backup');
+const {CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,attachmentURL,mismatchDiagnostics,createMismatchAudit}=require('../event-original-backup');
 const {GUILD}=require('../event-invitation-tracker-source');
 const T='1550619824005062101',A='1550619824005062102',SECRET='x'.repeat(32),image=Buffer.from([1,3,5,7,9]);
 function fixture(mode='ok'){
@@ -171,6 +171,76 @@ test('changed attachment declaration aborts before any cache-revalidation reques
  };
  await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true}),e=>e.backupCode==='SOURCE_CHANGED');
  assert.equal(calls,1);
+});
+
+test('diagnostic audit distinguishes identical wrong-size original CDN responses without exposing source values',async()=>{
+ const {transport}=fixture(),audit=createMismatchAudit(),returned=Buffer.from('ffd8ff01020304','hex');let calls=0;
+ const wrapped=async(url,opts)=>{
+  const u=new URL(url);
+  if(u.hostname==='cdn.discordapp.com'){
+   calls++;assert.equal(opts.headers['Accept-Encoding'],'identity');
+   return new Response(returned,{headers:{'content-type':'image/jpeg','content-length':String(returned.length)}});
+  }
+  if(u.pathname.endsWith('/channels/'+T+'/messages')||u.pathname.endsWith('/channels/'+T+'/messages/'+T)){
+   const original=await transport(url.replace('/messages/'+T,'/messages'),opts),m=(await original.json())[0];
+   m.attachments[0].content_type='image/png';return Response.json(u.pathname.endsWith('/messages')?[m]:m);
+  }
+  return transport(url,opts);
+ };
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true,mismatchAudit:audit});
+ assert.equal(calls,3);assert.equal(data.completeOriginalBytes,false);assert.equal(data.counts.mismatched,1);
+ assert.deepEqual(audit,{...createMismatchAudit(),unresolved:1,threeResponsesIdentical:1,allResponseLengthsMatch:1,declaredImage:1,imageSignature:1,headerTypeDisagrees:1,signatureTypeDisagrees:1});
+ assert.doesNotMatch(JSON.stringify(audit),/image\/|private|155061|ffd8ff|https:/);
+ assert.deepEqual(openBackup(sealBackup(data,SECRET),SECRET),data);assert.equal(data.mismatchAudit,undefined);
+});
+
+test('audit distinguishes changed downloaded bytes, length or encoding discrepancies without certifying the original',async()=>{
+ const {transport}=fixture(),audit=createMismatchAudit();let calls=0;
+ const wrapped=async(url,opts)=>{
+  const u=new URL(url);
+  if(u.hostname==='cdn.discordapp.com'){
+   calls++;return new Response(Buffer.from([calls,0]),{headers:calls===1?{'content-length':'3','content-encoding':'gzip'}:{}});
+  }
+  if(u.pathname.endsWith('/channels/'+T+'/messages/'+T)){
+   const original=await transport(url.replace('/messages/'+T,'/messages'),opts);return Response.json((await original.json())[0]);
+  }
+  return transport(url,opts);
+ };
+ const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true,mismatchAudit:audit});
+ assert.equal(data.completeOriginalBytes,false);assert.deepEqual(audit,{...createMismatchAudit(),unresolved:1,changedResponseBytes:1,missingResponseLength:1,transportLengthDiffers:1,nonIdentityEncoding:1});
+});
+
+test('audit does not call an incomplete retry a stable mismatch or record a fully recovered attachment as unresolved',async()=>{
+ for(const succeeds of [true,false]){
+  const {transport}=fixture(),audit=createMismatchAudit();let calls=0;
+  const wrapped=async(url,opts)=>{
+   const u=new URL(url);
+   if(u.hostname==='cdn.discordapp.com')return new Response(++calls===1?Buffer.from([0]):image);
+   if(u.pathname.endsWith('/channels/'+T+'/messages/'+T)){
+    if(!succeeds)return new Response('private failure',{status:404});
+    const original=await transport(url.replace('/messages/'+T,'/messages'),opts);return Response.json((await original.json())[0]);
+   }
+   return transport(url,opts);
+  };
+  const data=await captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true,mismatchAudit:audit});
+  assert.equal(data.completeOriginalBytes,succeeds);
+  assert.deepEqual(audit,succeeds?createMismatchAudit():{...createMismatchAudit(),unresolved:1,insufficientResponses:1,missingResponseLength:1});
+ }
+});
+
+test('source refresh must refer to the same attachment path and declaration, not just a matching size and id',async()=>{
+ for(const mutation of [a=>{a.filename='changed.png';},a=>{a.content_type='image/jpeg';},a=>{a.url=a.url.replace('private.png','changed.png');}]){
+  const {transport}=fixture();let calls=0;
+  const wrapped=async(url,opts)=>{
+   const u=new URL(url);
+   if(u.hostname==='cdn.discordapp.com'){calls++;return new Response(Buffer.from([0]));}
+   if(u.pathname.endsWith('/channels/'+T+'/messages/'+T)){
+    const original=await transport(url.replace('/messages/'+T,'/messages'),opts),m=(await original.json())[0];mutation(m.attachments[0]);return Response.json(m);
+   }
+   return transport(url,opts);
+  };
+  await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true,mismatchAudit:createMismatchAudit()}),e=>e.backupCode==='SOURCE_CHANGED');assert.equal(calls,1);
+ }
 });
 
 
