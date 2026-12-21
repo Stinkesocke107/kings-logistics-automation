@@ -466,10 +466,12 @@ jobs:
         run: node convoy-monthly-cleanup.js
 
   event_original_backup:
-    # Existing monthly schedule and explicit GET-only check. On deployment,
-    # only a change to the backup source or its pagination triggers capture.
+    # Existing monthly schedule and explicit GET-only check. Run after the
+    # monthly statistics attempt; backup remains independent of its success.
+    # No new permissions or changes to original Discord threads.
+    needs: convoy_statistics_monthly
     if: >-
-      github.ref == 'refs/heads/main' &&
+      always() && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
        (github.event_name == 'schedule' && github.event.schedule == '15 10 1 * *') ||
        (github.event_name == 'workflow_dispatch' &&
@@ -478,10 +480,17 @@ jobs:
       contents: read
       actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      DISCORD_GUILD_ID: '1114967437788577792'
+      DISCORD_CONVOY_FORUM_ID: '1550619824005062697'
+      DISCORD_WRITE_MODE: 'false'
+      CONVOY_FINALIZE_WRITE_MODE: 'false'
+      KINGS_VTC_NAME: 'Kings Logistics'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: main
           fetch-depth: 0
       - name: Determine whether an original backup is required
         id: gate
@@ -491,7 +500,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$KIND" = push ]; then
-            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- event-original-backup.js event-original-source-pagination.js; then
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- event-original-backup.js event-original-source-pagination.js convoy-monthly-cleanup.js convoy-monthly-membership.js; then
               echo "run=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -517,6 +526,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
       - name: Independently download and verify the actual stored encrypted backup
+        id: restore
         if: steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -529,12 +539,31 @@ jobs:
             if gh run download "$GITHUB_RUN_ID" --name "$ARTIFACT_NAME" --dir "output/restore-$n" >/dev/null 2>&1; then
               cmp -s output/event-original-backup.encrypted.json "output/restore-$n/event-original-backup.encrypted.json"
               node event-original-backup.js verify "output/restore-$n/event-original-backup.encrypted.json"
+              echo "file=output/restore-$n/event-original-backup.encrypted.json" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             sleep 3
           done
           echo "EVENT_ORIGINAL_BACKUP_STORED_READBACK_UNAVAILABLE"
           exit 1
+      - name: Reconcile restored original evidence with closed-month cleanup candidates
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          KINGS_API_HEALTH_DIR: ${{ runner.temp }}/convoy-cleanup-api-health
+          RESTORED_BACKUP: ${{ steps.restore.outputs.file }}
+        run: |
+          set -euo pipefail
+          test -f "$RESTORED_BACKUP"
+          unset GITHUB_STEP_SUMMARY
+          for script in convoy-checker.js convoy-truckersmp-sync.js convoy-finalize.js convoy-overview.js; do
+            if ! node "$script" >/dev/null 2>&1; then
+              echo "CONVOY_MONTHLY_BACKUP_SOURCE_UNAVAILABLE $script"
+              exit 1
+            fi
+          done
+          node convoy-monthly-cleanup.js "$RESTORED_BACKUP"
 
   report:
     # On main Event code/policy pushes, safely refresh both original source

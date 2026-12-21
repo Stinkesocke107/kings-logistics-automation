@@ -3,7 +3,7 @@
 // a closed UTC month. The digest is stored with the aggregate, never a list
 // of Discord IDs or individual event names.
 const {createHash}=require('node:crypto');
-const {validateInventory,participationFromHistory,monthPeriod}=require('./event-durable-history');
+const {validateInventory,participationFromHistory,monthPeriod,registrationRows}=require('./event-durable-history');
 const {eventDateInMonth}=require('./convoy-participation');
 function fail(){throw Error('Convoy monthly membership unverified');}
 function membership(ledger,key,now=Date.now()){
@@ -34,4 +34,19 @@ function membership(ledger,key,now=Date.now()){
  const digest=createHash('sha256').update(JSON.stringify({version:1,key,entries})).digest('hex');
  return {key,total:p.count,...types,digest,entries,categorySplit};
 }
-module.exports={membership};
+// Commit to all dated registration identities and facts, including cancelled
+// entries and status/slot changes that can leave elapsed totals unchanged.
+function registrationMembership(ledger,key,now=Date.now()){
+ const {end}=monthPeriod(key);
+ if(!Number.isSafeInteger(now)||now<Number(end)||
+    Date.parse(ledger.observedAt)<Number(end)||
+    Date.parse(ledger.observedAt)>now+60000||
+    now-Date.parse(ledger.observedAt)>30*60000)fail();
+ const entries=registrationRows(ledger,key).map(row=>({
+  source:row.source,threadId:row.threadId,eventId:row.eventId,platformId:row.platformId,
+  date:row.eventDate,departure:row.departureAtUtc,status:row.status,type:row.eventType,
+  confirmedSlot:row.confirmedKingsSlot
+ })).sort((a,b)=>(a.source+':'+a.threadId).localeCompare(b.source+':'+b.threadId));
+ return createHash('sha256').update(JSON.stringify({version:1,key,entries})).digest('hex');
+}
+module.exports={membership,registrationMembership};

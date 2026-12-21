@@ -8,7 +8,7 @@ const {execFileSync}=require('node:child_process');
 const {decryptEventState}=require('./event-leadership-state');
 const {mergeHistory,currentMonthParticipation,summarizePeriod,monthPeriod,registrationSummary}=require('./event-durable-history');
 const {inspect}=require('./convoy-completeness');
-const {membership}=require('./convoy-monthly-membership');
+const {membership,registrationMembership}=require('./convoy-monthly-membership');
 const {discover,parsePanel,renderEmbeds,publishProjection,confirmedMonthPreview,tuple,sum,safeStatisticsStage}=require('./convoy-statistics-existing-panel');
 const PATH='data/convoy-statistics-monthly-state.json',START='2026-12';
 const API='https://discord.com/api/v10';
@@ -37,9 +37,10 @@ function validateRows(rows){
  if(!Array.isArray(rows)||rows.length>84)fail();
  let expected=START;
  for(const x of rows){
-  if(!exact(x,['key','total','kings','external','other','observedAt','closed',...(Object.hasOwn(x,'categorySplit')?['categorySplit']:[]),...(Object.hasOwn(x,'membershipDigest')?['membershipDigest']:[]),...(Object.hasOwn(x,'registration')?['registration']:[])])||
+  if(!exact(x,['key','total','kings','external','other','observedAt','closed',...(Object.hasOwn(x,'categorySplit')?['categorySplit']:[]),...(Object.hasOwn(x,'membershipDigest')?['membershipDigest']:[]),...(Object.hasOwn(x,'registration')?['registration']:[]),...(Object.hasOwn(x,'registrationDigest')?['registrationDigest']:[])])||
     (Object.hasOwn(x,'categorySplit')&&(!exact(x.categorySplit,['partner','external'])||![x.categorySplit.partner,x.categorySplit.external].every(count)||x.categorySplit.partner+x.categorySplit.external!==x.external))||
     (Object.hasOwn(x,'membershipDigest')&&(!x.closed||!/^[a-f0-9]{64}$/.test(x.membershipDigest)))||
+    (Object.hasOwn(x,'registrationDigest')&&(!x.closed||!x.registration||!x.membershipDigest||!/^[a-f0-9]{64}$/.test(x.registrationDigest)))||
     !MONTH.test(x.key)||x.key!==expected||typeof x.closed!=='boolean'||
     ![x.total,x.kings,x.external,x.other].every(count)||x.total!==x.kings+x.external+x.other||
     iso(x.observedAt)<Number(monthPeriod(x.key).start)||
@@ -125,10 +126,12 @@ function prepareState(previous,target,document,ledger,now){
   if(!previousOpen||previousOpen.key!==key)fail();
   const p=summarizePeriod(ledger,monthPeriod(key),now);
   const c=row(key,{participated:p.participated,kings:p.types.kings,external:p.types.partner+p.types.external,partner:p.types.partner,externalOnly:p.types.external,unclassified:p.types.unclassified},ledger.observedAt,true,registrationSummary(ledger,key));
-  if(c.total<previousOpen.total)fail(); // unexplained historical loss
+  if(c.total<previousOpen.total||
+     (previousOpen.registration&&c.registration.total<previousOpen.registration.total))fail(); // unexplained historical loss, including cancelled registrations
   const m=membership(ledger,key,now);
   if(['total','kings','external','other'].some(k=>m[k]!==c[k]))fail();
   c.membershipDigest=m.digest;
+  c.registrationDigest=registrationMembership(ledger,key,now);
   rows.push(c);key=nextMonth(key);
  }
  if(key!==currentKey)fail();

@@ -5,10 +5,12 @@ const fs=require('node:fs');
 const {isDeepStrictEqual:same}=require('node:util');
 const {validateState,projectedPanel,remoteState}=require('./convoy-statistics-monthly');
 const {discover}=require('./convoy-statistics-existing-panel');
-const {mergeHistory,validateInventory,monthPeriod}=require('./event-durable-history');
-const {membership}=require('./convoy-monthly-membership');
+const {mergeHistory,validateInventory,monthPeriod,registrationSummary}=require('./event-durable-history');
+const {membership,registrationMembership}=require('./convoy-monthly-membership');
 const {decryptEventState}=require('./event-leadership-state');
 const {inspect}=require('./convoy-completeness');
+const {validateBackup,verifyFile}=require('./event-original-backup');
+const {threadMessages}=require('./event-original-source-pagination');
 const G='1114967437788577792',F='1550619824005062697',DAY=86400000;
 function fail(){throw Error('Convoy monthly cleanup source or publication unverified');}
 function preview({state,target,ledger,report,now=Date.now()}){
@@ -37,37 +39,95 @@ function preview({state,target,ledger,report,now=Date.now()}){
   if(m.digest!==c.membershipDigest||['total','kings','external','other'].some(k=>m[k]!==c[k])||(c.categorySplit&&!same(m.categorySplit,c.categorySplit))){
    g.reason='membership-changed';continue;
   }
+  if(!c.registrationDigest||!c.registration){g.reason='registration-proof-missing';continue;}
+  if(!same(registrationSummary(ledger,key),c.registration)||registrationMembership(ledger,key,now)!==c.registrationDigest){
+   g.reason='registration-changed';continue;
+  }
   g.matched=true;
-  g.reason=c.other?'category-review':'matched';
-  if(!c.other)accepted.set(key,new Set(m.entries.filter(e=>e.source==='convoy-center').map(e=>e.threadId)));
+  g.reason=c.registration.unclassified?'category-review':'matched';
+  if(!c.registration.unclassified)accepted.set(key,new Set(m.entries.filter(e=>e.source==='convoy-center').map(e=>e.threadId)));
  }
  const byThread=new Map(ledger.rows.filter(x=>x.source==='convoy-center').map(x=>[x.threadId,x]));
- const seen=new Set();
+ const seen=new Set(),candidates=[];
+ let unallocated=0,missing=0;
  for(const t of report.threads){
-  if(!t||t.ignored||t.testThread||/^\s*\[?test\]?(?:\s|[-_:])/i.test(String(t.name||'')))continue;
-  const id=String(t.threadId||'');if(!id||seen.has(id))fail();seen.add(id);
+  const id=String(t?.threadId||'');if(!id||seen.has(id))fail();seen.add(id);
+  if(t.ignored||t.testThread||/^\s*\[?test\]?(?:\s|[-_:])/i.test(String(t.name||'')))continue;
   const x=byThread.get(id),key=x?.eventDate?.slice(0,7);
-  if(!key||key>=current)continue;
+  // Never silently treat undated/unregistered sources as a clean month.
+  if(!key){unallocated++;continue;}
+  if(key>=current)continue;
   const g=group(key);
   if(baseline[key]&&!closed.has(key))g.reason='historical-aggregate-only';
   const dep=Date.parse(t.validation?.parsed?.departureAtUtc||t.departureAtUtc||'');
   if(!accepted.get(key)?.has(id)||x.lastSeenAt!==ledger.observedAt||
     x.status!==t.status||String(x.eventId||'')!==String(t.eventId||'')||
     !Number.isFinite(dep)||dep!==Date.parse(x.departureAtUtc)||
-    t.status!=='Completed'||t.locked===true){g.blocked++;continue;}
+    t.status!=='Completed'||t.locked!==false){g.blocked++;continue;}
   if(t.archived!==true||now<dep+72*3600000||now<Number(monthPeriod(key).end)){
    g.waiting++;continue;
   }
-  g.eligible++;
+  g.eligible++;candidates.push({key,thread:t});
  }
  for(const x of ledger.rows){
+  if(x.source==='convoy-center'&&x.eventDate&&x.eventDate.slice(0,7)<current&&!seen.has(x.threadId)){
+   group(x.eventDate.slice(0,7)).blocked++;missing++;
+  }
   if(x.source!=='legacy-calendar'||!x.eventDate||x.eventDate.slice(0,7)>=current)continue;
   const key=x.eventDate.slice(0,7),g=group(key);
   if(baseline[key]&&!closed.has(key))g.reason='historical-aggregate-only';
   g.legacy++;
  }
  return {months:[...groups.values()].sort((a,b)=>a.key.localeCompare(b.key)),
-   deletionAuthorized:false,pruningAuthorized:false};
+   candidates,unallocated,missing,deletionAuthorized:false,pruningAuthorized:false};
+}
+// Compare restored originals to a fresh GET-only scan of the same candidate.
+// Signed attachment URLs can rotate; only remove their query/fragment, never
+// compare an unrelated URL or ignore actual message/attachment metadata.
+function stableMessages(messages){
+ return messages.map(m=>({...m,attachments:m.attachments.map(a=>{
+  const copy={...a};
+  for(const key of ['url','proxy_url'])if(typeof copy[key]==='string'){
+   const u=new URL(copy[key]);u.search='';u.hash='';copy[key]=u.href;
+  }
+  return copy;
+ })}));
+}
+function threadFacts(t){
+ return {id:t.id,parent_id:t.parent_id,name:t.name,owner_id:t.owner_id,
+  tags:t.applied_tags,last:t.last_message_id??null,count:t.message_count??null,
+  archive:t.thread_metadata?.archive_timestamp,archived:t.thread_metadata?.archived,locked:t.thread_metadata?.locked};
+}
+async function verifyCandidateBackup(result,backup,get,now=Date.now()){
+ validateBackup(backup);
+ const age=now-Date.parse(backup.observedAt);
+ if(backup.completeOriginalBytes!==true||age< -60000||age>30*60000)fail();
+ const rows=new Map(backup.forums.find(x=>x.forum.id===F).threads.map(x=>[x.thread.id,x]));
+ const counts={matched:0,blocked:0};
+ for(const {thread:t} of result.candidates){
+  const row=rows.get(t.threadId);
+  if(!row||row.thread.name!==t.name||row.thread.thread_metadata.archived!==true||
+     row.thread.thread_metadata.locked!==false||!same(row.thread.applied_tags,t.appliedTagIds)||
+     row.messages.length!==t.messageCountChecked||row.files.length!==t.attachmentCount){
+   counts.blocked++;continue;
+  }
+  const live=await get('/channels/'+t.threadId);
+  if(live?.guild_id!==G||!same(threadFacts(live),threadFacts(row.thread))){
+   counts.blocked++;continue;
+  }
+  const messages=await threadMessages(get,t.threadId);
+  if(messages.some(m=>m.channel_id!==t.threadId||!Array.isArray(m.attachments))||
+     !same(stableMessages(messages),stableMessages(row.messages))){
+   counts.blocked++;continue;
+  }
+  // Recheck metadata after the scan; Discord has no transactional snapshot.
+  const after=await get('/channels/'+t.threadId);
+  if(after?.guild_id!==G||!same(threadFacts(live),threadFacts(after))){
+   counts.blocked++;continue;
+  }
+  counts.matched++;
+ }
+ return {...counts,deletionAuthorized:false,pruningAuthorized:false};
 }
 function read(p){return JSON.parse(fs.readFileSync(p,'utf8'));}
 async function main(){
@@ -85,8 +145,15 @@ async function main(){
  if(inspect(report,read('data/convoy-completeness-state.json'),now).status!=='ok')fail();
  const ledger=mergeHistory(privateState.durableEventHistory,report,overview,now);
  const result=preview({state,target,ledger,report,now});
- for(const row of result.months)console.log('CONVOY_MONTHLY_CLEANUP_PREVIEW '+row.key+' matched='+row.matched+' eligible='+row.eligible+' waiting='+row.waiting+' legacy='+row.legacy+' blocked='+row.blocked+' reason='+row.reason);
+ for(const row of result.months)console.log('CONVOY_MONTHLY_CLEANUP_PREVIEW '+row.key+' matched='+row.matched+' eligible='+row.eligible+' waiting='+row.waiting+' legacy='+row.legacy+' blocked='+row.blocked+' reason='+row.reason+' sourceCandidatesOnly=true');
+ console.log('CONVOY_MONTHLY_CLEANUP_UNRESOLVED unallocated='+result.unallocated+' missing='+result.missing);
+ if(process.argv[2]){
+  const backup=verifyFile(process.argv[2],process.env.EVENT_LEADERSHIP_STATE_KEY);
+  const evidence=await verifyCandidateBackup(result,backup,get,Date.now());
+  console.log('CONVOY_MONTHLY_ORIGINAL_BACKUP_ASSOCIATION matched='+evidence.matched+' blocked='+evidence.blocked+' deletionAuthorized=false');
+  if(evidence.blocked)process.exitCode=2;
+ }else console.log('CONVOY_MONTHLY_ORIGINAL_BACKUP_NOT_CHECKED candidates='+result.candidates.length);
  console.log('CONVOY_MONTHLY_CLEANUP_READ_ONLY deletionAuthorized=false pruningAuthorized=false');
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_MONTHLY_CLEANUP_UNVERIFIED');process.exitCode=1;});
-module.exports={preview};
+module.exports={preview,verifyCandidateBackup};
