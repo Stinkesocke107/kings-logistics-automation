@@ -139,7 +139,8 @@ test('validated Event Operations triage appears only on existing Event and Manag
   const field=event.fields.find(x=>x.name.includes('Manual Staff Progress'));
   assert.ok(field);
   assert.match(field.value,/Team review only/);
-  assert.match(field.value,/Classify missing Kings \/ Partner \/ External event types/);
+  assert.doesNotMatch(JSON.stringify(event),/KR[a-f0-9]{24}|Private Review Codes|Discord Staff Commands/);
+  assert.match(event.fields.find(x=>x.name.includes('Review Order')).value,/Classify missing Kings \/ Partner \/ External event types/);
   assert.doesNotMatch(field.value,/automatic approve|book available/i);
   assert.equal(event.title,'📅 Kings Event Leadership Dashboard');
   const capacity=event.fields.find(x=>x.name.includes('Event Capacity'));

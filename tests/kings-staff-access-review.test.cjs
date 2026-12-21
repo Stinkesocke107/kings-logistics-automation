@@ -87,3 +87,30 @@ test('scoped Event Leadership access reuses same policy with no dependency on un
  assert.equal(reviewEventLeadershipAccess({...f,guild:null}).status,'unavailable');
  assert.doesNotMatch(JSON.stringify(observed),new RegExp(id(38)+'|'+id(32)));
 });
+
+test('Event policy allows only the exact CEO-confirmed Galaxy bot identity, never human or same-name bot',()=>{
+ const {reviewEventLeadershipAccess}=require('../kings-staff-access-review');
+ const f=fixture(),GALAXY='697498867754729482',gRole=id(23);
+ f.roles.push({...role(23,'Galaxy'),managed:true,tags:{bot_id:GALAXY},permissions:String(ADMIN)});
+ f.members.push({user:{id:GALAXY,bot:true},roles:[gRole]});
+ let evidence=reviewEventLeadershipAccess(f);
+ assert.equal(evidence.unexpectedBotViewers,0);
+ assert.equal(evidence.status,'matches-observed-policy');
+ // Galaxy's legitimate managed role may have an explicit grant.
+ f.channels[1].permission_overwrites.push(overwrite(23,VIEW));
+ assert.equal(reviewEventLeadershipAccess(f).status,'matches-observed-policy');
+ f.members.push(member(39,[23],true));
+ evidence=reviewEventLeadershipAccess(f);
+ assert.equal(evidence.unexpectedBotViewers,1);
+ assert.equal(evidence.status,'review');
+ f.members.pop();
+ f.members.at(-1).user.bot=false;
+ assert.equal(reviewEventLeadershipAccess(f).status,'review');
+});
+
+test('specific Event work roles are eligible only in the Event team channel, not other department leadership',()=>{
+ const f=fixture();f.roles.push(role(24,'Event Director'),role(25,'Event Team Lead'),role(26,'Event Planner'),role(27,'Event Coordinator'));
+ for(const n of [24,25,26,27]){f.members.push(member(n+20,[n]));f.channels[1].permission_overwrites.push(overwrite(n,VIEW));}
+ assert.equal(review(f).departments[1].status,'matches-observed-policy');
+ f.channels[0].permission_overwrites.push(overwrite(26,VIEW));assert.equal(review(f).departments[0].status,'review');
+});

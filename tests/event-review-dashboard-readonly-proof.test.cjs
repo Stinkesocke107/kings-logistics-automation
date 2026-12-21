@@ -5,9 +5,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const {encryptEventState}=require('../event-leadership-state');
 const {COUNT_FIELDS}=require('../event-leadership-observation');
-const {renderReviewSummary}=require('../event-operations-manual-review-state');
 const {renderInvitationDashboardSource}=require('../event-invitation-tracker-source');
-const {buildEventEmbed}=require('../event-leadership-dashboard-embed');
+const {buildEventEmbed,renderOperationalReviewSummary}=require('../event-leadership-dashboard-embed');
 const {run,FIELD,INVITATION_FIELD,TITLE,CHANNEL}=require('../event-review-dashboard-readonly-proof');
 const NOW=Date.parse('2026-11-27T00:00:00.000Z');
 const SECRET='SYNTHETIC_PRIVATE_EVENT_TEST_SECRET_MORE_THAN_32_BYTES';
@@ -19,7 +18,7 @@ function state(){
    weeklyReports:[],monthlyReports:[]};
 }
 function harness({
-  rawState=state(),fieldValue=renderReviewSummary(rawState,NOW),
+  rawState=state(),fieldValue=renderOperationalReviewSummary(rawState,NOW),
   invitationValue=renderInvitationDashboardSource(rawState.invitationSourceObservation,NOW),
   missingInvitation=false,duplicateInvitation=false,
   messageAuthor=BOT,channelId=CHANNEL,botId=BOT,

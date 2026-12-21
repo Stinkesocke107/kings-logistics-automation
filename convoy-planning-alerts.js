@@ -3,8 +3,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
-const {reviewEventLeadershipAccess}=require('./kings-staff-access-review');
-const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed}=require('./kings-staff-access-review');
 const REPORT='output/convoy-planning-limits.json';
 const STATE='data/convoy-planning-alert-state.json';
 const ID=/^\d{17,22}$/;
@@ -313,18 +312,14 @@ async function main(){
     assertHistoryAccess(destination,guild,bot.id,member,roles);
   });
 
-  // Reuse the established scoped Staff role/access policy; no roles or overrides are changed.
-  if(auditOnly){
-  const access=await atStage('ROLE_ACCESS',async()=>{
-    const [guildData,roles,members]=await Promise.all([
-      call('/guilds/'+guild),call('/guilds/'+guild+'/roles'),readCompleteGuildMembers(call,guild)
-    ]);
-    return reviewEventLeadershipAccess({guild:guildData,guildId:guild,roles,members,channels:[destination],botId:bot.id});
-  });
+  // Evaluate the same current scoped Staff access policy in BOTH modes.
+  // Read-only audit may diagnose mismatches without writing new notices.
+  const access=await inspectEventLeadershipAccess({get:call,guildId:guild,botId:bot.id,channelId:channel});
   const accessStatus=['review','matches-observed-policy'].includes(access.status)?access.status:'unavailable';
-  const fields=['departmentRoleCount','unexpectedHumanViewers','unexpectedBotViewers','explicitOtherGrants','eligibleWithoutAccess','adminBypassHuman'];
-  console.log('CONVOY_ALERT_ROLE_ACCESS: '+accessStatus+'; '+fields.map(k=>k+'='+
-    (Number.isSafeInteger(access[k])?access[k]:'unavailable')).join('; '));
+  if(auditOnly){
+    const fields=['departmentRoleCount','unexpectedHumanViewers','unexpectedBotViewers','explicitOtherGrants','eligibleWithoutAccess','adminBypassHuman'];
+    console.log('CONVOY_ALERT_ROLE_ACCESS: '+accessStatus+'; '+fields.map(k=>k+'='+
+      (Number.isSafeInteger(access[k])?access[k]:'unavailable')).join('; '));
     // Read every page to prove whether matching current keys occur twice.
     // Never post synthetic warnings or save keys in this explicitly read-only run.
     const all=pending([...activeWarnings,...sourceTriageNotices(report)],{sent:[]});
@@ -342,13 +337,18 @@ async function main(){
       '; no Discord or Git writes; no artificial alerts.');
     return;
   }
-  await reconcileNotices(call,channel,bot,notices,existing,state=>{
+  await reconcileAuthorizedNotices(access,call,channel,bot,notices,existing,state=>{
       fs.mkdirSync(path.dirname(STATE),{recursive:true});
       const temp=STATE+'.tmp';
       fs.writeFileSync(temp,JSON.stringify(state,null,2)+'\n');
       fs.renameSync(temp,STATE);
   });
   console.log('Reconciled '+notices.length+' private Convoy planning advisory notices.');
+}
+async function reconcileAuthorizedNotices(access,...args){
+  if(!eventLeadershipPublicationAllowed(access))
+    throw new AlertStageError('ROLE_ACCESS',access?.status==='review'?'REVIEW_REQUIRED':'UNAVAILABLE');
+  return reconcileNotices(...args);
 }
 async function reconcileNotices(call,channel,bot,notices,existing,saveState){
   // Discord is the recovery ledger if Git persistence fails AFTER posting.
@@ -392,5 +392,5 @@ if(require.main===module)main().catch(error=>{
     'Kings Convoy Planning Alerts: UNEXPECTED_UNAVAILABLE');
   process.exitCode=1;
 });
-module.exports={keyOf,pending,describe,sourceTriageNotices,validPlanningWarning,assertAdvisoryReport,reconcileNotices,
+module.exports={keyOf,pending,describe,sourceTriageNotices,validPlanningWarning,assertAdvisoryReport,reconcileNotices,reconcileAuthorizedNotices,
   botOwnedAlertKeys,scanAlertHistory,assertHistoryAccess,validAlertDelivery,atStage};
