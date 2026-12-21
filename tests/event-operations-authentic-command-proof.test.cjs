@@ -102,8 +102,14 @@ async function context(){
       return JSON.stringify(recorded);
     throw Error('Unexpected private file read');
   };
-  const readback=async()=>({status:'VERIFIED',readOnlyDiscord:true,
-    discordWrites:0,bookingsCreated:0});
+  const readback=async({env:proofEnv})=>{
+    assert.equal(proofEnv.KINGS_EVENT_READBACK_REQUIRE_FRESH_SOURCE,'true');
+    assert.equal(proofEnv.KINGS_EVENT_READBACK_REQUIRE_PRIVATE_REVIEW,'true');
+    assert.equal(proofEnv.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID,CHANNEL);
+    return {status:'VERIFIED',readOnlyDiscord:true,encryptedSource:true,
+      fullDashboardVerified:true,privateReviewDashboardVerified:true,
+      staffCommandsExecuted:0,discordWrites:0,bookingsCreated:0};
+  };
   return {before,after:result.state,recorded,read,readback,requests,
     env:env(),nowMs:NOW+1000};
 }
@@ -115,6 +121,8 @@ test('actual Discord parser can reproduce one new protected Staff review and acc
   });
   assert.equal(proof.status,'EVENT_STAFF_COMMAND_TO_STORED_DASHBOARD_VERIFIED');
   assert.equal(proof.readOnly,true);
+  assert.equal(proof.operationalDashboardVerified,true);
+  assert.equal(proof.privateReviewDashboardVerified,true);
   assert.equal(proof.discordWrites,0);
   assert.equal(proof.bookingsCreated,0);
   assert.equal(proof.finalOwnerAcceptance,false);
@@ -173,6 +181,26 @@ test('existing Event Leadership workflow gates command proof as manual GET-only 
   assert.match(workflow,/inputs\.report == 'command-proof'/);
   assert.match(workflow,/contents: read/);
   assert.match(workflow,/node event-operations-authentic-command-proof\.js/);
+  const integrated=workflow.slice(workflow.indexOf('  event_integrated_source_verify:'),workflow.indexOf('  event_staff_command_verify:'));
+  assert.match(integrated,/KINGS_EVENT_READBACK_REQUIRE_PRIVATE_REVIEW: 'true'/);
+  assert.match(integrated,/KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID: \$\{\{ secrets\.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID \}\}/);
+  assert.match(integrated,/permissions:\s*contents: read/);
   assert.match(workflow,/inputs\.report != 'command-proof'/);
   assert.doesNotMatch(workflow,/command-proof[^\\n]*(?:POST|PATCH|DELETE)/);
+});
+
+test('authentic command proof never accepts an operational-only or partial private readback',async()=>{
+  const c=await context();
+  const valid=await c.readback({env:{KINGS_EVENT_READBACK_REQUIRE_FRESH_SOURCE:'true',
+    KINGS_EVENT_READBACK_REQUIRE_PRIVATE_REVIEW:'true',KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID:CHANNEL}});
+  for(const partial of [
+    {...valid,privateReviewDashboardVerified:false},
+    {...valid,privateReviewDashboardVerified:undefined},
+    {...valid,fullDashboardVerified:false},
+    {...valid,encryptedSource:false},
+    {...valid,staffCommandsExecuted:1}
+  ]){
+    await assert.rejects(()=>verify({env:c.env,nowMs:c.nowMs,read:c.read,
+      transport:c.requests.transport,readback:async()=>partial}),/unverified/);
+  }
 });

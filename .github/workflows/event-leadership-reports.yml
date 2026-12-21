@@ -386,15 +386,17 @@ jobs:
           DISCORD_INVITATION_TAG_IDS: ${{ secrets.DISCORD_INVITATION_TAG_IDS }}
         run: node event-operations-integrated-readonly-proof.js
 
-      # Independent GET of the actual owner-bot Event dashboard after
-      # reading the existing AES-protected source. This checks stored
-      # Invitation and Manual Staff fields, but does not assert that a new
-      # human command occurred during this read-only verification.
+      # Independent GET of both actual owner-bot Event dashboards after
+      # reading the existing AES-protected source. Operational fields AND
+      # the restricted review projection must match. This does not claim a
+      # new human command occurred during this read-only verification.
       - name: Independently verify stored Event dashboard fields without writes
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_EVENT_READBACK_REQUIRE_FRESH_SOURCE: 'true'
+          KINGS_EVENT_READBACK_REQUIRE_PRIVATE_REVIEW: 'true'
+          KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID }}
         run: |
           node --check event-review-dashboard-readonly-proof.js
           node --check event-leadership-dashboard-embed.js

@@ -6,12 +6,14 @@ const fs=require('node:fs'),path=require('node:path');
 const {encryptEventState}=require('../event-leadership-state');
 const {COUNT_FIELDS}=require('../event-leadership-observation');
 const {renderInvitationDashboardSource}=require('../event-invitation-tracker-source');
-const {buildEventEmbed,renderOperationalReviewSummary}=require('../event-leadership-dashboard-embed');
+const {buildEventEmbed,buildEventPrivateReviewEmbed,renderOperationalReviewSummary}=require('../event-leadership-dashboard-embed');
+const {seal}=require('../event-operations-dashboard-delivery');
 const {run,FIELD,INVITATION_FIELD,TITLE,CHANNEL}=require('../event-review-dashboard-readonly-proof');
 const NOW=Date.parse('2026-11-27T00:00:00.000Z');
 const SECRET='SYNTHETIC_PRIVATE_EVENT_TEST_SECRET_MORE_THAN_32_BYTES';
 const BOT='777777777777777771';
 const MESSAGE='777777777777777772';
+const PRIVATE_CHANNEL='777777777777777781',PRIVATE_MESSAGE='777777777777777782';
 function state(){
  return {version:1,lastSnapshot:null,changeLog:[],
    publishedDailyKeys:[],publishedWeeklyKeys:[],publishedMonthlyKeys:[],
@@ -22,11 +24,13 @@ function harness({
   invitationValue=renderInvitationDashboardSource(rawState.invitationSourceObservation,NOW),
   missingInvitation=false,duplicateInvitation=false,
   messageAuthor=BOT,channelId=CHANNEL,botId=BOT,
-  plain=false,wrongMessage=false,mutateEmbed=embed=>embed
+  plain=false,wrongMessage=false,mutateEmbed=embed=>embed,
+  privateEnabled=false,privatePointer=true,privateOwner=BOT,mutatePrivate=embed=>embed
 }={}){
  const calls=[];
  const enc=plain?rawState:encryptEventState(rawState,SECRET);
  const messageState={messageIds:{event:MESSAGE}};
+ if(privateEnabled&&privatePointer)messageState.eventOperationsPointer=seal(PRIVATE_CHANNEL,PRIVATE_MESSAGE,SECRET);
  const read=file=>{
    if(file.endsWith('event-leadership-report-state.json'))
      return JSON.stringify(enc);
@@ -52,6 +56,9 @@ function harness({
          if(duplicateInvitation)embed.fields.push({name:INVITATION_FIELD,value:invitationValue});
          return embed;
        })())]});
+   if(privateEnabled&&url.endsWith('/channels/'+PRIVATE_CHANNEL+'/messages/'+PRIVATE_MESSAGE))
+     return reply({id:PRIVATE_MESSAGE,channel_id:PRIVATE_CHANNEL,author:{id:privateOwner,bot:true},
+       embeds:[mutatePrivate(buildEventPrivateReviewEmbed(rawState,SECRET,NOW))]});
    throw Error('Unexpected synthetic network request');
  };
  const env={DRIVER_STATE_KEY:SECRET,DISCORD_BOT_TOKEN:'SYNTHETIC_BOT_TOKEN'};
@@ -264,4 +271,35 @@ test('entire protected dashboard rejects missing, stale or wrongly laid out over
    const h=harness({rawState,mutateEmbed:change});
    await assert.rejects(()=>run({...h,nowMs:NOW}),err=>err.publicReason==='DASHBOARD_LAYOUT_MISMATCH');
  }
+});
+
+test('integrated GET-only acceptance verifies both exact owner-bot messages, not just team aggregates',async()=>{
+ const rawState=fullyReconciledSource();
+ const required={KINGS_EVENT_READBACK_REQUIRE_FRESH_SOURCE:'true',
+   KINGS_EVENT_READBACK_REQUIRE_PRIVATE_REVIEW:'true',
+   KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID:PRIVATE_CHANNEL};
+ const good=harness({rawState,privateEnabled:true});
+ const result=await run({...good,nowMs:NOW,env:{...good.env,...required}});
+ assert.equal(result.status,'VERIFIED');
+ assert.equal(result.fullDashboardVerified,true);
+ assert.equal(result.privateReviewDashboardVerified,true);
+ assert.equal(result.staffCommandsExecuted,0);
+ assert.equal(result.discordWrites,0);
+ assert.equal(good.calls.length,3);
+ assert.ok(good.calls.every(c=>c.method==='GET'&&c.redirect==='error'));
+ const bad=[
+   harness({rawState,privateEnabled:true,privatePointer:false}),
+   harness({rawState,privateEnabled:true,privateOwner:'777777777777777789'}),
+   harness({rawState,privateEnabled:true,mutatePrivate:e=>({...e,description:'SECRET_WRONG_PRIVATE_REVIEW'})}),
+   harness({rawState,privateEnabled:true,mutatePrivate:e=>({...e,fields:[]})}),
+   harness({rawState,privateEnabled:false})
+ ];
+ for(const h of bad)await assert.rejects(()=>run({...h,nowMs:NOW,env:{...h.env,...required}}),err=>{
+   assert.equal(err.publicReason,'PRIVATE_REVIEW_READBACK_UNVERIFIED');
+   assert.doesNotMatch(JSON.stringify(err),/SECRET_WRONG_PRIVATE_REVIEW|777777777777/);
+   return true;
+ });
+ // An absent/misconfigured secret cannot silently downgrade the required check.
+ await assert.rejects(()=>run({...good,nowMs:NOW,env:{...good.env,...required,
+   KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID:''}}),err=>err.publicReason==='PRIVATE_REVIEW_READBACK_UNVERIFIED');
 });
