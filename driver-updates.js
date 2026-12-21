@@ -1665,7 +1665,7 @@ async function checkDriverUpdates() {
   const previousReceipts=state.publicationReceipts??[];
   if(!Array.isArray(previousReceipts))throw Error('Invalid encrypted Driver publication receipts.');
   let receipts=[];
-  if(events.length){
+  if(events.length && process.env.KINGS_MEMBER_UPDATES_MODE!=='unified'){
     const publisher=await resolvePublisher({url:DISCORD_WEBHOOK_URL,guildId:DISCORD_GUILD_ID,getDiscord:discordGet});
     receipts=await publishDriverBatch({events,key:DRIVER_STATE_KEY,baselineAt:state.updatedAt,publisher,
       getDiscord:discordGet,send:sendDiscordMessage});
@@ -1718,3 +1718,4 @@ start().catch(() => {
   console.error("DRIVER_UPDATE_SOURCE_OR_DELIVERY_UNVERIFIED");
   process.exit(1);
 });
+

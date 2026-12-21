@@ -919,7 +919,7 @@ async function main() {
   let duplicate = 0;
   let dryRun = 0;
 
-  for (const event of changes) {
+  for (const event of process.env.KINGS_MEMBER_UPDATES_MODE==='unified'?[]:changes) {
     const key = eventKey(event,state.baselineAt);
     event.reference=key.slice(0,32);
     event.baselineAt=state.baselineAt;
@@ -1018,3 +1018,4 @@ main().catch((error) => {
   console.error('Kings Public Staff Updates failed:', error.message);
   process.exit(1);
 });
+
