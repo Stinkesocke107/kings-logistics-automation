@@ -126,7 +126,8 @@ function prepareState(previous,target,document,ledger,now){
   if(!previousOpen||previousOpen.key!==key)fail();
   const p=summarizePeriod(ledger,monthPeriod(key),now);
   const c=row(key,{participated:p.participated,kings:p.types.kings,external:p.types.partner+p.types.external,partner:p.types.partner,externalOnly:p.types.external,unclassified:p.types.unclassified},ledger.observedAt,true,registrationSummary(ledger,key));
-  if(c.total<previousOpen.total)fail(); // unexplained historical loss
+  if(c.total<previousOpen.total||
+     (previousOpen.registration&&c.registration.total<previousOpen.registration.total))fail(); // unexplained historical loss, including cancelled registrations
   const m=membership(ledger,key,now);
   if(['total','kings','external','other'].some(k=>m[k]!==c[k]))fail();
   c.membershipDigest=m.digest;

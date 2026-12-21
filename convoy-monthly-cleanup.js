@@ -145,7 +145,7 @@ async function main(){
  if(inspect(report,read('data/convoy-completeness-state.json'),now).status!=='ok')fail();
  const ledger=mergeHistory(privateState.durableEventHistory,report,overview,now);
  const result=preview({state,target,ledger,report,now});
- for(const row of result.months)console.log('CONVOY_MONTHLY_CLEANUP_PREVIEW '+row.key+' matched='+row.matched+' eligible='+row.eligible+' waiting='+row.waiting+' legacy='+row.legacy+' blocked='+row.blocked+' reason='+row.reason);
+ for(const row of result.months)console.log('CONVOY_MONTHLY_CLEANUP_PREVIEW '+row.key+' matched='+row.matched+' eligible='+row.eligible+' waiting='+row.waiting+' legacy='+row.legacy+' blocked='+row.blocked+' reason='+row.reason+' sourceCandidatesOnly=true');
  console.log('CONVOY_MONTHLY_CLEANUP_UNRESOLVED unallocated='+result.unallocated+' missing='+result.missing);
  if(process.argv[2]){
   const backup=verifyFile(process.argv[2],process.env.EVENT_LEADERSHIP_STATE_KEY);

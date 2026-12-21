@@ -209,3 +209,14 @@ test('cleanup blocks same-count registration changes and missing exact closed pr
  assert.throws(()=>check(ledger(all,JAN),{...report,threads:[...report.threads,report.threads[0]]}),/unverified/);
  assert.throws(()=>validateState({...state,applied:[{...state.applied[0],registrationDigest:'bad'},state.applied[1]]}),/unverified/);
 });
+
+test('month closure refuses an unexplained registration loss even when elapsed totals are unchanged',()=>{
+ const cancelled=event(41,'2026-12-01','Kings Convoy','Cancelled');
+ const completed=event(42,'2026-12-01','External Convoy','Completed');
+ const first=prepareState(null,target(baseline),doc,ledger([cancelled,completed],DEC),DEC);
+ const live=projectedPanel(baseline,first.pending,DEC);
+ const state=acknowledge(first,live,DEC);
+ assert.equal(state.applied[0].total,1);
+ assert.equal(state.applied[0].registration.total,2);
+ assert.throws(()=>prepareState(state,target(live),doc,ledger([completed],JAN),JAN),/unverified/);
+});
