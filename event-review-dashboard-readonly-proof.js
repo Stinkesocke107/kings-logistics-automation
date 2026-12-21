@@ -1,14 +1,13 @@
 'use strict';
-// #18: independent GET-only proof that the CURRENT AES-protected Event review
-// progress is actually visible in the existing, owner-bot Event dashboard.
+// Independent GET-only proof that the entire CURRENT AES-protected Event
+// dashboard projection is actually visible in the existing owner-bot message.
 // Never process commands, publish, alter roles, or log private source data.
 const fs=require('node:fs');
 const path=require('node:path');
 const {decryptEventState}=require('./event-leadership-state');
-const {renderReviewSummary}=require('./event-operations-manual-review-state');
-const {renderInvitationDashboardSource,trustedInvitationObservation,renderInvitationRepairQueue}=require('./event-invitation-tracker-source');
-const {trustedEventObservation,renderEventRepairQueue}=require('./event-leadership-observation');
-const {periodDashboard}=require('./event-durable-history');
+const {trustedInvitationObservation}=require('./event-invitation-tracker-source');
+const {trustedEventObservation}=require('./event-leadership-observation');
+const {buildEventEmbed}=require('./event-leadership-dashboard-embed');
 const ROOT=__dirname;
 const EVENT=path.join(ROOT,'data/event-leadership-report-state.json');
 const DASH=path.join(ROOT,'data/leadership-dashboard-state.json');
@@ -25,7 +24,8 @@ const SAFE_REASONS=new Set([
   'FRESH_EVENT_SOURCE_UNVERIFIED','FRESH_INVITATION_SOURCE_UNVERIFIED',
   'DASHBOARD_POINTER_UNVERIFIED','DISCORD_GET_UNVERIFIED',
   'BOT_OR_MESSAGE_UNVERIFIED','STAFF_FIELD_MISMATCH',
-  'INVITATION_FIELD_MISMATCH','PERIOD_FIELD_MISMATCH','REPAIR_FIELD_MISMATCH','UNVERIFIED'
+  'INVITATION_FIELD_MISMATCH','PERIOD_FIELD_MISMATCH','REPAIR_FIELD_MISMATCH',
+  'DASHBOARD_PROJECTION_UNVERIFIED','DASHBOARD_LAYOUT_MISMATCH','OVERVIEW_FIELD_MISMATCH','UNVERIFIED'
 ]);
 function fail(reason='UNVERIFIED'){
   const error=Error('Kings private Event dashboard delivery unverified');
@@ -87,52 +87,43 @@ async function run({env=process.env,read=fs.readFileSync,
      !Array.isArray(message?.embeds)||message.embeds.length!==1||
      message.embeds[0]?.title!==TITLE||
      !Array.isArray(message.embeds[0]?.fields))fail('BOT_OR_MESSAGE_UNVERIFIED');
-  const actual=message.embeds[0].fields.filter(x=>x?.name===FIELD);
-  if(actual.length!==1||typeof actual[0].value!=='string'||
-     actual[0].value!==renderReviewSummary(privateState,nowMs))
-    fail('STAFF_FIELD_MISMATCH');
-  // The same stored bot-authored message must also reflect the freshest
-  // read-only #15 invitation observation in this encrypted source. A stale
-  // invitation field cannot be hidden by an otherwise matching Staff field.
-  const invitation=message.embeds[0].fields.filter(
-    x=>x?.name===INVITATION_FIELD);
-  if(invitation.length!==1||typeof invitation[0].value!=='string'||
-     invitation[0].value!==renderInvitationDashboardSource(
-       privateState.invitationSourceObservation,nowMs))
-    fail('INVITATION_FIELD_MISMATCH');
-  if(privateState.eventRepairQueue){
-    for(const [name,value] of [
-      ['🔧 Original Records to Fix',renderEventRepairQueue(privateState,nowMs)],
-      ['🔧 Original Records — UTC departure',renderEventRepairQueue(privateState,nowMs,'dates')]
-    ]){
-      const fields=message.embeds[0].fields.filter(x=>x?.name===name);
-      if(fields.length!==1||fields[0].value!==value)fail('REPAIR_FIELD_MISMATCH');
-    }
+  // Match the exact budget-fitted projection, not a second hand-maintained
+  // subset of fields. Compare every field in order, including private codes,
+  // warnings, repair links, review guidance and both period reports. A display
+  // timestamp is generated at publication time, so it is not compared to now.
+  let expected;
+  try {expected=buildEventEmbed(privateState,env.DRIVER_STATE_KEY,nowMs);}
+  catch{fail('DASHBOARD_PROJECTION_UNVERIFIED');}
+  const actual=message.embeds[0];
+  if(actual.description!==expected.description||actual.color!==expected.color||
+     actual.footer?.text!==expected.footer.text)
+    fail('DASHBOARD_LAYOUT_MISMATCH');
+  const reason=name=>{
+    if(name===FIELD)return 'STAFF_FIELD_MISMATCH';
+    if(name===INVITATION_FIELD)return 'INVITATION_FIELD_MISMATCH';
+    if(name==='🟣 Last Completed Week'||name==='👑 Last Completed Month')return 'PERIOD_FIELD_MISMATCH';
+    if(name.startsWith('🔧 '))return 'REPAIR_FIELD_MISMATCH';
+    return 'OVERVIEW_FIELD_MISMATCH';
+  };
+  // Check each field's existence/uniqueness before order, to retain a
+  // privacy-safe diagnostic for missing or duplicate protected fields.
+  for(const field of expected.fields){
+    const matches=actual.fields.filter(row=>row?.name===field.name);
+    if(matches.length!==1||matches[0].value!==field.value||
+       Boolean(matches[0].inline)!==Boolean(field.inline))fail(reason(field.name));
   }
-  if(privateState.invitationRepairQueue){
-    const fields=message.embeds[0].fields.filter(x=>x?.name==='🔧 Invitation Records to Fix');
-    if(fields.length!==1||fields[0].value!==renderInvitationRepairQueue(privateState,nowMs))fail('REPAIR_FIELD_MISMATCH');
-  }
-  if(privateState.durableEventHistory){
-    const periods=periodDashboard(privateState,nowMs);
-    const unavailable='Current period source unavailable or stale.';
-    for(const [name,value] of [
-      ['🟣 Last Completed Week',periods?.week||unavailable],
-      ['👑 Last Completed Month',periods?.month||unavailable]
-    ]){
-      const fields=message.embeds[0].fields.filter(x=>x?.name===name);
-      if(fields.length!==1||fields[0].value!==value)fail('PERIOD_FIELD_MISMATCH');
-    }
-  }
+  if(actual.fields.length!==expected.fields.length||
+     expected.fields.some((row,i)=>actual.fields[i]?.name!==row.name))
+    fail('DASHBOARD_LAYOUT_MISMATCH');
   return Object.freeze({status:'VERIFIED',readOnlyDiscord:true,
-    encryptedSource:true,staffCommandsExecuted:0,discordWrites:0,
+    encryptedSource:true,fullDashboardVerified:true,staffCommandsExecuted:0,discordWrites:0,
     originalStaffApprovalsVerified:false,bookingsCreated:0});
 }
 async function main(){
   try{
     const result=await run();
     console.log('Kings Event Staff review-to-dashboard: '+result.status+
-      ' (existing protected state and stored bot message; no new Staff action claimed).');
+      ' (entire protected dashboard projection and stored bot message; no new Staff action claimed).');
   }catch(error){
     const reason=SAFE_REASONS.has(error?.publicReason)?
       error.publicReason:'UNVERIFIED';
