@@ -177,7 +177,9 @@ test('Event #12/#16 capacity-calendar, #14 history, #15 invitation sources feed 
   const history=dashboard.fields.find(x=>x.name.includes('Event History'));
   const invitation=dashboard.fields.find(x=>x.name.includes('Invitation Tracker'));
   assert.match(progress.value,/In review \*\*3\*\*/);
-  assert.match(progress.value,/In progress/);
+  assert.doesNotMatch(JSON.stringify(dashboard),/KR[a-f0-9]{24}|Private Review Codes|Discord Staff Commands/);
+  const restricted=sb.run('buildEventPrivateReviewEmbed('+JSON.stringify(after)+',DRIVER_STATE_KEY,'+NOW+')');
+  assert.match(restricted.fields[0].value,/In progress/);
   assert.match(progress.value,/Starting a review does not clear a BLOCKED source/);
   assert.match(capacity.value,/No free slots certified/);
   assert.match(history.value,/Historical decisions NOT verified/);

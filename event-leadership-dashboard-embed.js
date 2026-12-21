@@ -5,7 +5,7 @@ const {trustedEventObservation,renderEventRepairQueue}=require('./event-leadersh
 const {periodDashboard}=require('./event-durable-history');
 const {renderInvitationDashboardSource,renderInvitationRepairQueue}=require('./event-invitation-tracker-source');
 const {observeOperations,renderOperationsWorklist}=require('./event-operations-staff-triage');
-const {renderReviewSummary,renderPrivateReviewTokens}=require('./event-operations-manual-review-state');
+const {reviewSummary,renderReviewSummary,renderPrivateReviewTokens}=require('./event-operations-manual-review-state');
 const {renderReviewAgenda}=require('./event-history-review-agenda');
 const {renderEventReviewCommandGuide}=require('./event-review-command-guide');
 const {fitEventEmbed}=require('./kings-leadership-embed-budget');
@@ -14,6 +14,27 @@ function latest(list) {return Array.isArray(list)&&list.length?list[list.length-
 function fmtKey(key) {return key||'n/a';}
 function field(name,value) {return {name,value:value||'No data available.',inline:false};}
 
+function renderOperationalReviewSummary(state,now){
+  const s=reviewSummary(state,now);
+  if(!s.valid)return 'Unavailable — authorized review source not verified.';
+  return 'Team review only — no automatic Event approvals. Items **'+s.active+'** · In review **'+s.inReview+
+    '** · Evidence needed **'+s.needsEvidence+'** · Checks logged **'+s.staffChecksRecorded+
+    '** · Recheck **'+s.recheck+'**. Starting a review does not clear a BLOCKED source. Authorized review details and commands are separate.';
+}
+function buildEventPrivateReviewEmbed(state,key,now=Date.now()){
+  return fitEventEmbed({
+    title:'🔐 Kings Event Operations — Authorized Review',
+    description:'Restricted authorized Staff review only. No automatic Event decisions, approvals, or free slots.',
+    color:KINGS_BLUE,
+    fields:[
+      field('📝 Event Operations — Manual Staff Progress',renderReviewSummary(state,now)),
+      field('🔐 Event Operations — Private Review Codes',renderPrivateReviewTokens(state,String(key),now)),
+      field('💬 Event Operations — Discord Staff Commands',renderEventReviewCommandGuide(state))
+    ],
+    footer:{text:'Kings Logistics • Event Operations • Authorized review'},
+    timestamp:new Date(now).toISOString()
+  });
+}
 function buildEventEmbed(state, key, now = Date.now()) {
   state=state||{};
   const observed=trustedEventObservation(state.eventSourceObservation,now);
@@ -67,15 +88,11 @@ function buildEventEmbed(state, key, now = Date.now()) {
       // details, while preserving every existing verified source check.
       field('🎯 Next Staff Step', observed
         ? 'Review **'+observed.readyForApproval+'** ready entries; complete **'+
-          observed.needsInformation+'** missing-info entries. Follow Review Order and private codes below.'
+          observed.needsInformation+'** missing-info entries. Follow Review Order; authorized review details are separate.'
         : 'Validate the original Event source first. Unavailable data are not an empty calendar.'),
       field('🔧 Original Records to Fix',renderEventRepairQueue(state,now)),
       field('🔧 Original Records — UTC departure',renderEventRepairQueue(state,now,'dates')),
-      field('📝 Event Operations — Manual Staff Progress',renderReviewSummary(state,now)),
-      field('🔐 Event Operations — Private Review Codes',
-        renderPrivateReviewTokens(state,String(key),now)),
-      field('💬 Event Operations — Discord Staff Commands',
-        renderEventReviewCommandGuide(state)),
+      field('📝 Event Operations — Manual Staff Progress',renderOperationalReviewSummary(state,now)),
       field('⏱️ Event Operations — Review Order',
         'Source-data alerts, not Staff progress. A BLOCKED source can still be under manual review.\n'+
           renderOperationsWorklist(operations)),
@@ -95,4 +112,4 @@ function buildEventEmbed(state, key, now = Date.now()) {
   });
 }
 
-module.exports={buildEventEmbed};
+module.exports={buildEventEmbed,buildEventPrivateReviewEmbed,renderOperationalReviewSummary};

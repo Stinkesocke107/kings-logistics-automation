@@ -11,7 +11,9 @@ const {trustedInvitationObservation}=require('./event-invitation-tracker-source'
 const {observeOperations,operationsWorklist,WORK_LABELS}=require('./event-operations-staff-triage');
 const {reviewSummary}=require('./event-operations-manual-review-state');
 const {CODES}=require('./event-history-review-agenda');
-const {buildEventEmbed}=require('./event-leadership-dashboard-embed');
+const {buildEventEmbed,buildEventPrivateReviewEmbed}=require('./event-leadership-dashboard-embed');
+const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed}=require('./kings-staff-access-review');
+const {syncPrivateReview}=require('./event-operations-dashboard-delivery');
 const {trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
 
@@ -150,6 +152,7 @@ function dashboardState() {
     createdAt: s?.createdAt || nowISO(),
     updatedAt: s?.updatedAt || nowISO(),
     eventGuideMessageId: s?.eventGuideMessageId || null,
+    eventOperationsPointer: s?.eventOperationsPointer || null,
     messageIds: {
       driver: s?.messageIds?.driver || null,
       hr: s?.messageIds?.hr || null,
@@ -407,7 +410,8 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
 
 async function discord(pathname, options = {}) {
   let lastError;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const attempts=options.method==='POST'?1:3;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const response = await fetch(API + pathname, {
         method: options.method || 'GET',
@@ -424,7 +428,7 @@ async function discord(pathname, options = {}) {
       return text ? JSON.parse(text) : null;
     } catch (error) {
       lastError = error;
-      if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 1200));
+      if (attempt < attempts) await new Promise((r) => setTimeout(r, attempt * 1200));
     }
   }
   throw lastError;
@@ -512,7 +516,7 @@ function buildEventGuide(){
         '• No separate monthly limit for Kings Convoys.\n'+
         '• Departures less than 120 minutes apart require review.'),
       field('📝 3. Manage Staff reviews',
-        'Copy a current private review command into `#event-operations`. Start the review, check the original records and record your findings. Use `block` if evidence is missing.'),
+        'Check original records and report findings through the established Event workflow. Only authorized reviewers use the separate protected review overview.'),
       field('✉️ 4. Keep event records updated',
         'Maintain the Convoy Center and Invitation Tracker. Record changes, responses, cancellations and completed events accurately.'),
       field('⚠️ Important',
@@ -547,7 +551,7 @@ async function syncEventGuide(state,botId){
       Object.values(state.messageIds).some(id=>String(id)===String(saved)))
       throw Error('Event guide pointer unverified');
     try{existing=await discord('/channels/'+channelId+'/messages/'+saved);}
-    catch(error){if(!/Discord API 404\b/.test(String(error?.message)))throw error;}
+    catch{throw Error('Event guide pointer unverified');}
     if(existing&&!isOwnedEventGuide(existing,botId,channelId))
       throw Error('Event guide identity unverified');
   }
@@ -608,7 +612,7 @@ async function syncFixedStaffDashboard(state,botId,embed){
 async function main() {
   const data = loadAll();
   const state = dashboardState();
-  const originalIds = JSON.stringify([state.messageIds,state.eventGuideMessageId]);
+  const originalIds = JSON.stringify([state.messageIds,state.eventGuideMessageId,state.eventOperationsPointer]);
   const self = await discord('/users/@me');
   if (!self?.id) throw new Error('Cannot verify Kings Bot identity; refusing cleanup.');
 
@@ -620,8 +624,34 @@ async function main() {
   };
   dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, dashboards.staff, dashboards.event);
 
+  let eventPublished=false,privateReviewPublished=false;
   for (const key of ['driver','hr','staff','event','management']) {
-    if(key==='staff'||key==='event'||key==='management'){
+    if(key==='event'){
+      const access=await inspectEventLeadershipAccess({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,channelId:CHANNELS.event});
+      if(!eventLeadershipPublicationAllowed(access)){
+        console.log('EVENT_TEAM_PUBLICATION_BLOCKED: channel access not verified; no Event message writes.');
+        continue;
+      }
+      try{
+        await syncFixedLeadershipDashboard(state,self.id,dashboards.event,'event');
+        eventPublished=true;
+        await syncEventGuide(state,self.id);
+        console.log('Event team dashboard + guide updated; no private review codes in team projection.');
+      }catch{console.log('EVENT_TEAM_READBACK_UNVERIFIED; no replacement or cleanup.');continue;}
+      try{
+        const result=await syncPrivateReview({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,
+          channelId:process.env.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID,
+          roleSecret:process.env.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS,
+          token:DISCORD_BOT_TOKEN,secret:DRIVER_STATE_KEY,pointer:state.eventOperationsPointer,
+          embed:buildEventPrivateReviewEmbed(data.eventReports,DRIVER_STATE_KEY)});
+        if(result.status==='verified'){
+          state.eventOperationsPointer=result.pointer;privateReviewPublished=true;
+          console.log('EVENT_PRIVATE_REVIEW_STORED_READBACK_VERIFIED');
+        }else console.log('EVENT_PRIVATE_REVIEW_ACCESS_BLOCKED');
+      }catch{console.log('EVENT_PRIVATE_REVIEW_UNVERIFIED; private details withheld.');}
+      continue;
+    }
+    if(key==='staff'||key==='management'){
       await syncFixedLeadershipDashboard(state,self.id,dashboards[key],key);
       console.log(key+': updated existing owned message; exact Discord embed readback verified; no replacement or cleanup.');
       continue;
@@ -640,16 +670,16 @@ async function main() {
     console.log(`${key}: ${result.action}; kept ${state.messageIds[key]}; removed ${removed} old dashboard messages.`);
   }
 
-  const guideAction=await syncEventGuide(state,self.id);
-  console.log('Event Leadership Quick Guide: '+guideAction+'; stored embed verified.');
-
   // Persist stable message IDs only when they change. Updating a heartbeat on
   // every run causes harmless simultaneous dashboard refreshes to conflict.
-  if (JSON.stringify([state.messageIds,state.eventGuideMessageId]) !== originalIds) {
+  if (JSON.stringify([state.messageIds,state.eventGuideMessageId,state.eventOperationsPointer]) !== originalIds) {
     state.updatedAt = nowISO();
     writeJson(FILES.dashboardState, state);
   }
-  console.log('All Kings Leadership channels use one consolidated dashboard each; Event Leadership also has a static Quick Guide.');
+  if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,
+    'event_access='+(eventPublished?'verified':'blocked')+'\nprivate_review_access='+(privateReviewPublished?'verified':'blocked')+'\n');
+  else if(!eventPublished||!privateReviewPublished)process.exitCode=1;
+  console.log('Leadership scoped publications finished; pending access is not a successful delivery.');
 }
 
 main().catch((error) => {

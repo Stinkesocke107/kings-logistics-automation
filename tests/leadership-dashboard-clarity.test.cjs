@@ -47,7 +47,7 @@ test('Event dashboard keeps action items first, compact reports last and unknown
  assert.ok(event.fields.at(-2).inline);
  assert.ok(event.fields.at(-1).inline);
  for(const name of ['📝 Event Operations — Manual Staff Progress',
-   '🔐 Event Operations — Private Review Codes','✉️ Invitation Tracker — Source Review']){
+   '✉️ Invitation Tracker — Source Review']){
    assert.equal(event.fields.filter(f=>f.name===name).length,1);
  }
 });
@@ -63,6 +63,7 @@ test('English Event guide is separate, static, compact and safe from legacy clea
  assert.match(plain,/30 External Convoys per UTC month/);
  assert.match(plain,/120 minutes/);
  assert.match(plain,/not automatic approvals/);
+ assert.doesNotMatch(plain,/!kings-review|Copy a current private review command/);
  assert.equal(sb.run('messageHasMarker({embeds:[buildEventGuide()]},OLD_MARKERS.event)'),false);
  assert.equal(sb.run('dashboardState().eventGuideMessageId'),null);
 });

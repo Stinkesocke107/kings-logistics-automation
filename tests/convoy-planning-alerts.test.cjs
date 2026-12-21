@@ -398,3 +398,17 @@ test('failed exact readback never persists a warning key',async()=>{
  },channelId,{id:botId},pending([warning],{sent:[]}),{version:1,sent:[]},()=>saves++),/READBACK_UNAVAILABLE/);
  assert.equal(saves,0);
 });
+
+test('normal planning publication fails closed before private history reads or writes on unauthorized or unavailable Event access',async()=>{
+ const {reconcileAuthorizedNotices}=require('../convoy-planning-alerts');
+ let calls=0,saves=0;
+ for(const access of [{department:'Events',status:'review'}, {status:'unavailable'},undefined]){
+   await assert.rejects(reconcileAuthorizedNotices(access,async()=>{calls++;},'123456789012345678',
+     {id:'123456789012345679'},[],{version:1,sent:[]},()=>{saves++;}),/ROLE_ACCESS_(REVIEW_REQUIRED|UNAVAILABLE)/);
+ }
+ assert.equal(calls,0);assert.equal(saves,0);
+ const fs=require('node:fs'),path=require('node:path');
+ const source=fs.readFileSync(path.join(__dirname,'..','convoy-planning-alerts.js'),'utf8');
+ assert.match(source,/const access=await inspectEventLeadershipAccess\(/);
+ assert.match(source,/await reconcileAuthorizedNotices\(access,call,/);
+});

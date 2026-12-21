@@ -1,5 +1,5 @@
 'use strict';
-// Independent GET-only proof that the entire CURRENT AES-protected Event
+// Independent GET-only proof that the entire CURRENT operational Event
 // dashboard projection is actually visible in the existing owner-bot message.
 // Never process commands, publish, alter roles, or log private source data.
 const fs=require('node:fs');
@@ -7,7 +7,8 @@ const path=require('node:path');
 const {decryptEventState}=require('./event-leadership-state');
 const {trustedInvitationObservation}=require('./event-invitation-tracker-source');
 const {trustedEventObservation}=require('./event-leadership-observation');
-const {buildEventEmbed}=require('./event-leadership-dashboard-embed');
+const {buildEventEmbed,buildEventPrivateReviewEmbed}=require('./event-leadership-dashboard-embed');
+const {verifyStoredPrivateReview}=require('./event-operations-dashboard-delivery');
 const ROOT=__dirname;
 const EVENT=path.join(ROOT,'data/event-leadership-report-state.json');
 const DASH=path.join(ROOT,'data/leadership-dashboard-state.json');
@@ -25,7 +26,7 @@ const SAFE_REASONS=new Set([
   'DASHBOARD_POINTER_UNVERIFIED','DISCORD_GET_UNVERIFIED',
   'BOT_OR_MESSAGE_UNVERIFIED','STAFF_FIELD_MISMATCH',
   'INVITATION_FIELD_MISMATCH','PERIOD_FIELD_MISMATCH','REPAIR_FIELD_MISMATCH',
-  'DASHBOARD_PROJECTION_UNVERIFIED','DASHBOARD_LAYOUT_MISMATCH','OVERVIEW_FIELD_MISMATCH','UNVERIFIED'
+  'DASHBOARD_PROJECTION_UNVERIFIED','DASHBOARD_LAYOUT_MISMATCH','OVERVIEW_FIELD_MISMATCH','PRIVATE_REVIEW_READBACK_UNVERIFIED','UNVERIFIED'
 ]);
 function fail(reason='UNVERIFIED'){
   const error=Error('Kings private Event dashboard delivery unverified');
@@ -58,8 +59,8 @@ async function run({env=process.env,read=fs.readFileSync,
     if(!invites||invites.tagSchemaVerified!==true)
       fail('FRESH_INVITATION_SOURCE_UNVERIFIED');
   }
-  let messageId;
-  try {messageId=JSON.parse(read(DASH,'utf8'))?.messageIds?.event;}
+  let messageId,dash;
+  try {dash=JSON.parse(read(DASH,'utf8'));messageId=dash?.messageIds?.event;}
   catch{fail('DASHBOARD_POINTER_UNVERIFIED');}
   if(!ID.test(messageId))fail('DASHBOARD_POINTER_UNVERIFIED');
   const get=async route=>{
@@ -88,7 +89,7 @@ async function run({env=process.env,read=fs.readFileSync,
      message.embeds[0]?.title!==TITLE||
      !Array.isArray(message.embeds[0]?.fields))fail('BOT_OR_MESSAGE_UNVERIFIED');
   // Match the exact budget-fitted projection, not a second hand-maintained
-  // subset of fields. Compare every field in order, including private codes,
+  // subset of fields. Compare every field in order, including the aggregate review status,
   // warnings, repair links, review guidance and both period reports. A display
   // timestamp is generated at publication time, so it is not compared to now.
   let expected;
@@ -115,15 +116,25 @@ async function run({env=process.env,read=fs.readFileSync,
   if(actual.fields.length!==expected.fields.length||
      expected.fields.some((row,i)=>actual.fields[i]?.name!==row.name))
     fail('DASHBOARD_LAYOUT_MISMATCH');
+  let privateReviewDashboardVerified=false;
+  if(env.KINGS_EVENT_READBACK_REQUIRE_PRIVATE_REVIEW==='true'){
+    try{
+      privateReviewDashboardVerified=await verifyStoredPrivateReview({get,
+        channelId:env.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID,botId:bot.id,
+        secret:env.DRIVER_STATE_KEY,pointer:dash.eventOperationsPointer,
+        embed:buildEventPrivateReviewEmbed(privateState,env.DRIVER_STATE_KEY,nowMs),nowMs});
+    }catch{fail('PRIVATE_REVIEW_READBACK_UNVERIFIED');}
+  }
   return Object.freeze({status:'VERIFIED',readOnlyDiscord:true,
-    encryptedSource:true,fullDashboardVerified:true,staffCommandsExecuted:0,discordWrites:0,
+    encryptedSource:true,fullDashboardVerified:true,privateReviewDashboardVerified,staffCommandsExecuted:0,discordWrites:0,
     originalStaffApprovalsVerified:false,bookingsCreated:0});
 }
 async function main(){
   try{
     const result=await run();
     console.log('Kings Event Staff review-to-dashboard: '+result.status+
-      ' (entire protected dashboard projection and stored bot message; no new Staff action claimed).');
+      ' (entire operational dashboard projection and stored bot message; '+
+      (result.privateReviewDashboardVerified?'separate restricted review message also verified':'restricted review message not checked in this run')+'; no new Staff action claimed).');
   }catch(error){
     const reason=SAFE_REASONS.has(error?.publicReason)?
       error.publicReason:'UNVERIFIED';

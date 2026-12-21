@@ -3,10 +3,12 @@
 // confirmed appointment register. No user/role/channel IDs in the result.
 const {normalizeRole,resolveStaffHierarchyRoles,staffRoleDetails}=require('./kings-staff-role-source');
 const {basePermissions,effectiveChannelPermissions}=require('./discord-permission-audit');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const ID=/^[1-9]\d{16,19}$/;
 const VIEW=1n<<10n,ADMIN=1n<<3n;
 const CEO=new Set(['founder ceo','ceo founder','ceo','kings founder ceo','kings ceo founder','kings ceo']);
-// Explicit CEO approval: exact Galaxy Discord app identity for HR and Events.
+// Exact Discord application identity previously verified for HR; CEO also
+// explicitly confirmed Galaxy as the ONLY additional Event Leadership bot.
 const GALAXY_BOT='697498867754729482';
 const DEPARTMENTS=Object.freeze([
   {label:'Human Resources',id:'1383508442857340969',names:['hr-leadership'],aliases:['hr','human resources']},
@@ -83,11 +85,15 @@ function channelAccess(ctx,d){
   const c=matching[0];
   if(!d.names.includes(normChannel(c.name))||Number(c.type)!==0||!Array.isArray(c.permission_overwrites))
     return {...base,status:'unavailable'};
-  const candidates=ctx.roles.filter(r=>CEO.has(normalizeRole(r.name))||isLeaderName(normalizeRole(r.name),d.aliases));
-  if(candidates.some(r=>ctx.nameCounts.get(normalizeRole(r.name))!==1))
+  const eventWork=new Set(['event director','event team lead','event planner','event coordinator']);
+  const exact=d.approvedRoleIds;
+  if(exact&&(!Array.isArray(exact)||exact.length<1||new Set(exact).size!==exact.length||exact.some(id=>!ctx.roleMap.has(id))))return {...base,status:'unavailable'};
+  const isWork=r=>d.label==='Events'&&!exact&&eventWork.has(normalizeRole(r.name));
+  const candidates=ctx.roles.filter(r=>exact?exact.includes(r.id):CEO.has(normalizeRole(r.name))||isLeaderName(normalizeRole(r.name),d.aliases)||isWork(r));
+  if(!exact&&candidates.some(r=>ctx.nameCounts.get(normalizeRole(r.name))!==1))
     return {...base,status:'ambiguous-role'};
   const approved=new Set(candidates.map(r=>r.id));
-  const departmentRoleCount=candidates.filter(r=>isLeaderName(normalizeRole(r.name),d.aliases)).length;
+  const departmentRoleCount=exact?candidates.length:candidates.filter(r=>isLeaderName(normalizeRole(r.name),d.aliases)||isWork(r)).length;
   // A role called 'bot' is not a trusted service identity. Only the actual
   // current Kings Systems bot and the specifically approved Galaxy service
   // for HR and Events are. Never trust a role/account display name alone.
@@ -139,6 +145,44 @@ function reviewEventLeadershipAccess(input){
   try{return channelAccess(sourceContext(input),department);}
   catch{return {department:department.label,status:'unavailable'};}
 }
+// Existing full Staff policy, fresh original Discord metadata, fixed channel.
+async function inspectEventLeadershipAccess({get,guildId,botId,channelId}){
+  const department=DEPARTMENTS.find(d=>d.label==='Events');
+  const unknown=()=>({department:department.label,status:'unavailable'});
+  if(typeof get!=='function'||!isId(guildId)||!isId(botId)||channelId!==department.id)
+    return unknown();
+  try{
+    const [guild,roles,members,channel]=await Promise.all([
+      get('/guilds/'+guildId),get('/guilds/'+guildId+'/roles'),
+      readCompleteGuildMembers(get,guildId),get('/channels/'+channelId)
+    ]);
+    if(channel?.id!==channelId)return unknown();
+    return reviewEventLeadershipAccess({guild,guildId,roles,members,channels:[channel],botId});
+  }catch{return unknown();}
+}
+async function inspectEventOperationsAccess({get,guildId,botId,channelId,approvedRoleIds}){
+  const unknown=()=>({department:'Events',status:'unavailable'});
+  if(typeof get!=='function'||!isId(guildId)||!isId(botId)||!isId(channelId)||
+     channelId===DEPARTMENTS.find(d=>d.label==='Events').id||!Array.isArray(approvedRoleIds)||
+     !approvedRoleIds.length||approvedRoleIds.some(id=>!isId(id)))return unknown();
+  try{
+    const [guild,roles,members,channel]=await Promise.all([
+      get('/guilds/'+guildId),get('/guilds/'+guildId+'/roles'),
+      readCompleteGuildMembers(get,guildId),get('/channels/'+channelId)
+    ]);
+    if(channel?.id!==channelId)return unknown();
+    // Exact previously owner-approved command-role IDs, no role-name fallback.
+    return channelAccess(sourceContext({guild,guildId,roles,members,channels:[channel],botId}),
+      {label:'Events',id:channelId,names:['event-operations'],aliases:[],approvedRoleIds});
+  }catch{return unknown();}
+}
+function eventLeadershipPublicationAllowed(access){
+  return access?.department==='Events'&&access.status==='matches-observed-policy'&&
+    access.everyoneDenied===true&&access.botCanView===true&&
+    Number.isSafeInteger(access.departmentRoleCount)&&access.departmentRoleCount>0&&
+    ['explicitOtherGrants','unexpectedHumanViewers','unexpectedBotViewers','eligibleWithoutAccess','adminBypassHuman']
+      .every(key=>access[key]===0);
+}
 function reviewStaffAccess(input){
   try{
     const ctx=sourceContext(input);
@@ -167,4 +211,4 @@ function renderStaffAccessReview(review){
   // Never publish a truncated label that could hide a review condition.
   return out.length<=1024?out:'Access review indicators exceed display limit — authorized CEO/HR review required. No access changes.';
 }
-module.exports={DEPARTMENTS,reviewEventLeadershipAccess,reviewStaffAccess,renderStaffAccessReview,unavailable};
+module.exports={DEPARTMENTS,reviewEventLeadershipAccess,inspectEventLeadershipAccess,inspectEventOperationsAccess,eventLeadershipPublicationAllowed,reviewStaffAccess,renderStaffAccessReview,unavailable};

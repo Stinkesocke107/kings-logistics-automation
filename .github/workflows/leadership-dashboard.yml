@@ -8,7 +8,11 @@ on:
       - main
     paths:
       - 'leadership-dashboard.js'
+      - 'kings-staff-access-review.js'
+      - 'kings-discord-member-pagination.js'
       - 'event-leadership-dashboard-embed.js'
+      - 'event-operations-dashboard-delivery.js'
+      - 'event-operations-discord-review-source.js'
       - 'kings-staff-statistics-source.js'
       - 'kings-monthly-awards-review.js'
       - 'data/awards-catalog.json'
@@ -65,7 +69,10 @@ jobs:
         run: |
           node --check leadership-message-sync.js
           node --check leadership-dashboard.js
+          node --check kings-staff-access-review.js
+          node --check kings-discord-member-pagination.js
           node --check event-leadership-dashboard-embed.js
+          node --check event-operations-dashboard-delivery.js
           node --check kings-staff-statistics-source.js
           node --check kings-monthly-awards-review.js
           node --check kings-leadership-embed-budget.js
@@ -82,10 +89,13 @@ jobs:
           node --check hr-driver-register-status.js
 
       - name: Update one Leadership message per channel
+        id: publish
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
+          KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID }}
+          KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS }}
         run: node leadership-dashboard.js
 
       - name: Persist dashboard message IDs
@@ -106,7 +116,16 @@ jobs:
       # exact owner-bot dashboard AFTER publication/persistence.
       # GET-only, no new Staff commands, Events, member changes or Discord edits.
       - name: Verify entire encrypted Event projection in actual Discord dashboard
+        if: steps.publish.outputs.event_access == 'verified'
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_EVENT_READBACK_REQUIRE_PRIVATE_REVIEW: ${{ steps.publish.outputs.private_review_access == 'verified' && 'true' || 'false' }}
+          KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID }}
         run: node event-review-dashboard-readonly-proof.js
+
+      - name: Require verified Event access before claiming successful publication
+        if: steps.publish.outputs.event_access != 'verified' || steps.publish.outputs.private_review_access != 'verified'
+        run: |
+          echo 'EVENT_LEADERSHIP_ACCESS_NOT_CLEARED: at least one scoped publication withheld; CEO review required.'
+          exit 1

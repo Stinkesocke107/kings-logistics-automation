@@ -107,3 +107,10 @@ test('Event policy allows only the exact CEO-confirmed Galaxy bot identity, neve
  f.members.at(-1).user.bot=false;
  assert.equal(reviewEventLeadershipAccess(f).status,'review');
 });
+
+test('specific Event work roles are eligible only in the Event team channel, not other department leadership',()=>{
+ const f=fixture();f.roles.push(role(24,'Event Director'),role(25,'Event Team Lead'),role(26,'Event Planner'),role(27,'Event Coordinator'));
+ for(const n of [24,25,26,27]){f.members.push(member(n+20,[n]));f.channels[1].permission_overwrites.push(overwrite(n,VIEW));}
+ assert.equal(review(f).departments[1].status,'matches-observed-policy');
+ f.channels[0].permission_overwrites.push(overwrite(26,VIEW));assert.equal(review(f).departments[0].status,'review');
+});
