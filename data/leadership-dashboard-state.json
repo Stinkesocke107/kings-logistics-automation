@@ -1,8 +1,16 @@
 {
   "version": 1,
   "createdAt": "2026-10-13T05:50:00.000Z",
-  "updatedAt": "2026-12-02T04:12:42.186Z",
+  "updatedAt": "2026-12-21T02:15:32.494Z",
   "eventGuideMessageId": "1577537971438096446",
+  "eventOperationsPointer": {
+    "version": 1,
+    "encrypted": true,
+    "algorithm": "aes-256-gcm",
+    "iv": "JwmXI7UCLOh3sUXw",
+    "authTag": "EKFfxJTV0scuZqgbiU8AvA==",
+    "ciphertext": "WWvMsV6m1gTyVRLr3+LUc4LQIGknnckDSeTVl2LqjswV7FQeJO0tT9rOGvB+qtruPcdG3aFdUBrpmDzBRGRF8UEh3r8d"
+  },
   "messageIds": {
     "driver": "1559442670441730079",
     "hr": "1559442675634020353",
