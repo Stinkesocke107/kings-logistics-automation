@@ -5,19 +5,20 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'..','event-invitation-tracker-readonly-proof.js'),'utf8');
-async function execute(fail=false,sourceReason=null,tagSchemaVerified=true,configuredTagIds=null){
+async function execute(fail=false,sourceReason=null,tagSchemaVerified=true,configuredTagIds=null,httpStatus=null,diagnosis='MISSING_VIEW_CHANNEL'){
   const marker='PRIVATE_INVITER_OR_VTC_MARKER_NEVER_TO_LOG';
-  const logs=[],warnings=[],proc={exitCode:0},calls=[];
+  const logs=[],warnings=[],proc={exitCode:0},calls=[],diagnosticCalls=[];
   const module={exports:{}};
   function req(name){
     if(name!=='./event-invitation-tracker-source')throw Error('Unexpected require');
     return {
       readInvitationTracker:async args=>{calls.push(args);
-        if(fail){const e=Error(marker);if(sourceReason)e.sourceReason=sourceReason;throw e;}
+        if(fail){const e=Error(marker);if(sourceReason)e.sourceReason=sourceReason;if(httpStatus)e.sourceHttpStatus=httpStatus;throw e;}
         return {bookingsCreated:0,staffApprovalsVerified:false,
           invitationDecisionsVerified:false,tagSchemaVerified,privateMarker:marker};
       },
-      trustedInvitationObservation:x=>x
+      trustedInvitationObservation:x=>x,
+      diagnoseInvitationForumAccess:async args=>{diagnosticCalls.push(args);return diagnosis;}
     };
   }
   req.main=null;
@@ -30,7 +31,7 @@ async function execute(fail=false,sourceReason=null,tagSchemaVerified=true,confi
   const env={DISCORD_BOT_TOKEN:'SYNTHETIC'};
   if(configuredTagIds!==null)env.DISCORD_INVITATION_TAG_IDS=configuredTagIds;
   const status=await module.exports.verify({env,nowMs:Date.now()});
-  return {status,logs,warnings,exitCode:proc.exitCode,marker,calls};
+  return {status,logs,warnings,exitCode:proc.exitCode,marker,calls,diagnosticCalls};
 }
 test('real-source proof emits only fixed public-safe status after synthetic success',async()=>{
   const x=await execute();
@@ -80,4 +81,18 @@ test('access failure exposes endpoint category but no private details',async()=>
   assert.equal(x.status,'SOURCE_UNAVAILABLE');
   assert.match(x.warnings.join('\n'),/SOURCE_UNAVAILABLE \(ACCESS_DENIED_ARCHIVE\)/);
   assert.doesNotMatch(x.warnings.join('\n'),new RegExp(x.marker));
+});
+
+
+test('forum denial runs only the fixed diagnostic, never replaces failure or logs private metadata',async()=>{
+ const x=await execute(true,'ACCESS_DENIED_FORUM',true,null,403,'MISSING_VIEW_CHANNEL');
+ assert.equal(x.status,'SOURCE_UNAVAILABLE');assert.equal(x.exitCode,1);
+ assert.equal(x.diagnosticCalls.length,1);
+ assert.match(x.warnings.join('\n'),/ACCESS_HTTP_403/);
+ assert.match(x.warnings.join('\n'),/FORUM_ACCESS_DIAGNOSIS MISSING_VIEW_CHANNEL/);
+ const unsafe=await execute(true,'ACCESS_DENIED_FORUM',true,null,404,'PRIVATE_METADATA');
+ assert.match(unsafe.warnings.join('\n'),/FORUM_ACCESS_DIAGNOSIS METADATA_UNVERIFIED/);
+ assert.doesNotMatch(unsafe.warnings.join('\n'),/PRIVATE_METADATA/);
+ const auth=await execute(true,'ACCESS_DENIED_FORUM',true,null,401);
+ assert.equal(auth.diagnosticCalls.length,0);assert.match(auth.warnings.join('\n'),/ACCESS_HTTP_401/);
 });

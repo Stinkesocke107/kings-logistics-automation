@@ -7,7 +7,18 @@ const API='https://discord.com/api/v10',DOMAIN='kings-event-original-evidence-ba
 const MiB=1024*1024,MAX_FILE=32*MiB,MAX_BYTES=192*MiB,MAX_META=24*MiB,MAX_ENVELOPE=340*MiB,MAX_PLAINTEXT=300*MiB;
 const ID=/^[1-9]\d{16,21}$/;
 const SAFE_CODES=new Set(['INVALID','KEY','LIMIT','THREAD_LIMIT','MESSAGE_LIMIT','FILE_COUNT_LIMIT','METADATA_LIMIT','BYTE_LIMIT','ATTACHMENT_URL','ATTACHMENT_DECLARATION','ATTACHMENT_SIZE','BODY_LIMIT','API_BODY_LIMIT','ATTACHMENT_BODY_LIMIT','HTTP_401','HTTP_403','HTTP_404','HTTP_429','HTTP_5XX','HTTP_OTHER','TRANSPORT','JSON','FORUM','INVENTORY','MESSAGE_SCAN','MESSAGE_SHAPE','SOURCE_CHANGED','RESTORE']);
-function fail(code='INVALID'){const e=Error('Protected original Event backup unverified');e.backupCode=SAFE_CODES.has(code)?code:'INVALID';throw e;}
+const SAFE_SCOPES=new Set(['CENTER_FORUM','INVITATION_FORUM','GUILD_ACTIVE','CENTER_ARCHIVE','INVITATION_ARCHIVE','CENTER_MESSAGES','INVITATION_MESSAGES','THREAD_MESSAGES','OTHER']);
+function safeScope(e){return SAFE_SCOPES.has(e?.backupScope)?e.backupScope:'OTHER';}
+function fail(code='INVALID',scope='OTHER'){const e=Error('Protected original Event backup unverified');e.backupCode=SAFE_CODES.has(code)?code:'INVALID';e.backupScope=SAFE_SCOPES.has(scope)?scope:'OTHER';throw e;}
+function routeScope(route){
+ if(route==='/channels/'+CENTER)return 'CENTER_FORUM';
+ if(route==='/channels/'+INVITATION)return 'INVITATION_FORUM';
+ if(route==='/guilds/'+GUILD+'/threads/active')return 'GUILD_ACTIVE';
+ if(route.startsWith('/channels/'+CENTER+'/threads/archived/public?'))return 'CENTER_ARCHIVE';
+ if(route.startsWith('/channels/'+INVITATION+'/threads/archived/public?'))return 'INVITATION_ARCHIVE';
+ if(/\/messages(?:\?|\/)/.test(route))return 'THREAD_MESSAGES';
+ return 'OTHER';
+}
 function safeCode(e,fallback='INVALID'){return SAFE_CODES.has(e?.backupCode)?e.backupCode:fallback;}
 const id=x=>typeof x==='string'&&ID.test(x);
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -68,9 +79,11 @@ function reader(token,transport){
  return {
   async get(route){
    if(!/^\/(?:channels\/[1-9]\d{16,21}(?:\/threads\/archived\/public\?[^#]*|\/messages\?[^#]*|\/messages\/[1-9]\d{16,21})?|guilds\/[1-9]\d{16,21}\/threads\/active)$/.test(route))fail();
-   const b=await boundedBody(await request(transport,API+route,()=>({method:'GET',redirect:'error',
-    headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)})),12*MiB,'API_BODY_LIMIT');
-   try{return JSON.parse(b.toString('utf8'));}catch{fail('JSON');}
+   try{
+    const b=await boundedBody(await request(transport,API+route,()=>({method:'GET',redirect:'error',
+     headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)})),12*MiB,'API_BODY_LIMIT');
+    try{return JSON.parse(b.toString('utf8'));}catch{fail('JSON');}
+   }catch(e){fail(safeCode(e),routeScope(route));}
   },
   async file(a,t,forum,bypassCache=false){
    // No token forwarded to the allowlisted CDN; no external embeds or links.
@@ -97,7 +110,7 @@ function budget(v2=false,v3=false){
 }
 async function inventory(get,f,active){
  if(!Array.isArray(active?.threads))fail();
- let list;try{list=combineThreads(active.threads.filter(t=>t?.parent_id===f),await archivedThreads(get,f),f);}catch(e){fail(safeCode(e,'INVENTORY'));}
+ let list;try{list=combineThreads(active.threads.filter(t=>t?.parent_id===f),await archivedThreads(get,f),f);}catch(e){fail(safeCode(e,'INVENTORY'),f===CENTER?'CENTER_ARCHIVE':'INVITATION_ARCHIVE');}
  if(list.size>1000)fail('LIMIT');if([...list.values()].some(t=>!threadValid(t,f)))fail('INVENTORY');
  return list;
 }
@@ -153,15 +166,24 @@ function validateBackup(data){
 async function captureBackup({token,transport=fetch,now=()=>Date.now(),retainPartial=false,byteBudget=MAX_BYTES}={}){
  if(!Number.isSafeInteger(byteBudget)||byteBudget<0||byteBudget>MAX_BYTES||(!retainPartial&&byteBudget!==MAX_BYTES))fail();
  const {get,file}=reader(token,transport),b=budget(true,retainPartial),signatures=new Map();
+ // Fail early if either required forum is unavailable, rather than scan
+ // one forum's private attachments before detecting an inaccessible second.
+ // No partial two-forum archive is mislabelled as complete.
+ const forumMetadata=new Map();
+ for(const f of FORUMS){
+  const forum=await get('/channels/'+f);
+  if(!forumValid(forum,f))fail('FORUM',f===CENTER?'CENTER_FORUM':'INVITATION_FORUM');
+  forumMetadata.set(f,forum);
+ }
  const active=await get('/guilds/'+GUILD+'/threads/active');
  const data={version:retainPartial?3:2,observedAt:null,coverage:COVERAGE,forums:[],counts:b.counts,completeOriginalBytes:false};
  for(const f of FORUMS){
-  const forum=await get('/channels/'+f);if(!forumValid(forum,f))fail('FORUM');b.forum(forum);
+  const forum=forumMetadata.get(f);b.forum(forum);
   const list=await inventory(get,f,active);signatures.set(f,signature(list));
   const section={forum,threads:[]};data.forums.push(section);
   for(const thread of list.values()){
    b.add('threads',thread);
-   let messages;try{messages=await threadMessages(get,thread.id);}catch(e){fail(safeCode(e,'MESSAGE_SCAN'));}
+   let messages;try{messages=await threadMessages(get,thread.id);}catch(e){fail(safeCode(e,'MESSAGE_SCAN'),f===CENTER?'CENTER_MESSAGES':'INVITATION_MESSAGES');}
    const row={thread,messages,files:[]};
    section.threads.push(row);
    for(const m of messages){
@@ -272,5 +294,5 @@ async function main(){
  // The encrypted evidence is retained, but a partial readback is not a successful full backup.
  if(partial&&mode==='verify')process.exitCode=2;
 }
-if(require.main===module)main().catch(e=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED reason='+safeCode(e));process.exitCode=1;});
+if(require.main===module)main().catch(e=>{console.error('EVENT_ORIGINAL_BACKUP_UNVERIFIED reason='+safeCode(e)+' scope='+safeScope(e));process.exitCode=1;});
 module.exports={CENTER,INVITATION,captureBackup,validateBackup,sealBackup,openBackup,verifyFile,attachmentURL,mismatchDiagnostics};

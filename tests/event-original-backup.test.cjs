@@ -199,3 +199,17 @@ test('cleanup associates authenticated restored candidate evidence with fresh GE
  const partial=openBackup(sealBackup(await captureBackup({token:'synthetic-test-bot-token-not-real',transport:fixture('badBytes').transport,now:()=>now}),SECRET),SECRET);
  await assert.rejects(verifyCandidateBackup(result,partial,get,now),/unverified/);
 });
+
+
+test('required invitation forum denial is identified before any thread history or attachment is read',async()=>{
+ const calls=[];
+ const transport=async(url,opts)=>{
+  const path=new URL(url).pathname;calls.push(path);assert.equal(opts.method,'GET');
+  if(path.endsWith('/channels/'+CENTER))return Response.json({id:CENTER,guild_id:GUILD,type:15});
+  if(path.endsWith('/channels/'+INVITATION))return new Response('PRIVATE_SCOPE',{status:403});
+  throw Error('source histories must not be read before both forum metadata checks');
+ };
+ await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport,retainPartial:true}),
+  e=>e.backupCode==='HTTP_403'&&e.backupScope==='INVITATION_FORUM'&&!e.message.includes('PRIVATE_SCOPE'));
+ assert.equal(calls.length,2);
+});
