@@ -7,6 +7,7 @@ const {encryptEventState}=require('../event-leadership-state');
 const {COUNT_FIELDS}=require('../event-leadership-observation');
 const {renderReviewSummary}=require('../event-operations-manual-review-state');
 const {renderInvitationDashboardSource}=require('../event-invitation-tracker-source');
+const {buildEventEmbed}=require('../event-leadership-dashboard-embed');
 const {run,FIELD,INVITATION_FIELD,TITLE,CHANNEL}=require('../event-review-dashboard-readonly-proof');
 const NOW=Date.parse('2026-11-27T00:00:00.000Z');
 const SECRET='SYNTHETIC_PRIVATE_EVENT_TEST_SECRET_MORE_THAN_32_BYTES';
@@ -22,7 +23,7 @@ function harness({
   invitationValue=renderInvitationDashboardSource(rawState.invitationSourceObservation,NOW),
   missingInvitation=false,duplicateInvitation=false,
   messageAuthor=BOT,channelId=CHANNEL,botId=BOT,
-  plain=false,wrongMessage=false
+  plain=false,wrongMessage=false,mutateEmbed=embed=>embed
 }={}){
  const calls=[];
  const enc=plain?rawState:encryptEventState(rawState,SECRET);
@@ -44,11 +45,14 @@ function harness({
    if(url.endsWith('/channels/'+CHANNEL+'/messages/'+MESSAGE))
      return reply({id:wrongMessage?BOT:MESSAGE,channel_id:channelId,
        author:{id:messageAuthor,bot:true},
-       embeds:[{title:TITLE,fields:[
-         {name:FIELD,value:fieldValue},
-         ...(!missingInvitation?[{name:INVITATION_FIELD,value:invitationValue}]:[]),
-         ...(duplicateInvitation?[{name:INVITATION_FIELD,value:invitationValue}]:[])
-       ]}]});
+       embeds:[mutateEmbed((()=>{
+         const embed=buildEventEmbed(rawState,SECRET,NOW);
+         embed.fields=embed.fields.filter(row=>!missingInvitation||row.name!==INVITATION_FIELD)
+           .map(row=>row.name===FIELD?{...row,value:fieldValue}:
+             row.name===INVITATION_FIELD?{...row,value:invitationValue}:row);
+         if(duplicateInvitation)embed.fields.push({name:INVITATION_FIELD,value:invitationValue});
+         return embed;
+       })())]});
    throw Error('Unexpected synthetic network request');
  };
  const env={DRIVER_STATE_KEY:SECRET,DISCORD_BOT_TOKEN:'SYNTHETIC_BOT_TOKEN'};
@@ -60,6 +64,7 @@ test('protected Event Staff review state equals stored owner-bot Discord progres
  assert.equal(r.status,'VERIFIED');
  assert.equal(r.readOnlyDiscord,true);
  assert.equal(r.encryptedSource,true);
+ assert.equal(r.fullDashboardVerified,true);
  assert.equal(r.staffCommandsExecuted,0);
  assert.equal(r.originalStaffApprovalsVerified,false);
  assert.equal(r.bookingsCreated,0);
@@ -230,4 +235,34 @@ test('Event integration GET-only proof follows changes in the independent dashbo
   assert.match(workflow,/event_integrated_source_verify:/);
   assert.match(workflow,/KINGS_EVENT_READBACK_REQUIRE_FRESH_SOURCE: 'true'/);
   assert.match(workflow,/continue-on-error: \$\{\{ github\.event_name == 'push' \}\}/);
+});
+
+test('entire protected dashboard rejects missing, stale or wrongly laid out overview fields',async()=>{
+ const rawState=fullyReconciledSource();
+ const source=buildEventEmbed(rawState,SECRET,NOW);
+ for(const {name} of source.fields){
+   for(const mutate of [
+     fields=>fields.filter(row=>row.name!==name),
+     fields=>fields.map(row=>row.name===name?{...row,value:'SECRET_PRIVATE_MISMATCH'}:row),
+     fields=>fields.map(row=>row.name===name?{...row,inline:!row.inline}:row),
+     fields=>[...fields,fields.find(row=>row.name===name)]
+   ]){
+     const h=harness({rawState,mutateEmbed:embed=>({...embed,fields:mutate(embed.fields)})});
+     await assert.rejects(()=>run({...h,nowMs:NOW}),err=>{
+       assert.match(err.publicReason,/FIELD_MISMATCH/);
+       assert.doesNotMatch(JSON.stringify(err),/SECRET_PRIVATE/);
+       return true;
+     });
+   }
+ }
+ for(const change of [
+   embed=>({...embed,description:'Wrong caveats'}),
+   embed=>({...embed,color:0}),
+   embed=>({...embed,footer:{text:'Wrong footer'}}),
+   embed=>({...embed,fields:[...embed.fields].reverse()}),
+   embed=>({...embed,fields:[...embed.fields,{name:'Added field',value:'Unverified'}]})
+ ]){
+   const h=harness({rawState,mutateEmbed:change});
+   await assert.rejects(()=>run({...h,nowMs:NOW}),err=>err.publicReason==='DASHBOARD_LAYOUT_MISMATCH');
+ }
 });

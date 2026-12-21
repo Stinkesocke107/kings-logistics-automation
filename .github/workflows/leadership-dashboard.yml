@@ -8,6 +8,7 @@ on:
       - main
     paths:
       - 'leadership-dashboard.js'
+      - 'event-leadership-dashboard-embed.js'
       - 'kings-staff-statistics-source.js'
       - 'kings-monthly-awards-review.js'
       - 'data/awards-catalog.json'
@@ -64,6 +65,7 @@ jobs:
         run: |
           node --check leadership-message-sync.js
           node --check leadership-dashboard.js
+          node --check event-leadership-dashboard-embed.js
           node --check kings-staff-statistics-source.js
           node --check kings-monthly-awards-review.js
           node --check kings-leadership-embed-budget.js
@@ -100,10 +102,10 @@ jobs:
           rm -f data/api-health/truckersmp-vtc-members.json data/api-health/truckersmp-vtc-roles.json
           bash scripts/git-safe-push.sh main
 
-      # #18: decrypted journal is compared privately to the exact
-      # owner-bot Event dashboard field AFTER publication/persistence.
+      # #18: the entire decrypted Event projection is compared privately to the
+      # exact owner-bot dashboard AFTER publication/persistence.
       # GET-only, no new Staff commands, Events, member changes or Discord edits.
-      - name: Verify current encrypted Event Staff review in actual Discord dashboard
+      - name: Verify entire encrypted Event projection in actual Discord dashboard
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
