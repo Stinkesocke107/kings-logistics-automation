@@ -172,19 +172,12 @@
     }
   },
   "pending": {
-    "workflow-failed:self-healing.yml": {
+    "workflow-overdue:leadership-dashboard.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-21T13:22:53.576Z",
-      "lastSeenAt": "2026-12-21T13:22:53.576Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T13:22:53.576Z",
-      "lastSeenAt": "2026-12-21T13:22:53.576Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "firstSeenAt": "2026-12-21T16:11:36.024Z",
+      "lastSeenAt": "2026-12-21T16:11:36.024Z",
+      "system": "Leadership Dashboard",
+      "message": "Leadership Dashboard has not run within the expected time window."
     }
   }
 }
