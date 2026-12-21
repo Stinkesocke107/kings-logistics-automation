@@ -58,3 +58,17 @@ Never record a check for unavailable original data, never paste source URLs or i
 - **Synthetic offline tests:** exercise these failures, missing fields and changed encrypted snapshots.
 - **Live operations not performed by this handover:** no new message sent, no Staff decision, no live original reply reconciliation, no observed post-change private dashboard publication, no authorized human signoff.
 - **Release:** DRAFT / **NO PRODUCTION ACCEPTANCE**. #17 Event Booking & Slot Management remains excluded.
+
+
+## 21 December 2026 — Read-only access recovery
+
+The existing `invitation-check` job classifies the exact denied GET endpoint and the allowlisted HTTP status (401, 403, 404). If the configured forum GET is denied with 403/404, its bounded diagnostic queries guild channel metadata for the exact existing configured forum, then only the bot's own identity, role metadata, and own membership if the target is present. It logs fixed categories only; no private names, IDs, response bodies, rosters, or messages. It never selects a replacement forum by name or recovers by increasing permissions.
+
+- `TARGET_NOT_IN_CHANNEL_LIST` / `TARGET_IDENTITY_MISMATCH`: an authorized owner must privately confirm the original or replacement forum and its guild/type. Absence from the observed list does not prove deletion. Do not select a similar channel automatically.
+- `MISSING_VIEW_CHANNEL`, `MISSING_READ_MESSAGE_HISTORY`, `MISSING_VIEW_AND_HISTORY`: verify only the Kings Systems bot's effective permission overwrites on the exact authorized forum. If the owner approves recovery, grant the missing read rights at that target only; no Administrator, global access, Send Messages, Manage Threads, or human role expansion is required for this source scanner.
+- `METADATA_READ_BITS_PRESENT_ACCESS_DENIED`, `METADATA_UNVERIFIED`, `BOT_ADMINISTRATOR_BYPASS_REVIEW_REQUIRED`: do not infer access or resort to broader rights. Review the exact configured forum, bot identity and effective permission structure privately.
+- Any diagnostic remains a failed source verification until a complete original-source GET scan authenticates the forum, all visible pages and lifecycle schema. Rerun the same `invitation-check` and only then the existing `integration-check` and normal protected dashboard read-back.
+
+Event original backup checks both required forum metadata endpoints *before* downloading any original histories or attachments. A denied forum stops the existing two-forum capture and logs a fixed scope such as `INVITATION_FORUM` or `CENTER_FORUM`; no false complete artifact or cleanup permission is produced. Any older historical archive remains untouched.
+
+The dashboard explicitly reports per-thread unique VTC claims and the duplicate event-link count, rather than pretending duplicate event threads were merged. Staff resolve duplicates in the original forum; the scanner does not send or delete invitation records.

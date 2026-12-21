@@ -1,7 +1,7 @@
 'use strict';
 // Safe real-source gate for #15. Read private Discord forum via GET only.
 // Never print, export, save, publish or upload raw invitation information.
-const {readInvitationTracker,trustedInvitationObservation}
+const {readInvitationTracker,trustedInvitationObservation,diagnoseInvitationForumAccess}
   =require('./event-invitation-tracker-source');
 async function verify({env=process.env,transport=fetch,nowMs=Date.now()}={}){
   try{
@@ -31,7 +31,7 @@ async function verify({env=process.env,transport=fetch,nowMs=Date.now()}={}){
       'ACCESS_DENIED','ACCESS_DENIED_FORUM','ACCESS_DENIED_ACTIVE',
       'ACCESS_DENIED_ARCHIVE','ACCESS_DENIED_MESSAGES',
       'RATE_LIMITED','API_UNAVAILABLE',
-      'FORUM_MISMATCH','FORUM_TAGS_MISSING',
+      'FORUM_MISMATCH','FORUM_TAGS_MISSING','TAG_MAPPING_INVALID',
       'ACTIVE_THREAD_LIST','ARCHIVE_PAGE_INCOMPLETE',
       'MESSAGE_PAGE_INCOMPLETE','STARTER_NOT_FOUND',
       'SOURCE_INCONSISTENT'
@@ -40,6 +40,20 @@ async function verify({env=process.env,transport=fetch,nowMs=Date.now()}={}){
       ?error.sourceReason:'SOURCE_INCONSISTENT';
     // No HTTP body, private source field, thread ID, name or exception text.
     console.warn('::warning::Kings Event Invitation Tracker: SOURCE_UNAVAILABLE ('+reason+')');
+    const httpStatus=error?.sourceHttpStatus;
+    if([401,403,404].includes(httpStatus))
+      console.warn('::warning::Kings Event Invitation Tracker: ACCESS_HTTP_'+httpStatus);
+    if(reason==='ACCESS_DENIED_FORUM'&&[403,404].includes(httpStatus)){
+      const allowed=new Set(['TARGET_NOT_IN_CHANNEL_LIST','TARGET_IDENTITY_MISMATCH','METADATA_UNVERIFIED',
+        'BOT_ADMINISTRATOR_BYPASS_REVIEW_REQUIRED','MISSING_VIEW_AND_HISTORY','MISSING_VIEW_CHANNEL',
+        'MISSING_READ_MESSAGE_HISTORY','METADATA_READ_BITS_PRESENT_ACCESS_DENIED']);
+      let code='METADATA_UNVERIFIED';
+      try{
+        const result=await diagnoseInvitationForumAccess({token:env.DISCORD_BOT_TOKEN,transport});
+        if(allowed.has(result))code=result;
+      }catch{}
+      console.warn('::warning::Kings Event Invitation Tracker: FORUM_ACCESS_DIAGNOSIS '+code);
+    }
     process.exitCode=1;
     return 'SOURCE_UNAVAILABLE';
   }

@@ -596,3 +596,66 @@ test('private history reconciles conflicting labels and retains legacy history c
  const next=nextInvitationHistory(previous,oldObservation,snapshot,later);
  assert.equal(next.version,2);assert.equal(validateInvitationHistory(next,later),next);
 });
+
+
+test('denied forum diagnostic uses exact target and bot-only metadata; names are never returned',async()=>{
+ const {diagnoseInvitationForumAccess}=require('../event-invitation-tracker-source');
+ const {PERMISSIONS:P}=require('../discord-permission-audit');
+ const bot='777777777777777771',role='777777777777777772';
+ const baseChannel={id:FORUM,type:15,name:'PRIVATE_FORUM',permission_overwrites:[]};
+ const roleRows=[{id:GUILD,permissions:'0'},{id:role,permissions:String(P.VIEW_CHANNEL|P.READ_MESSAGE_HISTORY)}];
+ const invocations=[];
+ const run=async(channel=baseChannel,roles=roleRows,memberRoles=[role])=>{
+  invocations.length=0;
+  const transport=async(url,opts)=>{
+   const path=new URL(url).pathname.replace('/api/v10','');invocations.push(path);
+   assert.equal(opts.method,'GET');assert.equal(opts.redirect,'error');
+   if(path==='/guilds/'+GUILD+'/channels')return Response.json(channel?[channel]:[]);
+   if(path==='/users/@me')return Response.json({id:bot,bot:true});
+   if(path==='/guilds/'+GUILD+'/roles')return Response.json(roles);
+   if(path==='/guilds/'+GUILD+'/members/'+bot)return Response.json({user:{id:bot},roles:memberRoles});
+   throw Error('Unauthorized metadata route');
+  };
+  return diagnoseInvitationForumAccess({token:'synthetic-test-bot-token-not-real',transport});
+ };
+ assert.equal(await run(null),'TARGET_NOT_IN_CHANNEL_LIST');
+ assert.equal(invocations.length,1);
+ assert.equal(await run({...baseChannel,type:0}),'TARGET_IDENTITY_MISMATCH');
+ assert.equal(await run(),'METADATA_READ_BITS_PRESENT_ACCESS_DENIED');
+ assert.equal(invocations.length,4);
+ const deny=(bits)=>({...baseChannel,permission_overwrites:[{id:role,type:0,allow:'0',deny:String(bits)}]});
+ assert.equal(await run(deny(P.VIEW_CHANNEL)),'MISSING_VIEW_CHANNEL');
+ assert.equal(await run(deny(P.READ_MESSAGE_HISTORY)),'MISSING_READ_MESSAGE_HISTORY');
+ assert.equal(await run(deny(P.VIEW_CHANNEL|P.READ_MESSAGE_HISTORY)),'MISSING_VIEW_AND_HISTORY');
+ assert.equal(await run(baseChannel,[roleRows[0],{...roleRows[1],permissions:String(P.ADMINISTRATOR)}]),'BOT_ADMINISTRATOR_BYPASS_REVIEW_REQUIRED');
+ assert.equal(await run(baseChannel,roleRows,['777777777777777773']),'METADATA_UNVERIFIED');
+ assert.equal(await run({...baseChannel,permission_overwrites:[{id:role,type:0,allow:'invalid',deny:'0'}]}),'METADATA_UNVERIFIED');
+});
+
+test('access failure retains only fixed endpoint and HTTP status, not response body',async()=>{
+ await assert.rejects(readInvitationTracker({token:'synthetic-test-bot-token-not-real',
+  transport:async()=>new Response('PRIVATE_MESSAGE',{status:403}),nowMs:NOW}),
+  e=>e.sourceReason==='ACCESS_DENIED_FORUM'&&e.sourceHttpStatus===403&&!e.message.includes('PRIVATE_MESSAGE'));
+});
+
+test('cross-thread repeated message identity and duplicate tag IDs cannot certify invitation data',()=>{
+ const f=fixture();
+ f.messagesByThread.get(C).push({...f.messagesByThread.get(A)[1]});
+ assert.throws(()=>summarizeTracker(f),/source unavailable/);
+ const g=fixture();g.forum.available_tags.push({...g.forum.available_tags[0],name:'Other'});
+ assert.throws(()=>summarizeTracker(g),/source unavailable/);
+});
+
+test('duplicate event links remain visible and per-thread invite counts are not portrayed as unique across duplicate events',()=>{
+ const {renderInvitationDashboardSource}=require('../event-invitation-tracker-source');
+ const f=fixture();
+ f.messagesByThread.get(C).push({id:'555555555555555553',author:{id:'555555555555555555'},
+  content:'First VTC — TMP VTC page: https://truckersmp.com/vtc/10101 — Invited by: @Events — Response: Pending'});
+ const observed=summarizeTracker(f);
+ assert.equal(observed.invitedVtcs,4);
+ const text=renderInvitationDashboardSource(observed,NOW);
+ assert.match(text,/documented unique VTC invites \*\*4\*\* \(per thread\)/);
+ assert.match(text,/duplicate convoy event links \*\*1\*\*/);
+ assert.match(text,/not deduplicated across those threads/);
+ assert.doesNotMatch(text,/10101|First VTC/);
+});

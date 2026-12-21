@@ -39,9 +39,10 @@ const SAFE_SOURCE_REASONS=new Set([
   'MESSAGE_PAGE_INCOMPLETE','STARTER_NOT_FOUND',
   'SOURCE_INCONSISTENT'
 ]);
-function refuse(reason='SOURCE_INCONSISTENT'){
+function refuse(reason='SOURCE_INCONSISTENT',httpStatus=null){
   const e=new Error('Kings Invitation Tracker source unavailable');
   e.sourceReason=SAFE_SOURCE_REASONS.has(reason)?reason:'SOURCE_INCONSISTENT';
+  if([401,403,404].includes(httpStatus))e.sourceHttpStatus=httpStatus;
   throw e;
 }
 // An impossible Discord archive date must not advance a completeness
@@ -122,8 +123,10 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
     forum?.id!==FORUM||forum?.guild_id!==GUILD||Number(forum?.type)!==15||
     !Array.isArray(forum.available_tags)||!Array.isArray(threads)||
     threads.length>MAX_THREADS||!(messagesByThread instanceof Map))refuse();
+  const forumTagIds=new Set();
   for(const tag of forum.available_tags){
-    if(typeof tag?.id!=='string'||typeof tag?.name!=='string')refuse();
+    if(typeof tag?.id!=='string'||!ID.test(tag.id)||typeof tag?.name!=='string'||forumTagIds.has(tag.id))refuse();
+    forumTagIds.add(tag.id);
   }
   // Complete reply inventory remains available when an unapproved tag naming
   // convention differs. No unverified thread lifecycle is inferred.
@@ -133,7 +136,7 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
     ?new Set(centerReport.threads.filter(x=>x&&!x.error&&!x.ignored&&
       !x.testThread&&x.eventId).map(x=>String(x.eventId))):new Set();
   const count=Object.fromEntries(FIELD_NAMES.map(k=>[k,0]));
-  const seenThreads=new Set(),seenEvents=new Set(),inventory=[];
+  const seenThreads=new Set(),seenEvents=new Set(),seenMessageIds=new Set(),inventory=[];
   const pointers={eventLinksMissing:[],malformedReplies:[]};
   const remember=(kind,threadId,messageId)=>{
     if(pointers[kind].length<2)pointers[kind].push({threadId:String(threadId),messageId:String(messageId)});
@@ -162,8 +165,9 @@ function summarizeTracker({forum,threads,messagesByThread,centerReport=null,nowM
     let starter=null,oldest=null;
     for(const message of messages){
       if(!ID.test(String(message?.id||''))||
-        uniqueMessages.has(String(message.id)))refuse();
-      uniqueMessages.add(String(message.id));
+        uniqueMessages.has(String(message.id))||seenMessageIds.has(String(message.id))||
+        (message.channel_id!=null&&String(message.channel_id)!==String(thread.id)))refuse();
+      uniqueMessages.add(String(message.id));seenMessageIds.add(String(message.id));
       if(String(message.id)===String(thread.id))starter=message;
       if(!oldest||BigInt(message.id)<BigInt(oldest.id))oldest=message;
     }
@@ -261,17 +265,18 @@ function renderInvitationDashboardSource(value,nowMs=Date.now()){
   const invitationLine=invitations
     ? 'Visible convoy threads **'+invitations.convoyThreads+
       '** · documented unique VTC invites **'+invitations.invitedVtcs+
-      '**'+invitationLifecycle+
+      '** (per thread)'+invitationLifecycle+
       '.\nFor Staff review: duplicate VTC replies **'+invitations.duplicateVtcReplies+
       '** · invalid replies **'+invitations.malformedReplies+
       '** · tag problems **'+invitations.tagIssues+
       '** · event links missing **'+invitations.eventLinksMissing+
+      '** · duplicate convoy event links **'+invitations.duplicateConvoyEvents+
       '** · event links matched to current Center **'+invitations.linkedToCenter+
       '**.\nRecorded response labels: accepted **'+invitations.recordedAccepted+
       '** · declined **'+invitations.recordedDeclined+
       '** · pending **'+invitations.recordedPending+
       '** · not recorded / conflicting **'+invitations.replyNotRecorded+
-      '**. Source reports only, NOT verified approvals or participation.'
+      '**. Duplicate event threads require Staff reconciliation; per-thread totals are not deduplicated across those threads. Source reports only, NOT verified approvals or participation.'
     : 'Unavailable — private Invitation Tracker source missing, stale, unreadable or incomplete; no invitation totals certified.';
   return invitationLine;
 }
@@ -282,10 +287,13 @@ function createDiscordReader({token,transport=fetch}={}){
     if(route==='/channels/'+FORUM)return 'FORUM';
     if(route==='/guilds/'+GUILD+'/threads/active')return 'ACTIVE';
     if(route.startsWith('/channels/'+FORUM+'/threads/archived/public?'))return 'ARCHIVE';
-    if(/^\/channels\/\d+\/messages\?/.test(route))return 'MESSAGES';
+    if(/^\/channels\/[1-9]\d{15,20}\/messages\?/.test(route))return 'MESSAGES';
+    if(route==='/users/@me'||route==='/guilds/'+GUILD+'/channels'||route==='/guilds/'+GUILD+'/roles'||
+       (route.startsWith('/guilds/'+GUILD+'/members/')&&ID.test(route.split('/').at(-1))))return 'METADATA';
     return null;
   }
   async function get(route){
+    const scope=requestScope(route);if(!scope)refuse();
     const response=await transport(API+route,{
       method:'GET',redirect:'error',
       headers:{Authorization:'Bot '+token,
@@ -294,7 +302,7 @@ function createDiscordReader({token,transport=fetch}={}){
     });
     if(!response||response.ok!==true||response.status!==200){
       if([401,403,404].includes(response?.status))
-        refuse(requestScope(route)?'ACCESS_DENIED_'+requestScope(route):'ACCESS_DENIED');
+        refuse(scope==='METADATA'?'ACCESS_DENIED':'ACCESS_DENIED_'+scope,response.status);
       if(response?.status===429)refuse('RATE_LIMITED');
       refuse('API_UNAVAILABLE');
     }
@@ -303,6 +311,50 @@ function createDiscordReader({token,transport=fetch}={}){
     try{return JSON.parse(raw);}catch{refuse();}
   }
   return {get};
+}
+// Only called after a denied GET on the owner-configured forum. Reuse the
+// existing bot effective-permission evaluator. No new target by permissive
+// name match, no human member roster, no channel content, no permission write.
+// Return fixed conclusions only; channel/role metadata stays runner-local.
+async function diagnoseInvitationForumAccess({token,transport=fetch}={}){
+  try{
+    const {PERMISSIONS,basePermissions,effectiveChannelPermissions}=require('./discord-permission-audit');
+    const {get}=createDiscordReader({token,transport});
+    const channels=await get('/guilds/'+GUILD+'/channels');
+    if(!Array.isArray(channels))return 'METADATA_UNVERIFIED';
+    const matches=channels.filter(c=>c?.id===FORUM);
+    if(!matches.length)return 'TARGET_NOT_IN_CHANNEL_LIST';
+    if(matches.length!==1)return 'METADATA_UNVERIFIED';
+    const target=matches[0];
+    if(Number(target.type)!==15||(target.guild_id!=null&&target.guild_id!==GUILD))
+      return 'TARGET_IDENTITY_MISMATCH';
+    const bits=x=>typeof x==='string'&&/^\d{1,30}$/.test(x);
+    if(!Array.isArray(target.permission_overwrites))return 'METADATA_UNVERIFIED';
+    const overwriteKeys=new Set();
+    for(const o of target.permission_overwrites){
+      if(!ID.test(String(o?.id||''))||![0,1].includes(o.type)||!bits(o.allow)||!bits(o.deny)||
+         (BigInt(o.allow)&BigInt(o.deny))!==0n)return 'METADATA_UNVERIFIED';
+      const k=o.type+':'+o.id;if(overwriteKeys.has(k))return 'METADATA_UNVERIFIED';overwriteKeys.add(k);
+    }
+    const bot=await get('/users/@me');
+    if(bot?.bot!==true||typeof bot.id!=='string'||!ID.test(bot.id))return 'METADATA_UNVERIFIED';
+    const roles=await get('/guilds/'+GUILD+'/roles');
+    if(!Array.isArray(roles)||!roles.length||roles.some(r=>typeof r?.id!=='string'||!ID.test(r.id)||!bits(r.permissions)))
+      return 'METADATA_UNVERIFIED';
+    const roleIds=new Set(roles.map(r=>r.id));
+    if(roleIds.size!==roles.length||!roleIds.has(GUILD))return 'METADATA_UNVERIFIED';
+    const self=await get('/guilds/'+GUILD+'/members/'+bot.id);
+    if(self?.user?.id!==bot.id||!Array.isArray(self.roles)||new Set(self.roles).size!==self.roles.length||
+       self.roles.some(id=>typeof id!=='string'||!roleIds.has(id)||id===GUILD))
+      return 'METADATA_UNVERIFIED';
+    const base=basePermissions(GUILD,self.roles,roles);
+    if((base&PERMISSIONS.ADMINISTRATOR)!==0n)return 'BOT_ADMINISTRATOR_BYPASS_REVIEW_REQUIRED';
+    const effective=effectiveChannelPermissions(target,GUILD,bot.id,self.roles,base);
+    const view=(effective&PERMISSIONS.VIEW_CHANNEL)!==0n;
+    const history=(effective&PERMISSIONS.READ_MESSAGE_HISTORY)!==0n;
+    return !view&&!history?'MISSING_VIEW_AND_HISTORY':!view?'MISSING_VIEW_CHANNEL':
+      !history?'MISSING_READ_MESSAGE_HISTORY':'METADATA_READ_BITS_PRESENT_ACCESS_DENIED';
+  }catch{return 'METADATA_UNVERIFIED';}
 }
 async function readInvitationTracker({token,transport=fetch,
   centerReport=null,nowMs=Date.now(),tagIds=null,onPrivateReview=null,onPrivateInventory=null}={}){
@@ -426,4 +478,4 @@ function renderInvitationRepairQueue(state,nowMs=Date.now()){
 module.exports={GUILD,FORUM,MODES,GUIDE_TAG,canonicalTagName,
   archiveCursorInstant,readEntry,eventIdFrom,approvedTags,summarizeTracker,
   trustedInvitationObservation,renderInvitationDashboardSource,readInvitationTracker,
-  trustedInvitationRepairQueue,renderInvitationRepairQueue};
+  trustedInvitationRepairQueue,renderInvitationRepairQueue,diagnoseInvitationForumAccess};
