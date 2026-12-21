@@ -355,6 +355,9 @@ function getNearestCity(
 const MAX_DIRECTORY_AGE_MS=30000;
 const MAX_SCAN_AGE_MS=180000;
 const MAX_DIRECTORY_REFRESHES=20;
+// Only the already bounded second complete scan may resample an individual
+// population mismatch. The same 3-minute and directory budgets still apply.
+const MAX_RECOVERY_SERVER_RECHECKS=2;
 function sameServerDirectory(left,right){
   if(!Array.isArray(left)||!Array.isArray(right)||left.length!==right.length)return false;
   const signature=servers=>servers.map(s=>JSON.stringify([s.mapId,s.game,s.name,s.isEvent===true])).sort();
@@ -367,7 +370,7 @@ function coverageError(reason,population=null){
   return Object.assign(Error('Live map coverage cannot be verified.'),{coverageReason:reason,population});
 }
 
-async function scanKingsOnline(memberIds = null, {includeCities=true, reportCoverage=writeCoverage, observedOnly=false}={}) {
+async function scanKingsOnline(memberIds = null, {includeCities=true, reportCoverage=writeCoverage, observedOnly=false, recoveryRecheck=false}={}) {
   // The explicitly separate observation mode may SHOW positive source rows,
   // never infer offline users or generate full snapshots from mismatched counts.
   if(observedOnly&&(!memberIds||memberIds.size===0))throw Error('Verified roster required for observed map rows.');
@@ -394,6 +397,7 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
   const kingsOnline = [];
   let directory={servers,observedAt:Date.now()};
   let refreshes=0;
+  let recoveryRechecks=0;
   const skippedEmpty=new Set();
   async function refreshDirectory(){
     if(++refreshes>MAX_DIRECTORY_REFRESHES||Date.now()-scanStartedAt>MAX_SCAN_AGE_MS)
@@ -432,8 +436,8 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
         continue;
       }
 
-      const players=await getPlayers(server,{probe:observedOnly||serverIndex===0});
-      const mapCount=Array.isArray(players)?players.length:null;
+      let players=await getPlayers(server,{probe:observedOnly||serverIndex===0});
+      let mapCount=Array.isArray(players)?players.length:null;
       // Preserve exact equality. If the observations differ (or the
       // directory has aged), obtain ONE fresh directory observation right
       // after the map reply. It must describe the same server set and match
@@ -443,9 +447,28 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
         await refreshDirectory();
         const after=knownPopulation(observation(server)?.reportedPlayers);
         if(after===null||mapCount!==after){
-          if(!observedOnly||before===null||after===null)
+          if(observedOnly&&before!==null&&after!==null){
+            console.log('Map population differs; only positive map observations are eligible for separate Discord display.');
+          }else if(!observedOnly&&recoveryRecheck&&before!==null&&after!==null&&
+                   recoveryRechecks<MAX_RECOVERY_SERVER_RECHECKS&&
+                   refreshes<MAX_DIRECTORY_REFRESHES&&Date.now()-scanStartedAt<MAX_SCAN_AGE_MS){
+            // The first complete scan was discarded. During its one full retry,
+            // a single transient server mismatch need not discard that retry.
+            // Replace the entire server frame (never union old/new identities);
+            // require exact population against a fresh directory AFTER it.
+            recoveryRechecks++;
+            console.log('Rechecking one mismatched server in the bounded recovery scan.');
+            players=await getPlayers(server,{probe:true});
+            mapCount=Array.isArray(players)?players.length:null;
+            if(mapCount===null)throw coverageError('provider-response-unverified');
+            await refreshDirectory();
+            const latest=knownPopulation(observation(server)?.reportedPlayers);
+            if(latest===null||mapCount!==latest)
+              throw coverageError('population-mismatch',{officialBefore:after,mapCount,officialAfter:latest});
+            console.log('MAP_RECOVERY_SERVER_RECHECK_MATCHED');
+          }else{
             throw coverageError('population-mismatch',{officialBefore:before,mapCount,officialAfter:after});
-          console.log('Map population differs; only positive map observations are eligible for separate Discord display.');
+          }
         }else console.log('Player-map population matched an immediate fresh official observation.');
       }
       for(const player of players){
@@ -604,14 +627,14 @@ async function waitForMapRefresh(){await new Promise(resolve=>setTimeout(resolve
 async function getKingsOnline(memberIds = null, options={}){
   const reportCoverage=options.reportCoverage||writeCoverage;
   reportCoverage('scan-started');
-  try{return await scanKingsOnline(memberIds, {...options,observedOnly:false});}
+  try{return await scanKingsOnline(memberIds, {...options,observedOnly:false,recoveryRecheck:false});}
   catch(error){
     if(!['population-mismatch','directory-changed'].includes(error?.coverageReason))throw error;
     console.log('Rechecking complete map with a fresh official server directory (one bounded retry).');
     // Give independently refreshed providers time to converge; never merge partial scans.
     if(error.coverageReason==='population-mismatch') await waitForMapRefresh();
     reportCoverage('scan-started');
-    return await scanKingsOnline(memberIds, {...options,observedOnly:false});
+    return await scanKingsOnline(memberIds, {...options,observedOnly:false,recoveryRecheck:true});
   }
 }
 

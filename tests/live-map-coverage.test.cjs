@@ -30,11 +30,12 @@ test('an immediate exact official recheck can verify the same map response witho
   assert.equal(read(s).serversChecked,2);
   assert.doesNotMatch(JSON.stringify(read(s)),/PRIVATE_FIXTURE/);
 });
-test('repeated population mismatch remains incomplete after only one retry and no fabricated zero',async()=>{
+test('repeated population mismatch remains incomplete after one full retry and bounded server resample, no fabricated zero',async()=>{
   const s=sandbox('tracker.js');
-  s.run(`var calls=0;getServers=async()=>{calls++;return [{name:'A',game:'ATS',mapId:1,reportedPlayers:2}];};getPlayers=async()=>[];`);
+  s.run(`var calls=0,mapReads=0;getServers=async()=>{calls++;return [{name:'A',game:'ATS',mapId:1,reportedPlayers:2}];};getPlayers=async()=>{mapReads++;return [];};waitForMapRefresh=async()=>{};`);
   await assert.rejects(s.run('getKingsOnline()'),/Only 0\/1/);
-  assert.equal(s.run('calls'),4); // two independent initial/recheck pairs
+  assert.equal(s.run('calls'),5); // two initial/recheck pairs and one fresh directory after the resample
+  assert.equal(s.run('mapReads'),3); // first complete attempt, retry, and one bounded resample
   assert.equal(read(s).reason,'population-mismatch');
   assert.deepEqual(read(s).population,{officialBefore:2,mapCount:0,officialAfter:2});
   assert.equal(read(s).serversExpected,1);
