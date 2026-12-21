@@ -262,23 +262,30 @@ jobs:
         run: node convoy-completeness.js
 
       - name: Persist healthy convoy count baseline
+        id: convoy_baseline
         if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success' && steps.convoy_completeness.outcome == 'success'
         run: |
-          if [ -n "$(git status --porcelain -- data/convoy-completeness-state.json)" ]; then
-            git config user.name "Kings Logistics Automation"
-            git config user.email "actions@users.noreply.github.com"
-            git add data/convoy-completeness-state.json
-            git commit -m "Record healthy Convoy Center snapshot"
-            if ! bash scripts/git-safe-push.sh main; then
-              # This is only a healthy-snapshot telemetry baseline. A concurrent
-              # run may have recorded a newer baseline; never let its rebase
-              # conflict block subsequent convoy notifications or statistics.
-              echo "::warning::Concurrent convoy completeness baseline update. Using the newer repository snapshot."
-              git rebase --abort >/dev/null 2>&1 || true
-              git fetch origin main >/dev/null 2>&1 || true
-              git reset --hard origin/main >/dev/null 2>&1 || true
-            fi
+          set -euo pipefail
+          # Original-source reads also update API telemetry. Commit both owned
+          # paths together; the shared safe-push guard rejects any other mutation.
+          git config user.name "Kings Logistics Automation"
+          git config user.email "actions@users.noreply.github.com"
+          if ! git diff --cached --quiet; then
+            echo "::error::Unexpected staged state before Convoy baseline persistence."
+            exit 1
           fi
+          git add -- data/convoy-completeness-state.json data/api-health
+          if ! git diff --quiet; then
+            echo "::error::Unexpected tracked state before Convoy baseline persistence."
+            exit 1
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m "Record healthy Convoy Center snapshot and API telemetry"
+            bash scripts/git-safe-push.sh main
+          fi
+          git fetch origin main
+          git show origin/main:data/convoy-completeness-state.json | cmp -s - data/convoy-completeness-state.json
+          echo "CONVOY_COMPLETENESS_STORED_READBACK_VERIFIED"
 
       - name: Generate convoy overview statistics
         id: convoy_stage_8
@@ -332,7 +339,7 @@ jobs:
           else
             git config user.name "Kings Logistics Automation"
             git config user.email "actions@users.noreply.github.com"
-            git add data/convoy-planning-alert-state.json
+            git add -- data/convoy-planning-alert-state.json data/api-health
             git commit -m "Persist dispatched Convoy planning alerts"
             if ! bash scripts/git-safe-push.sh main; then
               echo "::error::Convoy alert state could not be persisted. Discord history provides short-term recovery only."
@@ -401,7 +408,7 @@ jobs:
           retention-days: 14
 
       - name: Save API Health State
-        if: ${{ always() && steps.mode.outputs.dry_run != 'true' }}
+        if: ${{ always() && steps.mode.outputs.dry_run != 'true' && steps.convoy_baseline.outcome != 'failure' && steps.convoy_planning_state.outcome != 'failure' }}
         run: |
           if [ ! -d data/api-health ] || [ -z "$(git status --porcelain -- data/api-health)" ]; then
             echo "No API health state changes to save."
@@ -435,6 +442,16 @@ jobs:
         run: |
           if [ "$ALERT_OUTCOME" != "success" ] || [ "$STATE_OUTCOME" != "success" ]; then
             echo "::error::Convoy planning alerts or durable state persistence failed."
+            exit 1
+          fi
+
+      - name: Require durable live Convoy completeness baseline
+        if: always() && steps.mode.outputs.dry_run != 'true'
+        env:
+          BASELINE_OUTCOME: ${{ steps.convoy_baseline.outcome }}
+        run: |
+          if [ "$BASELINE_OUTCOME" != "success" ]; then
+            echo "::error::Healthy Convoy snapshot was not durably stored and read back."
             exit 1
           fi
 
