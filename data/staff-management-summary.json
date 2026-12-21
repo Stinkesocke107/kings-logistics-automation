@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "advisory-only",
-  "updatedAt": "2026-12-18T18:27:27.769Z",
+  "updatedAt": "2026-12-21T16:43:47.271Z",
   "currentStaff": 15,
   "trackedStaffRecords": 18,
   "staffRoles": [
@@ -138,12 +138,11 @@
   ],
   "roleCounts": {
     "Official Streamer": 4,
-    "Event Coordinator": 2,
+    "Event Coordinator": 3,
     "CEO": 1,
     "Developer": 1,
     "Driver Operations Manager": 1,
     "Driver Operations Specialist": 1,
-    "Event Team Lead": 1,
     "Head of HR": 1,
     "HR Director": 1,
     "HR Specialist": 1,
@@ -160,7 +159,7 @@
   },
   "changesLast30Days": {
     "joinedStaff": 1,
-    "roleChanges": 10,
+    "roleChanges": 11,
     "leftStaff": 0
   },
   "note": "Advisory/read-only. Kings Systems never changes Staff roles, permissions, Staff status, or makes promotion/demotion/personnel decisions."
