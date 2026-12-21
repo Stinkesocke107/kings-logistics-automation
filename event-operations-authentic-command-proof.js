@@ -85,18 +85,24 @@ async function verify({
     reproduced.changed!==true||
     reproduced.readOnlyDiscord!==true||
     canonical(reproduced.state)!==canonical(after.state))refuse();
-  // Finally GET the current owner-bot-authored protected Event dashboard.
-  // Require fresh Event+Invitation sources; "Unavailable" is not a pass.
+  // Finally GET BOTH current owner-bot messages. The operative projection
+  // no longer contains restricted review codes; that projection alone cannot
+  // prove delivery of the authorized Staff review. Require fresh sources.
   const delivered=await readback({
     env:{DRIVER_STATE_KEY:secret,DISCORD_BOT_TOKEN:env.DISCORD_BOT_TOKEN,
-      KINGS_EVENT_READBACK_REQUIRE_FRESH_SOURCE:'true'},
+      KINGS_EVENT_READBACK_REQUIRE_FRESH_SOURCE:'true',
+      KINGS_EVENT_READBACK_REQUIRE_PRIVATE_REVIEW:'true',
+      KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID:channelId},
     read,transport,nowMs
   });
   if(delivered?.status!=='VERIFIED'||delivered.readOnlyDiscord!==true||
-    delivered.discordWrites!==0||delivered.bookingsCreated!==0)
+    delivered.encryptedSource!==true||delivered.fullDashboardVerified!==true||
+    delivered.privateReviewDashboardVerified!==true||
+    delivered.staffCommandsExecuted!==0||delivered.discordWrites!==0||delivered.bookingsCreated!==0)
     refuse();
   return Object.freeze({
     status:'EVENT_STAFF_COMMAND_TO_STORED_DASHBOARD_VERIFIED',
+    operationalDashboardVerified:true,privateReviewDashboardVerified:true,
     readOnly:true,discordWrites:0,bookingsCreated:0,
     fullHistoricalEvidenceVerified:false,staffEventApprovalsVerified:false,
     finalOwnerAcceptance:false
@@ -106,7 +112,7 @@ async function main(){
   try{
     const result=await verify();
     console.log('Kings Event Operations: '+result.status+
-      ' (current source/role replay and stored readback only; no Event approval).');
+      ' (current source/role replay and both stored owner-bot dashboards; no Event approval).');
     return result;
   }catch{
     console.error('Kings Event Operations: COMMAND_PROOF_UNVERIFIED');
