@@ -142,67 +142,45 @@
       },
       "firstAlertedAt": "2026-12-21T13:21:33.143Z"
     },
-    "workflow-failed:live-tracker.yml": {
+    "live-map-coverage-unverified": {
       "severity": "critical",
-      "system": "Live Tracker / Statistics",
-      "message": "Live Tracker / Statistics latest completed run ended with cancelled.",
+      "system": "Live Tracker coverage",
+      "message": "Full player-map coverage is unverified (population-mismatch; 1/12 server checks). Official fallback does not establish Kings online counts.",
       "details": {
-        "runId": 50895350379,
-        "completedAt": "2026-12-21T20:46:40Z"
+        "version": 1,
+        "reason": "population-mismatch",
+        "checkedAt": "2026-12-21T20:47:58.940Z",
+        "serversChecked": 1,
+        "serversExpected": 12,
+        "population": {
+          "officialBefore": 59,
+          "mapCount": 58,
+          "officialAfter": 59
+        }
       },
-      "firstAlertedAt": "2026-12-21T20:47:11.174Z"
-    },
-    "workflow-overdue:convoy-checker.yml": {
-      "severity": "critical",
-      "system": "Convoy / Event System",
-      "message": "Convoy / Event System has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-21T19:59:41Z",
-        "ageMinutes": 47,
-        "maxAgeMinutes": 45
-      },
-      "firstAlertedAt": "2026-12-21T20:47:11.174Z"
-    },
-    "workflow-overdue:driver-updates.yml": {
-      "severity": "critical",
-      "system": "Driver Updates",
-      "message": "Driver Updates has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": "2026-12-21T19:59:06Z",
-        "ageMinutes": 47,
-        "maxAgeMinutes": 30
-      },
-      "firstAlertedAt": "2026-12-21T20:47:11.174Z"
-    }
-  },
-  "pending": {
-    "workflow-failed:milestones.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T20:47:11.174Z",
-      "lastSeenAt": "2026-12-21T20:47:11.174Z",
-      "system": "VTC Milestones",
-      "message": "VTC Milestones latest completed run ended with cancelled."
+      "firstAlertedAt": "2026-12-21T20:49:27.079Z"
     },
     "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T20:47:11.174Z",
-      "lastSeenAt": "2026-12-21T20:47:11.174Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:news.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T20:47:11.174Z",
-      "lastSeenAt": "2026-12-21T20:47:11.174Z",
-      "system": "TruckersMP News",
-      "message": "TruckersMP News has not run within the expected time window."
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 50895488176,
+        "completedAt": "2026-12-21T20:49:00Z"
+      },
+      "firstAlertedAt": "2026-12-21T20:49:27.079Z"
     },
     "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T20:47:11.174Z",
-      "lastSeenAt": "2026-12-21T20:47:11.174Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-21T20:49:27.079Z"
     }
-  }
+  },
+  "pending": {}
 }
