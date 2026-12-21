@@ -180,3 +180,43 @@ test('Event Dashboard uses only the saved owner message; never creates or delete
  await assert.rejects(sb.run("syncFixedLeadershipDashboard({messageIds:{}},bot,event,'event')"),/pointer unavailable/);
  assert.deepEqual(calls,[]);
 });
+
+test('Event operational permission denial does not freeze independently authorized private review',async()=>{
+ const sb=sandbox('leadership-dashboard.js');
+ const calls=[],logs=[];
+ const allowed={department:'Events',status:'matches-observed-policy',everyoneDenied:true,botCanView:true,departmentRoleCount:6,
+  explicitOtherGrants:0,unexpectedHumanViewers:0,unexpectedBotViewers:0,eligibleWithoutAccess:0,adminBypassHuman:0};
+ sb.context.params={inspectTeam:async()=>({...allowed,status:'review',eligibleWithoutAccess:4,privateMemberId:'SECRET_ID'}),
+  publishTeam:async()=>{calls.push('team');},publishPrivate:async()=>{calls.push('private');return true;},log:s=>logs.push(s)};
+ let result=await sb.run('publishScopedEvent(params)');
+ assert.equal(result.eventPublished,false);
+ assert.equal(result.privateReviewPublished,true);
+ assert.deepEqual(calls,['private']);
+ assert.match(logs[0],/EVENT_TEAM_PUBLICATION_BLOCKED.*eligibleWithoutAccess=4/);
+ assert.doesNotMatch(logs.join(' '),/SECRET_ID/);
+ assert.match(logs[1],/EVENT_PRIVATE_REVIEW_STORED_READBACK_VERIFIED/);
+ // Independent private denial must not be reported as a successful delivery.
+ calls.length=0;logs.length=0;
+ sb.context.params.inspectTeam=async()=>allowed;
+ sb.context.params.publishPrivate=async()=>{calls.push('private');return false;};
+ result=await sb.run('publishScopedEvent(params)');
+ assert.equal(result.eventPublished,true);assert.equal(result.privateReviewPublished,false);
+ assert.deepEqual(calls,['team','private']);
+ assert.match(logs[1],/EVENT_PRIVATE_REVIEW_ACCESS_BLOCKED/);
+ // A failed team readback and a failed private readback both remain failures.
+ calls.length=0;logs.length=0;
+ sb.context.params.publishTeam=async()=>{calls.push('team');throw Error('SECRET_TEAM');};
+ sb.context.params.publishPrivate=async()=>{calls.push('private');throw Error('SECRET_PRIVATE');};
+ result=await sb.run('publishScopedEvent(params)');
+ assert.equal(result.eventPublished,false);assert.equal(result.privateReviewPublished,false);
+ assert.deepEqual(calls,['team','private']);
+ assert.doesNotMatch(logs.join(' '),/SECRET_/);
+ // A failed team source inspection cannot grant access or suppress the private scope.
+ calls.length=0;
+ sb.context.params.inspectTeam=async()=>{throw Error('SECRET_SOURCE');};
+ sb.context.params.publishPrivate=async()=>{calls.push('private');return true;};
+ result=await sb.run('publishScopedEvent(params)');
+ assert.equal(result.eventPublished,false);assert.equal(result.privateReviewPublished,true);
+ assert.deepEqual(calls,['private']);
+ assert.doesNotMatch(logs.join(' '),/SECRET_/);
+});
