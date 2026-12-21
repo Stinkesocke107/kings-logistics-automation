@@ -2,10 +2,11 @@ const { installDiscordBranding, brandMessageContent, replaceBrandText } = requir
 installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
+const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
-const CHANNEL_NAME = process.env.SYSTEM_MONITOR_CHANNEL_NAME || 'system-monitor';
+const MONITOR_TARGET=confirmedChannelTarget('system-monitor');
 const HEALTH_FILE = path.join(__dirname, 'data', 'system-health.json');
 const MARKER = '👑 **Kings Systems — Live Monitor**';
 const MESSAGE_TEXT = 'Kings Systems — Live Monitor';
@@ -72,9 +73,6 @@ async function discord(endpoint, options = {}) {
   }
 }
 
-function simplifyChannelName(value = '') {
-  return String(value).toLowerCase().replace(/[^a-z0-9]/g, '');
-}
 
 function statusIcon(status) {
   if (status === 'HEALTHY') return '🟢';
@@ -265,19 +263,10 @@ function buildMessage(health) {
 }
 
 async function resolveMonitorChannel() {
-  const channels = await discord(`/guilds/${GUILD_ID}/channels`);
-  const target = simplifyChannelName(CHANNEL_NAME);
-
-  if (!Array.isArray(channels)) throw new Error('Monitor channel inventory is invalid.');
-  const compatible = channels.filter((channel) =>
-    [0, 5].includes(channel.type) &&
-    simplifyChannelName(channel.name || '').endsWith(target)
-  );
-  const exact = compatible.filter((channel) => simplifyChannelName(channel.name || '') === target);
-  const choices = exact.length ? exact : compatible;
-  // Never publish into a guessed channel when two similar names are present.
-  if (choices.length > 1) throw new Error('Ambiguous system monitor channel; no write performed.');
-  return choices[0] || null;
+  const channels=await discord(`/guilds/${GUILD_ID}/channels`);
+  const result=resolveChannelReference(MONITOR_TARGET,channels,GUILD_ID);
+  if(result.status!=='resolved')throw new Error('System Monitor confirmed channel unverified ('+result.reason+'); no write performed.');
+  return result.channel;
 }
 
 async function main() {
@@ -286,7 +275,7 @@ async function main() {
   const channel = await resolveMonitorChannel();
 
   if (!channel) {
-    throw new Error(`Kings System Monitor channel "${CHANNEL_NAME}" not found; no Discord write performed.`);
+    throw new Error("Kings System Monitor confirmed channel not found; no Discord write performed.");
   }
 
   // Optional immutable message ID is the most reliable long-lived path:

@@ -29,6 +29,7 @@ on:
       - 'system-hardening.js'
       - 'security-audit.js'
       - 'discord-permission-audit.js'
+      - 'kings-discord-channel-source.js'
       - 'scripts/git-safe-push.sh'
       # Re-evaluate health immediately whenever scheduler coverage or a monitored producer workflow changes.
       - '.github/workflows/central-scheduler.yml'
@@ -85,7 +86,7 @@ jobs:
 
       - name: Verify Technical Health Engines
         run: |
-          for file in system-monitoring.js workflow-recovery.js system-alerts.js system-monitor-discord.js api-resilience.js kings-branding.js branding-self-test.js data-integrity.js system-hardening.js security-audit.js discord-permission-audit.js; do
+          for file in system-monitoring.js workflow-recovery.js system-alerts.js system-monitor-discord.js api-resilience.js kings-branding.js branding-self-test.js data-integrity.js system-hardening.js security-audit.js discord-permission-audit.js kings-discord-channel-source.js; do
             if [ ! -f "$file" ]; then
               echo "ERROR: $file is missing."
               exit 1

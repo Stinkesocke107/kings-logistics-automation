@@ -17,6 +17,7 @@ on:
       - 'system-hardening.js'
       - 'security-audit.js'
       - 'discord-permission-audit.js'
+      - 'kings-discord-channel-source.js'
       - 'weekly-reports-verifier-v2.js'
       - 'monthly-report-verifier.js'
       - 'kings-convoy-announcement-verifier.js'

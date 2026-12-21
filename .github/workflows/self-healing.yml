@@ -12,6 +12,7 @@ on:
       - 'self-healing-verifier.js'
       - 'self-healing-state-guard.js'
       - 'discord-permission-audit.js'
+      - 'kings-discord-channel-source.js'
       - 'tests/self-healing.test.cjs'
       - '.github/workflows/self-healing.yml'
 

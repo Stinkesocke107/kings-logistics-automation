@@ -21,7 +21,7 @@ function response(payload, ok = true, status = 200) {
   };
 }
 
-function loadProductionModule(fetchImpl) {
+function loadProductionModule(fetchImpl, env={}) {
   const original = fs.readFileSync(SOURCE_FILE, 'utf8');
   const mainBlock = `\nmain().catch((error) => {\n  console.error('Kings System Alerts failed:', error.message);\n  process.exit(1);\n});\n`;
   assert.ok(original.includes(mainBlock), 'system-alerts.js main block changed; verification loader must be reviewed');
@@ -50,7 +50,8 @@ function loadProductionModule(fetchImpl) {
         ...process.env,
         DISCORD_BOT_TOKEN: 'verification-token',
         DISCORD_GUILD_ID: GUILD_ID,
-        SYSTEM_ALERTS_CHANNEL_NAME: 'system-alerts'
+        SYSTEM_ALERTS_CHANNEL_NAME: 'system-alerts',
+        SYSTEM_ALERTS_CHANNEL_ID:'',...env
       },
       exit() { throw new Error('process.exit must not run in isolated Discord verification'); }
     },
@@ -176,4 +177,28 @@ test('production main persists alert state only after alert, escalation and reso
   assert.ok(escalationPost > alertPost);
   assert.ok(resolvedPost > escalationPost);
   assert.ok(stateWrite > resolvedPost, 'state must be written only after every Discord delivery succeeds');
+});
+
+test('System Alerts resolves the verified renamed ID rather than same-name alternatives', async()=>{
+ const {api}=loadProductionModule(async()=>response([
+   {id:ALERT_CHANNEL_ID,guild_id:GUILD_ID,type:0,name:'renamed-confirmed-alerts'},
+   {id:'999999999999999999',guild_id:GUILD_ID,type:0,name:'system-alerts'}
+ ]));
+ assert.equal((await api.resolveSystemAlertsChannel()).id,ALERT_CHANNEL_ID);
+});
+test('System Alerts rejects missing, ambiguous, wrong-guild and wrong-type target identity before writes',async()=>{
+ for(const channels of [
+   [{id:'999999999999999999',guild_id:GUILD_ID,type:0,name:'system-alerts'}],
+   [{id:ALERT_CHANNEL_ID,guild_id:'999999999999999999',type:0,name:'system-alerts'}],
+   [{id:ALERT_CHANNEL_ID,guild_id:GUILD_ID,type:15,name:'system-alerts'}],
+   [{id:ALERT_CHANNEL_ID,type:0},{id:ALERT_CHANNEL_ID,type:0}]
+ ]){
+  const {api}=loadProductionModule(async()=>response(channels));
+  await assert.rejects(api.resolveSystemAlertsChannel(),/confirmed channel unverified/);
+  await assert.rejects(api.discord('/channels/'+ALERT_CHANNEL_ID+'/messages',{method:'POST',body:{content:'not approved'}}),/Safety guard blocked/);
+ }
+});
+test('unapproved System Alerts channel override is rejected without network calls',async()=>{
+ const {api}=loadProductionModule(async()=>{throw Error('Network forbidden');},{SYSTEM_ALERTS_CHANNEL_ID:'999999999999999999'});
+ await assert.rejects(api.resolveSystemAlertsChannel(),/replacement channel is not approved/);
 });

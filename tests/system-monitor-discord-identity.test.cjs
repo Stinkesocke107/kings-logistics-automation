@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'system-monitor-discord.js'), 'utf8');
 const marker = '👑 **Kings Systems — Live Monitor**';
-const channelId = '123456789012345678';
+const channelId = require('../kings-discord-channel-source').confirmedChannelTarget('system-monitor').id;
 
 function mockMonitor({history = [], mismatch = false, channels = null, fixedMessage = null, pinnedId = ''} = {}) {
   const requests = [];
@@ -67,6 +67,7 @@ function mockMonitor({history = [], mismatch = false, channels = null, fixedMess
     __dirname: root,
     require(name) {
       if (name === './kings-branding') return {...require('../kings-branding'),installDiscordBranding(){}};
+      if (name === './kings-discord-channel-source') return require('../kings-discord-channel-source');
       if (name === 'fs') return {existsSync:()=>true,readFileSync:()=>JSON.stringify(health)};
       if (name === 'path') return path;
       throw Error('Unexpected module: '+name);
@@ -125,12 +126,12 @@ test('System Monitor never creates anything when fixed message is absent from fu
   assert.ok(requests.every(r=>!['POST','PATCH','DELETE'].includes(r.method)));
 });
 
-test('System Monitor fails closed on ambiguous channel names', async () => {
+test('System Monitor refuses similar names when the confirmed channel is missing', async () => {
   const {main,requests}=mockMonitor({channels:[
-    {id:channelId,type:0,name:'kings-system-monitor'},
+    {id:'333456789012345678',type:0,name:'kings-system-monitor'},
     {id:'234567890123456789',type:0,name:'ops-system-monitor'}
   ]});
-  await assert.rejects(main(),/Ambiguous system monitor channel/);
+  await assert.rejects(main(),/confirmed channel unverified/);
   assert.ok(requests.every(r=>!['POST','PATCH','DELETE'].includes(r.method)));
 });
 
@@ -183,4 +184,25 @@ test('System Monitor workflow supports pinned fixed message ID without enabling 
   assert.match(workflow,/SYSTEM_MONITOR_MESSAGE_ID: \$\{\{ secrets\.SYSTEM_MONITOR_MESSAGE_ID \|\| '1576078548131913839' \}\}/);
   assert.doesNotMatch(source,/method:\s*'POST'/);
   assert.doesNotMatch(source,/method:\s*'DELETE'/);
+});
+
+test('System Monitor follows a confirmed renamed ID, not an identically named substitute',async()=>{
+ const {main,requests}=mockMonitor({channels:[
+   {id:channelId,type:0,name:'renamed-confirmed-monitor'},
+   {id:'234567890123456789',type:0,name:'system-monitor'}
+ ],history:[{id:'old-message',author:{id:'kings-bot'},content:marker+'\nold'}]});
+ await main();
+ assert.equal(requests.filter(x=>x.method==='PATCH').length,1);
+ assert.ok(requests.filter(x=>x.method==='PATCH').every(x=>x.url.includes('/channels/'+channelId+'/')));
+});
+test('System Monitor rejects wrong guild, wrong type or duplicate immutable ID before any write',async()=>{
+ for(const channels of [
+  [{id:channelId,type:0,guild_id:'999999999999999999',name:'system-monitor'}],
+  [{id:channelId,type:15,name:'system-monitor'}],
+  [{id:channelId,type:0,name:'system-monitor'},{id:channelId,type:0,name:'system-monitor'}]
+ ]){
+   const {main,requests}=mockMonitor({channels});
+   await assert.rejects(main(),/confirmed channel unverified/);
+   assert.ok(requests.every(x=>x.method==='GET'));
+ }
 });

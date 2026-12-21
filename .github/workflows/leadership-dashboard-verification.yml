@@ -17,6 +17,7 @@ on:
       - 'tests/discord-protected-channel-access-audit.test.cjs'
       - 'tests/discord-leadership-content-audit.test.cjs'
       - 'discord-channel-inventory-audit.js'
+      - 'kings-discord-channel-source.js'
       - 'discord-publication-content-audit.js'
       - 'discord-webhook-destination-audit.js'
       - 'discord-event-driven-publication-audit.js'
