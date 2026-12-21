@@ -127,3 +127,44 @@ test('both legacy workflow publishers delegated while existing statistics script
  assert.match(read('driver-updates.js'),/if\(events.length && process.env.KINGS_MEMBER_UPDATES_MODE!=='unified'\)/);
  assert.match(read('staff-discord-updates.js'),/KINGS_MEMBER_UPDATES_MODE==='unified'\?\[\]:changes/);
 });
+
+test('explicit test delivery uses bot-self and verified role mentions, one isolated TEST message and exact readback on retry',async()=>{
+ const {testDelivery}=require('../member-updates');
+ const history=[];let posts=0;const key='x'.repeat(32);
+ const baseline=new Date(Date.now()-60000).toISOString();
+ const get=async p=>{
+   if(p.endsWith('/roles'))return roles;
+   if(p.includes('/members?'))return roster([DRIVER_ROLE_ID]);
+   if(p==='/channels/'+CHANNEL)return {id:CHANNEL,guild_id:GUILD,type:0,name:'👥︱member-updates',permission_overwrites:[]};
+   if(p==='/users/@me')return {id:BOT,bot:true};
+   if(p.includes('/messages?'))return history;
+   if(p.includes('/messages/'))return history.find(m=>p.endsWith('/'+m.id));
+   throw Error('Unexpected read');
+ };
+ const post=async(p,body)=>{
+   assert.equal(p,'/channels/'+CHANNEL+'/messages');
+   assert.match(body.content,/TEST ONLY/);
+   assert.deepEqual(body.allowed_mentions,{parse:[],users:[BOT],roles:[]});
+   assert.match(body.embeds[0].title,/^TEST — Staff Promotion/);
+   assert.match(body.embeds[0].description,/not a real promotion/);
+   assert.match(body.embeds[0].fields[0].value,new RegExp(STAFF));
+   assert.match(body.embeds[0].fields[1].value,new RegExp(LEAD));
+   assert.equal(body.embeds[0].color,0x182DFF);
+   const message={...body,id:snow(),author:{id:BOT},channel_id:CHANNEL,mention_roles:[],mention_everyone:false,mentions:[{id:BOT}]};
+   posts++;history.push(message);return message;
+ };
+ const run=()=>testDelivery({get,post,key,testId:'a'.repeat(40),baseline});
+ const first=await run();assert.equal(first.recovered,false);assert.equal(posts,1);
+ const repeat=await run();assert.equal(repeat.recovered,true);assert.equal(repeat.messageId,first.messageId);assert.equal(posts,1);
+ await assert.rejects(testDelivery({get,post,key,testId:'invalid',baseline}),/identity\/time missing/);
+});
+test('test mode is explicitly gated and cannot execute real sync or state persistence in the same workflow run',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const y=fs.readFileSync(path.join(__dirname,'../.github/workflows/driver-updates.yml'),'utf8');
+ assert.match(y,/member_updates_test:\n[^]*type: boolean\n[^]*default: false/);
+ assert.match(y,/github.event_name == 'push' && contains\(github.event.head_commit.message, '\[member-updates-test\]'\)/);
+ assert.match(y,/if: env.MEMBER_UPDATES_TEST == 'true'[^]*node member-updates\.js --test-delivery/);
+ assert.match(y,/Sync public Member Updates\n\s*if: env.MEMBER_UPDATES_TEST != 'true'/);
+ assert.match(y,/Check Kings Driver Updates\n\s*if: always\(\) && !cancelled\(\) && env.MEMBER_UPDATES_TEST != 'true'/);
+ assert.match(y,/Save Driver Data and API Health Together\n\s*if: always\(\) && env.MEMBER_UPDATES_TEST != 'true'/);
+});
