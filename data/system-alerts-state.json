@@ -97,16 +97,6 @@
       },
       "firstAlertedAt": "2026-12-19T14:32:48.464Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 45 minutes.",
-      "details": {
-        "ageMinutes": 56,
-        "latestCount": 37
-      },
-      "firstAlertedAt": "2026-12-19T21:23:55.263Z"
-    },
     "workflow-failed:final-freeze-verification.yml": {
       "severity": "warning",
       "system": "Final Freeze Verification",
@@ -161,5 +151,20 @@
       "firstAlertedAt": "2026-12-21T20:49:27.079Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T21:17:45.382Z",
+      "lastSeenAt": "2026-12-21T21:17:45.382Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T21:17:45.382Z",
+      "lastSeenAt": "2026-12-21T21:17:45.382Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
