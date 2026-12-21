@@ -172,3 +172,30 @@ test('changed attachment declaration aborts before any cache-revalidation reques
  await assert.rejects(captureBackup({token:'synthetic-test-bot-token-not-real',transport:wrapped,retainPartial:true}),e=>e.backupCode==='SOURCE_CHANGED');
  assert.equal(calls,1);
 });
+
+
+test('cleanup associates authenticated restored candidate evidence with fresh GET-only original messages',async()=>{
+ const {verifyCandidateBackup}=require('../convoy-monthly-cleanup');
+ const now=Date.parse('2026-12-02T00:00:00Z');
+ const {transport}=fixture();
+ const restored=openBackup(sealBackup(await captureBackup({token:'synthetic-test-bot-token-not-real',transport,now:()=>now}),SECRET),SECRET);
+ const row=restored.forums[0].threads[0];
+ const result={candidates:[{key:'2026-11',thread:{threadId:T,name:row.thread.name,appliedTagIds:[],messageCountChecked:1,attachmentCount:1}}]};
+ const calls=[];
+ const get=async route=>{calls.push(route);
+  if(route==='/channels/'+T)return structuredClone(row.thread);
+  assert.match(route,/\/messages\?/);
+  const messages=structuredClone(row.messages);
+  messages[0].attachments[0].url+='&refreshed=1';
+  return messages;
+ };
+ assert.deepEqual(await verifyCandidateBackup(result,restored,get,now),{matched:1,blocked:0,deletionAuthorized:false,pruningAuthorized:false});
+ assert.equal(calls.length,3);
+ const changed=async route=>route.includes('/messages?')?[{...row.messages[0],content:'Changed'}]:row.thread;
+ assert.deepEqual(await verifyCandidateBackup(result,restored,changed,now),{matched:0,blocked:1,deletionAuthorized:false,pruningAuthorized:false});
+ const missing={candidates:[{thread:{...result.candidates[0].thread,threadId:A}}]};
+ assert.deepEqual(await verifyCandidateBackup(missing,restored,()=>assert.fail('unexpected GET'),now),{matched:0,blocked:1,deletionAuthorized:false,pruningAuthorized:false});
+ await assert.rejects(verifyCandidateBackup(result,restored,get,now+31*60000),/unverified/);
+ const partial=openBackup(sealBackup(await captureBackup({token:'synthetic-test-bot-token-not-real',transport:fixture('badBytes').transport,now:()=>now}),SECRET),SECRET);
+ await assert.rejects(verifyCandidateBackup(result,partial,get,now),/unverified/);
+});

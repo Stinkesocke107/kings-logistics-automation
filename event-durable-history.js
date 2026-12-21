@@ -227,12 +227,16 @@ function participationRollups(ledger,nowMs=Date.now()){
 // All dated retained registrations for one UTC month, including future and
 // cancelled entries. Separate source status and slot facts from elapsed
 // reporting-policy claims and independently verified attendance (unavailable).
-function registrationSummary(ledger,key){
+function registrationRows(ledger,key){
   const period=monthPeriod(key);
-  const out={total:0,kings:0,partner:0,external:0,unclassified:0,completed:0,cancelled:0,confirmedSlots:0};
-  for(const row of retainedParticipationRows(ledger)){
+  return retainedParticipationRows(ledger).filter(row=>{
     const date=eventDateInMonth(row,period);
-    if(!date||date<period.start||date>=period.end)continue;
+    return date&&date>=period.start&&date<period.end;
+  });
+}
+function registrationSummary(ledger,key){
+  const out={total:0,kings:0,partner:0,external:0,unclassified:0,completed:0,cancelled:0,confirmedSlots:0};
+  for(const row of registrationRows(ledger,key)){
     const type=row.eventType==='Kings Convoy'?'kings':row.eventType==='Partner Convoy'?'partner':
       row.eventType==='External Convoy'?'external':'unclassified';
     out.total++;out[type]++;
@@ -310,4 +314,4 @@ function periodDashboard(state,nowMs=Date.now()){
       '\nCleanup preview: **'+cleanup.candidates+'** archived candidates; deletion disabled.':'')};
   }catch{return null;}
 }
-module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview,participationRollups,currentMonthParticipation,registrationSummary};
+module.exports={mergeHistory,validateInventory,completedPeriods,summarizePeriod,monthPeriod,periodDashboard,participationFromHistory,cleanupPreview,participationRollups,currentMonthParticipation,registrationSummary,registrationRows};

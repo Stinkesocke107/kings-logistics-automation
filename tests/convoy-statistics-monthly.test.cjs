@@ -180,3 +180,32 @@ test('deploy preflight verifies persisted state and owner without pretending to 
  const stale=ledger(rows,DEC);
  assert.throws(()=>prepareState(applied,target(live),doc,stale,JAN),/unverified/);
 });
+
+
+test('cleanup blocks same-count registration changes and missing exact closed proof',()=>{
+ const {preview}=require('../convoy-monthly-cleanup');
+ const a=event(31,'2026-12-01','External Convoy','Completed');
+ const cancel=event(32,'2026-12-01','Kings Convoy','Cancelled');
+ const all=[a,cancel];
+ const first=prepareState(null,target(baseline),doc,ledger(all,DEC),DEC);
+ const applied=acknowledge(first,projectedPanel(baseline,first.pending,DEC),DEC);
+ const next=prepareState(applied,target(projectedPanel(baseline,applied.applied,DEC)),doc,ledger(all,JAN),JAN);
+ const state=acknowledge(next,projectedPanel(baseline,next.pending,JAN),JAN);
+ const panel=target(projectedPanel(baseline,state.applied,JAN));
+ const report={mode:'READ_ONLY',guildId:G,forumId:F,generatedAt:new Date(JAN-300000).toISOString(),
+  threads:all.map(e=>({threadId:e.threadId,eventId:e.eventId,status:e.status,archived:true,locked:false,validation:{parsed:{departureAtUtc:e.departureAtUtc}}}))};
+ const check=(l,r=report,s=state)=>preview({state:s,target:panel,ledger:l,report:r,now:JAN});
+ assert.match(state.applied[0].registrationDigest,/^[a-f0-9]{64}$/);
+ assert.equal(check(ledger(all,JAN)).months[0].eligible,1);
+ for(const changed of [[a,event(33,'2026-12-01','Kings Convoy','Cancelled')],
+  [{...a,confirmedKingsSlot:true},cancel],[{...a,status:'Scheduled'},cancel]]){
+  const found=check(ledger(changed,JAN)).months[0];
+  assert.equal(found.reason,'registration-changed');assert.equal(found.eligible,0);
+ }
+ const {registrationDigest,...older}=state.applied[0];
+ assert.equal(check(ledger(all,JAN),report,{...state,applied:[older,state.applied[1]]}).months[0].reason,'registration-proof-missing');
+ const missing=check(ledger(all,JAN),{...report,threads:[{threadId:'777777777777777999',status:'Unknown'}]});
+ assert.equal(missing.missing,2);assert.equal(missing.unallocated,1);assert.equal(missing.candidates.length,0);
+ assert.throws(()=>check(ledger(all,JAN),{...report,threads:[...report.threads,report.threads[0]]}),/unverified/);
+ assert.throws(()=>validateState({...state,applied:[{...state.applied[0],registrationDigest:'bad'},state.applied[1]]}),/unverified/);
+});
