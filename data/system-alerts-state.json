@@ -169,29 +169,38 @@
         "latestScheduledAt": "2026-12-21T00:29:08.000Z"
       },
       "firstAlertedAt": "2026-12-21T02:17:32.508Z"
-    }
-  },
-  "pending": {
+    },
     "workflow-failed:leadership-dashboard.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T02:40:54.388Z",
-      "lastSeenAt": "2026-12-21T02:40:54.388Z",
+      "severity": "warning",
       "system": "Leadership Dashboard",
-      "message": "Leadership Dashboard latest completed run ended with failure."
+      "message": "Leadership Dashboard latest completed run ended with failure.",
+      "details": {
+        "runId": 50717434565,
+        "completedAt": "2026-12-21T02:54:50Z"
+      },
+      "firstAlertedAt": "2026-12-21T02:56:01.382Z"
     },
     "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T02:40:54.388Z",
-      "lastSeenAt": "2026-12-21T02:40:54.388Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
+      "message": "Safe Self-Healing latest completed run ended with failure.",
+      "details": {
+        "runId": 50715676269,
+        "completedAt": "2026-12-21T02:40:01Z"
+      },
+      "firstAlertedAt": "2026-12-21T02:56:01.382Z"
     },
     "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T02:40:54.388Z",
-      "lastSeenAt": "2026-12-21T02:40:54.388Z",
+      "severity": "warning",
       "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
+      "message": "Safe Self-Healing has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": null,
+        "ageMinutes": null,
+        "maxAgeMinutes": 90
+      },
+      "firstAlertedAt": "2026-12-21T02:56:01.382Z"
     }
-  }
+  },
+  "pending": {}
 }
