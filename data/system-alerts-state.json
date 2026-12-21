@@ -65,27 +65,6 @@
       },
       "firstAlertedAt": "2026-12-10T03:42:08.877Z"
     },
-    "workflow-failed:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification latest completed run ended with failure.",
-      "details": {
-        "runId": 50304189541,
-        "completedAt": "2026-12-18T13:25:52Z"
-      },
-      "firstAlertedAt": "2026-12-18T13:49:28.382Z"
-    },
-    "workflow-overdue:final-freeze-verification.yml": {
-      "severity": "warning",
-      "system": "Final Freeze Verification",
-      "message": "Final Freeze Verification has not run within the expected time window.",
-      "details": {
-        "latestActivityAt": null,
-        "ageMinutes": null,
-        "maxAgeMinutes": 540
-      },
-      "firstAlertedAt": "2026-12-18T13:49:28.382Z"
-    },
     "stale-data:data/live-tracker-snapshot.json": {
       "severity": "critical",
       "system": "Live Tracker data",
@@ -127,16 +106,6 @@
         "latestCount": 37
       },
       "firstAlertedAt": "2026-12-19T21:23:55.263Z"
-    },
-    "workflow-failed:event-leadership-reports.yml": {
-      "severity": "warning",
-      "system": "Event Leadership Reports",
-      "message": "Event Leadership Reports latest completed run ended with failure.",
-      "details": {
-        "runId": 50687566633,
-        "completedAt": "2026-12-20T22:19:39Z"
-      },
-      "firstAlertedAt": "2026-12-20T22:26:55.915Z"
     },
     "live-map-coverage-unverified": {
       "severity": "critical",
@@ -181,20 +150,5 @@
       "firstAlertedAt": "2026-12-21T02:56:01.382Z"
     }
   },
-  "pending": {
-    "workflow-failed:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T05:19:35.131Z",
-      "lastSeenAt": "2026-12-21T05:19:35.131Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing latest completed run ended with failure."
-    },
-    "workflow-overdue:self-healing.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-21T05:19:35.131Z",
-      "lastSeenAt": "2026-12-21T05:19:35.131Z",
-      "system": "Safe Self-Healing",
-      "message": "Safe Self-Healing has not run within the expected time window."
-    }
-  }
+  "pending": {}
 }
