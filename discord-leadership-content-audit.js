@@ -25,7 +25,7 @@ const CONTRACTS=Object.freeze([
   fields:['Live Overview','Last Completed Week','Last Completed Month'],
   footer:'Kings Logistics • Event Leadership • Internal operations'},
  {key:'management',channel:'1492936683304517792',title:'Kings Management Leadership Dashboard',
-  description:['Drivers count the full TruckersMP VTC roster','Staff count uses VTC Staff classification','Discord role-member counts are separate'],
+  description:['Drivers count the full TruckersMP VTC roster','Staff history uses VTC Staff classification','Discord role-member counts are separate'],
   fields:['VTC Drivers — Live','VTC Staff Classification','Events — Live','Last Completed Week','Last Completed Month'],
   footer:'Kings Logistics • Management Control • One-message dashboard'}
 ]);

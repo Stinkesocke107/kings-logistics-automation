@@ -584,21 +584,25 @@ async function syncEventGuide(state,botId){
   return action;
 }
 
-// Staff reporting owns one existing message. Never create a replacement or
-// delete messages when the saved message identity cannot be verified.
-async function syncFixedStaffDashboard(state,botId,embed){
-  const id=state.messageIds.staff,channel=CHANNELS.staff;
-  if(!/^\d{17,22}$/.test(String(id||'')))throw Error('Staff dashboard pointer unavailable');
+// Staff and Management each own one existing message. Never create a replacement
+// or delete messages when the saved message identity cannot be verified.
+async function syncFixedLeadershipDashboard(state,botId,embed,key){
+  if(key!=='staff'&&key!=='management')throw Error('Fixed Leadership scope unverified');
+  const id=state.messageIds[key],channel=CHANNELS[key];
+  if(!/^\d{17,22}$/.test(String(id||'')))throw Error('Fixed Leadership dashboard pointer unavailable');
   const route='/channels/'+channel+'/messages/'+id;
   const owned=m=>String(m?.id)===String(id)&&String(m.channel_id)===String(channel)&&
     String(m.author?.id)===String(botId)&&m.embeds?.length===1&&m.embeds[0].title===embed.title;
-  if(!owned(await discord(route)))throw Error('Staff dashboard identity unverified');
+  if(!owned(await discord(route)))throw Error('Fixed Leadership dashboard identity unverified');
   await discord(route,{method:'PATCH',body:{embeds:[embed],allowed_mentions:{parse:[]}}});
   const actual=await discord(route);
   if(!owned(actual)||!eventGuideMatches(actual,embed)||
     Date.parse(actual.embeds[0].timestamp)!==Date.parse(embed.timestamp))
-    throw Error('Staff dashboard delivery unverified');
+    throw Error('Fixed Leadership dashboard delivery unverified');
   return id;
+}
+async function syncFixedStaffDashboard(state,botId,embed){
+  return syncFixedLeadershipDashboard(state,botId,embed,'staff');
 }
 
 async function main() {
@@ -617,9 +621,9 @@ async function main() {
   dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, dashboards.staff, dashboards.event);
 
   for (const key of ['driver','hr','staff','event','management']) {
-    if(key==='staff'){
-      const id=await syncFixedStaffDashboard(state,self.id,dashboards.staff);
-      console.log('staff: updated existing '+id+'; exact Discord embed readback verified; no replacement or cleanup.');
+    if(key==='staff'||key==='management'){
+      await syncFixedLeadershipDashboard(state,self.id,dashboards[key],key);
+      console.log(key+': updated existing owned message; exact Discord embed readback verified; no replacement or cleanup.');
       continue;
     }
     const result = await syncEmbedMessage({
