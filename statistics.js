@@ -1,7 +1,9 @@
-require('./kings-branding').installDiscordBranding();
+const {installDiscordBranding,brandDiscordPayload}=require('./kings-branding');
+installDiscordBranding();
 const fs = require('fs');
 const {readStatisticsDocument,validateStatisticsLiveSnapshot} = require('./statistics-source-provenance');
 const path = require('path');
+const {prepareMembershipObservation,saveMembershipObservation,membershipChangeField,milestoneField}=require('./official-membership-statistics');
 
 const KINGS_BLUE = 0x182dff;
 const HISTORY_RETENTION_DAYS = 730;
@@ -60,11 +62,6 @@ function formatSigned(value) {
 }
 function percent(part, total) {
   return total > 0 ? Math.round((part / total) * 100) : 0;
-}
-function progressBar(value) {
-  const safe = Math.max(0, Math.min(100, value));
-  const filled = Math.round(safe / 10);
-  return `${'█'.repeat(filled)}${'░'.repeat(10 - filled)}`;
 }
 
 function loadLiveSnapshot() {
@@ -226,10 +223,6 @@ function entriesFrom(state, start) {
   const key = dateKey(start);
   return state.history.filter((day) => day.date >= key);
 }
-function memberGrowth(state, start, currentMembers) {
-  const entries = entriesFrom(state, start);
-  return entries.length ? currentMembers - number(entries[0].startMembers, currentMembers) : 0;
-}
 function peakFrom(state, start, field) {
   return Math.max(0, ...entriesFrom(state, start).map((entry) => number(entry[field])));
 }
@@ -255,21 +248,12 @@ function monthlyActivity(state, start) {
     mostUsed: best ? { server: best[0], percent: percent(number(best[1]), total) } : null
   };
 }
-function nextMilestone(members) {
-  for (let milestone = 150; milestone <= 1000; milestone += 50) {
-    if (members < milestone) {
-      const completion = Math.min(100, Math.floor((members / milestone) * 100));
-      return { milestone, remaining: milestone - members, completion };
-    }
-  }
-  return null;
-}
 function movementLine(label, data) {
   if (!data.complete) return `${label}: *collecting data*`;
   return `${label}: **${data.joined} joined** • **${data.left} left** • **${formatSigned(data.net)} net**`;
 }
 
-function buildEmbed(state, live, driverHistory) {
+function buildEmbed(state, live, driverHistory, membershipSeries=null) {
   const sampleTime = live.updatedAt;
   const dayStart = startOfDay(sampleTime);
   const weekStart = startOfWeek(sampleTime);
@@ -283,18 +267,11 @@ function buildEmbed(state, live, driverHistory) {
     const expected = Math.floor((sampleTime.getTime()-from.getTime())/3600000)+1;
     return `${hours.size}/${Math.max(1,expected)} UTC hourly samples${start < epoch ? ' (restart period)' : ''}`;
   };
-  const milestone = nextMilestone(live.members);
-  const updatedUnix = Math.floor(sampleTime.getTime() / 1000);
 
   let activityText = 'No Kings activity recorded yet.';
   if (activity.total > 0) {
     activityText = `ETS2: **${activity.ets2Percent}%** • ATS: **${activity.atsPercent}%**`;
     if (activity.mostUsed) activityText += `\nMost Used: **${activity.mostUsed.server}** (${activity.mostUsed.percent}%)`;
-  }
-
-  let milestoneText = 'All configured milestones up to **1,000 members** reached. 👑';
-  if (milestone) {
-    milestoneText = `**${live.members} / ${milestone.milestone}** members\n${progressBar(milestone.completion)} **${milestone.completion}%**\n**${milestone.remaining}** remaining`;
   }
 
   return {
@@ -304,9 +281,10 @@ function buildEmbed(state, live, driverHistory) {
     fields: [
       {
         name: 'Members',
-        value: `**${live.members} TruckersMP Members**\nToday: **${formatSigned(memberGrowth(state, dayStart, live.members))}** • This Week: **${formatSigned(memberGrowth(state, reportingStart(weekStart), live.members))}** • This Month: **${formatSigned(memberGrowth(state, reportingStart(monthStart), live.members))}**`,
+        value: `**${live.members} TruckersMP Members**`,
         inline: false
       },
+      membershipChangeField(membershipSeries),
       {
         name: 'Current Activity',
         value: `**${live.activity.totalOnline} Currently Online**\nETS2: **${live.activity.ets2Count}** • ATS: **${live.activity.atsCount}**`,
@@ -328,7 +306,7 @@ function buildEmbed(state, live, driverHistory) {
       },
       { name: 'Activity This Month', value: activityText, inline: false },
       { name: 'Activity Sample Coverage', value: `Today: ${coverage(dayStart)}\nWeek: ${coverage(weekStart)}\nMonth: ${coverage(monthStart)}`, inline: false },
-      { name: 'Next Milestone', value: `${milestoneText}\n\nLast updated <t:${updatedUnix}:R>`, inline: false }
+      milestoneField(live.members,sampleTime.toISOString())
     ],
     footer: { text: 'Kings Logistics • Advanced Statistics' }
   };
@@ -347,6 +325,14 @@ async function updateMessage(messageId, embed) {
   });
   if (response.status === 404) throw new Error('Statistics stored Discord message missing or webhook ownership changed; refusing duplicate publication.');
   if (!response.ok) throw new Error(`Statistics Discord update failed: HTTP ${response.status}.`);
+  if(embed.fields?.some(field=>field.name==='Observed VTC membership change (UTC)')){
+    const verify=await fetch(`${webhookBase()}/messages/${messageId}`,{method:'GET',signal:AbortSignal.timeout(15000)});
+    const stored=verify.ok?await verify.json():null;
+    const shape=embeds=>JSON.stringify((embeds||[]).map(e=>[e.title||'',e.description||'',(e.fields||[]).map(f=>[f.name,f.value]),e.footer?.text||'']));
+    const expected=brandDiscordPayload({embeds:[embed],allowed_mentions:{parse:[]}}).embeds;
+    if(!stored||shape(stored.embeds)!==shape(expected))throw Error('Advanced Statistics membership display readback failed.');
+    console.log('ADVANCED_STATISTICS_MEMBERSHIP_READBACK_VERIFIED');
+  }
   return true;
 }
 
@@ -376,8 +362,11 @@ async function main() {
     state.sourceSnapshotAt = sourceSnapshotAt;
     changed = true;
   }
-  const embed = buildEmbed(state, live, driverHistory);
+  const membershipSeries=prepareMembershipObservation(live.members,sourceSnapshotAt);
+  const embed = buildEmbed(state, live, driverHistory,membershipSeries);
   if (await syncDiscord(state, embed)) changed = true;
+  saveMembershipObservation(membershipSeries);
+  console.log('OFFICIAL_MEMBERSHIP_OBSERVATIONS_SAVED: days='+membershipSeries.days.length);
 
   if (changed) {
     state.updatedAt = nowISO();

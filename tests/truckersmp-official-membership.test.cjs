@@ -25,11 +25,17 @@ test('VTC-only verified count is displayed in outage without inventing online pl
     'data/live-tracker-snapshot.json':JSON.stringify({updatedAt:'2026-11-18T00:00:00Z'})
   }});
   const membership=parseOfficialMembership({error:false,response:{
-    members:Array.from({length:110},()=>({}))
+    members:Array.from({length:110},(_,i)=>({user_id:i+1}))
   }});
   const embed=s.run('outageEmbed(SETTINGS[0],readSafeState(SETTINGS[0].file),'+JSON.stringify(membership)+')');
   assert.equal(embed.fields.length,3);
   assert.match(embed.fields[1].value,/Unavailable — not zero/);
   assert.match(embed.fields[2].value,/110 registered VTC members/);
   assert.doesNotMatch(JSON.stringify(embed),/undefined players|110 Currently Online/);
+});
+
+test('official membership rejects empty, duplicate and malformed roster records',()=>{
+  for(const members of [[],[{}],[{user_id:0}],[{user_id:1},{user_id:'1'}]]){
+    assert.throws(()=>parseOfficialMembership({error:false,response:{members}}));
+  }
 });

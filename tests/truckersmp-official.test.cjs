@@ -4,7 +4,7 @@ const {parseOfficialSnapshot,fetchOfficialSnapshot}=require('../truckersmp-offic
 const {sandbox}=require('./sandbox.cjs');
 
 const now=Date.parse('2026-11-19T00:00:00.000Z');
-const roster=n=>({error:false,response:{members:Array.from({length:n},(_,i)=>({id:i+1}))}});
+const roster=n=>({error:false,response:{members:Array.from({length:n},(_,i)=>({user_id:i+1}))}});
 const servers=(rows)=>({error:false,response:rows});
 const rows=[
   {online:true,game:'ETS2',players:1800},
@@ -34,7 +34,7 @@ test('Official TruckersMP server API may return the literal string false for its
 });
 
 test('Official VTC roster string false remains valid in the joint server snapshot, but string true is rejected',()=>{
- const r=parseOfficialSnapshot({error:'false',response:{members:Array.from({length:110},()=>({}))}},servers(rows),now);
+ const r=parseOfficialSnapshot({error:'false',response:{members:Array.from({length:110},(_,i)=>({user_id:i+1}))}},servers(rows),now);
  assert.equal(r.vtcMemberCount,110);
  assert.equal(r.totalAllPlayers,2000);
  assert.equal(r.kingsOnline,null);
@@ -82,7 +82,7 @@ test('Outage Discord messages show official server totals without inventing King
   'data/statistics.json':JSON.stringify({messageId:id,allTime:{peakOnline:12},sourceSnapshotAt:'2026-11-18T10:00:00Z'}),
   'data/central-overview.json':JSON.stringify({messageId:id})
  };
- const payloads=[];
+ const payloads=[],stored=new Map();
  const s=sandbox('live-outage-notice.js',{
   files,
   env:{
@@ -94,8 +94,9 @@ test('Outage Discord messages show official server totals without inventing King
   fetch:async(url,init)=>{
    if(url==='https://api.truckersmp.com/v2/vtc/64284/members')return json(roster(110));
    if(url==='https://api.truckersmp.com/v2/servers')return json(servers(rows));
-   if(url.includes('discord.com')&&init.method==='GET')return json({embeds:[{title:'Old'}]});
+   if(url.includes('discord.com')&&init.method==='GET')return json(stored.get(url)||{embeds:[{title:'Old'}]});
    if(url.includes('discord.com')&&init.method==='PATCH'){
+    stored.set(url,JSON.parse(init.body));
     payloads.push(JSON.parse(init.body));
     return new Response(null,{status:204});
    }

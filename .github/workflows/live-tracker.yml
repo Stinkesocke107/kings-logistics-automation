@@ -18,6 +18,8 @@ on:
       - 'live-map-coverage.js'
       - 'live-systems-delivery.js'
       - 'truckersmp-official-live.js'
+      - 'official-driver-roster.js'
+      - 'official-membership-statistics.js'
       - 'statistics.js'
       - 'statistics-source-provenance.js'
       - 'central-overview.js'
