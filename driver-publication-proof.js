@@ -40,7 +40,7 @@ async function resolvePublisher({url,guildId,getDiscord,transport=fetch}){
     throw Error('Driver webhook is not in the verified Kings Driver Updates channel.');
   return {webhookId:config.id,channelId:String(info.channel_id),url:config.url};
 }
-async function readPublicationWindow(getDiscord,channelId,baselineAt,now=Date.now()){
+async function readPublicationWindow(getDiscord,channelId,baselineAt,now=Date.now(),{allowEmpty=false}={}){
   const cutoff=Date.parse(baselineAt||'');
   if(!ID.test(String(channelId))||!Number.isFinite(cutoff)||cutoff>now)
     throw Error('Driver publication baseline timestamp unverified.');
@@ -49,7 +49,7 @@ async function readPublicationWindow(getDiscord,channelId,baselineAt,now=Date.no
   for(let i=0;i<20;i++){
     const q=new URLSearchParams({limit:'100'});if(before)q.set('before',before);
     const page=await getDiscord('/channels/'+channelId+'/messages?'+q);
-    if(!Array.isArray(page)||page.length>100||(!before&&!page.length))
+    if(!Array.isArray(page)||page.length>100||(!allowEmpty&&!before&&!page.length))
       throw Error('Driver publication history unavailable; refusing new post.');
     let min=before,covered=false;
     for(const message of page){
@@ -107,3 +107,4 @@ async function publishDriverBatch({events,key,baselineAt,publisher,getDiscord,se
   return receipts;
 }
 module.exports={publicationRef,receiptMatches,resolvePublisher,readPublicationWindow,publishDriverBatch};
+

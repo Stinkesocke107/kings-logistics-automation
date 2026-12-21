@@ -73,7 +73,7 @@ jobs:
           STAFF_LEADERSHIP_OVERVIEW_MODE: 'suppress'
         run: node staff-management.js
 
-      - name: Sync public Staff Updates
+      - name: Sync Staff statistics and role history
         id: public_staff_updates
         continue-on-error: true
         env:
@@ -81,13 +81,14 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           STAFF_PUBLIC_UPDATES_CHANNEL_ID: '1494095653096128604'
+          KINGS_MEMBER_UPDATES_MODE: 'unified'
           STAFF_PUBLIC_UPDATES_MODE: ${{ steps.staff_updates_mode.outputs.mode }}
         run: node staff-discord-updates.js
 
       - name: Public Staff Updates warning
         if: steps.public_staff_updates.outcome == 'failure'
         run: |
-          echo "::warning::Public Staff Updates could not be posted. Core Staff Management completed successfully; this auxiliary Discord publishing failure is non-critical."
+          echo "::warning::Staff role history/Statistics synchronization failed. Core Staff Management completed successfully; this auxiliary Discord publishing failure is non-critical."
 
       - name: Review verified 14-day Staff Trial
         id: staff_trial_review
@@ -121,3 +122,4 @@ jobs:
           # git-safe-push already retries harmless races and fails closed
           # without overwriting either side on a genuine conflict.
           bash scripts/git-safe-push.sh main
+

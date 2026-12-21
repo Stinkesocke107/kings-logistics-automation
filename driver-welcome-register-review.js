@@ -8,6 +8,7 @@ const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const DISCORD_API = 'https://discord.com/api/v10';
 const GUILD_ID = '1114967437788577792';
 const DRIVER_ROLE_ID = '1204836048845410405';
+const MEMBER_UPDATES_CHANNEL_ID = '1494095653096128604';
 const REGISTER_CHANNEL_ID = '1572736232969084948';
 const MAX_HISTORY_MESSAGES = 3000;
 const VIEW_CHANNEL = 1n << 10n;
@@ -113,6 +114,16 @@ function parseWelcomeMessage(message, webhookId) {
   if (!currentWebhook && !historicalBot && !manualStaffPost) return null;
 
   const embeds = Array.isArray(message.embeds) ? message.embeds : [];
+  const unifiedWelcome=historicalBot&&String(message.channel_id||'')===MEMBER_UPDATES_CHANNEL_ID&&
+    embeds.find(e=>e.title==='Welcome to Kings Logistics!'&&e.author?.name==='Kings Logistics • Member Updates'&&
+      e.fields?.some(f=>f.name==='New role'&&f.value==='<@&'+DRIVER_ROLE_ID+'>')&&
+      /^Kings Logistics • Welcome to Kings Logistics! • Ref [a-f0-9]{32}$/.test(e.footer?.text||''));
+  if(unifiedWelcome){
+    const ping=/^<@(\d{17,20})>$/.exec(message.content||'');
+    const when=new Date(message.timestamp);
+    if(!ping||!String(unifiedWelcome.description||'').includes(ping[0])||!Number.isFinite(when.getTime())||when>new Date()||when.getUTCFullYear()<2015)return null;
+    return {discordId:ping[1],sentAt:when.toISOString(),messageId:String(message.id),sourceChannelId:MEMBER_UPDATES_CHANNEL_ID,sourceKind:'historical-bot-embed'};
+  }
   const welcomeEmbed = embeds.find(embed =>
     String(embed?.title || '').includes('Welcome to the Kings Family!') &&
     /^Please welcome /i.test(String(embed?.description || '')));
@@ -145,6 +156,7 @@ function parseWelcomeMessage(message, webhookId) {
     discordId,
     sentAt:when.toISOString(),
     messageId:String(message.id),
+    ...(snowflake(message.channel_id)?{sourceChannelId:String(message.channel_id)}:{}),
     sourceKind:currentWebhook ? (welcomeEmbed?'current-embed':'current-text')
       : historicalBot ? (welcomeEmbed?'historical-bot-embed':'historical-bot-text')
       : (welcomeEmbed?'manual-staff-embed':'manual-staff-text')
@@ -164,6 +176,7 @@ function selectEarliestWelcomes(messages, webhookId) {
         current.sentAt = parsed.sentAt;
         current.messageId = parsed.messageId;
         current.sourceKind = parsed.sourceKind;
+        current.sourceChannelId=parsed.sourceChannelId;
       }
     }
   }
@@ -215,7 +228,7 @@ function buildWelcomeRows(drivers, welcomeIndex, guildId, sourceChannelId) {
     const welcome = welcomeIndex.get(driver.discordId);
     const marker = welcome
       ? dateDE(welcome.sentAt) + ' • [Welcome](https://discord.com/channels/' +
-        guildId + '/' + sourceChannelId + '/' + welcome.messageId + ')' +
+        guildId + '/' + (welcome.sourceChannelId||sourceChannelId) + '/' + welcome.messageId + ')' +
         (welcome.count > 1 ? ' • ' + welcome.count + '×' : '')
         + (welcome.sourceKind?.startsWith('historical-') ? ' • *Older bot source: verify*' : '')
         + (welcome.sourceKind?.startsWith('manual-') ? ' • *Manual welcome: verify*' : '')
@@ -275,9 +288,13 @@ async function generateWelcomeReview({token, webhookUrl, transport=fetch, enforc
     discord('/guilds/'+GUILD_ID+'/channels'),
     discord('/guilds/'+GUILD_ID+'/roles')
   ]);
-  const updates = selectChannel(channels,'driver-updates');
+  const newUpdates=channels.filter(c=>Number(c.type)===0&&String(c.id)===MEMBER_UPDATES_CHANNEL_ID&&isName(c,'member-updates'));
+  const historical=channels.filter(c=>Number(c.type)===0&&isName(c,'driver-updates'));
+  if(newUpdates.length>1||historical.length>1||(!newUpdates.length&&!historical.length))throw Error('Cannot uniquely resolve Member/Driver Updates history.');
+  const sources=[...newUpdates,...historical.filter(c=>!newUpdates.some(n=>n.id===c.id))];
+  const updates=sources[0];
   const leadership = selectChannel(channels,'driver-leadership');
-  if (updates.id === leadership.id) throw new Error('Source and destination channels cannot be identical.');
+  if (sources.some(source=>source.id===leadership.id)) throw new Error('Source and destination channels cannot be identical.');
   // Preview only computes aggregate counts and prints no driver IDs/dates.
   // The private destination check applies to every actual publication.
   if (enforcePrivateDestination) {
@@ -289,17 +306,20 @@ async function generateWelcomeReview({token, webhookUrl, transport=fetch, enforc
   const members = await readCompleteGuildMembers(discord,GUILD_ID);
   const drivers = currentDrivers(roles,members);
   const sourceMessages = [];
-  let before = '';
-  let completeScan = false;
-  for (let page=0;page<MAX_HISTORY_MESSAGES/100;page++) {
-    const query = new URLSearchParams({limit:'100'});
-    if (before) query.set('before',before);
-    const batch = await discord('/channels/'+updates.id+'/messages?'+query);
-    if (!Array.isArray(batch)) throw new Error('Invalid Driver Updates history page.');
-    sourceMessages.push(...batch);
-    if (batch.length < 100) { completeScan = true; break; }
-    before = String(batch.at(-1)?.id || '');
-    if (!snowflake(before)) throw new Error('Invalid Driver Updates history cursor.');
+  let completeScan = true;
+  for(const source of sources){
+    let before='',complete=false;
+    for(let page=0;page<MAX_HISTORY_MESSAGES/100;page++){
+      const query=new URLSearchParams({limit:'100'});
+      if(before)query.set('before',before);
+      const batch=await discord('/channels/'+source.id+'/messages?'+query);
+      if(!Array.isArray(batch)||batch.some(m=>m.channel_id&&String(m.channel_id)!==String(source.id)))throw Error('Invalid Member/Driver Updates history page.');
+      sourceMessages.push(...batch.map(m=>({...m,channel_id:String(source.id)})));
+      if(batch.length<100){complete=true;break;}
+      before=String(batch.at(-1)?.id||'');
+      if(!snowflake(before))throw Error('Invalid Driver Updates history cursor.');
+    }
+    completeScan=completeScan&&complete;
   }
   // Aggregate-only diagnostics: CI logs must never contain Discord IDs,
   // message authors, raw message contents, dates, or webhook tokens.
@@ -387,3 +407,4 @@ module.exports = {
   parseWelcomeMessage, selectEarliestWelcomes, currentDrivers, resolveDriverMembershipRoles,
   buildWelcomeRows, buildWelcomePages, generateWelcomeReview
 };
+
