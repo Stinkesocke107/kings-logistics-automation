@@ -107,24 +107,6 @@
       },
       "firstAlertedAt": "2026-12-19T21:23:55.263Z"
     },
-    "live-map-coverage-unverified": {
-      "severity": "critical",
-      "system": "Live Tracker coverage",
-      "message": "Full player-map coverage is unverified (population-mismatch; 1/11 server checks). Official fallback does not establish Kings online counts.",
-      "details": {
-        "version": 1,
-        "reason": "population-mismatch",
-        "checkedAt": "2026-12-20T23:38:03.983Z",
-        "serversChecked": 1,
-        "serversExpected": 11,
-        "population": {
-          "officialBefore": 41,
-          "mapCount": 42,
-          "officialAfter": 41
-        }
-      },
-      "firstAlertedAt": "2026-12-20T23:40:39.303Z"
-    },
     "workflow-failed:final-freeze-verification.yml": {
       "severity": "warning",
       "system": "Final Freeze Verification",
@@ -159,7 +141,68 @@
         "latestScheduledAt": "2026-12-21T07:21:24.000Z"
       },
       "firstAlertedAt": "2026-12-21T13:21:33.143Z"
+    },
+    "workflow-failed:live-tracker.yml": {
+      "severity": "critical",
+      "system": "Live Tracker / Statistics",
+      "message": "Live Tracker / Statistics latest completed run ended with cancelled.",
+      "details": {
+        "runId": 50895350379,
+        "completedAt": "2026-12-21T20:46:40Z"
+      },
+      "firstAlertedAt": "2026-12-21T20:47:11.174Z"
+    },
+    "workflow-overdue:convoy-checker.yml": {
+      "severity": "critical",
+      "system": "Convoy / Event System",
+      "message": "Convoy / Event System has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-21T19:59:41Z",
+        "ageMinutes": 47,
+        "maxAgeMinutes": 45
+      },
+      "firstAlertedAt": "2026-12-21T20:47:11.174Z"
+    },
+    "workflow-overdue:driver-updates.yml": {
+      "severity": "critical",
+      "system": "Driver Updates",
+      "message": "Driver Updates has not run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-21T19:59:06Z",
+        "ageMinutes": 47,
+        "maxAgeMinutes": 30
+      },
+      "firstAlertedAt": "2026-12-21T20:47:11.174Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:milestones.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T20:47:11.174Z",
+      "lastSeenAt": "2026-12-21T20:47:11.174Z",
+      "system": "VTC Milestones",
+      "message": "VTC Milestones latest completed run ended with cancelled."
+    },
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T20:47:11.174Z",
+      "lastSeenAt": "2026-12-21T20:47:11.174Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    },
+    "workflow-overdue:news.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T20:47:11.174Z",
+      "lastSeenAt": "2026-12-21T20:47:11.174Z",
+      "system": "TruckersMP News",
+      "message": "TruckersMP News has not run within the expected time window."
+    },
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T20:47:11.174Z",
+      "lastSeenAt": "2026-12-21T20:47:11.174Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has not run within the expected time window."
+    }
+  }
 }
