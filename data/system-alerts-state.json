@@ -151,5 +151,20 @@
       "firstAlertedAt": "2026-12-21T20:49:27.079Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T22:19:46.585Z",
+      "lastSeenAt": "2026-12-21T22:19:46.585Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure."
+    },
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-21T22:19:46.585Z",
+      "lastSeenAt": "2026-12-21T22:19:46.585Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    }
+  }
 }
