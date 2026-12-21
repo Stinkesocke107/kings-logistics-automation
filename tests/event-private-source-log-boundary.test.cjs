@@ -21,7 +21,9 @@ test('private original Event pipelines suppress raw logs and GitHub step summari
 test('closed-month backup association runs only after stored backup readback in the existing read-only job',()=>{
  const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/event-leadership-reports.yml'),'utf8');
  const job=workflow.slice(workflow.indexOf('  event_original_backup:'),workflow.indexOf('\n  report:'));
- assert.match(job,/needs: convoy_statistics_monthly/);
+ assert.match(job,/needs: \[classify_event_route, convoy_statistics_monthly\]/);
+ assert.match(job,/needs\.classify_event_route\.result == 'success'/);
+ assert.match(job,/needs\.classify_event_route\.outputs\.route == 'normal'/);
  assert.match(job,/permissions:\s*contents: read\s*actions: read/);
  assert.match(job,/DISCORD_WRITE_MODE: 'false'/);
  assert.match(job,/CONVOY_FINALIZE_WRITE_MODE: 'false'/);
