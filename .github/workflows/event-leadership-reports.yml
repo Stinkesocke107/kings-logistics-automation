@@ -40,6 +40,7 @@ on:
       - 'event-original-source-pagination.js'
       - 'event-original-backup.js'
       - 'event-original-backup-discord.js'
+      - '.github/requests/event-discord-backup-recovery.json'
       - 'convoy-statistics-existing-panel.js'
       - 'convoy-statistics-monthly.js'
       - 'convoy-monthly-membership.js'
@@ -83,8 +84,68 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A data-only request uses the existing protected main-branch review path.
+  # Route before any secret-bearing or state-writing job starts.
+  classify_event_route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      route: ${{ steps.route.outputs.route }}
+      backup_run_id: ${{ steps.route.outputs.backup_run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: github.event_name == 'push'
+        with:
+          node-version: '24'
+      - name: Classify immutable push or existing non-push mode
+        id: route
+        env:
+          KIND: ${{ github.event_name }}
+          before: ${{ github.event.before }}
+          after: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$KIND" = push ]; then
+            node scripts/event-discord-backup-request.cjs >> "$GITHUB_OUTPUT"
+          else
+            echo "route=normal" >> "$GITHUB_OUTPUT"
+          fi
+
+  event_discord_recovery_request:
+    needs: classify_event_route
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.classify_event_route.outputs.route == 'discord-recovery'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Independently verify stored Discord backup; no original capture or upload
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_SYSTEM_BACKUP_CHANNEL_ID: ${{ secrets.DISCORD_SYSTEM_BACKUP_CHANNEL_ID }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_GUILD_ID: '1114967437788577792'
+          DISCORD_WRITE_MODE: 'false'
+          BACKUP_RUN_ID: ${{ needs.classify_event_route.outputs.backup_run_id }}
+        run: node event-original-backup-discord.js verify "$BACKUP_RUN_ID"
+
   verify:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && needs.classify_event_route.outputs.route == 'normal'
+    needs: classify_event_route
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -169,7 +230,8 @@ jobs:
   # roles, public logs, or additional messages. An inaccessible/partial source
   # is a warning; it cannot block the existing Event report workflows.
   invitation_source_verify:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.report == 'invitation-check'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.report == 'invitation-check')) && needs.classify_event_route.outputs.route == 'normal'
+    needs: classify_event_route
     runs-on: ubuntu-latest
     timeout-minutes: 8
     # A deliberately requested #15 acceptance check MUST show a red workflow
@@ -233,7 +295,8 @@ jobs:
   # Independent real-source #12/#14/#15/#16/#18 advisory join. Nothing is
   # committed or sent to Discord, and it cannot approve a Staff decision.
   event_integrated_source_verify:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.report == 'integration-check'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.report == 'integration-check')) && needs.classify_event_route.outputs.route == 'normal'
+    needs: classify_event_route
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # A manually requested production acceptance proof must fail visibly.
@@ -338,7 +401,9 @@ jobs:
 
   convoy_statistics_existing_panel:
     # First establish the original baseline and owner; no public edits or cleanup.
+    needs: classify_event_route
     if: >-
+      needs.classify_event_route.outputs.route == 'normal' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
        (github.event_name == 'workflow_dispatch' && (inputs.report == 'convoy-statistics-check' || inputs.report == 'convoy-statistics-publish-confirmed')))
@@ -385,9 +450,10 @@ jobs:
 
   convoy_statistics_monthly:
     # Same existing Event workflow, with no thread mutations or new messages.
-    needs: convoy_statistics_existing_panel
+    needs: [classify_event_route, convoy_statistics_existing_panel]
     if: >-
-      always() && github.ref == 'refs/heads/main' &&
+      always() && needs.classify_event_route.result == 'success' &&
+      needs.classify_event_route.outputs.route == 'normal' && github.ref == 'refs/heads/main' &&
       (needs.convoy_statistics_existing_panel.result == 'success' ||
        needs.convoy_statistics_existing_panel.result == 'skipped') &&
       (github.event_name == 'push' ||
@@ -485,9 +551,10 @@ jobs:
     # Existing monthly schedule and explicit check/authorized archival modes. Run after the
     # monthly statistics attempt; backup remains independent of its success.
     # No new permissions or changes to original Discord threads.
-    needs: convoy_statistics_monthly
+    needs: [classify_event_route, convoy_statistics_monthly]
     if: >-
-      always() && github.ref == 'refs/heads/main' &&
+      always() && needs.classify_event_route.result == 'success' &&
+      needs.classify_event_route.outputs.route == 'normal' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
        (github.event_name == 'schedule' && github.event.schedule == '15 10 1 * *') ||
        (github.event_name == 'workflow_dispatch' &&
@@ -623,7 +690,9 @@ jobs:
     # On main Event code/policy pushes, safely refresh both original source
     # observations (encrypted) and dispatch the existing private dashboard.
     # This performs NO legacy Event publication, booking or Staff action.
+    needs: classify_event_route
     if: >-
+      needs.classify_event_route.outputs.route == 'normal' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
       (github.event.schedule != '25 0 * * *' &&
