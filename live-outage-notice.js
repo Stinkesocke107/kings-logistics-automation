@@ -1,6 +1,6 @@
 'use strict';
 // Kings Live Systems: show honest availability when an attempted live refresh
-// fails. Read-only on stored measurements and history; Discord message edits only.
+// fails. Preserve verified player-map history; record independent membership.
 const {installDiscordBranding,brandDiscordPayload}=require('./kings-branding');
 installDiscordBranding();
 const {readCoverage}=require('./live-map-coverage');
@@ -9,6 +9,7 @@ const fs=require('fs');
 const path=require('node:path');
 const { fetchOfficialSnapshot,fetchOfficialMembership }=require('./truckersmp-official-live');
 const {recordFallbackDelivery}=require('./live-systems-delivery');
+const {prepareMembershipObservation,membershipChangeField,milestoneField}=require('./official-membership-statistics');
 
 const ROOT=__dirname;
 const KINGS_BLUE=0x182DFF;
@@ -88,7 +89,7 @@ function archivedChangelogField(){
 // The new official-source snapshot is independent of the last verified
 // map-derived per-player snapshot. Never erase real historical Kings online
 // counts, never put player identities or tokens in public state.
-function storeOfficialTrackerSnapshot(official){
+function storeOfficialTrackerSnapshot(official,membershipSeries){
   const observed=Date.parse(official?.observedAt||'');
   const now=Date.now();
   if(official?.source!=='truckersmp-official-v2'||
@@ -108,6 +109,7 @@ function storeOfficialTrackerSnapshot(official){
      official.totalAllPlayers!==official.ets2AllPlayers+official.atsAllPlayers)){
     throw new Error('Kings official tracker server aggregation unverified');
   }
+  const membershipObservations=membershipSeries??prepareMembershipObservation(official.vtcMemberCount,official.observedAt);
   const state={
     version:1,
     source:'truckersmp-official-v2',
@@ -118,7 +120,8 @@ function storeOfficialTrackerSnapshot(official){
     allTruckersMpPlayers:totalsPresent?official.totalAllPlayers:null,
     ets2AllPlayers:totalsPresent?official.ets2AllPlayers:null,
     atsAllPlayers:totalsPresent?official.atsAllPlayers:null,
-    activeTruckersMpServers:totalsPresent?official.activeServers:null
+    activeTruckersMpServers:totalsPresent?official.activeServers:null,
+    membershipObservations
   };
   const file=path.join(ROOT,'data','live-tracker-official.json');
   fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -130,7 +133,7 @@ function officialDisplayMode(){
   // whenever a map canary/full-scan fails. No stale player-map links or counts.
   return ['official','auto'].includes(process.env.KINGS_TRACKER_SOURCE_MODE);
 }
-function outageEmbed(config,state,official=null,observed=null){
+function outageEmbed(config,state,official=null,observed=null,membershipSeries=null){
   const mapFree=officialDisplayMode();
   const fields=[
     mapFree&&official?
@@ -162,6 +165,9 @@ function outageEmbed(config,state,official=null,observed=null){
       value:'**'+official.totalAllPlayers+' players** across '+official.activeServers+' online servers (ETS2: **'+official.ets2AllPlayers+'** · ATS: **'+official.atsAllPlayers+'**) — <t:'+ts+':R>',inline:false});
     }
   }
+  if(config.label==='Advanced Statistics'&&official){
+    fields.push(membershipChangeField(membershipSeries),milestoneField(official.vtcMemberCount,official.observedAt));
+  }
   if(config.label==='Advanced Statistics' || config.label==='Central Overview'){
     const historical=historicalPeakField();
     if(historical)fields.push(historical);
@@ -183,7 +189,8 @@ function outageEmbed(config,state,official=null,observed=null){
       'Kings VTC membership and global TruckersMP server populations are verified directly from the official source. '+
       'No live-map connection is required.\n\n'+
       '**Individual Kings Drivers online and live locations cannot be measured by this feed.** '+
-      'Previously verified player statistics remain historical and are not overwritten.':
+      'Previously verified player statistics remain historical and are not overwritten.'+
+      (config.label==='Advanced Statistics'?'\nOfficial VTC membership observations continue independently.':''):
       '⚠️ **Current TruckersMP player status is temporarily unavailable.**\n\n' +
       'The latest live refresh could not be verified. No one is being marked online or offline from missing information.\n\n' +
       'Previously confirmed statistics and historical records remain preserved.',
@@ -202,7 +209,7 @@ function webhookBase(value){
   if(!/^\/api(?:\/v\d+)?\/webhooks\/\d{17,20}\/[A-Za-z0-9._-]+\/?$/.test(url.pathname))return null;
   return url.origin+url.pathname.replace(/\/$/,'');
 }
-async function updateExisting(config,official=null,observed=null){
+async function updateExisting(config,official=null,observed=null,membershipSeries=null){
   const state=readSafeState(config.file);
   const id=String(state?.[config.idKey]||'');
   const url=webhookBase(process.env[config.env]);
@@ -219,7 +226,8 @@ async function updateExisting(config,official=null,observed=null){
   if(!get.ok)throw new Error(config.label+': failed to inspect existing Discord message (HTTP '+get.status+').');
   const existing=await get.json();
   const trackerObservation=config.label==='Live Tracker'?observed:null;
-  const desired=outageEmbed(config,state,official,trackerObservation);
+  const desired=outageEmbed(config,state,official,trackerObservation,membershipSeries);
+  const verifyMembership=config.label==='Advanced Statistics'&&Boolean(official&&membershipSeries);
   const layout=trackerObservation?require('./tracker').appendDriverMapEmbeds([desired],trackerObservation.players,{observed:true}):{embeds:[desired],displayed:0,content:''};
   const branded=brandDiscordPayload({content:layout.content,embeds:layout.embeds,allowed_mentions:{parse:[]}});
   const intended=branded.embeds;
@@ -229,12 +237,13 @@ async function updateExisting(config,official=null,observed=null){
   // have been freshly verified, or a previously verified count may be stale.
   // Only edit when the actually displayed fields need an honest update.
   const alreadyShown=(existing?.content||'')===(branded.content||'') && existing?.embeds?.length===layout.embeds.length &&
-    (trackerObservation?shape(existing.embeds)===shape(intended):
+    ((trackerObservation||verifyMembership)?shape(existing.embeds)===shape(intended):
       current?.title===desired.title &&
       current?.description===desired.description &&
       JSON.stringify((current.fields||[]).map(x=>[x.name,x.value]))===
       JSON.stringify(desired.fields.map(x=>[x.name,x.value])));
   if(alreadyShown){
+    if(verifyMembership)console.log('ADVANCED_STATISTICS_MEMBERSHIP_READBACK_VERIFIED');
     console.log(config.label+': outage notice already shown with current verified fields; avoiding duplicate edits.');
     return {label:config.label,changed:false,reason:'already-shown',observedLinks:layout.displayed};
   }
@@ -250,12 +259,13 @@ async function updateExisting(config,official=null,observed=null){
   if(!response.ok)throw new Error(config.label+': failed to update existing Discord message (HTTP '+response.status+').');
   // When adding or clearing observed driver links, independently read back the
   // stored message. The full intended embed array must match, not only its title.
-  if(trackerObservation||(config.label==='Live Tracker'&&(existing?.embeds?.length>1||existing?.content))){
+  if(verifyMembership||trackerObservation||(config.label==='Live Tracker'&&(existing?.embeds?.length>1||existing?.content))){
     const verify=await fetch(endpoint,{method:'GET',signal:AbortSignal.timeout(12000)});
     const stored=verify.ok?await verify.json():null;
     if(!stored||shape(stored.embeds)!==shape(intended)||(stored.content||'')!==(branded.content||''))
-      throw Error('Live Tracker observed-link display readback failed.');
-    console.log('LIVE_TRACKER_OBSERVED_LINKS_READBACK_VERIFIED: displayed='+layout.displayed);
+      throw Error('Live Systems display readback failed.');
+    if(verifyMembership)console.log('ADVANCED_STATISTICS_MEMBERSHIP_READBACK_VERIFIED');
+    else console.log('LIVE_TRACKER_OBSERVED_LINKS_READBACK_VERIFIED: displayed='+layout.displayed);
   }
   console.log(config.label+': outage notice updated existing Discord message.');
   return {label:config.label,changed:true,observedLinks:layout.displayed};
@@ -295,10 +305,15 @@ async function main(){
       }
     }catch{console.warn('Observed player links unavailable; retaining safe official display.');}
   }
+  let membershipSeries=null;
+  if(official){
+    try{membershipSeries=prepareMembershipObservation(official.vtcMemberCount,official.observedAt);}
+    catch{problems++;console.error('Official membership history could not be verified; preserving prior state.');}
+  }
   const displayResults=[];
   for(const config of SETTINGS){
     try{
-      const result=await updateExisting(config,official,observed);
+      const result=await updateExisting(config,official,observed,membershipSeries);
       if(result.reason==='no-target' || result.reason==='not-found'){
         // All three existing Live Systems messages are required. A missing
         // one may still show misleading stale Kings online measurements.
@@ -325,9 +340,10 @@ async function main(){
     problems++;
     console.error('Kings map-independent Tracker cannot verify its official VTC roster.');
   }
-  if(official){
+  if(official&&membershipSeries){
     try{
-      storeOfficialTrackerSnapshot(official);
+      storeOfficialTrackerSnapshot(official,membershipSeries);
+      console.log('OFFICIAL_MEMBERSHIP_OBSERVATIONS_SAVED: days='+membershipSeries.days.length);
       console.log('Kings official map-independent Tracker aggregate snapshot saved.');
     }catch{
       problems++;

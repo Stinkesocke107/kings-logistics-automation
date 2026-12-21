@@ -80,7 +80,7 @@ test('map success is NOT proven by canary, missing stats, incorrect generation, 
   }
 });
 test('the map failed but official feed works: no map link or fake Kings online in Discord',async()=>{
-  const calls=[],patches=[];
+  const calls=[],patches=[],stored=new Map();
   const s=sandbox('live-outage-notice.js',{files:{
     'data/live-tracker-snapshot.json':JSON.stringify({...snapshot,updatedAt:old}),
     'data/statistics.json':JSON.stringify({...stats,sourceSnapshotAt:old}),
@@ -92,12 +92,13 @@ test('the map failed but official feed works: no map link or fake Kings online i
   fetch:async(url,init={})=>{
     calls.push(url);
     if(url==='https://api.truckersmp.com/v2/vtc/64284/members')
-      return json({error:false,response:{members:Array.from({length:111},()=>({}))}});
+      return json({error:false,response:{members:Array.from({length:111},(_,i)=>({user_id:i+1}))}});
     if(url==='https://api.truckersmp.com/v2/servers')
       return json({error:false,response:[{online:true,game:'ETS2',players:321}]});
     if(url.startsWith('https://discord.com/api/webhooks/')){
-      if(init.method==='GET')return json({embeds:[{title:'old'}]});
+      if(init.method==='GET')return json(stored.get(url)||{embeds:[{title:'old'}]});
       if(init.method==='PATCH'){
+        stored.set(url,JSON.parse(init.body));
         patches.push(JSON.parse(init.body));return new Response(null,{status:204});
       }
     }

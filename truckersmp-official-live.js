@@ -3,6 +3,7 @@
 // NO per-player online status is provided by these endpoints. Never infer it.
 const BASE='https://api.truckersmp.com/v2';
 const KINGS_VTC_ID=64284;
+const {validateOfficialRoster}=require('./official-driver-roster');
 
 function parseOfficialMembership(roster,nowMs=Date.now()) {
   if (!roster || (roster.error !== false && roster.error !== 'false') ||
@@ -10,7 +11,7 @@ function parseOfficialMembership(roster,nowMs=Date.now()) {
     throw new Error('Official TruckersMP VTC member roster is unavailable or invalid.');
   }
   if (!Number.isFinite(nowMs) || nowMs<=0) throw new Error('Invalid official API snapshot timestamp.');
-  const vtcMemberCount=roster.response.members.length;
+  const vtcMemberCount=validateOfficialRoster(roster).length;
   if (vtcMemberCount>20000) throw new Error('Official TruckersMP member count is outside safety limits.');
   return {
     source:'truckersmp-official-v2',observedAt:new Date(nowMs).toISOString(),
@@ -27,7 +28,7 @@ function parseOfficialSnapshot(roster,serverResponse,nowMs=Date.now()) {
     throw new Error('Official TruckersMP server directory is unavailable or invalid.');
   }
   if (!Number.isFinite(nowMs) || nowMs<=0) throw new Error('Invalid official API snapshot timestamp.');
-  const vtcMemberCount=roster.response.members.length;
+  const vtcMemberCount=validateOfficialRoster(roster).length;
   if (vtcMemberCount>20000) throw new Error('Official TruckersMP member count is outside safety limits.');
 
   const out={ETS2:0,ATS:0};

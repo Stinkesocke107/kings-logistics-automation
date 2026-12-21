@@ -19,8 +19,8 @@ const servers={error:false,response:[
 ]};
 const json=value=>new Response(JSON.stringify(value),{status:200,
   headers:{'content-type':'application/json'}});
-function fixture({serverFail=false,memberFail=false,targetsFail=false}={}){
-  const calls=[],patches=[];
+function fixture({serverFail=false,memberFail=false,targetsFail=false,statsReadbackFail=false}={}){
+  const calls=[],patches=[],stored=new Map();
   const files={
     'data/live-tracker-snapshot.json':JSON.stringify(legacy),
     'data/statistics.json':JSON.stringify({messageId:id,sourceSnapshotAt:old,
@@ -35,8 +35,9 @@ function fixture({serverFail=false,memberFail=false,targetsFail=false}={}){
       return serverFail?new Response('unavailable',{status:503}):json(servers);
     if(url.startsWith(webhook.slice(0,36))||url.includes('/api/webhooks/')){
       if(options.method==='GET')return targetsFail?
-        new Response('not found',{status:404}):json({embeds:[{title:'Prior Kings Live Tracker'}]});
+        new Response('not found',{status:404}):json((statsReadbackFail&&url.includes('stats-test-token')?null:stored.get(url))||{embeds:[{title:'Prior Kings Live Tracker'}]});
       if(options.method==='PATCH'){
+        stored.set(url,JSON.parse(options.body));
         patches.push(JSON.parse(options.body));
         return new Response(null,{status:204});
       }
@@ -89,6 +90,11 @@ test('map-free Tracker updates all three existing dashboards using ONLY public o
   assert.equal(saved.ets2AllPlayers,1400);
   assert.equal(saved.atsAllPlayers,75);
   assert.equal(saved.kingsOnline,null);
+  assert.equal(saved.membershipObservations.days[0].firstCount,116);
+  const stats=patches[1].embeds[0].fields;
+  assert.match(stats.find(f=>f.name==='Observed VTC membership change (UTC)').value,/Collecting data/);
+  assert.match(stats.find(f=>f.name==='Next Milestone').value,/116 \/ 150/);
+  assert.equal(calls.filter(x=>x.url.includes('stats-test-token')&&x.method==='GET').length,2);
   assert.doesNotMatch(JSON.stringify(saved),/username|discordMessageId|tmpId|position|coordinates|token/i);
   assert.equal(s.files.get('data/live-tracker-snapshot.json'),files['data/live-tracker-snapshot.json'],
     'No map scan must rewrite historical Kings individual-player counts');
@@ -141,4 +147,13 @@ test('official data snapshot rejects forged online counts and inconsistent offic
   assert.throws(()=>s.run('storeOfficialTrackerSnapshot('+JSON.stringify({...good,kingsOnline:115})+')'),/unverified/);
   assert.throws(()=>s.run('storeOfficialTrackerSnapshot('+JSON.stringify({...good,totalAllPlayers:101})+')'),/unverified/);
   assert.equal(s.files.has('data/live-tracker-official.json'),false);
+});
+
+test('official membership display readback mismatch cannot be marked delivered',async()=>{
+  const {s,calls}=fixture({statsReadbackFail:true});
+  await s.run('main()');
+  assert.equal(s.process.exitCode,1);
+  assert.equal(JSON.parse(s.files.get('data/live-systems-delivery.json')).allDisplaysVerified,false);
+  assert.equal(JSON.parse(s.files.get('data/live-tracker-official.json')).membershipObservations.days.length,1);
+  assert.ok(calls.every(call=>call.method!=='POST'));
 });
