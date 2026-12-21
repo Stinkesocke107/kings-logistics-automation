@@ -1,7 +1,7 @@
 {
   "version": 3,
   "mode": "advisory-only",
-  "updatedAt": "2026-12-20T23:43:39.756Z",
+  "updatedAt": "2026-12-21T01:35:13.109Z",
   "currentDrivers": 110,
   "onlineNow": null,
   "onlineObservationStatus": "unavailable",
@@ -20,8 +20,8 @@
   },
   "tenure": {
     "known": 110,
-    "under1Month": 2,
-    "oneToThreeMonths": 9,
+    "under1Month": 1,
+    "oneToThreeMonths": 10,
     "threeToSixMonths": 26,
     "sixToTwelveMonths": 38,
     "oneToTwoYears": 27,
