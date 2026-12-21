@@ -1,7 +1,7 @@
 {
   "version": 2,
   "initializedAt": "2026-09-17T22:19:52.000Z",
-  "updatedAt": "2026-12-19T19:09:57.773Z",
+  "updatedAt": "2026-12-21T16:28:55.752Z",
   "currentDrivers": 72,
   "members": [],
   "events": [
@@ -292,6 +292,10 @@
     {
       "type": "name_change",
       "occurredAt": "2026-12-19T19:09:57.773Z"
+    },
+    {
+      "type": "name_change",
+      "occurredAt": "2026-12-21T16:28:55.752Z"
     }
   ]
 }
