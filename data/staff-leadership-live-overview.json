@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-21T17:59:25.480Z",
+  "updatedAt": "2026-12-21T18:03:40.881Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -135,13 +135,13 @@
       },
       {
         "department": "Events",
-        "status": "review",
+        "status": "matches-observed-policy",
         "departmentRoleCount": 6,
         "everyoneDenied": true,
         "explicitOtherGrants": 0,
         "unexpectedHumanViewers": 0,
         "unexpectedBotViewers": 0,
-        "eligibleWithoutAccess": 4,
+        "eligibleWithoutAccess": 0,
         "adminBypassHuman": 0,
         "botCanView": true
       },
