@@ -8,6 +8,7 @@ const {COUNT_FIELDS}=require('../event-leadership-observation');
 const {renderInvitationDashboardSource}=require('../event-invitation-tracker-source');
 const {buildEventEmbed,buildEventPrivateReviewEmbed,renderOperationalReviewSummary}=require('../event-leadership-dashboard-embed');
 const {seal}=require('../event-operations-dashboard-delivery');
+const {GUILD}=require('../event-operations-discord-review-source');
 const {run,FIELD,INVITATION_FIELD,TITLE,CHANNEL}=require('../event-review-dashboard-readonly-proof');
 const NOW=Date.parse('2026-11-27T00:00:00.000Z');
 const SECRET='SYNTHETIC_PRIVATE_EVENT_TEST_SECRET_MORE_THAN_32_BYTES';
@@ -25,11 +26,11 @@ function harness({
   missingInvitation=false,duplicateInvitation=false,
   messageAuthor=BOT,channelId=CHANNEL,botId=BOT,
   plain=false,wrongMessage=false,mutateEmbed=embed=>embed,
-  privateEnabled=false,privatePointer=true,privateOwner=BOT,mutatePrivate=embed=>embed
+  privateEnabled=false,privatePointer=true,privateOwner=BOT,mutatePrivate=embed=>embed,teamPointer=true
 }={}){
  const calls=[];
  const enc=plain?rawState:encryptEventState(rawState,SECRET);
- const messageState={messageIds:{event:MESSAGE}};
+ const messageState={messageIds:teamPointer?{event:MESSAGE}:{}};
  if(privateEnabled&&privatePointer)messageState.eventOperationsPointer=seal(PRIVATE_CHANNEL,PRIVATE_MESSAGE,SECRET);
  const read=file=>{
    if(file.endsWith('event-leadership-report-state.json'))
@@ -302,4 +303,97 @@ test('integrated GET-only acceptance verifies both exact owner-bot messages, not
  // An absent/misconfigured secret cannot silently downgrade the required check.
  await assert.rejects(()=>run({...good,nowMs:NOW,env:{...good.env,...required,
    KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID:''}}),err=>err.publicReason==='PRIVATE_REVIEW_READBACK_UNVERIFIED');
+});
+
+function privateOnlyHarness({extraGrant=false,extraViewer=false,missingOwner=false,wrongRoleSecret=false,...overrides}={}){
+ const ADMIN='777777777777777784',HEAD='777777777777777785',BOTROLE='777777777777777786';
+ const OWNER='777777777777777787',MEMBER='777777777777777788',DRIVER='777777777777777789',OTHER='777777777777777790';
+ const h=harness({rawState:fullyReconciledSource(),privateEnabled:true,teamPointer:false,...overrides});
+ const roles=[{id:GUILD,name:'@everyone',permissions:'0'},
+   {id:ADMIN,name:'Founder & CEO',permissions:'8'},{id:HEAD,name:'Head of Events',permissions:'0'},
+   {id:BOTROLE,name:'Kings Systems',permissions:'0',managed:true,tags:{bot_id:BOT}},
+   {id:DRIVER,name:'Kings Driver',permissions:'0'}];
+ const members=[{user:{id:OWNER},roles:[ADMIN]},{user:{id:BOT,bot:true},roles:[BOTROLE]},
+   {user:{id:MEMBER},roles:[HEAD]},{user:{id:OTHER},roles:[DRIVER]}];
+ const ov=(id,allow,deny=0)=>({id,type:0,allow:String(allow),deny:String(deny)});
+ const channel={id:PRIVATE_CHANNEL,guild_id:GUILD,type:0,name:'event-operations',
+   permission_overwrites:[ov(GUILD,0,1024),ov(HEAD,3072),ov(BOTROLE,68608)]};
+ if(extraGrant)channel.permission_overwrites.push(ov(DRIVER,1024));
+ if(extraViewer)roles.find(r=>r.id===DRIVER).permissions='8';
+ const data=new Map([
+   ['/guilds/'+GUILD,{id:GUILD,owner_id:missingOwner?OTHER:OWNER}],
+   ['/guilds/'+GUILD+'/roles',roles],
+   ['/guilds/'+GUILD+'/members?limit=1000',missingOwner?members.filter(m=>m.user.id!==OTHER):members],
+   ['/channels/'+PRIVATE_CHANNEL,channel]
+ ]);
+ const base=h.transport;
+ h.transport=async(url,opt)=>{
+   const route=url.replace('https://discord.com/api/v10','');
+   if(!data.has(route))return base(url,opt);
+   h.calls.push({url,method:opt.method,redirect:opt.redirect});
+   assert.equal(opt.method,'GET');assert.equal(opt.redirect,'error');
+   return {ok:true,text:async()=>JSON.stringify(data.get(route))};
+ };
+ h.env={...h.env,KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID:PRIVATE_CHANNEL,
+   KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS:wrongRoleSecret?'':ADMIN+','+HEAD};
+ return h;
+}
+
+test('private-only post-persistence proof succeeds without an operative pointer, but cannot satisfy full acceptance',async()=>{
+ const h=privateOnlyHarness();
+ const result=await run({...h,nowMs:NOW,scope:'private-only'});
+ assert.equal(result.status,'PRIVATE_REVIEW_ONLY_VERIFIED');
+ assert.equal(result.fullDashboardVerified,false);
+ assert.equal(result.privateReviewDashboardVerified,true);
+ assert.equal(result.privateReviewAccessVerified,true);
+ assert.equal(result.staffCommandsExecuted,0);assert.equal(result.discordWrites,0);
+ assert.equal(result.bookingsCreated,0);assert.equal(result.originalStaffApprovalsVerified,false);
+ assert.ok(h.calls.every(c=>c.method==='GET'&&c.redirect==='error'));
+ assert.ok(h.calls.some(c=>c.url.includes('/members?limit=1000')));
+ assert.ok(h.calls.some(c=>c.url.endsWith('/channels/'+PRIVATE_CHANNEL+'/messages/'+PRIVATE_MESSAGE)));
+ assert.ok(!h.calls.some(c=>c.url.includes('/channels/'+CHANNEL)));
+ await assert.rejects(()=>run({...h,nowMs:NOW}),err=>err.publicReason==='DASHBOARD_POINTER_UNVERIFIED');
+});
+
+test('private-only proof fails before reading private content for invalid or changed restricted access',async()=>{
+ for(const h of [
+   privateOnlyHarness({extraGrant:true}),privateOnlyHarness({extraViewer:true}),
+   privateOnlyHarness({missingOwner:true}),privateOnlyHarness({wrongRoleSecret:true})
+ ]){
+   await assert.rejects(()=>run({...h,nowMs:NOW,scope:'private-only'}),err=>{
+     assert.equal(err.publicReason,'PRIVATE_REVIEW_ACCESS_UNVERIFIED');
+     assert.doesNotMatch(JSON.stringify(err),/777777777777/);
+     return true;
+   });
+   assert.ok(!h.calls.some(c=>c.url.includes('/messages/')));
+ }
+});
+
+test('private-only proof rejects missing encrypted pointer, wrong owner or stale actual projection and cannot claim full delivery',async()=>{
+ for(const h of [
+   privateOnlyHarness({privatePointer:false}),
+   privateOnlyHarness({privateOwner:'777777777777777799'}),
+   privateOnlyHarness({mutatePrivate:e=>({...e,description:'SECRET_WRONG_PRIVATE'})})
+ ]){
+   await assert.rejects(()=>run({...h,nowMs:NOW,scope:'private-only'}),err=>{
+     assert.equal(err.publicReason,'PRIVATE_REVIEW_READBACK_UNVERIFIED');
+     assert.doesNotMatch(JSON.stringify(err),/SECRET_WRONG_PRIVATE|777777777777/);
+     return true;
+   });
+   assert.ok(!h.calls.some(c=>c.url.includes('/channels/'+CHANNEL)));
+ }
+});
+
+test('existing workflow checks restricted-only after persistence and retains the overall failure gate',()=>{
+ const workflow=fs.readFileSync(path.join(__dirname,'../.github/workflows/leadership-dashboard.yml'),'utf8');
+ const persist=workflow.indexOf('Persist dashboard message IDs');
+ const fallback=workflow.indexOf('Independently verify restricted review when Event team delivery is blocked');
+ const gate=workflow.indexOf('Require verified Event access before claiming successful publication');
+ assert.ok(persist>=0&&fallback>persist&&gate>fallback);
+ const block=workflow.slice(fallback,gate);
+ assert.match(block,/if: steps\.publish\.outputs\.event_access != 'verified' && steps\.publish\.outputs\.private_review_access == 'verified'/);
+ assert.match(block,/KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS: \$\{\{ secrets\.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS \}\}/);
+ assert.match(block,/run: node event-review-dashboard-readonly-proof\.js --private-only/);
+ assert.match(workflow.slice(gate),/if: steps\.publish\.outputs\.event_access != 'verified' \|\| steps\.publish\.outputs\.private_review_access != 'verified'/);
+ assert.match(workflow.slice(gate),/exit 1/);
 });
