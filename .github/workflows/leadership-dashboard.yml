@@ -124,6 +124,18 @@ jobs:
           KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID }}
         run: node event-review-dashboard-readonly-proof.js
 
+      # If the operational gate withheld publication, independently verify
+      # the restricted message after its own successful publication/persistence.
+      # This cannot satisfy the full operational-and-private acceptance gate.
+      - name: Independently verify restricted review when Event team delivery is blocked
+        if: steps.publish.outputs.event_access != 'verified' && steps.publish.outputs.private_review_access == 'verified'
+        env:
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID }}
+          KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS }}
+        run: node event-review-dashboard-readonly-proof.js --private-only
+
       - name: Require verified Event access before claiming successful publication
         if: steps.publish.outputs.event_access != 'verified' || steps.publish.outputs.private_review_access != 'verified'
         run: |
