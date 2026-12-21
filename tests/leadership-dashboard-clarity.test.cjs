@@ -153,3 +153,29 @@ test('Management publisher matches the independent source qualification contract
  await assert.rejects(sb.run("syncFixedLeadershipDashboard({messageIds:{}},bot,embed,'management')"),/pointer unavailable/);
  assert.deepEqual(calls,[]);
 });
+
+test('Event Dashboard uses only the saved owner message; never creates or deletes a replacement',async()=>{
+ const id='777777777777777771',bot='777777777777777772',channel='1551675735633297418';
+ const calls=[];
+ let stored={id,channel_id:channel,author:{id:bot},embeds:[{title:'📅 Kings Event Leadership Dashboard'}]};
+ let stale=false;
+ const sb=sandbox('leadership-dashboard.js',{fetch:async(url,opt)=>{
+   assert.ok(url.endsWith('/channels/'+channel+'/messages/'+id));
+   calls.push(opt.method);
+   if(opt.method==='PATCH'&&!stale)stored={...stored,embeds:JSON.parse(opt.body).embeds};
+   return new Response(JSON.stringify(stored));
+ }});
+ sb.context.data=fixture();sb.context.id=id;sb.context.bot=bot;
+ sb.run('var st={messageIds:{event:id}};var event=buildEvent(data)');
+ assert.equal(await sb.run("syncFixedLeadershipDashboard(st,bot,event,'event')"),id);
+ assert.deepEqual(calls,['GET','PATCH','GET']);
+ stale=true;stored.embeds[0].description='Old advisory status';calls.length=0;
+ await assert.rejects(sb.run("syncFixedLeadershipDashboard(st,bot,event,'event')"),/delivery unverified/);
+ assert.deepEqual(calls,['GET','PATCH','GET']);
+ stored.author.id='777777777777777779';calls.length=0;
+ await assert.rejects(sb.run("syncFixedLeadershipDashboard(st,bot,event,'event')"),/identity unverified/);
+ assert.deepEqual(calls,['GET']);
+ calls.length=0;
+ await assert.rejects(sb.run("syncFixedLeadershipDashboard({messageIds:{}},bot,event,'event')"),/pointer unavailable/);
+ assert.deepEqual(calls,[]);
+});

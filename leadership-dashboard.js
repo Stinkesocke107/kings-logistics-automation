@@ -584,10 +584,10 @@ async function syncEventGuide(state,botId){
   return action;
 }
 
-// Staff and Management each own one existing message. Never create a replacement
+// Staff, Event and Management each own one existing message. Never create a replacement
 // or delete messages when the saved message identity cannot be verified.
 async function syncFixedLeadershipDashboard(state,botId,embed,key){
-  if(key!=='staff'&&key!=='management')throw Error('Fixed Leadership scope unverified');
+  if(key!=='staff'&&key!=='management'&&key!=='event')throw Error('Fixed Leadership scope unverified');
   const id=state.messageIds[key],channel=CHANNELS[key];
   if(!/^\d{17,22}$/.test(String(id||'')))throw Error('Fixed Leadership dashboard pointer unavailable');
   const route='/channels/'+channel+'/messages/'+id;
@@ -621,7 +621,7 @@ async function main() {
   dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, dashboards.staff, dashboards.event);
 
   for (const key of ['driver','hr','staff','event','management']) {
-    if(key==='staff'||key==='management'){
+    if(key==='staff'||key==='event'||key==='management'){
       await syncFixedLeadershipDashboard(state,self.id,dashboards[key],key);
       console.log(key+': updated existing owned message; exact Discord embed readback verified; no replacement or cleanup.');
       continue;
@@ -633,9 +633,7 @@ async function main() {
       embed: dashboards[key],
       userAgent: 'Kings Consolidated Leadership Dashboard/1.0',
       messageId: state.messageIds[key],
-      createWithoutDiscovery: true,
-      // #18 Event Staff reviews need a real Discord read-back of the saved embed.
-      verifyDelivery: key === 'event'
+      createWithoutDiscovery: true
     });
     state.messageIds[key] = result.messageId || state.messageIds[key];
     const removed = await cleanupOld(key, state.messageIds[key], self.id);

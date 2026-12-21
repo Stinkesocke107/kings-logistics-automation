@@ -6,7 +6,8 @@ const {basePermissions,effectiveChannelPermissions}=require('./discord-permissio
 const ID=/^[1-9]\d{16,19}$/;
 const VIEW=1n<<10n,ADMIN=1n<<3n;
 const CEO=new Set(['founder ceo','ceo founder','ceo','kings founder ceo','kings ceo founder','kings ceo']);
-const HR_SERVICE='697498867754729482'; // already explicitly approved for HR only
+// Explicit CEO approval: exact Galaxy Discord app identity for HR and Events.
+const GALAXY_BOT='697498867754729482';
 const DEPARTMENTS=Object.freeze([
   {label:'Human Resources',id:'1383508442857340969',names:['hr-leadership'],aliases:['hr','human resources']},
   {label:'Events',id:'1551675735633297418',names:['event-leadership','events-leadership'],aliases:['event','events','event department','event coordination']},
@@ -88,8 +89,10 @@ function channelAccess(ctx,d){
   const approved=new Set(candidates.map(r=>r.id));
   const departmentRoleCount=candidates.filter(r=>isLeaderName(normalizeRole(r.name),d.aliases)).length;
   // A role called 'bot' is not a trusted service identity. Only the actual
-  // current Kings Systems bot and the previously approved HR service are.
-  const allowedBot=id=>id===ctx.botId||(d.label==='Human Resources'&&id===HR_SERVICE&&ctx.memberMap.get(id)?.user?.bot===true);
+  // current Kings Systems bot and the specifically approved Galaxy service
+  // for HR and Events are. Never trust a role/account display name alone.
+  const allowedBot=id=>id===ctx.botId||(['Human Resources','Events'].includes(d.label)&&
+    id===GALAXY_BOT&&ctx.memberMap.get(id)?.user?.bot===true);
   const humanAuthorized=m=>m?.user&&m.user.bot!==true&&(m.user.id===ctx.ownerId||m.roles.some(id=>approved.has(id)));
   let explicitOtherGrants=0,everyoneDenied=false;
   const seen=new Set();
