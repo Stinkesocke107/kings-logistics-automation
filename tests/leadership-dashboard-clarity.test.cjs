@@ -118,3 +118,38 @@ test('HR and Management dashboards never count historical channel-command probat
  assert.match(JSON.stringify(management),/Probation handling: HR tickets only/);
  assert.doesNotMatch(JSON.stringify(management),/HR open\/extended|Open\/extended probation/);
 });
+
+test('Management publisher matches the independent source qualification contract and edits only the existing owned message',async()=>{
+ const {CONTRACTS,verifyEmbed}=require('../discord-leadership-content-audit');
+ const def=CONTRACTS.find(row=>row.key==='management');
+ const id='777777777777777771',bot='777777777777777772';
+ const calls=[];
+ let stored={id,channel_id:def.channel,author:{id:bot},embeds:[{title:'👑 '+def.title}]};
+ let stale=false;
+ const sb=sandbox('leadership-dashboard.js',{fetch:async(url,opt)=>{
+   assert.ok(url.endsWith('/channels/'+def.channel+'/messages/'+id));
+   calls.push(opt.method);
+   if(opt.method==='PATCH'){
+     const body=JSON.parse(opt.body);
+     assert.deepEqual(body.allowed_mentions,{parse:[]});
+     stored={...stored,embeds:body.embeds};
+     if(stale)stored.embeds[0].description='Old source qualification';
+   }
+   return new Response(JSON.stringify(stored));
+ }});
+ sb.context.data=fixture();sb.context.id=id;sb.context.bot=bot;
+ sb.run('var st={messageIds:{management:id}};var embed=buildManagement(data,{},{},{},{})');
+ assert.equal(await sb.run("syncFixedLeadershipDashboard(st,bot,embed,'management')"),id);
+ assert.deepEqual(calls,['GET','PATCH','GET']);
+ assert.equal(verifyEmbed(stored,def,bot,id),null);
+ // A successful HTTP PATCH is not actual delivery if its readback is stale.
+ stale=true;calls.length=0;
+ await assert.rejects(sb.run("syncFixedLeadershipDashboard(st,bot,embed,'management')"),/delivery unverified/);
+ assert.deepEqual(calls,['GET','PATCH','GET']);
+ stored.author.id='777777777777777779';calls.length=0;
+ await assert.rejects(sb.run("syncFixedLeadershipDashboard(st,bot,embed,'management')"),/identity unverified/);
+ assert.deepEqual(calls,['GET']);
+ calls.length=0;
+ await assert.rejects(sb.run("syncFixedLeadershipDashboard({messageIds:{}},bot,embed,'management')"),/pointer unavailable/);
+ assert.deepEqual(calls,[]);
+});
