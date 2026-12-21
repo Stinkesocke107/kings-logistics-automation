@@ -12,7 +12,7 @@ const {observeOperations,operationsWorklist,WORK_LABELS}=require('./event-operat
 const {reviewSummary}=require('./event-operations-manual-review-state');
 const {CODES}=require('./event-history-review-agenda');
 const {buildEventEmbed,buildEventPrivateReviewEmbed}=require('./event-leadership-dashboard-embed');
-const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed}=require('./kings-staff-access-review');
+const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed,renderEventViewRepair}=require('./kings-staff-access-review');
 const {syncPrivateReview}=require('./event-operations-dashboard-delivery');
 const {trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
@@ -617,7 +617,7 @@ function eventTeamAccessDiagnostic(access){
   const status=statuses.has(access?.status)?access.status:'unavailable';
   const names=['explicitOtherGrants','unexpectedHumanViewers','unexpectedBotViewers','eligibleWithoutAccess','adminBypassHuman'];
   return 'status='+status+names.map(key=>' '+key+'='+
-    (Number.isSafeInteger(access?.[key])&&access[key]>=0?access[key]:'unknown')).join('');
+    (Number.isSafeInteger(access?.[key])&&access[key]>=0?access[key]:'unknown')).join('')+' '+renderEventViewRepair(access);
 }
 async function publishScopedEvent({inspectTeam,publishTeam,publishPrivate,log=console.log}){
   let eventPublished=false,privateReviewPublished=false;
@@ -658,7 +658,7 @@ async function main() {
   for (const key of ['driver','hr','staff','event','management']) {
     if(key==='event'){
       ({eventPublished,privateReviewPublished}=await publishScopedEvent({
-        inspectTeam:()=>inspectEventLeadershipAccess({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,channelId:CHANNELS.event}),
+        inspectTeam:()=>inspectEventLeadershipAccess({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,channelId:CHANNELS.event,diagnoseEventTeam:true}),
         publishTeam:async()=>{
           await syncFixedLeadershipDashboard(state,self.id,dashboards.event,'event');
           await syncEventGuide(state,self.id);

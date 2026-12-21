@@ -114,3 +114,30 @@ test('specific Event work roles are eligible only in the Event team channel, not
  assert.equal(review(f).departments[1].status,'matches-observed-policy');
  f.channels[0].permission_overwrites.push(overwrite(26,VIEW));assert.equal(review(f).departments[0].status,'review');
 });
+
+test('Event repair diagnosis locates role overwrite gaps versus per-member deny without recording identities',()=>{
+ const {reviewEventLeadershipAccess,renderEventViewRepair}=require('../kings-staff-access-review');
+ const f=fixture(),event=f.channels.find(c=>c.id===EVENT);
+ f.roles.push(role(24,'Event Director'),role(25,'Event Team Lead'),role(26,'Event Planner'),role(27,'Event Coordinator'));
+ f.members.push(member(41,[24]),member(42,[25]),member(43,[26]),member(44,[27]));
+ event.permission_overwrites.push(overwrite(24,0,VIEW),overwrite(26,VIEW),
+   overwrite(27,VIEW),overwrite(44,0,VIEW,1));
+ const scoped=reviewEventLeadershipAccess(f,{diagnoseEventTeam:true});
+ assert.equal(scoped.eligibleWithoutAccess,3);
+ assert.deepEqual(scoped.eventViewRepair,{memberDenials:1,missingRoleView:2,unclassified:0,roles:[
+   {label:'EVENT_DIRECTOR',status:'DENY'},{label:'EVENT_TEAM_LEAD',status:'UNSET'}]});
+ assert.equal(renderEventViewRepair(scoped),'eligibleMemberViewDenials=1 eligibleMissingRoleView=2 unclassified=0 affectedRoleView=EVENT_DIRECTOR:DENY,EVENT_TEAM_LEAD:UNSET');
+ assert.doesNotMatch(JSON.stringify(scoped.eventViewRepair),/100000000000000|Event Director|Event Coordinator/);
+ assert.equal(review(f).departments[1].eventViewRepair,undefined);
+ assert.equal(reviewEventLeadershipAccess(f).eventViewRepair,undefined);
+ // A role allow wins all role-level denies; only the individual's own deny overrides it.
+ f.members.find(m=>m.user.id===id(41)).roles.push(id(26));
+ const union=reviewEventLeadershipAccess(f,{diagnoseEventTeam:true});
+ assert.equal(union.eligibleWithoutAccess,2);
+ assert.equal(union.eventViewRepair.memberDenials,1);
+ assert.deepEqual(union.eventViewRepair.roles,[{label:'EVENT_TEAM_LEAD',status:'UNSET'}]);
+ // Malformed source must not publish guessed identities or repair instructions.
+ event.permission_overwrites.push(overwrite(24,VIEW));
+ assert.equal(renderEventViewRepair(reviewEventLeadershipAccess(f,{diagnoseEventTeam:true})),'eventViewRepair=unavailable');
+ assert.doesNotMatch(renderEventViewRepair({eventViewRepair:{memberDenials:1,missingRoleView:0,unclassified:0,roles:[{label:'PRIVATE_MEMBER',status:'DENY'}]}}),/PRIVATE_MEMBER/);
+});

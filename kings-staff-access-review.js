@@ -78,7 +78,30 @@ function alignment(ctx){
 function isLeaderName(name,aliases){
   return aliases.some(a=>['manager','head','head of'].some(t=>name===a+' '+t||name===t+' '+a));
 }
-function channelAccess(ctx,d){
+const EVENT_REPAIR_LABELS=Object.freeze(['FOUNDER_CEO','HEAD_OF_EVENTS','EVENT_MANAGER','EVENT_DIRECTOR','EVENT_TEAM_LEAD','EVENT_PLANNER','EVENT_COORDINATOR']);
+function eventRepairLabel(role){
+  const n=normalizeRole(role.name);
+  if(CEO.has(n))return 'FOUNDER_CEO';
+  const work={'event director':'EVENT_DIRECTOR','event team lead':'EVENT_TEAM_LEAD','event planner':'EVENT_PLANNER','event coordinator':'EVENT_COORDINATOR'};
+  if(Object.hasOwn(work,n))return work[n];
+  if(n.split(' ').includes('manager'))return 'EVENT_MANAGER';
+  if(n.split(' ').includes('head'))return 'HEAD_OF_EVENTS';
+  return null;
+}
+function renderEventViewRepair(access){
+  const d=access?.eventViewRepair;
+  const count=v=>Number.isSafeInteger(v)&&v>=0?String(v):'unknown';
+  if(!d)return 'eventViewRepair=unavailable';
+  const roleLabels=EVENT_REPAIR_LABELS.flatMap(label=>{
+    const statuses=['DENY','UNSET'].filter(status=>d.roles?.some(x=>x?.label===label&&x.status===status));
+    return statuses.map(status=>label+':'+status);
+  });
+  return 'eligibleMemberViewDenials='+count(d.memberDenials)+
+    ' eligibleMissingRoleView='+count(d.missingRoleView)+
+    ' unclassified='+count(d.unclassified)+
+    ' affectedRoleView='+(roleLabels.join(',')||'none');
+}
+function channelAccess(ctx,d,{diagnoseEventTeam=false}={}){
   const matching=ctx.channels.filter(c=>d.id?c.id===d.id:d.names.includes(normChannel(c.name)));
   const base={department:d.label};
   if(matching.length!==1)return {...base,status:matching.length?'ambiguous-channel':'channel-not-identified'};
@@ -118,6 +141,11 @@ function channelAccess(ctx,d){
       }else if(!allowedBot(o.id)&&!humanAuthorized(ctx.memberMap.get(o.id)))explicitOtherGrants++;
     }
   }
+  // Opt-in repair diagnosis for this one operational destination only. It
+  // retains no identity and is not included in the persisted Staff overview.
+  const diagnose=diagnoseEventTeam&&d.label==='Events'&&!exact;
+  const repair={memberDenials:0,missingRoleView:0,unclassified:0,roles:[]};
+  const affected=new Set();
   let unexpectedHumanViewers=0,unexpectedBotViewers=0,eligibleWithoutAccess=0;
   let botCanView=false,adminBypassHuman=0;
   for(const m of ctx.members){
@@ -128,7 +156,33 @@ function channelAccess(ctx,d){
       if(m.user.id===ctx.botId)botCanView=visible;
       else if(visible&&!allowedBot(m.user.id))unexpectedBotViewers++;
     }else if(humanAuthorized(m)){
-      if(!visible)eligibleWithoutAccess++;
+      if(!visible){
+        eligibleWithoutAccess++;
+        if(diagnose){
+          const direct=c.permission_overwrites.find(o=>Number(o.type)===1&&o.id===m.user.id);
+          if(direct&&(BigInt(direct.deny)&VIEW))repair.memberDenials++;
+          else{
+            // A role allow wins role denies, and an individual deny wins
+            // all role allows. Without a direct deny, the affected eligible
+            // person has no effective VIEW grant through their roles.
+            const held=candidates.filter(r=>m.roles.includes(r.id));
+            const gaps=held.map(r=>{
+              const label=eventRepairLabel(r);
+              const o=c.permission_overwrites.find(w=>Number(w.type)===0&&w.id===r.id);
+              if(!label||o&&(BigInt(o.allow)&VIEW))return null;
+              return {label,status:o&&(BigInt(o.deny)&VIEW)?'DENY':'UNSET'};
+            });
+            if(gaps.length===0||gaps.some(x=>x===null))repair.unclassified++;
+            else{
+              repair.missingRoleView++;
+              for(const gap of gaps){
+                const key=gap.label+':'+gap.status;
+                if(!affected.has(key)){affected.add(key);repair.roles.push(gap);}
+              }
+            }
+          }
+        }
+      }
     }else if(visible){
       unexpectedHumanViewers++;
       if(admin)adminBypassHuman++;
@@ -137,16 +191,17 @@ function channelAccess(ctx,d){
   const review=!everyoneDenied||!departmentRoleCount||explicitOtherGrants||unexpectedHumanViewers||
     unexpectedBotViewers||eligibleWithoutAccess||!botCanView;
   return {...base,status:review?'review':'matches-observed-policy',departmentRoleCount,everyoneDenied,
-    explicitOtherGrants,unexpectedHumanViewers,unexpectedBotViewers,eligibleWithoutAccess,adminBypassHuman,botCanView};
+    explicitOtherGrants,unexpectedHumanViewers,unexpectedBotViewers,eligibleWithoutAccess,adminBypassHuman,botCanView,
+    ...(diagnose?{eventViewRepair:repair}:{})};
 }
 // Scoped reuse of the same role/overwrite policy for the Convoy warning destination.
-function reviewEventLeadershipAccess(input){
+function reviewEventLeadershipAccess(input,{diagnoseEventTeam=false}={}){
   const department=DEPARTMENTS.find(d=>d.label==='Events');
-  try{return channelAccess(sourceContext(input),department);}
+  try{return channelAccess(sourceContext(input),department,{diagnoseEventTeam});}
   catch{return {department:department.label,status:'unavailable'};}
 }
 // Existing full Staff policy, fresh original Discord metadata, fixed channel.
-async function inspectEventLeadershipAccess({get,guildId,botId,channelId}){
+async function inspectEventLeadershipAccess({get,guildId,botId,channelId,diagnoseEventTeam=false}){
   const department=DEPARTMENTS.find(d=>d.label==='Events');
   const unknown=()=>({department:department.label,status:'unavailable'});
   if(typeof get!=='function'||!isId(guildId)||!isId(botId)||channelId!==department.id)
@@ -157,7 +212,7 @@ async function inspectEventLeadershipAccess({get,guildId,botId,channelId}){
       readCompleteGuildMembers(get,guildId),get('/channels/'+channelId)
     ]);
     if(channel?.id!==channelId)return unknown();
-    return reviewEventLeadershipAccess({guild,guildId,roles,members,channels:[channel],botId});
+    return reviewEventLeadershipAccess({guild,guildId,roles,members,channels:[channel],botId},{diagnoseEventTeam});
   }catch{return unknown();}
 }
 async function inspectEventOperationsAccess({get,guildId,botId,channelId,approvedRoleIds}){
@@ -211,4 +266,4 @@ function renderStaffAccessReview(review){
   // Never publish a truncated label that could hide a review condition.
   return out.length<=1024?out:'Access review indicators exceed display limit — authorized CEO/HR review required. No access changes.';
 }
-module.exports={DEPARTMENTS,reviewEventLeadershipAccess,inspectEventLeadershipAccess,inspectEventOperationsAccess,eventLeadershipPublicationAllowed,reviewStaffAccess,renderStaffAccessReview,unavailable};
+module.exports={DEPARTMENTS,reviewEventLeadershipAccess,inspectEventLeadershipAccess,inspectEventOperationsAccess,eventLeadershipPublicationAllowed,renderEventViewRepair,reviewStaffAccess,renderStaffAccessReview,unavailable};
