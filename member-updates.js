@@ -176,20 +176,28 @@ function matches(message,expected,botId){
     a.author?.name===b.author.name&&typeof a.thumbnail?.url==='string'&&
     same((a.fields||[]).map(({name,value,inline})=>({name,value,inline:!!inline})),b.fields);
 }
+// Shared production/test send-and-readback path. The test uses a distinctly
+// marked synthetic bot-self mention and never touches membership state.
+async function deliverMemberPayload(get,post,body,botId,history){
+  const ref=/ • Ref ([a-f0-9]{32})$/.exec(body.embeds[0].footer.text)?.[1];
+  if(!ref)throw Error('Missing Member Updates delivery reference.');
+  const prior=history.filter(m=>String(m.author?.id)===botId&&m.embeds?.some(e=>e.footer?.text?.endsWith(' • Ref '+ref)));
+  if(prior.length>1||prior.some(m=>!matches(m,body,botId)))throw Error('Member delivery reference ambiguous.');
+  const sent=prior[0]||await post('/channels/'+CHANNEL+'/messages',body);
+  if(!matches(sent,body,botId))throw Error('Member send acknowledgement unverified.');
+  const observed=await get('/channels/'+CHANNEL+'/messages/'+sent.id);
+  if(observed.id!==sent.id||!matches(observed,body,botId))throw Error('Member delivery readback unverified.');
+  return {messageId:sent.id,recovered:prior.length===1};
+}
 async function publish(get,post,events,key,baseline,driverId,botId,at){
   if(!events.length)return 0;
   const history=await readPublicationWindow(get,CHANNEL,baseline,Date.now(),{allowEmpty:true});
   for(const event of events){
     const ref=reference(key,baseline,event),body=payload(event,driverId,ref,at);
-    const prior=history.filter(m=>String(m.author?.id)===botId&&m.embeds?.some(e=>e.footer?.text?.endsWith(' • Ref '+ref)));
     if(history.some(m=>String(m.author?.id)===botId&&m.content===body.content&&
       m.embeds?.some(e=>e.author?.name==='Kings Logistics • Member Updates'&&!e.footer?.text?.endsWith(' • Ref '+ref))))
       throw Error('A different member event is already delivered in the uncommitted window; review required.');
-    if(prior.length>1||prior.some(m=>!matches(m,body,botId)))throw Error('Member delivery reference ambiguous.');
-    const sent=prior[0]||await post('/channels/'+CHANNEL+'/messages',body);
-    if(!matches(sent,body,botId))throw Error('Member send acknowledgement unverified.');
-    const observed=await get('/channels/'+CHANNEL+'/messages/'+sent.id);
-    if(observed.id!==sent.id||!matches(observed,body,botId))throw Error('Member delivery readback unverified.');
+    await deliverMemberPayload(get,post,body,botId,history);
   }
   return events.length;
 }
@@ -238,6 +246,39 @@ async function sync({get,post,key,load,save,wait=ms=>new Promise(r=>setTimeout(r
   save({schema:SCHEMA,signature:second.signature,updatedAt:now(),rows:result.next});
   return {baseline:false,events:count,deferred:result.deferred};
 }
+// Explicit, opt-in test only. Use existing live roles for display but the
+// bot itself as the example identity. Never change roles, read/write the
+// member journal, or announce a real driver/staff transition.
+async function testDelivery({get,post,key,testId,baseline,now=()=>new Date().toISOString()}){
+  encryptionKey(key);
+  if(typeof testId!=='string'||! /^(?:[a-f0-9]{40}|[1-9]\d{4,24})$/.test(testId)||
+     !Number.isFinite(Date.parse(baseline))||Date.parse(baseline)>Date.now())
+    throw Error('Explicit Member Updates test identity/time missing.');
+  const [roles,members,channel,bot]=await Promise.all([
+    get('/guilds/'+GUILD+'/roles'),readCompleteGuildMembers(get,GUILD),get('/channels/'+CHANNEL),get('/users/@me')
+  ]);
+  assertDestination(channel,bot,roles,members);
+  const {driverRole}=resolveDriverMembershipRoles(roles);
+  const {selected}=resolveStaffHierarchyRoles(members,roles);
+  const staff=selected.find(r=>r.label==='Staff'),lead=selected.find(r=>r.label==='Team Lead');
+  if(staff?.id!==STAFF_ROLE_ID||!lead)throw Error('Test role display source unverified.');
+  const avatar=typeof bot.avatar==='string'&&/^(a_)?[a-f0-9]{32}$/.test(bot.avatar)?
+    'https://cdn.discordapp.com/avatars/'+bot.id+'/'+bot.avatar+'.png?size=128':
+    'https://cdn.discordapp.com/embed/avatars/'+Number((BigInt(bot.id)>>22n)%6n)+'.png';
+  const event={id:bot.id,type:'promotion',b:{driver:false,staff:true,rank:{id:staff.id,level:1},details:[]},
+    a:{driver:false,staff:true,rank:{id:lead.id,level:2},details:[]},avatar};
+  const ref=crypto.createHmac('sha256',key).update(JSON.stringify(['member-update-test-v1',testId])).digest('hex').slice(0,32);
+  const body=payload(event,String(driverRole.id),ref,now());
+  // Distinguish the test at a glance and from historical welcome parsers.
+  body.content='**TEST ONLY — no member roles have changed.** '+body.content;
+  body.embeds[0].title='TEST — '+body.embeds[0].title;
+  body.embeds[0].description='This is an automated delivery test. The bot is used as an example; this is not a real promotion.';
+  body.embeds[0].footer.text='Kings Logistics • TEST • Ref '+ref;
+  // Only the automation bot itself is permitted as a mention target.
+  // No real member, role, @everyone or @here can receive a ping.
+  const history=await readPublicationWindow(get,CHANNEL,baseline,Date.now(),{allowEmpty:true});
+  return deliverMemberPayload(get,post,body,bot.id,history);
+}
 async function main(){
   const key=process.env.DRIVER_STATE_KEY,token=process.env.DISCORD_BOT_TOKEN;
   if(!token)throw Error('Missing bot token.');
@@ -246,10 +287,17 @@ async function main(){
     if(!res.ok)throw Error('Member Updates Discord request failed.');
     return res.json();
   };
+  if(process.argv.includes('--test-delivery')){
+    const result=await testDelivery({get:p=>request(p),post:(p,b)=>request(p,b),key,
+      testId:process.env.MEMBER_UPDATES_TEST_ID,baseline:process.env.MEMBER_UPDATES_TEST_BASELINE});
+    console.log('MEMBER_UPDATES_TEST_VERIFIED '+JSON.stringify(result));
+    return;
+  }
   const result=await sync({get:p=>request(p),post:(p,b)=>request(p,b),key,
     load:()=>fs.existsSync(FILE)?decrypt(JSON.parse(fs.readFileSync(FILE,'utf8')),key):null,
     save:s=>{fs.mkdirSync(path.dirname(FILE),{recursive:true});fs.writeFileSync(FILE,JSON.stringify(encrypt(s,key),null,2)+'\n');}});
   console.log('MEMBER_UPDATES_SYNC '+JSON.stringify(result));
 }
 if(require.main===module)main().catch(()=>{console.error('MEMBER_UPDATES_SOURCE_OR_DELIVERY_UNVERIFIED');process.exitCode=1;});
-module.exports={snapshot,classify,plans,payload,reference,encrypt,decrypt,sync,matches,assertDestination,GUILD,CHANNEL,WAIT,STAFF_ROLE_ID};
+module.exports={snapshot,classify,plans,payload,reference,encrypt,decrypt,sync,testDelivery,matches,assertDestination,GUILD,CHANNEL,WAIT,STAFF_ROLE_ID};
+
