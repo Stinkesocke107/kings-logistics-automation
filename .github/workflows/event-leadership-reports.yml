@@ -143,6 +143,50 @@ jobs:
           BACKUP_RUN_ID: ${{ needs.classify_event_route.outputs.backup_run_id }}
         run: node event-original-backup-discord.js verify "$BACKUP_RUN_ID"
 
+  # CEO-approved bounded follow-up: exactly two mismatches from verified Discord
+  # archive, encrypted existing Event state, and PATCH of one existing private view.
+  event_attachment_diagnosis_request:
+    needs: classify_event_route
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.classify_event_route.outputs.route == 'attachment-diagnosis'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Identify exactly two archived original mismatches using GET-only probes
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_SYSTEM_BACKUP_CHANNEL_ID: ${{ secrets.DISCORD_SYSTEM_BACKUP_CHANNEL_ID }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          BACKUP_RUN_ID: ${{ needs.classify_event_route.outputs.backup_run_id }}
+          DISCORD_WRITE_MODE: 'false'
+        run: node event-original-attachment-diagnosis-run.js capture "$BACKUP_RUN_ID"
+      - name: Persist only encrypted existing Event state before private publication
+        run: |
+          set -euo pipefail
+          file=data/event-leadership-report-state.json
+          test "$(git diff --name-only)" = "$file"
+          git config user.name "Kings Logistics Automation"
+          git config user.email "actions@users.noreply.github.com"
+          git add "$file"
+          git commit -m "Record protected Event original attachment diagnosis"
+          bash scripts/git-safe-push.sh main
+      - name: Update and independently reread existing authorized Event Operations overview only
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID }}
+          KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          BACKUP_RUN_ID: ${{ needs.classify_event_route.outputs.backup_run_id }}
+        run: node event-original-attachment-diagnosis-run.js publish "$BACKUP_RUN_ID"
+
   verify:
     if: github.event_name == 'push' && needs.classify_event_route.outputs.route == 'normal'
     needs: classify_event_route

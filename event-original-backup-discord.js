@@ -92,12 +92,13 @@ async function access(api,guildId,channelId,botId,log=false){
  if(!allowed(s))fail('ACCESS_BLOCKED');
  return s;
 }
-function archiveInfo(bytes,secret,runId){
+function decodedArchive(bytes,secret,runId){
  if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>MAX||!RUN.test(runId))fail('CONFIG');
  let data;try{data=openBackup(JSON.parse(bytes.toString('utf8')),secret);}catch{fail('ARCHIVE_UNVERIFIED');}
  const state=data.completeOriginalBytes===false?'PARTIAL':'COMPLETE';
- return {runId,hash:sha(bytes),size:bytes.length,total:Math.ceil(bytes.length/PART),state};
+ return {data,info:{runId,hash:sha(bytes),size:bytes.length,total:Math.ceil(bytes.length/PART),state}};
 }
+function archiveInfo(bytes,secret,runId){return decodedArchive(bytes,secret,runId).info;}
 const base=i=>PREFIX+' run='+i.runId+' archive='+i.hash+' total='+i.total+' bytes='+i.size+' state='+i.state;
 const manifest=i=>base(i)+' manifest=VERIFIED';
 function partAt(bytes,i,n){
@@ -145,14 +146,19 @@ async function readPart(api,m,botId,channelId,info,n){
  const bytes=await api.download(a,channelId);if(bytes.length!==p.length||sha(bytes)!==p.digest)fail('READBACK_UNVERIFIED');
  return bytes;
 }
-async function restore({api,guildId,channelId,botId,runId,secret,expected=null,requireManifest=true}){
+async function restore({api,guildId,channelId,botId,runId,secret,expected=null,requireManifest=true,onVerified=null}){
+ if(onVerified!==null&&(typeof onVerified!=='function'||!requireManifest))fail('CONFIG');
+ if(onVerified)await access(api,guildId,channelId,botId,true);
  const history=await scan(api,channelId,botId,runId),i=history.info;
  if(!i||history.parts.size!==i.total||(requireManifest&&!history.seal))fail('READBACK_UNVERIFIED');
  const chunks=[];for(let n=1;n<=i.total;n++)chunks.push(await readPart(api,history.parts.get(n),botId,channelId,i,n));
  const bytes=Buffer.concat(chunks);if(bytes.length!==i.size||sha(bytes)!==i.hash||expected&&!bytes.equals(expected))fail('READBACK_UNVERIFIED');
- if(base(archiveInfo(bytes,secret,runId))!==base(i))fail('ARCHIVE_UNVERIFIED');
+ const decoded=decodedArchive(bytes,secret,runId);
+ if(base(decoded.info)!==base(i))fail('ARCHIVE_UNVERIFIED');
  if(history.seal){const m=await readMessage(api,history.seal,botId,channelId,manifest(i));if(m.attachments.length)fail('READBACK_UNVERIFIED');}
  await access(api,guildId,channelId,botId);
+ // A private consumer only sees authenticated plaintext after manifest/ACL checks.
+ if(onVerified)await onVerified(decoded.data);
  return {info:i,sealed:Boolean(history.seal)};
 }
 async function publish({api,guildId,channelId,botId,runId,bytes,secret}){
