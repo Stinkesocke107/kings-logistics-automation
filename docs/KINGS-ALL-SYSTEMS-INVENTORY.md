@@ -6,7 +6,9 @@ Inventar-Stand: 26. November 2026. Die Abschlussprüfung (`node kings-system-ope
 
 > **Historischer Stand am 21. November 2026:** 44 registrierte Workflow-Dateien auf `main` (32 zeitgesteuert; 12 manuell oder bei Codeänderungen); die Fahrer-Registrierungsworkflows waren damals neu erfasst. Diese Zahl bleibt als historischer Vergleich erhalten.
 
-> **Aktueller Stand am 19. Dezember 2026:** 46 registrierte Workflows (32 zeitgesteuert, 14 manuell oder bei Codeänderungen). Neu sind die **manuelle, zugriffsgesperrte** Statusverwaltung `event-operations-manual-review.yml` und der **ursprünglich standardmäßig deaktivierte** Discord-Prüfkommandolauf `event-operations-discord-review.yml` für Event Operations #18. Der Discord-Lauf wurde nach privater Freigabe eines geschützten Kanals und der Event-Coordinator-Rollen am 26. November 2026 nachweislich im Echtbetrieb getestet. Die abschließende Fach- und CEO-Abnahme ist weiterhin offen. Maßgeblich sind `.github/workflows/` und `kings-workflow-registry.js`.
+> **Stand am 19. Dezember 2026 (historisch):** 46 registrierte Workflows (32 zeitgesteuert, 14 manuell oder bei Codeänderungen). Neu sind die **manuelle, zugriffsgesperrte** Statusverwaltung `event-operations-manual-review.yml` und der **ursprünglich standardmäßig deaktivierte** Discord-Prüfkommandolauf `event-operations-discord-review.yml` für Event Operations #18. Der Discord-Lauf wurde nach privater Freigabe eines geschützten Kanals und der Event-Coordinator-Rollen am 26. November 2026 nachweislich im Echtbetrieb getestet. Die abschließende Fach- und CEO-Abnahme ist weiterhin offen. Maßgeblich sind `.github/workflows/` und `kings-workflow-registry.js`.
+
+> **22. Dezember 2026:** Driver-/HR-Tages-, Wochen- und Monats-Einzelpublikationen waren bereits deaktiviert. Ihre vier redundanten Dauer-Zeitpläne sind entfernt; manuelle Diagnose, bisherige Historie, die separate Driver Welcome Review und die unabhängigen Verifikationen bleiben erhalten. Die zentralen festen Driver- und HR-Übersichten behalten ihre getrennten Berechtigungen. Die zuletzt gespeicherten VTC-Perioden bleiben historische Daten; kein Ersatznachweis für aktuelle HR-Recruiting-Statistiken.
 
 ## Neu: separate System- und Funktionsabnahme
 
@@ -19,7 +21,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 
 ## Grundregeln
 
-- **46 erfasst**, davon **32 automatisch eingeplant** und **14 ohne eigenen Dauer-Zeitplan** (manuell/bei Änderungen). Kein derzeitiger Workflow bleibt außerhalb des Verzeichnisses.
+- **46 erfasst**, davon **28 automatisch eingeplant** und **18 ohne eigenen Dauer-Zeitplan** (manuell/bei Änderungen). Kein derzeitiger Workflow bleibt außerhalb des Verzeichnisses.
 - Einziger gemeinsamer **technischer Wiederanlauf-Takt: etwa alle 5 Minuten**, zusätzlich durch vorhandene `workflow_run`-Signale. Der Scheduler startet nur überfällige, ausdrücklich freigegebene Produzenten. Er führt nicht alle 46 Systeme blind alle fünf Minuten aus. Für den Driver Probation Tracker gibt es jetzt ausschließlich einen prüfbaren Wiederanlauf nach mindestens drei Stunden ohne Erfolg, mit einer Stunde Sperrfrist; das Skript darf nur HR-Hinweismeldungen verschicken und weder Mitglieder noch Rollen ändern.
 - **Live Tracker → Statistics → Central Overview** arbeiten innerhalb **einer** Pipeline mit demselben nachgewiesenen Snapshot-Zeitstempel. Convoy Center arbeitet innerhalb seiner eigenen Pipeline. News, Convoys, Fahrerrollen und Berichte haben unabhängige Ausgangsdaten und können nicht sinnvoll als ein einziger Live-Datenbankstand gelten.
 - Für **jede automatisch geplante** Pipeline prüft `system-monitoring.js` auf reale Produktionsläufe und auf das letzte erfolgreiche Ergebnis. Die dort hinterlegte **Frischefrist ist ein Alarmgrenzwert**, nicht die beabsichtigte Ausführungsfrequenz. Häufigkeiten stehen direkt im jeweiligen Workflow-`schedule`.
@@ -106,11 +108,11 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 
 | Workflow | Betrieb | Frischeprüfung |
 |---|---|---|
-| `driver-leadership-reports.yml` | Automatisch | 2400 Min. (Warnung) |
-| `driver-weekly-summary.yml` | Automatisch | 12000 Min. (Warnung) |
+| `driver-leadership-reports.yml` | Bei Codeänderungen / manuell | Historische Diagnose; zentrale Leadership-Übersicht führt, Einzelpublikation unterdrückt |
+| `driver-weekly-summary.yml` | Nur manuell | Historische Diagnose; zentrale Leadership-Übersicht führt, Einzelpublikation unterdrückt |
 | `event-leadership-reports.yml` | Automatisch | 2400 Min. (Warnung) |
-| `hr-leadership-reports.yml` | Automatisch | 2400 Min. (Warnung) |
-| `hr-weekly-summary.yml` | Automatisch | 12000 Min. (Warnung) |
+| `hr-leadership-reports.yml` | Bei Codeänderungen / manuell | Historische Diagnose; zentrale Leadership-Übersicht führt, Einzelpublikation unterdrückt |
+| `hr-weekly-summary.yml` | Nur manuell | Historische Diagnose; zentrale Leadership-Übersicht führt, Einzelpublikation unterdrückt |
 | `management-monthly-report.yml` | Automatisch | 55000 Min. (Warnung) |
 | `management-weekly-overview.yml` | Automatisch | 12000 Min. (Warnung) |
 | `monthly-report.yml` | Automatisch | 50400 Min. (Warnung) |

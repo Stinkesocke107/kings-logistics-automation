@@ -21,11 +21,7 @@ on:
       - 'hr-leadership-reports.js'
       - '.github/workflows/hr-leadership-reports.yml'
 
-  schedule:
-    # Daily HR changes, staggered after Driver Leadership.
-    - cron: "45 18 * * *"
-    # Monthly HR report for the completed month.
-    - cron: "45 9 1 * *"
+  # Historical diagnostics only. The scheduled Leadership dashboard owns publication.
 
 env:
   LEADERSHIP_CONSOLIDATED_ONLY: 'true'
@@ -59,7 +55,6 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (
-        (github.event_name == 'schedule' && github.event.schedule == '45 18 * * *') ||
         (github.event_name == 'workflow_dispatch' && (inputs.report == 'daily-preview' || inputs.report == 'daily-publish'))
       )
     runs-on: ubuntu-latest
@@ -87,7 +82,7 @@ jobs:
         run: node hr-leadership-reports.js
 
       - name: Save HR Daily Report State
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.report == 'daily-publish') }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.report == 'daily-publish' }}
         run: |
           if git diff --quiet -- data/hr-leadership-report-state.json && [ -z "$(git status --porcelain data/hr-leadership-report-state.json)" ]; then
             echo "No HR Leadership report state changes to save."
@@ -104,7 +99,6 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (
-        (github.event_name == 'schedule' && github.event.schedule == '45 9 1 * *') ||
         (github.event_name == 'workflow_dispatch' && (inputs.report == 'monthly-preview' || inputs.report == 'monthly-publish'))
       )
     runs-on: ubuntu-latest
@@ -132,7 +126,7 @@ jobs:
         run: node hr-leadership-reports.js
 
       - name: Save HR Monthly Report State
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.report == 'monthly-publish') }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.report == 'monthly-publish' }}
         run: |
           if git diff --quiet -- data/hr-leadership-report-state.json && [ -z "$(git status --porcelain data/hr-leadership-report-state.json)" ]; then
             echo "No HR Leadership report state changes to save."

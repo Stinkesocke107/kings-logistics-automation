@@ -25,11 +25,7 @@ on:
       - 'driver-welcome-register-review.js'
       - '.github/workflows/driver-leadership-reports.yml'
 
-  schedule:
-    # Daily changes: 18:30 UTC. Sends nothing if there were no meaningful changes.
-    - cron: "30 18 * * *"
-    # Monthly report: first day of each month at 09:30 UTC for the completed month.
-    - cron: "30 9 1 * *"
+  # Historical diagnostics only. The scheduled Leadership dashboard owns publication.
 
 env:
   LEADERSHIP_CONSOLIDATED_ONLY: 'true'
@@ -78,7 +74,6 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (
-        (github.event_name == 'schedule' && github.event.schedule == '30 18 * * *') ||
         (github.event_name == 'workflow_dispatch' && (inputs.report == 'daily-preview' || inputs.report == 'daily-publish'))
       )
     runs-on: ubuntu-latest
@@ -106,7 +101,7 @@ jobs:
         run: node driver-leadership-reports.js
 
       - name: Save Daily Report State
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.report == 'daily-publish') }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.report == 'daily-publish' }}
         run: |
           if git diff --quiet -- data/driver-leadership-report-state.json && [ -z "$(git status --porcelain data/driver-leadership-report-state.json)" ]; then
             echo "No Driver Leadership report state changes to save."
@@ -123,7 +118,6 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (
-        (github.event_name == 'schedule' && github.event.schedule == '30 9 1 * *') ||
         (github.event_name == 'workflow_dispatch' && (inputs.report == 'monthly-preview' || inputs.report == 'monthly-publish'))
       )
     runs-on: ubuntu-latest
@@ -151,7 +145,7 @@ jobs:
         run: node driver-leadership-reports.js
 
       - name: Save Monthly Report State
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.report == 'monthly-publish') }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.report == 'monthly-publish' }}
         run: |
           if git diff --quiet -- data/driver-leadership-report-state.json && [ -z "$(git status --porcelain data/driver-leadership-report-state.json)" ]; then
             echo "No Driver Leadership report state changes to save."
