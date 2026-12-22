@@ -1,8 +1,9 @@
 'use strict';
-// Read-only proof of existing Kings Driver Update webhook publications.
+// Read-only proof of the unified bot-owned Member Updates channel.
+// Legacy webhook post validation is retained for historical evidence only.
 // Never log Discord message bodies, member/user IDs, webhook URLs or tokens.
 // No personnel state is read, and no Discord POST/PATCH/DELETE can occur.
-const {endpoint}=require('./discord-webhook-destination-audit');
+const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
 const API='https://discord.com/api/v10';
 const GUILD=process.env.DISCORD_GUILD_ID||'1114967437788577792';
 const TOKEN=process.env.DISCORD_BOT_TOKEN||'';
@@ -44,33 +45,81 @@ async function getJson(url,headers={}){
  if(!data||typeof data!=='object')throw Error('discord-get-invalid');
  return data;
 }
+const MEMBER_TITLES=new Set(['Welcome to Kings Logistics!','Welcome to the Staff Team!',
+ 'Staff Promotion','Staff Position Update','Staff Department Update','Additional Staff Position',
+ 'Staff Team Departure','Driver Departure','Kings Logistics Departure','Member Position Update']);
+const MEMBER_TARGET=confirmedChannelTarget('staff-public-updates');
+function memberCandidate(message,botId){
+ return String(message?.author?.id||'')===String(botId)&&Array.isArray(message.embeds)&&
+   message.embeds.some(e=>e?.author?.name==='Kings Logistics • Member Updates'||
+      /^Kings Logistics • TEST • Ref [a-f0-9]{32}$/.test(String(e?.footer?.text||'')));
+}
+function checkMemberPost(message,botId,channelId=MEMBER_TARGET.id){
+ if(!valid(botId)||String(channelId)!==MEMBER_TARGET.id||!valid(message?.id)||
+    String(message?.author?.id||'')!==String(botId)||message?.author?.bot!==true||
+    message?.webhook_id||String(message?.channel_id||'')!==String(channelId))
+   return 'member-post-publisher-or-location-mismatch';
+ const embeds=message.embeds;
+ if(!Array.isArray(embeds)||embeds.length!==1)return 'member-post-contract-missing';
+ const e=embeds[0],title=String(e.title||''),testOnly=title.startsWith('TEST — ');
+ const footer=String(e.footer?.text||'');
+ if(!MEMBER_TITLES.has(testOnly?title.slice(7):title)||e.author?.name!=='Kings Logistics • Member Updates'||
+    e.color!==0x182DFF||!footer.startsWith('Kings Logistics • '+(testOnly?'TEST':title)+' • Ref ')||
+    !/^[a-f0-9]{32}$/.test(footer.split(' • Ref ').at(-1))||
+    !Number.isFinite(Date.parse(e.timestamp||'')))
+   return 'member-post-contract-missing';
+ const match=/^<@(\d{17,20})>$/.exec(testOnly?
+   String(message.content||'').replace(/^\*\*TEST ONLY — no member roles have changed\.\*\* /,''):
+   String(message.content||''));
+ if(!match||message.mention_everyone!==false||!Array.isArray(message.mention_roles)||message.mention_roles.length||
+    !Array.isArray(message.mentions)||message.mentions.length>1||
+    message.mentions.some(m=>String(m?.id)!==match[1]))return 'member-post-broad-mention-detected';
+ const description=String(e.description||'');
+ if(testOnly){
+   if(match[1]!==String(botId)||message.content!=='**TEST ONLY — no member roles have changed.** <@'+botId+'>'||
+      description!=='This is an automated delivery test. The bot is used as an example; this is not a real promotion.')
+     return 'member-test-qualification-missing';
+ }else{
+   if(match[1]===String(botId)||!description.includes('<@'+match[1]+'>')||
+      [...description.matchAll(/<@!?(\d+)>/g)].some(m=>m[1]!==match[1])||
+      /@everyone|@here/.test(description))return 'member-post-description-invalid';
+ }
+ if(!Array.isArray(e.fields)||e.fields.length>25||
+    new Set(e.fields.map(f=>f?.name)).size!==e.fields.length||
+    e.fields.some(f=>!['New role','Previous role','Previous roles','New roles','Department','Position',
+       'Previous department','New department','Previous position','New position','Additional position'].includes(f?.name)||
+       typeof f.value!=='string'||f.value.length>1024||/<@!?\d+>|@everyone|@here/.test(f.value)))
+   return 'member-post-fields-unverified';
+ return null;
+}
+function inspectMemberWindow(messages,botId){
+ if(!Array.isArray(messages)||messages.length>100)return {status:'UNVERIFIED',reason:'member-channel-history-unavailable'};
+ const related=messages.filter(m=>memberCandidate(m,botId));
+ const actual=related.find(m=>!String(m.embeds[0]?.title||'').startsWith('TEST — '));
+ const example=related.find(m=>String(m.embeds[0]?.title||'').startsWith('TEST — '));
+ const candidate=actual||example;
+ if(!candidate)return {status:'UNVERIFIED',reason:'no-unified-publication-in-limited-channel-window'};
+ const issue=checkMemberPost(candidate,botId);
+ if(issue)return {status:'UNVERIFIED',reason:issue};
+ return actual?{status:'VERIFIED',reason:'latest-unified-member-embed-and-mentions-match'}:
+   {status:'TEST_ONLY',reason:'explicit-bot-self-test-verified-no-real-member-event-proven'};
+}
 async function main(){
  if(!TOKEN)throw Error('Discord auth unavailable');
- const conf=endpoint(process.env.DRIVER_UPDATES_WEBHOOK_URL);
- if(!conf)throw Error('Driver webhook config unavailable');
- const info=await getJson(conf.url);
- if(!valid(info?.id)||String(info.id)!==conf.id||
-    String(info.guild_id||'')!==String(GUILD)||!valid(info.channel_id))
-   throw Error('Driver webhook guild/identity mismatch');
- const headers={Authorization:'Bot '+TOKEN,'User-Agent':'Kings Driver Public Audit/1.0'};
- const messages=await getJson(API+'/channels/'+info.channel_id+'/messages?limit=100',headers);
- if(!Array.isArray(messages))throw Error('Driver channel history unavailable');
- const related=messages.filter(m=>String(m?.webhook_id||'')===String(info.id));
- if(!related.length){
-   console.log('[Kings Driver Update Audit] UNVERIFIED (no-owned-publication-in-limited-channel-window)');
-   throw Error('Driver public publication not verifiable from last 100 channel messages');
- }
- // Inspect the newest real Driver Update post. Later historic messages may be
- // from older Kings templates; no unsupported all-history claim is made.
- const newest=related[0];
- const issue=checkDriverPost(newest,info.id,info.channel_id);
- const label=issue?'UNVERIFIED':'VERIFIED';
- console.log('[Kings Driver Update Audit] '+label+' ('+(issue||'latest-webhook-embed-and-mentions-match')+')');
- console.log('Checked newest accessible Driver webhook publication only; no claim about every historical Driver event.');
- if(issue)throw Error('Driver public publication content contract failed');
+ const headers={Authorization:'Bot '+TOKEN,'User-Agent':'Kings Member Updates Public Audit/1.0'};
+ const [channels,bot]=await Promise.all([
+   getJson(API+'/guilds/'+GUILD+'/channels',headers),getJson(API+'/users/@me',headers)]);
+ const target=resolveChannelReference(MEMBER_TARGET,channels,GUILD);
+ if(target.status!=='resolved'||target.channel.type!==0||!valid(bot?.id)||bot.bot!==true)
+   throw Error('Confirmed Member Updates destination or bot identity unavailable');
+ const messages=await getJson(API+'/channels/'+target.channel.id+'/messages?limit=100',headers);
+ const result=inspectMemberWindow(messages,bot.id);
+ console.log('[Kings Member Updates Audit] '+result.status+' ('+result.reason+')');
+ console.log('Checked newest accessible unified Member Updates publication only; no claim about every historical Driver event.');
+ if(result.status==='UNVERIFIED')throw Error('Member public publication content contract failed');
 }
 if(require.main===module)main().catch(()=>{
- console.error('Kings Driver public publication read-only audit incomplete; no Discord changes attempted');
+ console.error('Kings Member Updates public publication read-only audit incomplete; no Discord changes attempted');
  process.exitCode=1;
 });
-module.exports={checkDriverPost,ALLOWED_TITLES};
+module.exports={checkDriverPost,ALLOWED_TITLES,checkMemberPost,inspectMemberWindow,MEMBER_TITLES};
