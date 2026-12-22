@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {
   PERMISSIONS: P,
   basePermissions,
+  globalHighRiskPermissions,
   effectiveChannelPermissions,
   resolveTarget,
   scopedHighRiskFindings,
@@ -173,4 +174,18 @@ test('confirmed target is immune to name changes and refuses accessible replacem
   assert.equal(resolveTarget(target,[{...actual,guild_id:'999999999999999999'},lookalike],context).reason,'guild-mismatch');
   assert.equal(resolveTarget(target,[actual,{...actual}],context).status,'ambiguous');
   assert.equal(resolveTarget(target,[{...actual,type:15},lookalike],context).status,'missing');
+});
+
+test('guild-wide critical permissions are never omitted from the base risk audit', () => {
+  for (const permission of ['ADMINISTRATOR','KICK_MEMBERS','BAN_MEMBERS','MANAGE_ROLES','MODERATE_MEMBERS']) {
+    assert.deepEqual(globalHighRiskPermissions(value(permission, 'VIEW_CHANNEL')), [permission]);
+  }
+});
+test('guild-wide warnings and critical rights are reported separately from ordinary access', () => {
+  assert.deepEqual(globalHighRiskPermissions(base), []);
+  const elevated = basePermissions(guildId, memberRoles, [
+    role(guildId, value('VIEW_CHANNEL','MANAGE_GUILD')),
+    role(botRoleId, value('SEND_MESSAGES','MANAGE_ROLES'))
+  ]);
+  assert.deepEqual(new Set(globalHighRiskPermissions(elevated)), new Set(['MANAGE_GUILD','MANAGE_ROLES']));
 });

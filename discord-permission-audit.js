@@ -112,6 +112,10 @@ function permissionNames(value) {
   const valueBits = bits(value);
   return Object.entries(PERMISSIONS).filter(([, bit]) => (valueBits & bit) === bit).map(([name]) => name);
 }
+// Guild-wide critical rights must be reported independently of channel-scoped advisories.
+function globalHighRiskPermissions(value) {
+  return permissionNames(value).filter(name => CRITICAL.has(name) || GLOBAL_WARNING.has(name));
+}
 function hasPermission(value, name) {
   const valueBits = bits(value);
   if ((valueBits & PERMISSIONS.ADMINISTRATOR) === PERMISSIONS.ADMINISTRATOR) return true;
@@ -362,7 +366,7 @@ async function main() {
     }
   }
 
-  const globalBasePermissions = permissionNames(base).filter((name) => GLOBAL_WARNING.has(name));
+  const globalBasePermissions = globalHighRiskPermissions(base);
   checks.push({ name: 'global-base-high-risk', healthy: globalBasePermissions.length === 0, details: { permissions: globalBasePermissions } });
   for (const permission of globalBasePermissions) {
     issues.push({
@@ -419,6 +423,7 @@ if (require.main === module) {
 module.exports = {
   PERMISSIONS,
   basePermissions,
+  globalHighRiskPermissions,
   effectiveChannelPermissions,
   resolveTarget,
   targetsForGuild,
