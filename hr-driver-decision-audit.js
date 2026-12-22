@@ -5,19 +5,21 @@
 // No role changes, approvals, register edits, Discord message posts or public
 // personal data output. An absent source never implies historical approval.
 const {loadRegister}=require('./driver-loyalty-register');
+const {DEPARTMENTS,verifyHrLeadershipDecisionAccess}=require('./kings-staff-access-review');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {currentDrivers}=require('./driver-welcome-register-review');
 const {REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {buildPrivateHrCaseView,privateHrCasePages}=require('./hr-driver-case-view');
 const {publishPrivateHrCasePages}=require('./hr-driver-case-publisher');
 const {
-  assertPrivateHrDecisionChannel,verifyHrDecisionMessages,
+  verifyHrDecisionMessages,verifiedRecruitingPeriod,
   auditCurrentHrDecisions,MAX_EVENTS
 }=require('./hr-driver-decision-source');
 
 const GUILD='1114967437788577792';
 const API='https://discord.com/api/v10';
 const ID=/^\d{17,20}$/;
+const APPROVED_HR_CHANNEL=DEPARTMENTS.find(d=>d.label==='Human Resources').id;
 
 async function auditHrDecisions({
   token=process.env.DISCORD_BOT_TOKEN,
@@ -33,7 +35,7 @@ async function auditHrDecisions({
     // no name, ID, date or member record is read or written in this case.
     return Object.freeze({status:'not-configured'});
   }
-  if(!ID.test(String(channelId))) {
+  if(!ID.test(String(channelId))||channelId!==APPROVED_HR_CHANNEL) {
     throw new Error('Kings HR decision source configuration is invalid.');
   }
   if(!token)throw new Error('Private Kings HR decision audit requires Discord bot read credentials.');
@@ -63,13 +65,13 @@ async function auditHrDecisions({
     discord('/users/@me')
   ]);
   if(!Array.isArray(roles)||!ID.test(String(guild?.owner_id||''))||
-     !ID.test(String(bot?.id||''))) {
+     !ID.test(String(bot?.id||''))||bot.bot!==true||channel?.id!==channelId) {
     throw new Error('Private Kings HR approver roles or bot identity unavailable.');
   }
   // Do not read decision message contents until the channel is proven private.
-  assertPrivateHrDecisionChannel(
-    channel,GUILD,roles,memberships,guild.owner_id,bot.id
-  );
+  const approvedRoleIds=verifyHrLeadershipDecisionAccess({
+    guild,guildId:GUILD,roles,members:memberships,channels:[channel],botId:bot.id
+  });
   const drivers=currentDrivers(roles,memberships)
     .filter(d=>d.role==='Driver').map(d=>d.discordId);
   const privateIdentityRegister=await loadRegister(
@@ -85,11 +87,23 @@ async function auditHrDecisions({
     const q=new URLSearchParams({limit:'100'});
     if(before)q.set('before',before);
     const batch=await discord('/channels/'+channelId+'/messages?'+q);
-    if(!Array.isArray(batch))throw new Error('Incomplete private HR decision history.');
-    events.push(...batch);
+    if(!Array.isArray(batch)||batch.length>100)throw new Error('Incomplete private HR decision history.');
+    let last=before;
+    for(const message of batch){
+      if(!ID.test(String(message?.id||''))||(last&&BigInt(message.id)>=BigInt(last)))
+        throw Error('Overlapping or invalid private HR decision history.');
+      last=message.id;
+      // Discord returns whole history pages; retain only explicit decision
+      // records. No ticket GETs and no other HR messages are parsed/logged.
+      if(/^\s*KINGS_HR_DRIVER_DECISION_V[12]/.test(String(message.content||'')))events.push(message);
+    }
     if(batch.length<100) {
-      const evidence=verifyHrDecisionMessages(events,memberships,roles,guild.owner_id);
+      const evidence=verifyHrDecisionMessages(events,memberships,roles,guild.owner_id,new Date(),approvedRoleIds);
       const aggregate=auditCurrentHrDecisions(drivers,privateIdentityRegister,evidence);
+      const period=verifiedRecruitingPeriod(evidence);
+      const recruitment={period:period.period,firstAdmissions:period.firstAdmissions,returns:period.returns,
+        conflictingFirstIdentities:period.conflictingFirstIdentities,conflictingTickets:period.conflictingTickets,
+        unattributedFirst:period.unattributedFirst,authority:period.authority};
       // Individual IDs/tickets/original dates are rendered exclusively in
       // memory, AFTER both protected sources have passed permission checks.
       const privateView=buildPrivateHrCaseView(
@@ -101,7 +115,7 @@ async function auditHrDecisions({
         roles,members:memberships,ownerId:guild.owner_id,botId:bot.id
       });
       return Object.freeze({
-        ...aggregate,
+        ...aggregate,recruitment,
         privateCaseReviewCount:privateView.cases.filter(x=>x.needsHumanReview).length,
         privateCaseViewPages:pages.length,
         legacyNoFormalEvidence:privateView.stats.unverifiedHistoricalDecision
@@ -115,6 +129,7 @@ async function auditHrDecisions({
 
 async function main() {
   const publishRequested=process.env.KINGS_HR_CASE_VIEW_PUBLISH==='confirmed';
+  if(publishRequested)throw Error('Separate HR case publication is not approved for the reused HR Leadership source.');
   if(publishRequested && (!process.env.KINGS_HR_DECISIONS_CHANNEL_ID ||
       !process.env.KINGS_HR_CASE_VIEW_CHANNEL_ID)) {
     throw new Error('Private HR case view publication requires both approved, separate private channels.');
@@ -145,6 +160,9 @@ async function main() {
     '; historical decisions without verified evidence: '+result.noFormalDecisionEvidence+
     '; private HR cases needing human review: '+result.privateCaseReviewCount+
     '; private case pages prepared in memory: '+result.privateCaseViewPages+
+    '; closed UTC month '+result.recruitment.period+' confirmed records only: first admissions '+result.recruitment.firstAdmissions+
+    ', returns (separate) '+result.recruitment.returns+', conflicting tickets '+result.recruitment.conflictingTickets+
+    ', conflicting first identities '+result.recruitment.conflictingFirstIdentities+
     '. No HR or personnel actions performed.'+
     (publishRequested ? ' Confidential case pages refreshed only in the verified private HR report channel.' :
       ' No Discord case-report writes performed.'));

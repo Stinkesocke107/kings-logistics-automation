@@ -1,3 +1,19 @@
+> **Aktualisierung 22. Dezember 2026 – verbindliche CEO-Entscheidung:** Statt eines neuen Kanals wird ausschließlich die vorhandene private HR-Leadership-Übersicht als Belegquelle wiederverwendet. `KINGS_HR_DECISIONS_CHANNEL_ID` bleibt ein GitHub Actions Secret. Der Scanner prüft vor Nachrichtenabruf frische vollständige Discord-Rollen-, Mitglieder- und Kanalrechte: genau Founder & CEO, Head of HR, HR Manager als menschliche Bestätiger, Kings Systems Bot als technischer Dienst, GalaxyBot ausschließlich bestätigte Administrator-Ausnahme. Andere menschliche/Bot-Leser oder nicht nachweisbare Rechte blockieren. Der Bot benötigt View Channel und Read Message History; er schreibt keine HR-Belege. Discord liefert vollständige History-Seiten; nur explizite Belegformate werden ausgewertet und andere Inhalte weder protokolliert noch weiterverarbeitet. Keine GalaxyBot-Tickets werden gelesen. Separate private HR-Fallpublikation ist für diese Wiederverwendung nicht freigegeben.
+>
+> Prospektiv wird der kurze V2-Beleg verwendet (V1 bleibt lesbar, liefert aber keine bestätigte Recruiting-Zuordnung/Startzeit):
+>
+> ```text
+> KINGS_HR_DRIVER_DECISION_V2
+> discord_id: <Discord-ID des Drivers>
+> decision: approved
+> admission: first
+> ticket_id: <Discord-Ticket-ID>
+> recruiter_id: <Discord-ID des tatsächlichen Recruiters>
+> membership_start: YYYY-MM-DD
+> ```
+>
+> Für Rückkehrer `admission: return`, tatsächliches bestätigtes Startdatum der neuen Mitgliedschaft; `recruiter_id: -` zulässig. Bei declined/revoked jeweils `recruiter_id: -` und `membership_start: -` setzen. Beleg erst nach tatsächlicher abgeschlossener Aufnahme/Rückkehr, nicht für offene Bewerbung. Autor ist der menschliche Bestätiger, nicht automatisch der Recruiter. Nur deduplizierte bestätigte Erstaufnahmen zählen für Recruiter of the Month, Rückkehrer separat; keine automatische Award-Vergabe. Die monatliche Auswertung umfasst nur bestätigte Belege, keine erfundene historische Vollständigkeit; individuelle Zuordnung bleibt privat in Memory. Originalregisterdatum bleibt unverändert. Bestätigte Rückkehr startet Loyalty-Dauer neu; der V2-Beleg allein ändert keine Rollen oder Originaldaten und die technische Loyalty-Anbindung muss das konkrete Rückkehrdatum vor einer freigegebenen Rollenentscheidung verifizieren. Ältere Kanal-/Planungsvorgaben unten bleiben historische Dokumentation; bei Widerspruch gilt dieser Abschnitt.
+>
 # Kings Logistics — geschützte HR-Freigaben für Driver-Aufnahmen und Rückkehrer
 
 **Entwurf mit vorbereiteter, rein lesender Technik · 21. November 2026**

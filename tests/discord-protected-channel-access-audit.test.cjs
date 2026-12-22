@@ -162,3 +162,13 @@ test('CEO-approved exact HR readers are register-only and must pass the same str
  c.permission_overwrites.find(o=>o.id===head.id).allow=power('VIEW_CHANNEL','SEND_MESSAGES');
  assert.equal(A.assessChannel(target,c,withReaders,context).reason,'approved-register-reader-not-read-only');
 });
+
+test('reused HR Leadership decision source uses current CEO/Head of HR/HR Manager titles, not generic Management',()=>{
+ const hr={key:'hr-decision-ledger',kind:'hr',id:'1383508442857340969'};
+ const current=[...roles,{id:'1800000000000000004',name:'HR Manager',permissions:'0'}];
+ const c={...channel(),id:hr.id,permission_overwrites:[...channel().permission_overwrites.filter(x=>x.id!==roleManagement),
+   overwrite('1800000000000000004',0,power('VIEW_CHANNEL'))]};
+ assert.equal(A.assessChannel(hr,c,current,context).status,'VERIFIED');
+ c.permission_overwrites.push(overwrite(roleManagement,0,power('VIEW_CHANNEL')));
+ assert.equal(A.assessChannel(hr,c,current,context).status,'UNVERIFIED');
+});

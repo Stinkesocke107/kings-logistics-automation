@@ -8,31 +8,34 @@ const {auditHrDecisions}=require('../hr-driver-decision-audit');
 
 const GUILD='1114967437788577792';
 const REGISTER='1572736232969084948';
-const DECISIONS='1777777777777777778';
+const DECISIONS='1383508442857340969';
 const OWNER='999000000000000001',MGR='999000000000000002',BOT='999000000000000003';
 const DRIVER_ROLE='1204836048845410405',MGT_ROLE='170000000000000002';
-const BOT_ROLE='170000000000000005';
+const BOT_ROLE='170000000000000005',CEO_ROLE='170000000000000006',HEAD_ROLE='170000000000000007';
 const A='123456789012345678',B='123456789012345679';
 const roles=[
   {id:GUILD,name:'everyone',permissions:'0'},
-  {id:MGT_ROLE,name:'HR Management',permissions:'0'},
+  {id:MGT_ROLE,name:'HR Manager',permissions:'0'},
+  {id:CEO_ROLE,name:'Founder & CEO',permissions:'0'},
+  {id:HEAD_ROLE,name:'Head of HR',permissions:'0'},
   {id:DRIVER_ROLE,name:'Kings Driver',permissions:'0'},
-  {id:BOT_ROLE,name:'Kings Systems Bot',permissions:'0',tags:{bot_id:BOT}}
+  {id:BOT_ROLE,name:'Kings Systems Bot',permissions:'0',managed:true,tags:{bot_id:BOT}}
 ];
 const members=[
-  {user:{id:OWNER,bot:false},roles:[]},
+  {user:{id:OWNER,bot:false},roles:[CEO_ROLE]},
   {user:{id:MGR,bot:false},roles:[MGT_ROLE]},
   {user:{id:BOT,bot:true},roles:[BOT_ROLE]},
   {user:{id:A,bot:false},roles:[DRIVER_ROLE]},
   {user:{id:B,bot:false},roles:[DRIVER_ROLE]}
 ];
-const channel=(id)=>({id,guild_id:GUILD,type:0,permission_overwrites:[
+const channel=(id)=>({id,guild_id:GUILD,type:0,name:id===DECISIONS?'hr-leadership':'driver-loyalty-records',permission_overwrites:[
   {id:GUILD,type:0,deny:'1024',allow:'0'},
-  {id:MGT_ROLE,type:0,deny:'0',allow:'1024'},
-  {id:BOT_ROLE,type:0,deny:'0',allow:'1024'}
+  {id:MGT_ROLE,type:0,deny:'0',allow:'66560'},
+  ...(id===DECISIONS?[{id:CEO_ROLE,type:0,deny:'0',allow:'66560'},{id:HEAD_ROLE,type:0,deny:'0',allow:'66560'}]:[]),
+  {id:BOT_ROLE,type:0,deny:'0',allow:'66560'}
 ]});
 const registerMessages=[{
-  id:'1777777777777777766',author:{id:MGR,bot:false},
+  id:'1777777777777777766',author:{id:OWNER,bot:false},
   content:'discord_id: '+A+'\nkings_join_date: 2.2.2021'
     +'\n\ndiscord_id: '+B+'\nkings_join_date: 14.11.2026'
 }];
@@ -58,11 +61,11 @@ function mockServer({decisions=[
     if(p==='/guilds/'+GUILD+'/roles')value=roles;
     else if(p==='/guilds/'+GUILD+'/members')value=members;
     else if(p==='/channels/'+DECISIONS)value=hrChannel;
-    else if(p==='/guilds/'+GUILD)value={owner_id:OWNER};
-    else if(p==='/users/@me')value={id:BOT};
+    else if(p==='/guilds/'+GUILD)value={id:GUILD,owner_id:OWNER};
+    else if(p==='/users/@me')value={id:BOT,bot:true};
     else if(p==='/guilds/'+GUILD+'/channels')value=[channel(REGISTER),hrChannel];
     else if(p==='/channels/'+REGISTER+'/messages')value=registerMessages;
-    else if(p==='/channels/'+DECISIONS+'/messages')value=decisions;
+    else if(p==='/channels/'+DECISIONS+'/messages')value=[...decisions].sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:1);
     else throw Error('Unexpected mocked GET request path');
     return new Response(JSON.stringify(value),{status:200,
       headers:{'Content-Type':'application/json'}});
@@ -82,7 +85,10 @@ test('authorized HR decisions verify first admission and return approvals for cu
   const mock=mockServer();
   const result=await auditHrDecisions({token:'fake-read-only',channelId:DECISIONS,
     transport:mock.transport});
-  assert.deepEqual(result,{
+  const {recruitment,...rest}=result;
+  assert.equal(recruitment.authority,'confirmed-records-only');
+  assert.equal(recruitment.firstAdmissions,0);
+  assert.deepEqual(rest,{
     status:'complete-evidence',activeDrivers:2,originalIdentityRegistered:2,
     approvedFirst:1,approvedReturn:1,conflictingDecisions:0,
     approvedWithoutIdentity:0,noFormalDecisionEvidence:0,
@@ -186,4 +192,26 @@ test('insecure decision source is rejected before confidential private pages rea
     privateCaseSink:async()=>{sinkCalls++;}
   }),/deny View Channel/);
   assert.equal(sinkCalls,0);
+});
+
+test('unapproved channel configuration fails before any GET',async()=>{
+ let calls=0;
+ await assert.rejects(auditHrDecisions({token:'fake',channelId:'1777777777777777778',transport:async()=>{calls++;}}),/configuration is invalid/);
+ assert.equal(calls,0);
+});
+
+test('approved HR source permits only the verified Galaxy administrator, never other administrator accounts or ambiguous signers',()=>{
+ const {verifyHrLeadershipDecisionAccess,GALAXY_BOT}=require('../kings-staff-access-review');
+ const adminRole='1800000000000000001';
+ const extraRole={id:adminRole,name:'Technical Administrator',permissions:'8'};
+ const galaxy={user:{id:GALAXY_BOT,bot:true},roles:[adminRole]};
+ const input={guild:{id:GUILD,owner_id:OWNER},guildId:GUILD,roles:[...roles,extraRole],
+   members:[...members,galaxy],channels:[channel(DECISIONS)],botId:BOT};
+ assert.deepEqual([...verifyHrLeadershipDecisionAccess(input)].sort(),[CEO_ROLE,HEAD_ROLE,MGT_ROLE].sort());
+ assert.throws(()=>verifyHrLeadershipDecisionAccess({...input,members:[...input.members,
+   {user:{id:'1800000000000000002',bot:true},roles:[adminRole]}]}),/access policy unverified/);
+ assert.throws(()=>verifyHrLeadershipDecisionAccess({...input,members:[...input.members,
+   {user:{id:'1800000000000000002',bot:false},roles:[adminRole]}]}),/access policy unverified/);
+ assert.throws(()=>verifyHrLeadershipDecisionAccess({...input,roles:[...input.roles,
+   {id:'1800000000000000003',name:'HR Manager',permissions:'0'}]}),/ambiguous/);
 });

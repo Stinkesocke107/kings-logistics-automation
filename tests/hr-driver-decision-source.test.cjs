@@ -6,8 +6,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {parseDriverIdentityRecord}=require('../driver-identity-register');
 const {
-  HEADER,hrApproverRole,authorizedHrApprover,assertPrivateHrDecisionChannel,
-  parseHrDecisionRecord,verifyHrDecisionMessages,auditCurrentHrDecisions
+  HEADER,HEADER_V2,hrApproverRole,authorizedHrApprover,assertPrivateHrDecisionChannel,
+  parseHrDecisionRecord,verifyHrDecisionMessages,verifiedRecruitingPeriod,auditCurrentHrDecisions
 }=require('../hr-driver-decision-source');
 
 const GUILD='1114967437788577792';
@@ -152,4 +152,23 @@ test('HR evidence model cannot perform role changes or write to public files',()
   assert.doesNotMatch(source,/fetch\s*\(|writeFileSync\s*\(|appendFileSync\s*\(|method\s*:\s*['"](?:POST|PATCH|DELETE)['"]/);
   assert.doesNotMatch(source,/console\.(?:log|warn|error)\(/);
   assert.match(source,/management-approved-private-discord|activeDriverSourceCoverage/);
+});
+
+test('V2 human completion separates confirmed membership start and actual recruiter from author',()=>{
+ const content=(id,kind,recruiter,start,ticket)=>HEADER_V2+'\ndiscord_id: '+id+'\ndecision: approved\nadmission: '+kind+'\nticket_id: '+ticket+'\nrecruiter_id: '+recruiter+'\nmembership_start: '+start;
+ const recruiter='1777777777777777777';
+ const a=content(A,'first',recruiter,'2026-11-16','1777777777777777770');
+ const b=content(B,'return','-','2026-11-17','1777777777777777774');
+ const records=[message('1777777777777777781',a),message('1777777777777777782',b)];
+ const verified=verifyHrDecisionMessages(records,members,roles,OWNER,NOW,new Set([MGT_ROLE]));
+ assert.equal(verified.events[0].recruiterId,recruiter);
+ assert.equal(verified.events[0].approvedBy,MGR);
+ assert.throws(()=>parseHrDecisionRecord(a.replace(recruiter,'-')),/Invalid/);
+ assert.throws(()=>parseHrDecisionRecord(a.replace('2026-11-16','2026-02-31')),/Invalid/);
+ assert.throws(()=>verifyHrDecisionMessages([message('1777777777777777781',a.replace('2026-11-16','2026-12-01'))],members,roles,OWNER,NOW,new Set([MGT_ROLE])),/trusted unedited/);
+ const stats=verifiedRecruitingPeriod(verified,new Date('2026-12-22T00:00:00Z'));
+ assert.equal(stats.firstAdmissions,1);assert.equal(stats.returns,1);assert.equal(stats.byRecruiter.get(recruiter),1);
+ const duplicated=verifyHrDecisionMessages([...records,message('1777777777777777783',a.replace('1777777777777777770','1777777777777777775'))],members,roles,OWNER,NOW);
+ const conflict=verifiedRecruitingPeriod(duplicated,new Date('2026-12-22T00:00:00Z'));
+ assert.equal(conflict.firstAdmissions,0);assert.equal(conflict.conflictingFirstIdentities,1);
 });

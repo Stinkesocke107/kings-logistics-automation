@@ -6,6 +6,7 @@
 const {activeDriverSourceCoverage}=require('./kings-data-sources');
 
 const HEADER='KINGS_HR_DRIVER_DECISION_V1';
+const HEADER_V2='KINGS_HR_DRIVER_DECISION_V2';
 const MAX_EVENTS=2000;
 const ID=/^\d{17,20}$/;
 const ACTIONS=new Set(['approved','declined','revoked']);
@@ -83,15 +84,18 @@ function assertPrivateHrDecisionChannel(channel, guildId, roles, members, ownerI
 
 function parseHrDecisionRecord(content) {
   const text=String(content||'').trim();
-  if(!text.startsWith(HEADER))return null;
+  if(!text.startsWith(HEADER)&&!text.startsWith(HEADER_V2))return null;
   const lines=text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-  if(lines[0]!==HEADER||lines.length!==5) {
+  const v2=lines[0]===HEADER_V2;
+  if((!v2&&lines[0]!==HEADER)||lines.length!==(v2?7:5)) {
     throw new Error('Invalid private Kings HR decision record layout.');
   }
   const values=new Map();
+  const fields=new Set(['discord_id','decision','admission','ticket_id',
+    ...(v2?['recruiter_id','membership_start']:[])]);
   for(const line of lines.slice(1)) {
     const match=/^([a-z_]+):\s*(\S+)$/.exec(line);
-    if(!match || !new Set(['discord_id','decision','admission','ticket_id']).has(match[1]) ||
+    if(!match || !fields.has(match[1]) ||
        values.has(match[1])) {
       throw new Error('Invalid or duplicate private HR decision field.');
     }
@@ -103,10 +107,21 @@ function parseHrDecisionRecord(content) {
      !ACTIONS.has(decision)||!ADMISSION_TYPES.has(admission)) {
     throw new Error('Invalid private HR decision identity, ticket or decision type.');
   }
-  return Object.freeze({discordId,decision,admission,ticketId});
+  if(!v2)return Object.freeze({discordId,decision,admission,ticketId});
+  const recruiter=values.get('recruiter_id'),start=values.get('membership_start');
+  const approved=decision==='approved';
+  const date=typeof start==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(start)?new Date(start+'T00:00:00.000Z'):null;
+  if(approved?(!date||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==start||
+    date.getUTCFullYear()<2015||
+    (recruiter!=='-'&&!ID.test(String(recruiter||'')))||
+    (admission==='first'&&!ID.test(String(recruiter||'')))||
+    recruiter===discordId):recruiter!=='-'||start!=='-')
+    throw Error('Invalid private HR completion evidence.');
+  return Object.freeze({discordId,decision,admission,ticketId,
+    recruiterId:recruiter==='-'?null:recruiter,membershipStart:start==='-'?null:start});
 }
 
-function verifyHrDecisionMessages(messages, members, roles, ownerId, now=new Date()) {
+function verifyHrDecisionMessages(messages, members, roles, ownerId, now=new Date(), approvedRoleIds=null) {
   if(!Array.isArray(messages)||messages.length>MAX_EVENTS ||
      !(now instanceof Date)||!Number.isFinite(now.getTime())) {
     throw new Error('Incomplete or invalid private Kings HR decision evidence.');
@@ -117,11 +132,17 @@ function verifyHrDecisionMessages(messages, members, roles, ownerId, now=new Dat
     if(!record)continue;
     const messageId=String(message?.id||'');
     const date=new Date(message?.timestamp);
+    const authorId=String(message.author?.id||'');
+    const member=members.find(m=>m?.user?.id===authorId);
+    const authorized=approvedRoleIds===null
+      ? authorizedHrApprover(authorId,members,roles,ownerId)
+      : Boolean(member?.user)&&member.user.bot!==true&&Array.isArray(member.roles)&&
+        (authorId===String(ownerId)||member.roles.some(id=>approvedRoleIds.has(id)));
     if(!ID.test(messageId)||seenIds.has(messageId) ||
        !Number.isFinite(date.getTime())||date>new Date(now.getTime()+5*60000) ||
        message.edited_timestamp || message.webhook_id ||
        message.author?.bot ||
-       !authorizedHrApprover(message?.author?.id,members,roles,ownerId)) {
+       !authorized || (record.membershipStart&&record.membershipStart>date.toISOString().slice(0,10))) {
       throw new Error('Private Kings HR decision evidence lacks trusted unedited human authorization.');
     }
     seenIds.add(messageId);
@@ -138,6 +159,45 @@ function verifyHrDecisionMessages(messages, members, roles, ownerId, now=new Dat
   const latest=new Map();
   for(const event of events)latest.set(event.discordId,event);
   return Object.freeze({latest,events:Object.freeze(events)});
+}
+
+// Recruiting evidence counts only confirmed, deduplicated V2 first
+// admissions; separate return counts never contribute to candidate totals.
+// This is an evidence review, not an award decision. Individual attribution
+// stays in memory and must never be serialized into public Actions output.
+function verifiedRecruitingPeriod(evidence, now=new Date()){
+  if(!Array.isArray(evidence?.events)||!(now instanceof Date)||!Number.isFinite(now.getTime()))
+    throw Error('Verified HR recruiting evidence required.');
+  const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
+  const start=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-1,1));
+  const from=start.toISOString().slice(0,10),to=end.toISOString().slice(0,10);
+  const tickets=new Map(),conflicts=new Set();
+  for(const event of evidence.events){
+    const old=tickets.get(event.ticketId);
+    if(old&&(old.discordId!==event.discordId||old.admission!==event.admission))conflicts.add(event.ticketId);
+    tickets.set(event.ticketId,event);
+  }
+  const firstByMember=new Map();
+  for(const [ticket,event] of tickets){
+    if(!conflicts.has(ticket)&&event.decision==='approved'&&event.admission==='first'){
+      const list=firstByMember.get(event.discordId)||[];list.push(event);firstByMember.set(event.discordId,list);
+    }
+  }
+  const inPeriod=e=>e.membershipStart&&e.membershipStart>=from&&e.membershipStart<to;
+  const byRecruiter=new Map();
+  let firstAdmissions=0,returns=0,conflictingFirstIdentities=0,unattributedFirst=0;
+  for(const list of firstByMember.values()){
+    if(list.length!==1){conflictingFirstIdentities++;continue;}
+    const event=list[0];
+    if(!inPeriod(event))continue;
+    if(!event.recruiterId){unattributedFirst++;continue;}
+    firstAdmissions++;byRecruiter.set(event.recruiterId,(byRecruiter.get(event.recruiterId)||0)+1);
+  }
+  for(const [ticket,event] of tickets)
+    if(!conflicts.has(ticket)&&event.decision==='approved'&&event.admission==='return'&&inPeriod(event))returns++;
+  return Object.freeze({period:from.slice(0,7),firstAdmissions,returns,conflictingFirstIdentities,
+    conflictingTickets:conflicts.size,unattributedFirst,byRecruiter,
+    authority:'confirmed-records-only'});
 }
 
 function auditCurrentHrDecisions(driverRoleIds, identityRegister, evidence, at=new Date()) {
@@ -174,7 +234,7 @@ function auditCurrentHrDecisions(driverRoleIds, identityRegister, evidence, at=n
 }
 
 module.exports={
-  HEADER,MAX_EVENTS,hrApproverRole,authorizedHrApprover,
+  HEADER,HEADER_V2,MAX_EVENTS,hrApproverRole,authorizedHrApprover,
   assertPrivateHrDecisionChannel,parseHrDecisionRecord,
-  verifyHrDecisionMessages,auditCurrentHrDecisions
+  verifyHrDecisionMessages,verifiedRecruitingPeriod,auditCurrentHrDecisions
 };
