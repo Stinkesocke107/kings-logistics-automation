@@ -49,7 +49,7 @@ function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot
     name:r.label,value:'**'+r.count+'** members',inline:true
   }));
   return {title:'👔 '+MARKER,
-    description:'Current Discord Staff role assignments. The hierarchy total counts each person once. Department and supplementary role counts can overlap. TruckersMP VTC Staff classification is separate.',
+    description:'Current Discord Staff hierarchy roles only. A role does NOT prove an HR-approved Staff appointment. The hierarchy total counts each person once. Department and supplementary role counts are observations and can overlap. TruckersMP VTC Staff classification is separate.',
     color:0x182DFF,
     fields:[
       {name:'Total unique Staff hierarchy members',value:'**'+snapshot.uniqueStaffRoleHolders+'**',inline:false},
