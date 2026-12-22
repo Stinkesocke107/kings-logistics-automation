@@ -16,6 +16,7 @@ const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed,renderEven
 const {syncPrivateReview}=require('./event-operations-dashboard-delivery');
 const {trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
+const {auditHrDecisions}=require('./hr-driver-decision-audit');
 
 const DRIVER_STATE_KEY = process.env.DRIVER_STATE_KEY;
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -276,7 +277,32 @@ function buildDriver(data, now = Date.now()) {
   };
 }
 
-function buildHr(data, now = Date.now()) {
+// The attribution projection is in-memory only, never included in the shared
+// dashboard data or Management/Driver/Staff/Event embeds.
+function renderPrivateRecruiting(recruiting){
+  if(!recruiting)return 'Unavailable — confirmed private HR source has not been verified.';
+  const lines=[];
+  for(const period of [recruiting.current,recruiting.closed]){
+    if(period?.authority!=='confirmed-records-only'||!(period.byRecruiter instanceof Map))
+      throw Error('Unverified recruiting projection');
+    const entries=[...period.byRecruiter].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+    const rows=entries.slice(0,6).map(([id,count])=>{
+      if(!/^\d{17,20}$/.test(id)||!Number.isSafeInteger(count)||count<1)throw Error('Invalid recruiter attribution');
+      return '<@'+id+'> **'+count+'**';
+    });
+    lines.push('**'+period.period+' UTC** — First admissions **'+period.firstAdmissions+
+      '** · Returns (separate) **'+period.returns+'**'+
+      (rows.length?'\n'+rows.join(' · '):'\nNo confirmed recruiter attribution.')+
+      (entries.length>rows.length?' · +'+(entries.length-rows.length)+' other recruiters':''));
+  }
+  lines.push('Source-wide conflicts: '+recruiting.closed.conflictingTickets+' tickets / '+
+    recruiting.closed.conflictingFirstIdentities+' first identities. Confirmed records only; historic coverage is not guaranteed. Returns do not count for Recruiter of the Month. Human review and CEO approval; no automatic award.');
+  const result=lines.join('\n');
+  if(result.length>1024)throw Error('Recruitment embed field budget exceeded');
+  return result;
+}
+
+function buildHr(data, now = Date.now(), recruiting=null) {
   const start = now - DAY_MS;
   const drivers = (data.driver.drivers || []).filter((d) => d.current);
   const leaves = data.loa.leaves || [];
@@ -311,6 +337,7 @@ function buildHr(data, now = Date.now()) {
           register.missing:'Unavailable')+
         '** pending source review. Human HR/Management confirmation is required.'),
       field('🗂️ Kings Driver Registration — HR Review', registerStatus),
+      field('📋 Confirmed Recruiting — HR Only', renderPrivateRecruiting(recruiting)),
       field('🟢 Last 24 Hours', `New HR Reviews **${hrStarted24.length}** • LOA approved **${loa24.length}**`),
       field('🟣 Last Completed Week — VTC Archive', historicalVtcPeriod(w,w ? `${fmtKey(w.key)} • Drivers **${w.currentDrivers}** • Joined **${w.joined}** • Left **${w.left}** • Net **${signed(w.netGrowth)}** • HR Reviews **${w.hrReviews30d ?? 0}**` : '')),
       field('👑 Last Completed Month — VTC Archive', historicalVtcPeriod(m,m ? `${fmtKey(m.key)} • Start **${m.startDrivers}** → End **${m.endDrivers}** • Joined **${m.joined}** • Left **${m.left}** • Retention **${pct(m.retention)}**` : ''))
@@ -601,10 +628,10 @@ async function syncEventGuide(state,botId){
   return action;
 }
 
-// Staff, Event and Management each own one existing message. Never create a replacement
+// HR, Staff, Event and Management each own one existing message. Never create a replacement
 // or delete messages when the saved message identity cannot be verified.
 async function syncFixedLeadershipDashboard(state,botId,embed,key){
-  if(key!=='staff'&&key!=='management'&&key!=='event')throw Error('Fixed Leadership scope unverified');
+  if(key!=='staff'&&key!=='management'&&key!=='event'&&key!=='hr')throw Error('Fixed Leadership scope unverified');
   const id=state.messageIds[key],channel=CHANNELS[key];
   if(!/^\d{17,22}$/.test(String(id||'')))throw Error('Fixed Leadership dashboard pointer unavailable');
   const route='/channels/'+channel+'/messages/'+id;
@@ -652,6 +679,30 @@ async function publishScopedEvent({inspectTeam,publishTeam,publishPrivate,log=co
   return {eventPublished,privateReviewPublished};
 }
 
+// The exact destination must be the same strict HR source. No replacement,
+ // cleanup or cross-channel delivery is permitted, even on source failure.
+async function publishPrivateHr({channelId,botId,audit=auditHrDecisions,publish,log=console.log}){
+  if(!channelId||channelId!==CHANNELS.hr){
+    log('HR_RECRUITING_PUBLICATION_BLOCKED: source configuration unavailable or mismatched.');
+    return false;
+  }
+  try{
+    let delivered=false;
+    const result=await audit({channelId,privateRecruitingSink:async projection=>{
+      if(projection.sourceChannelId!==channelId||projection.botId!==botId)
+        throw Error('Private HR destination or owner mismatch');
+      await publish(projection);
+      delivered=true;
+    }});
+    if(!delivered||result.status==='not-configured')throw Error('Missing private HR projection');
+    log('HR_RECRUITING_READBACK_VERIFIED: existing private HR message updated.');
+    return true;
+  }catch{
+    log('HR_RECRUITING_PUBLICATION_BLOCKED: source or exact message delivery unverified.');
+    return false;
+  }
+}
+
 async function main() {
   const data = loadAll();
   const state = dashboardState();
@@ -667,8 +718,13 @@ async function main() {
   };
   dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, dashboards.staff, dashboards.event);
 
-  let eventPublished=false,privateReviewPublished=false;
+  let eventPublished=false,privateReviewPublished=false,hrPublished=false;
   for (const key of ['driver','hr','staff','event','management']) {
+    if(key==='hr'){
+      hrPublished=await publishPrivateHr({channelId:process.env.KINGS_HR_DECISIONS_CHANNEL_ID,botId:self.id,
+        publish:projection=>syncFixedLeadershipDashboard(state,self.id,buildHr(data,Date.now(),projection),'hr')});
+      continue;
+    }
     if(key==='event'){
       ({eventPublished,privateReviewPublished}=await publishScopedEvent({
         inspectTeam:()=>inspectEventLeadershipAccess({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,channelId:CHANNELS.event,diagnoseEventTeam:true}),
@@ -715,8 +771,8 @@ async function main() {
     writeJson(FILES.dashboardState, state);
   }
   if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,
-    'event_access='+(eventPublished?'verified':'blocked')+'\nprivate_review_access='+(privateReviewPublished?'verified':'blocked')+'\n');
-  else if(!eventPublished||!privateReviewPublished)process.exitCode=1;
+    'event_access='+(eventPublished?'verified':'blocked')+'\nprivate_review_access='+(privateReviewPublished?'verified':'blocked')+'\nhr_access='+(hrPublished?'verified':'blocked')+'\n');
+  else if(!eventPublished||!privateReviewPublished||!hrPublished)process.exitCode=1;
   console.log('Leadership scoped publications finished; pending access is not a successful delivery.');
 }
 
@@ -724,3 +780,4 @@ main().catch((error) => {
   console.error('Kings consolidated Leadership dashboard failed:', error.message);
   process.exit(1);
 });
+

@@ -29,6 +29,8 @@ on:
       - 'event-leadership-state.js'
       - 'event-review-dashboard-readonly-proof.js'
       - 'hr-driver-register-status.js'
+      - 'hr-driver-decision-audit.js'
+      - 'hr-driver-decision-source.js'
       - 'leadership-message-sync.js'
       - '.github/workflows/leadership-dashboard.yml'
 
@@ -87,12 +89,15 @@ jobs:
           node --check event-operations-staff-triage.js
           node --check event-operations-manual-review-state.js
           node --check hr-driver-register-status.js
+          node --check hr-driver-decision-audit.js
+          node --check hr-driver-decision-source.js
 
       - name: Update one Leadership message per channel
         id: publish
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
           DISCORD_GUILD_ID: '1114967437788577792'
           KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_CHANNEL_ID }}
           KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS: ${{ secrets.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS }}
@@ -140,4 +145,11 @@ jobs:
         if: steps.publish.outputs.event_access != 'verified' || steps.publish.outputs.private_review_access != 'verified'
         run: |
           echo 'EVENT_LEADERSHIP_ACCESS_NOT_CLEARED: at least one scoped publication withheld; CEO review required.'
+          exit 1
+
+
+      - name: Require verified HR recruiting publication
+        if: always() && steps.publish.outputs.hr_access != 'verified'
+        run: |
+          echo 'HR_RECRUITING_ACCESS_NOT_CLEARED: fixed private HR publication unverified.'
           exit 1
