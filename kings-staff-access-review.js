@@ -194,6 +194,40 @@ function channelAccess(ctx,d,{diagnoseEventTeam=false}={}){
     explicitOtherGrants,unexpectedHumanViewers,unexpectedBotViewers,eligibleWithoutAccess,adminBypassHuman,botCanView,
     ...(diagnose?{eventViewRepair:repair}:{})};
 }
+const HR_DECISION_ROLE_NAMES=[CEO,new Set(['head of hr','head of human resources','hr head','human resources head']),
+  new Set(['hr manager','human resources manager'])];
+function isHrLeadershipApproverRole(role){return HR_DECISION_ROLE_NAMES.some(names=>names.has(normalizeRole(role?.name)));}
+// Owner-approved #hr-leadership evidence source. Reuse the same effective
+// Discord permission evaluator; role-name aliases are exact and must resolve
+// to one role per approved position. Return role IDs in memory only.
+function verifyHrLeadershipDecisionAccess(input){
+  const ctx=sourceContext(input);
+  const department=DEPARTMENTS.find(d=>d.label==='Human Resources');
+  const roleNames=HR_DECISION_ROLE_NAMES;
+  const selected=roleNames.map(names=>ctx.roles.filter(r=>names.has(normalizeRole(r.name))));
+  if(selected.some(list=>list.length!==1))throw Error('HR decision approver roles unresolved or ambiguous.');
+  const ids=selected.map(list=>list[0].id);
+  const c=ctx.channels.find(x=>x.id===department.id);
+  if(!c)throw Error('Approved HR Leadership decision source unavailable.');
+  const access=channelAccess(ctx,{...department,approvedRoleIds:ids});
+  if(access.everyoneDenied!==true)throw Error('HR decision source must deny View Channel to everyone.');
+  if(access.status!=='matches-observed-policy'||access.departmentRoleCount!==3)
+    throw Error('HR decision source access policy unverified.');
+  const bot=ctx.memberMap.get(ctx.botId);
+  const base=basePermissions(ctx.guildId,bot.roles,ctx.roles);
+  const effective=effectiveChannelPermissions(c,ctx.guildId,ctx.botId,bot.roles,base);
+  if(base&ADMIN)throw Error('HR decision source Kings bot administrator bypass unapproved.');
+  if(!(effective&(1n<<16n)))
+    throw Error('HR decision source bot message history permission unverified.');
+  const galaxy=ctx.memberMap.get(GALAXY_BOT);
+  if(galaxy){
+    const gb=basePermissions(ctx.guildId,galaxy.roles,ctx.roles);
+    const ge=effectiveChannelPermissions(c,ctx.guildId,GALAXY_BOT,galaxy.roles,gb);
+    if((gb&ADMIN||ge&VIEW)&&(galaxy.user.bot!==true||!(gb&ADMIN)))
+      throw Error('HR decision source Galaxy administrator exception unverified.');
+  }
+  return new Set(ids);
+}
 // Scoped reuse of the same role/overwrite policy for the Convoy warning destination.
 function reviewEventLeadershipAccess(input,{diagnoseEventTeam=false}={}){
   const department=DEPARTMENTS.find(d=>d.label==='Events');
@@ -266,4 +300,4 @@ function renderStaffAccessReview(review){
   // Never publish a truncated label that could hide a review condition.
   return out.length<=1024?out:'Access review indicators exceed display limit — authorized CEO/HR review required. No access changes.';
 }
-module.exports={DEPARTMENTS,reviewEventLeadershipAccess,inspectEventLeadershipAccess,inspectEventOperationsAccess,eventLeadershipPublicationAllowed,renderEventViewRepair,reviewStaffAccess,renderStaffAccessReview,unavailable};
+module.exports={DEPARTMENTS,GALAXY_BOT,isHrLeadershipApproverRole,verifyHrLeadershipDecisionAccess,reviewEventLeadershipAccess,inspectEventLeadershipAccess,inspectEventOperationsAccess,eventLeadershipPublicationAllowed,renderEventViewRepair,reviewStaffAccess,renderStaffAccessReview,unavailable};

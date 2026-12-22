@@ -8,6 +8,7 @@ const path=require('node:path');
 const {managementRole,registerReaderLabel}=require('./driver-loyalty-register');
 const {assertReadOnlyTextRole}=require('./private-text-reader-permissions');
 const {hrApproverRole}=require('./hr-driver-decision-source');
+const {DEPARTMENTS,GALAXY_BOT,isHrLeadershipApproverRole}=require('./kings-staff-access-review');
 const {
   PERMISSIONS,basePermissions,effectiveChannelPermissions
 }=require('./discord-permission-audit');
@@ -27,9 +28,11 @@ const TARGETS=Object.freeze([
 function contains(value,flag){
  try{return (BigInt(String(value??'0')) & flag)===flag;}catch{return false;}
 }
-function authorizedRole(role,kind,botId){
+function authorizedRole(role,kind,botId,target=null){
  if(!role)return false;
  if(String(role?.tags?.bot_id||'')===String(botId))return true;
+ if(target?.key==='hr-decision-ledger'&&target.id===DEPARTMENTS.find(d=>d.label==='Human Resources').id)
+  return isHrLeadershipApproverRole(role);
  return kind==='management' ? managementRole(role) : hrApproverRole(role);
 }
 function decision(status,reason){return Object.freeze({status,reason});}
@@ -56,7 +59,7 @@ function assessChannel(target,channel,roles,{guildId,botId,botRoleIds=[]}){
  // exposure, and stays a hard failure.
  const administratorRoles=roles.filter(role=>
    contains(role.permissions,BITS.ADMINISTRATOR)&&
-   !authorizedRole(role,target.kind,botId));
+   !authorizedRole(role,target.kind,botId,target));
  if(administratorRoles.some(role=>String(role.id)===String(guildId)))
    return decision('UNVERIFIED','everyone-administrator-can-bypass-privacy');
  const seen=new Set();
@@ -80,7 +83,9 @@ function assessChannel(target,channel,roles,{guildId,botId,botRoleIds=[]}){
        everyoneOverwrite:everyone[0],roleOverwrite:item,scope:'Loyalty register'});}
      catch{return decision('UNVERIFIED','approved-register-reader-not-read-only');}
    }else if(String(item.id)===String(guildId)||
-      !authorizedRole(role,target.kind,botId))
+      (!authorizedRole(role,target.kind,botId,target)&&!(target.key==='hr-decision-ledger'&&
+        target.id===DEPARTMENTS.find(d=>d.label==='Human Resources').id&&role?.managed===true&&
+        role.tags?.bot_id===GALAXY_BOT)))
      return decision('UNVERIFIED','nonapproved-role-explicit-view-grant');
   }else if(Number(item.type)===1){
    // An individual Management/HR exception cannot be approved from channel
