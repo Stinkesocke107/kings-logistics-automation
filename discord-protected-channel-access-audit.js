@@ -5,7 +5,8 @@
 // This script cannot grant/revoke access or modify production state.
 const fs=require('node:fs');
 const path=require('node:path');
-const {managementRole}=require('./driver-loyalty-register');
+const {managementRole,registerReaderLabel}=require('./driver-loyalty-register');
+const {assertReadOnlyTextRole}=require('./private-text-reader-permissions');
 const {hrApproverRole}=require('./hr-driver-decision-source');
 const {
   PERMISSIONS,basePermissions,effectiveChannelPermissions
@@ -65,8 +66,21 @@ function assessChannel(target,channel,roles,{guildId,botId,botRoleIds=[]}){
   seen.add(key);
   if(!contains(item.allow,BITS.VIEW_CHANNEL))continue;
   if(Number(item.type)===0){
-   if(String(item.id)===String(guildId)||
-      !authorizedRole(byId.get(String(item.id)),target.kind,botId))
+   const role=byId.get(String(item.id));
+   const reader=target.key==='driver-identity-register'&&target.id===REGISTER&&target.kind==='management'?
+     registerReaderLabel(role):null;
+   if(reader){
+     // CEO-authorized exact HR readers may only read this register. Use the
+     // same channel overwrite and inherited-permission contract as the
+     // actual register reader; do not make them Management/record authors.
+     if(roles.filter(r=>registerReaderLabel(r)===reader).length!==1||
+        overwrites.filter(o=>Number(o.type)===0&&String(o.id)===String(item.id)).length!==1)
+       return decision('UNVERIFIED','approved-register-reader-ambiguous');
+     try{assertReadOnlyTextRole({channel,role,everyoneRole:byId.get(String(guildId)),
+       everyoneOverwrite:everyone[0],roleOverwrite:item,scope:'Loyalty register'});}
+     catch{return decision('UNVERIFIED','approved-register-reader-not-read-only');}
+   }else if(String(item.id)===String(guildId)||
+      !authorizedRole(role,target.kind,botId))
      return decision('UNVERIFIED','nonapproved-role-explicit-view-grant');
   }else if(Number(item.type)===1){
    // An individual Management/HR exception cannot be approved from channel
