@@ -6,6 +6,7 @@ const path = require('path');
 const { loadRegister } = require('./driver-loyalty-register');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const { activeDriverSourceCoverage } = require('./kings-data-sources');
+const { resolveDriverMembershipRoles } = require('./driver-welcome-register-review');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -18,9 +19,6 @@ const MAX_ROLE_REMOVALS_PER_RUN = 5;
 const BATCH_REQUESTED = process.env.DRIVER_LOYALTY_BATCH_APPROVAL === 'confirmed';
 const BATCH_PREFLIGHT = process.env.DRIVER_LOYALTY_BATCH_PREFLIGHT === 'confirmed';
 const UMBRELLA_LABEL = 'Driver Loyalty';
-// Verified against the currently authoritative Driver Updates production log.
-// Do not confuse the real 77-member role with the similar 7-member separator role.
-const KINGS_DRIVER_ROLE_ID = '1204836048845410405';
 const TIERS = [
   { id: '1m', label: '1 Month with Kings', months: 1 },
   { id: '3m', label: '3 Months with Kings', months: 3 },
@@ -45,11 +43,6 @@ function nowISO() { return new Date().toISOString(); }
 function normalizeRoleName(name = '') {
   return String(name).normalize('NFKD').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
-}
-function safeDate(date) {
-  if (!date) return null;
-  const d = new Date(date);
-  return Number.isNaN(d.getTime()) ? null : d;
 }
 function addMonthsUTC(date, months) {
   const result = new Date(date.getTime());
@@ -87,10 +80,8 @@ function uniqueRole(roles, name) {
   return candidates[0];
 }
 function resolveManagedRoles(roles) {
-  const driver = roles.find((role) => String(role.id) === KINGS_DRIVER_ROLE_ID);
-  if (!driver || !['kings driver', 'kings drivers'].includes(normalizeRoleName(driver.name))) {
-    throw new Error('Verified Kings Driver Discord role is missing or renamed; refusing Loyalty writes.');
-  }
+  // Same authoritative role contract used by Register, Driver Updates and Trial.
+  const {driverRole:driver}=resolveDriverMembershipRoles(roles);
   const umbrella = uniqueRole(roles, UMBRELLA_LABEL);
   const tiers = TIERS.map((def) => ({ ...def, role: uniqueRole(roles, def.label) }));
   const all = [umbrella, ...tiers.map((tier) => tier.role)];
@@ -110,12 +101,10 @@ function resolveManagedRoles(roles) {
   }
   return { driver, umbrella, tiers, all, ids };
 }
-function validJoinedAt(member, now) {
-  const joinedAt = safeDate(member?.joined_at);
-  if (!joinedAt || joinedAt > now || joinedAt.getUTCFullYear() < 2015) return null;
-  return joinedAt;
-}
 function planDiscordLoyalty(members, managed, now = new Date(), register = {enabled:false, records:new Map()}, options = {}) {
+  if (!register?.enabled || !(register.records instanceof Map)) {
+    throw new Error('Loyalty plan blocked: the private original Kings joining-date register is unavailable.');
+  }
   if (!Array.isArray(members) || !members.length) throw new Error('Discord member roster is missing or empty.');
   const ids = new Set();
   const managedIds = new Set(managed.ids);
@@ -152,12 +141,12 @@ function planDiscordLoyalty(members, managed, now = new Date(), register = {enab
       // Once the private register exists, only explicitly recorded Drivers
       // are updated. Unregistered Drivers keep their current Loyalty roles
       // until Management records their original Kings joining date.
-      if (register.enabled && !register.records.has(id)) {
+      if (!register.records.has(id)) {
         stats.unregisteredDrivers++;
         continue;
       }
-      const joinedAt = register.enabled ? register.records.get(id) : validJoinedAt(member, now);
-      if (register.enabled) stats.registeredKingsDates++;
+      const joinedAt = register.records.get(id);
+      stats.registeredKingsDates++;
       if (!joinedAt) {
         stats.missingJoinDate++;
         continue; // Never remove awards because Discord omitted a join date.
@@ -403,7 +392,7 @@ async function main() {
     verifiedAppliedRoleAdditions: SYNC_MODE === 'live' ? plan.stats.roleAdditions : 0,
     verifiedAppliedRoleRemovals: SYNC_MODE === 'live' ? plan.stats.roleRemovals : 0,
     reviewRequired: plan.reviewRequired,
-    source: register.enabled ? 'management-private-kings-date-register' : 'discord-guild-joined_at',
+    source: 'management-private-kings-date-register',
     registrationChannelActive: register.enabled,
     eligibility: 'Kings Driver role only (not Trial, Staff-only, Partners or bots)',
     updatedAt: nowISO(),
