@@ -1,7 +1,7 @@
 {
   "version": 3,
   "initializedAt": "2026-09-18T00:32:00.122Z",
-  "updatedAt": "2026-11-28T01:37:01.403Z",
+  "updatedAt": "2026-12-22T21:13:31.597Z",
   "notified": [
     {
       "key": "e0b8a3378e1654d52bf7c26bab69ff15c5a7b01bf6f0118229089bbf5e710093",
@@ -475,5 +475,13 @@
       "key": "58733861b2a51d53090584b3df659acdcfa1d4e732b9519703e23c7412fa8fec",
       "notifiedAt": "2026-11-28T01:37:01.403Z"
     }
-  ]
+  ],
+  "trialEvidence": {
+    "version": 1,
+    "encrypted": true,
+    "algorithm": "aes-256-gcm",
+    "iv": "58KGc1Jbl7ET5P8Q",
+    "authTag": "QO/QgoYMjJXMybpQuMCPMQ==",
+    "ciphertext": "jkTYKsXizw0/Y74Ad8Xe5FeBovfFXwNo9Kp7uL6vDfgDmru3hHa/S/ZY/IC1m3co3YwrFN+S14A7d+f69sAPDuTBEQNw8XufdPos17Q/H7cH1Y2xHcRJTkcSMi80Jt3K01nLSh2OuAI1m8RBnEd/reSNxfHb7u6I8Tw5cE8JlbNKQ6FuGZyfB1KXqLCO1Fj7hU5DbeSv4l6+PVjWydZQMbcfO4qIrjbumpMpN/47pscprEIQT8xMoItOflWB5KBpHW+478sqTgjhlnKmngdXbBaygViQoMftmgY5N0czH8bk3B16lxCIHxxSMXi23XvZ1g1FzC8UtQ6BkqoQ6FWuALXJxEMV0whX1zbO05F0nQ0B8LOwIJpezwdep9E="
+  }
 }
