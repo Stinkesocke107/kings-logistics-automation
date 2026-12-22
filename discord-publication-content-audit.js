@@ -4,6 +4,7 @@
 // The check does not publish, repair, delete, or alter private state.
 const fs=require('node:fs');
 const path=require('node:path');
+const {validateSeries,membershipChangeField,milestoneField}=require('./official-membership-statistics');
 const ROOT=__dirname;
 const API='https://discord.com/api/v10';
 const BOT=process.env.DISCORD_BOT_TOKEN||'';
@@ -140,16 +141,49 @@ function trustedVerifiedMap(delivery,tracker,statistics,now=Date.now()){
    statistics?.sourceSnapshotAt===tracker.updatedAt&&
    delivery.sourceSnapshotAt===tracker.updatedAt);
 }
-function verifyOfficialFallback(message,label,official){
- const embed=Array.isArray(message?.embeds)&&message.embeds.length===1?
-   message.embeds[0]:null;
- if(!embed||!String(embed.title||'').endsWith('Kings '+label+' — Official Data'))
+function verifiedObservedMapDisplay(delivery,official,now=Date.now()){
+ const evidence=delivery?.observedMapDisplay;
+ if(!evidence||evidence.status!=='observed-only'||evidence.complete!==false||
+    !Number.isSafeInteger(evidence.displayedLinks)||evidence.displayedLinks<0||
+    evidence.displayedLinks>official.vtcMemberCount||
+    !ageOk(evidence.observedAt,20,now)||
+    Date.parse(evidence.observedAt)<Date.parse(official.updatedAt)||
+    Date.parse(evidence.observedAt)>Date.parse(delivery.checkedAt))return null;
+ return evidence;
+}
+function verifyOfficialFallback(message,label,official,delivery=null,now=Date.now()){
+ const observed=label==='Live Tracker'&&delivery?.observedMapDisplay!=null;
+ const observation=observed?verifiedObservedMapDisplay(delivery,official,now):null;
+ if(observed&&!observation)return 'observed-map-proof-unverified';
+ const embeds=Array.isArray(message?.embeds)?message.embeds:[];
+ const embed=embeds[0];
+ if(!embed||!String(embed.title||'').endsWith(observed?'Kings Live Tracker — Observed Drivers':'Kings '+label+' — Official Data'))
    return 'official-title-missing';
  const description=String(embed.description||'');
- if(!description.includes('Map-independent Tracker active.')||
-    !description.includes('No live-map connection is required.')||
-    !description.includes('Individual Kings Drivers online and live locations cannot be measured'))
-   return 'official-source-limits-missing';
+ if(observed){
+   if(embeds.length>10||!description.includes('Fresh TruckersMP map observations from <t:'+Math.floor(Date.parse(observation.observedAt)/1000)+':R>')||
+      !description.includes('Only roster-matched players actually returned by the map')||
+      !description.includes('The complete Kings online count is unavailable; unlisted members are not considered offline.')||
+      !description.includes('Statistics remain unchanged until full coverage is verified.'))
+     return 'observed-map-source-limits-missing';
+   if(!String(embed.footer?.text||'').includes('Map observations only — not a complete online census.'))
+     return 'observed-map-source-limits-missing';
+   if(embeds.slice(1).some(e=>!String(e.title||'').endsWith(' observed')||!e.description||
+      (Array.isArray(e.fields)&&e.fields.length)))return 'observed-map-link-layout-mismatch';
+   const text=[String(message.content||''),...embeds.slice(1).map(e=>String(e.description||''))].join('\n');
+   const links=[...text.matchAll(/\]\(https:\/\/map\.truckersmp\.com\/\?follow=(\d+)\)/g)].map(m=>m[1]);
+   if(links.length!==observation.displayedLinks||new Set(links).size!==links.length||
+      (observation.displayedLinks===0&&!description.includes('This is not a verified zero-online result.'))||
+      (observation.displayedLinks>0&&description.includes('not a verified zero-online result.')))
+     return 'observed-map-link-count-mismatch';
+ }else{
+   if(embeds.length!==1||String(message.content||'')!=='')
+     return 'official-fallback-layout-mismatch';
+   if(!description.includes('Map-independent Tracker active.')||
+      !description.includes('No live-map connection is required.')||
+      !description.includes('Individual Kings Drivers online and live locations cannot be measured'))
+     return 'official-source-limits-missing';
+ }
  const fields=Array.isArray(embed.fields)?embed.fields:[];
  const unique=new Set(fields.map(row=>row?.name));
  if(unique.size!==fields.length)return 'official-fields-duplicate';
@@ -175,9 +209,22 @@ function verifyOfficialFallback(message,label,official){
       !String(total?.value||'').includes('<t:'+stamp+':R>'))
       return 'official-global-population-mismatch';
  }
- if(!String(embed?.footer?.text||'').includes(
+ if(!observed&&!String(embed?.footer?.text||'').includes(
    'Kings player presence unavailable without verified player data'))
    return 'official-fallback-qualification-missing';
+ // When official membership history is present, independently verify its
+ // latest observation against the source generation and the actual Statistics
+ // fields. Never treat missing online history as current or complete.
+ if(label==='Advanced Statistics'){
+   let series;
+   try{series=validateSeries(official.membershipObservations);}catch{return 'official-membership-history-unverified';}
+   const last=series.days.at(-1);
+   if(last.lastAt!==official.updatedAt||last.lastCount!==official.vtcMemberCount)
+     return 'official-membership-history-unverified';
+   for(const expected of [membershipChangeField(series),milestoneField(official.vtcMemberCount,official.updatedAt)]){
+     if(find(expected.name)?.value!==expected.value)return 'official-membership-statistics-mismatch';
+   }
+ }
  return null;
 }
 
@@ -362,7 +409,7 @@ async function main(){
      if(fallback)return verifyOfficialFallback(message,
        cfg.key==='statistics-outage'?'Advanced Statistics':cfg.label||(
          cfg.key==='central-overview-outage'?'Central Overview':'Live Tracker'),
-       fallback);
+       fallback,delivery,now);
      // A claimed official/full-map delivery without its matching fresh
      // source proof must NOT fall back to a green legacy outage check.
      if(['fallback-delivered','verified-live'].includes(delivery?.mode))
@@ -414,4 +461,4 @@ if(require.main===module)main().catch(()=>{
  console.error('Kings read-only publication content audit incomplete; no Discord writes attempted.');
  process.exitCode=1;
 });
-module.exports={OUTAGE,validId,ageOk,sourceIsFresh,webhookUrl,webhookIdentity,verifyOutage,verifyNormal,trustedOfficialFallback,trustedVerifiedMap,verifyOfficialFallback,verifyVerifiedMapPublication,verifyStaff,verifyNews,verifyMonitor,verifyConvoyOverview,findUnique,ownedFixedAndRecent,configuredMonitorMessageId,MONITOR_FIXED_MESSAGE_ID,CONVOY_FIXED_MESSAGE_ID};
+module.exports={OUTAGE,validId,ageOk,sourceIsFresh,webhookUrl,webhookIdentity,verifyOutage,verifyNormal,trustedOfficialFallback,trustedVerifiedMap,verifiedObservedMapDisplay,verifyOfficialFallback,verifyVerifiedMapPublication,verifyStaff,verifyNews,verifyMonitor,verifyConvoyOverview,findUnique,ownedFixedAndRecent,configuredMonitorMessageId,MONITOR_FIXED_MESSAGE_ID,CONVOY_FIXED_MESSAGE_ID};

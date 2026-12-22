@@ -232,16 +232,12 @@ async function updateExisting(config,official=null,observed=null,membershipSerie
   const branded=brandDiscordPayload({content:layout.content,embeds:layout.embeds,allowed_mentions:{parse:[]}});
   const intended=branded.embeds;
   const shape=embeds=>JSON.stringify((embeds||[]).map(e=>[e.title||'',e.description||'',(e.fields||[]).map(x=>[x.name,x.value]),e.footer?.text||'']));
-  const current=existing?.embeds?.[0];
-  // An already-visible outage title alone is not enough: membership may
-  // have been freshly verified, or a previously verified count may be stale.
-  // Only edit when the actually displayed fields need an honest update.
-  const alreadyShown=(existing?.content||'')===(branded.content||'') && existing?.embeds?.length===layout.embeds.length &&
-    ((trackerObservation||verifyMembership)?shape(existing.embeds)===shape(intended):
-      current?.title===desired.title &&
-      current?.description===desired.description &&
-      JSON.stringify((current.fields||[]).map(x=>[x.name,x.value]))===
-      JSON.stringify(desired.fields.map(x=>[x.name,x.value])));
+  // Every existing display must prove its entire source-qualified text,
+  // including footer and cleared or added link content. PATCH status alone
+  // is not a readback. A verified no-op is still safe and avoids edits.
+  const matches=message=>Boolean(message&&Array.isArray(message.embeds)&&
+    (message.content||'')===(branded.content||'')&&shape(message.embeds)===shape(intended));
+  const alreadyShown=matches(existing);
   if(alreadyShown){
     if(verifyMembership)console.log('ADVANCED_STATISTICS_MEMBERSHIP_READBACK_VERIFIED');
     console.log(config.label+': outage notice already shown with current verified fields; avoiding duplicate edits.');
@@ -257,16 +253,12 @@ async function updateExisting(config,official=null,observed=null,membershipSerie
     })
   });
   if(!response.ok)throw new Error(config.label+': failed to update existing Discord message (HTTP '+response.status+').');
-  // When adding or clearing observed driver links, independently read back the
-  // stored message. The full intended embed array must match, not only its title.
-  if(verifyMembership||trackerObservation||(config.label==='Live Tracker'&&(existing?.embeds?.length>1||existing?.content))){
-    const verify=await fetch(endpoint,{method:'GET',signal:AbortSignal.timeout(12000)});
-    const stored=verify.ok?await verify.json():null;
-    if(!stored||shape(stored.embeds)!==shape(intended)||(stored.content||'')!==(branded.content||''))
-      throw Error('Live Systems display readback failed.');
-    if(verifyMembership)console.log('ADVANCED_STATISTICS_MEMBERSHIP_READBACK_VERIFIED');
-    else console.log('LIVE_TRACKER_OBSERVED_LINKS_READBACK_VERIFIED: displayed='+layout.displayed);
-  }
+  const verify=await fetch(endpoint,{method:'GET',signal:AbortSignal.timeout(12000)});
+  const stored=verify.ok?await verify.json():null;
+  if(!matches(stored))throw Error('Live Systems display readback failed.');
+  if(verifyMembership)console.log('ADVANCED_STATISTICS_MEMBERSHIP_READBACK_VERIFIED');
+  if(config.label==='Live Tracker')console.log('LIVE_TRACKER_OBSERVED_LINKS_READBACK_VERIFIED: displayed='+layout.displayed);
+  console.log(config.label+': complete fallback readback verified.');
   console.log(config.label+': outage notice updated existing Discord message.');
   return {label:config.label,changed:true,observedLinks:layout.displayed};
 }

@@ -14,7 +14,7 @@ test('second complete scan resamples a transient mismatched server without using
  waitForMapRefresh=async()=>{waits++;};getOptionalCities=async()=>[];`);
  const rows=await s.run('getKingsOnline(new Set([101,102,103,104]))');
  assert.deepEqual(Array.from(rows,r=>r.tmpId),[102,104]);
- assert.equal(s.run('waits'),1);
+ assert.equal(s.run('waits'),2,'one delay before full retry, one before the bounded server resample');
  assert.equal(s.run('JSON.stringify(reads)'),JSON.stringify({1:2,2:3}));
  const coverage=JSON.parse(s.files.get('output/live-map-coverage.json'));
  assert.equal(coverage.reason,'all-servers-verified');

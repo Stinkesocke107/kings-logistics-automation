@@ -120,3 +120,19 @@ test('one-time public endpoint audit verifies schemas and does not emit IDs or p
   assert.match(logs.join('\n'),/9\/9 verified/);
   assert.doesNotMatch(logs.join('\n'),/987654321|876543210|PRIVATE_TEST_NAME/);
 });
+
+test('actual publisher fallback embeds satisfy the independent content audit with the same source generation',()=>{
+  const {verifyOfficialFallback}=require('../discord-publication-content-audit');
+  const s=sandbox('live-outage-notice.js',{env:{KINGS_TRACKER_SOURCE_MODE:'auto'}});
+  const now=Date.now(),at=new Date(now-30000).toISOString(),observedAt=new Date(now-15000).toISOString();
+  const day=at.slice(0,10),series={version:1,source:'truckersmp-official-v2',days:[{date:day,firstAt:at,lastAt:at,firstCount:110,lastCount:110}]};
+  const source={version:1,source:'truckersmp-official-v2',sourceMode:'map-independent',updatedAt:at,vtcMemberCount:110,kingsOnline:null,allTruckersMpPlayers:500,ets2AllPlayers:450,atsAllPlayers:50,activeTruckersMpServers:10,membershipObservations:series};
+  s.context.official={observedAt:at,vtcMemberCount:110,totalAllPlayers:500,ets2AllPlayers:450,atsAllPlayers:50,activeServers:10};
+  s.context.series=series;
+  s.context.observation={observedAt,players:[{tmpId:123,name:'Example',game:'ETS2',server:'Simulation',city:'City'}]};
+  const posted=s.run("require('./tracker').appendDriverMapEmbeds([outageEmbed(SETTINGS[0],null,official,observation,series)],observation.players,{observed:true})");
+  const proof={checkedAt:new Date(now).toISOString(),observedMapDisplay:{status:'observed-only',complete:false,observedAt,displayedLinks:posted.displayed}};
+  assert.equal(verifyOfficialFallback(posted,'Live Tracker',source,proof,now),null);
+  const stats=s.run("outageEmbed(SETTINGS[1],null,official,null,series)");
+  assert.equal(verifyOfficialFallback({embeds:[stats]},'Advanced Statistics',source,proof,now),null);
+});
