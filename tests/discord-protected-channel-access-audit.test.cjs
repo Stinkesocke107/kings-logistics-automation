@@ -138,3 +138,27 @@ test('source contains no private message reads, role writes or person-data loggi
  assert.doesNotMatch(s,/console\.log\([^\n]*(?:channel\.name|role\.name|bot\.id|message\.content)/);
  assert.doesNotMatch(s,/\/messages\?/);
 });
+
+test('CEO-approved exact HR readers are register-only and must pass the same strict read-only policy',()=>{
+ const {managementRole,registerReaderLabel}=require('../driver-loyalty-register');
+ const head={id:'1800000000000000004',name:'| Head of HR',permissions:'0'};
+ const manager={id:'1800000000000000005',name:'| HR Manager',permissions:'0'};
+ const withReaders=[...roles,head,manager],c=channel();
+ c.permission_overwrites.push(overwrite(head.id,0,power('VIEW_CHANNEL','READ_MESSAGE_HISTORY')));
+ c.permission_overwrites.push(overwrite(manager.id,0,power('VIEW_CHANNEL','READ_MESSAGE_HISTORY')));
+ assert.equal(A.assessChannel(target,c,withReaders,context).status,'VERIFIED');
+ assert.equal(managementRole(head),false);
+ assert.equal(managementRole(manager),false);
+ assert.equal(registerReaderLabel(head),'head of hr');
+ assert.equal(registerReaderLabel(manager),'hr manager');
+ assert.equal(A.authorizedRole(head,'management',bot),false);
+ const inherited=withReaders.map(r=>r.id===head.id?{...r,permissions:power('SEND_MESSAGES')}:r);
+ assert.equal(A.assessChannel(target,c,inherited,context).reason,'approved-register-reader-not-read-only');
+ const admin=withReaders.map(r=>r.id===manager.id?{...r,permissions:power('ADMINISTRATOR')}:r);
+ assert.equal(A.assessChannel(target,c,admin,context).reason,'approved-register-reader-not-read-only');
+ const duplicate=[...withReaders,{...head,id:'1800000000000000006'}];
+ assert.equal(A.assessChannel(target,c,duplicate,context).reason,'approved-register-reader-ambiguous');
+ assert.equal(A.assessChannel({...target,key:'other-management-channel'},c,withReaders,context).reason,'nonapproved-role-explicit-view-grant');
+ c.permission_overwrites.find(o=>o.id===head.id).allow=power('VIEW_CHANNEL','SEND_MESSAGES');
+ assert.equal(A.assessChannel(target,c,withReaders,context).reason,'approved-register-reader-not-read-only');
+});

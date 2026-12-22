@@ -14,6 +14,11 @@ function normalizeRoleName(name = '') {
   return String(name).normalize('NFKD').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
+// Approved register-only readers are deliberately separate from author authority.
+function registerReaderLabel(role){
+  const name=normalizeRoleName(role?.name);
+  return REGISTER_READERS.has(name)?name:null;
+}
 function managementRole(role) {
   const name=normalizeRoleName(role?.name);
   if(new Set([
@@ -64,7 +69,7 @@ function assertPrivateChannel(channel, guildId, roles, members, ownerId, botId) 
     if (Number(overwrite.type) === 0) {
       const role = byId.get(String(overwrite.id));
       const name=normalizeRoleName(role?.name);
-      if(REGISTER_READERS.has(name)) {
+      if(registerReaderLabel(role)) {
         const unique=roles.filter(r=>normalizeRoleName(r?.name)===name).length===1 &&
           roles.filter(r=>String(r.id)===String(overwrite.id)).length===1 &&
           all.filter(o=>Number(o.type)===0&&String(o.id)===String(overwrite.id)).length===1;
@@ -196,4 +201,4 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
   }
   throw new Error('Private Loyalty record channel exceeds the safe reading limit.');
 }
-module.exports = {MAX_MESSAGES,parseRecord, managementRole, authorizedManager, assertPrivateChannel, validateRegisterPage, authorizedRegisterMessage, authorizedAutomaticRegisterMessage, loadRegister};
+module.exports = {MAX_MESSAGES,parseRecord, registerReaderLabel, managementRole, authorizedManager, assertPrivateChannel, validateRegisterPage, authorizedRegisterMessage, authorizedAutomaticRegisterMessage, loadRegister};
