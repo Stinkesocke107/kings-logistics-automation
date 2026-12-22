@@ -1,25 +1,25 @@
 {
   "version": 4,
-  "mode": "live",
+  "mode": "dry-run",
   "planStatus": "WITHIN_REMOVAL_LIMIT",
   "remainingRoleAdditions": 0,
   "remainingRoleRemovals": 0,
-  "verifiedAppliedRoleAdditions": 4,
-  "verifiedAppliedRoleRemovals": 4,
+  "verifiedAppliedRoleAdditions": 0,
+  "verifiedAppliedRoleRemovals": 0,
   "reviewRequired": false,
   "source": "management-private-kings-date-register",
   "registrationChannelActive": true,
   "eligibility": "Kings Driver role only (not Trial, Staff-only, Partners or bots)",
-  "updatedAt": "2026-12-22T20:34:58.752Z",
+  "updatedAt": "2026-12-22T20:44:38.182Z",
   "guildMembers": 652,
   "currentDrivers": 71,
   "eligibleForLoyaltyTier": 71,
   "missingJoinDate": 0,
   "excludedNonDrivers": 563,
   "nonDriverCleanupCandidates": 0,
-  "roleAdditions": 4,
-  "roleRemovals": 4,
-  "alreadyCorrect": 67,
+  "roleAdditions": 0,
+  "roleRemovals": 0,
+  "alreadyCorrect": 71,
   "registeredKingsDates": 71,
   "unregisteredDrivers": 0,
   "identitySourceCoverage": {
@@ -103,6 +103,10 @@
     "dangerousRolePermissionsBlocked": true,
     "managedRoleRemovalsCapped": 5,
     "historicalTmpMappings": "retained unchanged for compatibility with Staff systems",
-    "roleWritesEnabled": true
+    "roleWritesEnabled": false
+  },
+  "privateReviewDelivery": {
+    "status": "verified",
+    "checkedAt": "2026-12-22T20:44:41.892Z"
   }
 }
