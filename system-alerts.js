@@ -1,4 +1,7 @@
-require('./kings-branding').installDiscordBranding();
+const {installDiscordBranding,brandDiscordPayload}=require('./kings-branding');
+installDiscordBranding();
+const {createHash}=require('node:crypto');
+const {execFileSync}=require('node:child_process');
 const fs = require('fs');
 const path = require('path');
 const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
@@ -36,7 +39,9 @@ function readJson(file, fallback = null) {
 
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+  const temp=file+'.tmp-'+process.pid;
+  try { fs.writeFileSync(temp, JSON.stringify(value,null,2)+'\n','utf8'); fs.renameSync(temp,file); }
+  finally { if(fs.existsSync(temp))fs.unlinkSync(temp); }
 }
 
 
@@ -121,7 +126,7 @@ function emptyState() {
   };
 }
 
-function normalizeState(value) {
+function normalizeBaseState(value) {
   if (value === null || value === undefined) return emptyState();
   const dictionary=v=>v&&typeof v==='object'&&!Array.isArray(v);
   if (!dictionary(value)||value.version!==1||value.mode!=='technical-alerts-only'||
@@ -143,6 +148,15 @@ function normalizeState(value) {
     pending[id]={...item};
   }
   return {version:1,mode:'technical-alerts-only',active,pending};
+}
+
+function normalizeState(value) {
+  const base=normalizeBaseState(value);
+  if(value&&Object.hasOwn(value,'outbox')){
+    if(!value.outbox)throw Error('Invalid System Alerts outbox; refusing to reset.');
+    base.outbox=validateOutbox(base,value.outbox);
+  }
+  return base;
 }
 
 function normalizedIssue(item) {
@@ -177,6 +191,7 @@ function validateHealthForAlerts(health){
 function processHealth(health, previousState) {
   validateHealthForAlerts(health);
   const state = normalizeState(previousState);
+  if(state.outbox)throw Error('Pending System Alerts outbox must be reconciled before processing new health.');
   const currentIssues = (Array.isArray(health?.issues) ? health.issues : [])
     .map(normalizedIssue)
     .filter((item) => item.id);
@@ -290,99 +305,264 @@ function resolvedLines(items, limit = 10) {
   return lines.join('\n');
 }
 
-async function postAlertBatch(channel, items, escalated = false) {
-  if (!items.length) return;
-  const hasCritical = items.some((item) => item.severity === 'critical');
-  const title = escalated
-    ? '🚨 Kings System Alert — Escalated'
-    : hasCritical
-      ? '🚨 Kings System Alert — Critical'
-      : '⚠️ Kings System Alert — Warning';
+// An outbox is written into the EXISTING technical journal, before any POST.
+// A persisted 'attempted' batch can only be reconciled with Discord history;
+// no time-based or transport retry can turn an unknown outcome into a new POST.
+const ID=/^\d{17,22}$/;
+const HEX=/^[a-f0-9]{64}$/;
+const batchKinds=['alert','escalation','resolved'];
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const copy=value=>JSON.parse(JSON.stringify(value));
 
-  await discord(`/channels/${channel.id}/messages`, {
-    method: 'POST',
-    body: {
-      embeds: [{
-        title,
-        description: issueLines(items),
-        color: hasCritical ? 0xed4245 : 0xfee75c,
-        fields: [{
-          name: 'Action',
-          value: 'Technical review is required. Kings Systems will keep monitoring and will post once the issue is resolved.',
-          inline: false
-        }],
-        footer: { text: 'Kings Logistics • System Monitoring • Technical only' },
-        timestamp: new Date().toISOString()
-      }],
-      allowed_mentions: { parse: [] }
-    }
-  });
+function buildBatch(kind,items,health) {
+  if(!items.length)return null;
+  const hasCritical=items.some(item=>item.severity==='critical');
+  const resolved=kind==='resolved';
+  const title=resolved?'✅ Kings System Alert — Resolved':kind==='escalation'?
+    '🚨 Kings System Alert — Escalated':hasCritical?'🚨 Kings System Alert — Critical':'⚠️ Kings System Alert — Warning';
+  const embed={
+    title,description:resolved?resolvedLines(items):issueLines(items),
+    color:resolved?0x57f287:hasCritical?0xed4245:0xfee75c,
+    fields:[resolved?{
+      name:'Monitoring Status at Observation',
+      value:'**'+String(health.status)+'** • Critical: **'+Number(health.summary.criticalIssues)+'** • Warnings: **'+Number(health.summary.warnings)+'**',
+      inline:false
+    }:{
+      name:'Action',
+      value:'Technical review is required. Kings Systems will keep monitoring and will post once the issue is resolved.',
+      inline:false
+    }],
+    footer:{text:resolved?'Kings Logistics • System Monitoring • Resolved automatically':'Kings Logistics • System Monitoring • Technical only'},
+    timestamp:new Date(health.checkedAt).toISOString()
+  };
+  return {kind,items:items.map(x=>({id:x.id,severity:x.severity})),embed,status:'planned'};
 }
 
-async function postResolvedBatch(channel, items, health) {
-  if (!items.length) return;
-  await discord(`/channels/${channel.id}/messages`, {
-    method: 'POST',
-    body: {
-      embeds: [{
-        title: '✅ Kings System Alert — Resolved',
-        description: resolvedLines(items),
-        color: 0x57f287,
-        fields: [{
-          name: 'Current Monitoring Status',
-          value: `**${String(health?.status || 'UNKNOWN')}** • Critical: **${Number(health?.summary?.criticalIssues || 0)}** • Warnings: **${Number(health?.summary?.warnings || 0)}**`,
-          inline: false
-        }],
-        footer: { text: 'Kings Logistics • System Monitoring • Resolved automatically' },
-        timestamp: new Date().toISOString()
-      }],
-      allowed_mentions: { parse: [] }
+function planHash(base,plan) {
+  // Status/receipt changes do not alter the frozen delivery identity.
+  return digest({base:normalizeBaseState(base),observedAt:plan.observedAt,next:plan.next,
+    batches:plan.batches.map(({kind,items,embed})=>({kind,items,embed}))});
+}
+
+function validateOutbox(base,plan) {
+  const bad=()=>{throw Error('Invalid System Alerts outbox; refusing to send or reset.');};
+  if(!plan||plan.version!==1||!HEX.test(plan.id||'')||!Number.isFinite(Date.parse(plan.observedAt))||
+     !plan.next||Object.hasOwn(plan.next,'outbox')||!Array.isArray(plan.batches)||
+     plan.batches.length<1||plan.batches.length>batchKinds.length)bad();
+  const next=normalizeBaseState(plan.next);
+  const seen=new Set(),ids=new Set();
+  for(const batch of plan.batches){
+    if(!batch||!batchKinds.includes(batch.kind)||seen.has(batch.kind)||
+       !['planned','attempted','verified'].includes(batch.status)||
+       !Array.isArray(batch.items)||!batch.items.length||
+       (batch.status==='verified'?!HEX.test(batch.receiptHash||''):batch.receiptHash!==undefined)||batch.messageId!==undefined)bad();
+    seen.add(batch.kind);
+    const e=batch.embed;
+    const validTitle=batch.kind==='resolved'?e?.title==='✅ Kings System Alert — Resolved':
+      batch.kind==='escalation'?e?.title==='🚨 Kings System Alert — Escalated':
+      ['🚨 Kings System Alert — Critical','⚠️ Kings System Alert — Warning'].includes(e?.title);
+    if(!validTitle||typeof e.description!=='string'||e.description.length>4096||
+       ![0x57f287,0xed4245,0xfee75c].includes(e.color)||
+       !Array.isArray(e.fields)||e.fields.length!==1||
+       typeof e.fields[0]?.name!=='string'||typeof e.fields[0]?.value!=='string'||
+       e.fields[0].inline!==false||
+       e.footer?.text!==(batch.kind==='resolved'?'Kings Logistics • System Monitoring • Resolved automatically':'Kings Logistics • System Monitoring • Technical only')||
+       e.timestamp!==new Date(plan.observedAt).toISOString()||
+       Object.keys(e).sort().join(',')!=='color,description,fields,footer,timestamp,title'||
+       Object.keys(e.fields[0]).sort().join(',')!=='inline,name,value'||Object.keys(e.footer).join(',')!=='text')bad();
+    for(const item of batch.items){
+      if(!item||typeof item.id!=='string'||!item.id||ids.has(item.id)||!['critical','warning'].includes(item.severity))bad();
+      ids.add(item.id);
+      if(batch.kind==='alert'&&(!next.active[item.id]||base.active[item.id]))bad();
+      if(batch.kind==='escalation'&&(!base.active[item.id]||!next.active[item.id]||item.severity!=='critical'))bad();
+      if(batch.kind==='resolved'&&(!base.active[item.id]||next.active[item.id]))bad();
     }
-  });
+  }
+  if(planHash(base,plan)!==plan.id)bad();
+  return copy(plan);
+}
+
+function prepareDelivery(health,previousState) {
+  const base=normalizeState(previousState);
+  if(base.outbox)return {state:base,changed:false,resuming:true};
+  const result=processHealth(health,base);
+  const batches=[
+    buildBatch('alert',result.alerts,health),buildBatch('escalation',result.escalations,health),
+    buildBatch('resolved',result.resolved,health)
+  ].filter(Boolean);
+  if(!batches.length)return {state:result.state,changed:result.changed||!previousState,resuming:false};
+  const plan={version:1,observedAt:new Date(health.checkedAt).toISOString(),next:result.state,batches};
+  plan.id=planHash(base,plan);
+  return {state:{...base,outbox:plan},changed:true,resuming:false};
+}
+
+function batchReference(plan,batch){return 'KSA-'+digest([plan.id,batch.kind]).slice(0,32);}
+// Do not persist private technical-channel message IDs in the repository.
+function receiptHash(plan,batch,id){return digest(['alert-receipt',plan.id,batch.kind,String(id)]);}
+function expectedEmbed(plan,batch){
+  const e=copy(batch.embed);
+  e.footer.text+=' • Ref: '+batchReference(plan,batch);
+  return brandDiscordPayload({embeds:[e]}).embeds[0];
+}
+function expectedPayload(plan,batch){
+  return {embeds:[expectedEmbed(plan,batch)],allowed_mentions:{parse:[]},
+    nonce:digest(['kings-system-alerts',plan.id,batch.kind]).slice(0,24),enforce_nonce:true};
+}
+function ownedMessage(message,channelId,botId){
+  return ID.test(String(message?.id||''))&&String(message.channel_id)===String(channelId)&&
+    message.author?.bot===true&&String(message.author.id)===String(botId)&&!message.webhook_id;
+}
+function embedMatches(actual,expected){
+  return actual?.title===expected.title&&actual.description===expected.description&&actual.color===expected.color&&
+    actual.footer?.text===expected.footer.text&&Date.parse(actual.timestamp)===Date.parse(expected.timestamp)&&
+    !['url','image','thumbnail','author','video','provider'].some(key=>actual[key]!=null)&&
+    Array.isArray(actual.fields)&&actual.fields.length===expected.fields.length&&expected.fields.every((f,i)=>
+      actual.fields[i]?.name===f.name&&actual.fields[i]?.value===f.value&&Boolean(actual.fields[i]?.inline)===f.inline);
+}
+async function readVerifiedAlert(transport,channelId,botId,id,expected){
+  if(!ID.test(String(id||'')))throw Error('System Alerts message ID unverified.');
+  const m=await transport('/channels/'+channelId+'/messages/'+id);
+  if(!ownedMessage(m,channelId,botId)||String(m.id)!==String(id)||
+      m.content!==''||!Array.isArray(m.attachments)||m.attachments.length!==0||
+      m.mention_everyone!==false||!Array.isArray(m.mentions)||m.mentions.length!==0||
+      !Array.isArray(m.mention_roles)||m.mention_roles.length!==0||
+      !Array.isArray(m.embeds)||m.embeds.length!==1||!embedMatches(m.embeds[0],expected))
+    throw Error('System Alerts stored message readback unverified; journal retained.');
+  return String(m.id);
+}
+async function findAlertReceipt(transport,channelId,botId,plan,batch){
+  const ref=batchReference(plan,batch),expected=expectedEmbed(plan,batch);
+  const cutoff=Date.parse(plan.observedAt)-5*60_000;
+  let before=null,complete=false;
+  const matches=[];
+  // Bound the read to the possible delivery window, never treat a truncated
+  // or malformed history as evidence that no message exists.
+  for(let page=0;page<10;page++){
+    const rows=await transport('/channels/'+channelId+'/messages?limit=100'+(before?'&before='+before:''));
+    if(!Array.isArray(rows)||rows.length>100)throw Error('System Alerts history unverified.');
+    let last=before,oldest=Infinity;
+    for(const row of rows){
+      const id=String(row?.id||''),at=Date.parse(row?.timestamp);
+      if(!ID.test(id)||String(row.channel_id)!==String(channelId)||
+         (last&&BigInt(id)>=BigInt(last))||!Number.isFinite(at))throw Error('System Alerts history unverified.');
+      last=id;oldest=Math.min(oldest,at);
+      if(String(row.author?.id||'')===String(botId)&&row.embeds?.some(e=>
+          String(e.footer?.text||'').endsWith(' • Ref: '+ref))){
+        if(!ownedMessage(row,channelId,botId))throw Error('System Alerts receipt ownership unverified.');
+        matches.push(id);
+      }
+    }
+    if(rows.length<100||oldest<cutoff){complete=true;break;}
+    if(!last||last===before)throw Error('System Alerts history pagination stalled.');
+    before=last;
+  }
+  if(!complete)throw Error('System Alerts complete history window unverified.');
+  if(matches.length>1)throw Error('Duplicate System Alerts receipts; manual review required.');
+  return matches.length?readVerifiedAlert(transport,channelId,botId,matches[0],expected):null;
+}
+function batchStillJustified(health,batch){
+  const current=new Map(health.issues.map(x=>[x.id,x.severity]));
+  return batch.items.every(i=>batch.kind==='resolved'?!current.has(i.id):current.get(i.id)===i.severity);
+}
+
+// Injection is only for local tests. Production uses the existing Git state
+// owner and safe push callback; no Discord mutation is enabled elsewhere.
+async function deliverOutbox({state,health,channelId,botId,transport,persist}){
+  let journal=normalizeState(state);
+  if(!journal.outbox)return journal;
+  if(!ID.test(String(botId||''))||String(channelId)!==ALERT_TARGET.id)throw Error('System Alerts delivery identity unverified.');
+  const plan=journal.outbox;
+  for(const batch of plan.batches){
+    const expected=expectedEmbed(plan,batch);
+    if(batch.status==='verified'){
+      const verified=await findAlertReceipt(transport,channelId,botId,plan,batch);
+      if(!verified||receiptHash(plan,batch,verified)!==batch.receiptHash)
+        throw Error('Previously verified System Alerts receipt missing or replaced; manual review required.');
+      continue;
+    }
+    let id=await findAlertReceipt(transport,channelId,botId,plan,batch);
+    if(!id){
+      if(batch.status==='attempted')throw Error('Previous System Alerts POST outcome unknown; manual review required, no replay.');
+      if(!batchStillJustified(health,batch))throw Error('Prepared System Alerts transition no longer matches current observation; manual review required.');
+      // The write authorization is durable BEFORE the request. If the runner
+      // dies here or the response is lost, the next run cannot send it again.
+      batch.status='attempted';
+      await persist(copy(journal));
+      const created=await transport('/channels/'+channelId+'/messages',{method:'POST',body:expectedPayload(plan,batch)});
+      id=await readVerifiedAlert(transport,channelId,botId,created?.id,expected);
+    }
+    batch.status='verified';batch.receiptHash=receiptHash(plan,batch,id);
+    await persist(copy(journal));
+    console.log('System Alerts receipt verified: '+batch.kind+' '+batchReference(plan,batch));
+  }
+  // All three transition types are activated together only with durable receipts.
+  const final=normalizeBaseState(plan.next);
+  await persist(copy(final));
+  console.log('System Alerts durable outbox completed; verified '+plan.batches.length+' batch receipt(s).');
+  return final;
+}
+
+const JOURNAL_PATH='data/system-alerts-state.json';
+function git(args,stdio='pipe'){
+  return execFileSync('git',args,{cwd:ROOT,encoding:'utf8',stdio}).toString().trimEnd();
+}
+function durableGitEnabled(){
+  return process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_REF==='refs/heads/main'&&process.env.KINGS_ALERT_DURABLE_GIT==='main';
+}
+function verifyRemoteJournal(){
+  if(!durableGitEnabled())throw Error('System Alerts durable production journal not enabled; no write performed.');
+  git(['fetch','origin','main']);
+  const remote=git(['show','origin/main:'+JOURNAL_PATH]);
+  if(!fs.existsSync(STATE_FILE)||remote!==fs.readFileSync(STATE_FILE,'utf8').trimEnd())
+    throw Error('System Alerts local journal differs from durable main state; no write performed.');
+}
+function persistDurableJournal(state){
+  if(!durableGitEnabled())throw Error('System Alerts durable production journal not enabled; no write performed.');
+  normalizeState(state);
+  const expected=JSON.stringify(state,null,2);
+  writeJson(STATE_FILE,state);
+  git(['config','user.name','Kings Logistics Automation']);
+  git(['config','user.email','actions@users.noreply.github.com']);
+  // Monitoring also owns its namespaced API-health updates. Commit them
+  // together as required by the existing shared safe-push guard.
+  git(['add','-A','--',JOURNAL_PATH,'data/api-health']);
+  if(git(['diff','--cached','--name-only'])){
+    git(['commit','-m','Update Kings System Alerts durable journal']);
+    execFileSync('bash',['scripts/git-safe-push.sh','main'],{cwd:ROOT,stdio:'inherit'});
+  }
+  git(['fetch','origin','main']);
+  const remote=git(['show','origin/main:'+JOURNAL_PATH]);
+  if(remote!==expected||fs.readFileSync(STATE_FILE,'utf8').trimEnd()!==expected)
+    throw Error('System Alerts durable journal readback mismatch; no Discord write authorized.');
 }
 
 async function main() {
   console.log('=================================');
   console.log('Kings System Alerts');
   console.log('=================================');
-
-  const health = readJson(HEALTH_FILE, null);
-  if (!health) throw new Error('data/system-health.json is missing. Run System Monitoring first.');
+  const health=readJson(HEALTH_FILE,null);
   validateHealthForAlerts(health);
   const observationAge=Date.now()-Date.parse(health.checkedAt);
   if(observationAge>30*60_000||observationAge<-5*60_000)
-    throw new Error('Stale or future monitoring observation; alerts and resolutions blocked.');
-
-  const previousState = readJson(STATE_FILE, null);
-  if(fs.existsSync(STATE_FILE)&&previousState===null)
-    throw new Error('Existing System Alerts journal is null; refusing to reset.');
-  const result = processHealth(health, previousState);
-
-  // Resolve the channel on every run. This also verifies that Kings Systems can
-  // still see the technical alert channel even when there is nothing to post.
-  const channel = await resolveSystemAlertsChannel();
-  console.log(`System Alerts channel resolved: #${channel.name} (${channel.id})`);
-
-  // Discord messages are sent before state persistence. If Discord fails, the
-  // state is not advanced, so the alert can be retried safely next run.
-  await postAlertBatch(channel, result.alerts, false);
-  await postAlertBatch(channel, result.escalations, true);
-  await postResolvedBatch(channel, result.resolved, health);
-
-  if (result.changed || !previousState) {
-    writeJson(STATE_FILE, result.state);
-    console.log('System alert state updated.');
-  } else {
-    console.log('System alert state unchanged.');
-  }
-
-  console.log(`Health status: ${health.status || 'UNKNOWN'}`);
-  console.log(`New alerts: ${result.alerts.length}`);
-  console.log(`Escalations: ${result.escalations.length}`);
-  console.log(`Resolved alerts: ${result.resolved.length}`);
-  console.log(`Pending warning confirmations: ${Object.keys(result.state.pending).length}`);
-  console.log(`Active alerted issues: ${Object.keys(result.state.active).length}`);
-  console.log('Safety: technical Discord messages only. No role, member, permission, kick, ban, or personnel actions are implemented.');
+    throw Error('Stale or future monitoring observation; alerts and resolutions blocked.');
+  verifyRemoteJournal();
+  const previousState=readJson(STATE_FILE,null);
+  if(!previousState)throw Error('Existing System Alerts journal is missing or null; refusing to reset.');
+  const prepared=prepareDelivery(health,previousState);
+  const channel=await resolveSystemAlertsChannel();
+  console.log('System Alerts channel resolved: #'+channel.name+' ('+channel.id+')');
+  const me=await discord('/users/@me');
+  if(me?.bot!==true||!ID.test(String(me.id||'')))throw Error('System Alerts bot identity unverified; no post.');
+  if(prepared.changed)persistDurableJournal(prepared.state);
+  const plan=prepared.state.outbox;
+  const final=await deliverOutbox({state:prepared.state,health,channelId:channel.id,botId:me.id,transport:discord,persist:persistDurableJournal});
+  console.log('Health status: '+health.status);
+  console.log('New alerts: '+(plan?.batches.find(b=>b.kind==='alert')?.items.length||0));
+  console.log('Escalations: '+(plan?.batches.find(b=>b.kind==='escalation')?.items.length||0));
+  console.log('Resolved alerts: '+(plan?.batches.find(b=>b.kind==='resolved')?.items.length||0));
+  console.log('Pending warning confirmations: '+Object.keys(final.pending).length);
+  console.log('Active alerted issues: '+Object.keys(final.active).length);
+  console.log('System Alerts durable delivery '+(plan?'verified':'not required')+'. Safety: technical Discord messages only.');
 }
 
 main().catch((error) => {

@@ -193,6 +193,7 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           SYSTEM_ALERTS_CHANNEL_NAME: 'system-alerts'
+          KINGS_ALERT_DURABLE_GIT: 'main'
         run: node system-alerts.js
 
       - name: Save Monitoring State
