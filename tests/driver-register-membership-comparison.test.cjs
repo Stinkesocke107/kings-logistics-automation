@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {GUILD_ID,REGISTER_CHANNEL_ID,membershipComparisonPages}=require('../driver-register-completeness');
+const {GUILD_ID,REGISTER_CHANNEL_ID,compareRegisterMembership,membershipComparisonPages}=require('../driver-register-completeness');
 const {review}=require('../driver-tmp-vtc-register-review');
 const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
 const {parseDriverIdentityRecord}=require('../driver-identity-register');
@@ -74,6 +74,11 @@ test('private one-time review reads all register records, targets original prote
  assert.equal(result.counts.totalRecords,4);
  assert.ok(calls.every(c=>c.method==='GET'&&!c.url.includes('truckersmp.com')));
  assert.match(result.pages.map(p=>p.content).join('\n'),/shared message/);
+ const overview=await review({token:'test',transport,mode:'audit-driver-only-preview'});
+ assert.equal(overview.channelId,DEST);
+ assert.deepEqual(overview.membership,result.counts);
+ assert.doesNotMatch(JSON.stringify(overview.membership),new RegExp([A,B,C,D].join('|')));
+ assert.ok(calls.every(c=>c.method==='GET'&&!c.url.includes('truckersmp.com')));
 });
 test('large private membership comparisons are split into bounded pages',()=>{
  const many=Array.from({length:120},(_,i)=>String(200000000000000001n+BigInt(i)));
@@ -94,4 +99,15 @@ test('trial-only missing records do not count as missing Drivers, and double-rol
  const roles=[{id:DRIVER_ROLE_ID,name:'Kings Driver'},{id:TRIAL,name:'Kings Trial'}];
  const roster=require('../driver-welcome-register-review').currentDrivers(roles,[member(A,[DRIVER_ROLE_ID,TRIAL]),member(B,[TRIAL])]);
  assert.deepEqual(roster,[{discordId:A,role:'Driver'},{discordId:B,role:'Trial'}]);
+});
+
+test('shared current roster classifier requires no message locators for the aggregate and preserves every identity',()=>{
+ const original=[...register.identities.entries()];
+ const aggregate=compareRegisterMembership({drivers,members,register:{...register,recordLocations:undefined},checkedAt:at});
+ const manual=membershipComparisonPages({drivers,members,register,checkedAt:at});
+ assert.deepEqual(aggregate.counts,manual.counts);
+ assert.deepEqual([...register.identities.entries()],original);
+ assert.equal(aggregate.counts.activeRegistered+aggregate.counts.registeredTrialOnly+
+   aggregate.counts.stillOnGuildWithoutDriverOrTrial+aggregate.counts.notOnGuild,aggregate.counts.totalRecords);
+ assert.doesNotMatch(JSON.stringify(aggregate.counts),new RegExp([A,B,C,D].join('|')));
 });

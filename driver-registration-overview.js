@@ -22,6 +22,27 @@ function previousVtc(message,now){
   const v={at,linked:+linked,total:+total,missingTmp:+missingTmp,notOnVtc:+notOnVtc,conflicts:+conflicts};
   return validVtc(v,now)?v:null;
 }
+// No identities, dates, source-message links or claims of a confirmed
+// departure/rejoin. All four categories must reconcile with the same current
+// registration count before displaying them.
+function membershipStatus(m,c){
+  if(!m)return 'Membership status: Unavailable — no complete register/roster comparison.';
+  const fields=['totalRecords','currentDrivers','activeRegistered','missingActive',
+    'withoutDriverRole','stillOnGuild','notOnGuild','currentTrialOnly','registeredTrialOnly',
+    'unregisteredTrialOnly','stillOnGuildWithoutDriverOrTrial'];
+  if(fields.some(k=>!int(m[k]))||m.currentDrivers!==c.currentDrivers||
+    m.activeRegistered!==c.registered||m.missingActive!==c.missingRecords||
+    m.activeRegistered+m.withoutDriverRole!==m.totalRecords||
+    m.stillOnGuild+m.notOnGuild!==m.withoutDriverRole||
+    m.registeredTrialOnly+m.stillOnGuildWithoutDriverOrTrial!==m.stillOnGuild||
+    m.registeredTrialOnly+m.unregisteredTrialOnly!==m.currentTrialOnly)
+    throw Error('Invalid private membership comparison counts.');
+  return 'Stored original records: **'+m.totalRecords+'** • Active Drivers **'+m.activeRegistered+'**'+
+    '\nWithout current Driver role: **'+m.withoutDriverRole+'** (Trial **'+m.registeredTrialOnly+
+    '** • On Discord, no Driver/Trial **'+m.stillOnGuildWithoutDriverOrTrial+
+    '** • Not in Discord roster **'+m.notOnGuild+'**).'+
+    '\nCurrent status only — no confirmed departure date or return decision. Keep original records.';
+}
 function buildRegistrationEmbed(result,previous=null,now=new Date()){
   if(!Number.isFinite(now.getTime())||!['audit','audit-driver-only','audit-diagnostics'].includes(result?.type))
     throw Error('Invalid registration overview input.');
@@ -45,7 +66,7 @@ function buildRegistrationEmbed(result,previous=null,now=new Date()){
     vtc='Last checked: '+v.at+'\nRegistered VTC links: **'+v.linked+'/'+v.total+'**\nMissing TMP IDs: **'+v.missingTmp+'** · Not in VTC: **'+v.notOnVtc+'** · Conflicts: **'+v.conflicts+'**\n'+status;
   }
   return {title:TITLE,color:0x182DFF,
-    description:'Private Driver Leadership overview. Current Discord Kings Drivers only; Trials and VTC-only accounts are excluded.',
+    description:'Private Driver Leadership overview. Active registration uses current Discord Kings Drivers only; Trials and VTC-only accounts are excluded. Historical register status is aggregate only.',
     fields:[
       {name:'Driver Registration',value:diagnostic?'**Unavailable — register requires correction.** Invalid entries: **'+c.invalidMessages+'**':
         'Active Kings Drivers: **'+c.currentDrivers+'**\nRegistered: **'+c.registered+'/'+c.currentDrivers+'**\nMissing registrations: **'+c.missingRecords+'**\nCoverage: **'+(c.missingRecords===0?'COMPLETE':'REVIEW REQUIRED')+'**',inline:false},
@@ -53,6 +74,7 @@ function buildRegistrationEmbed(result,previous=null,now=new Date()){
       {name:'HR Registration Review',value:diagnostic?'Unavailable — correct the private register first.':
         'Missing-register cases requiring human HR/Management review: **'+c.missingRecords+'**\nA Driver role does not prove first admission or returner approval.',inline:false},
       {name:'Driver Identity Register',value:(diagnostic?'Platform links: unavailable.':'Records with a platform ID: **'+c.platformLinksPresent+'/'+c.currentDrivers+'**')+
+        '\n'+(diagnostic?'Membership status: Unavailable — correct the private register first.':membershipStatus(result.membership,c))+
         '\nOriginal joining date: Management-approved private register. No automatic personnel or role changes.',inline:false},
       {name:'Last Registration Check',value:now.toISOString(),inline:false}
     ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'}};
