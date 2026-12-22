@@ -5,6 +5,7 @@ const {currentStaffRoleSnapshot,currentStaffOrganizationSnapshot}=require('./kin
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {staffReviewWorklist,renderStaffWorklist,renderResponsibilityRouting}=require('./kings-staff-responsibility-source');
 const {reviewStaffAccess,renderStaffAccessReview,unavailable}=require('./kings-staff-access-review');
+const {confirmedChannelTarget,normalizeChannelName,resolveChannelReference}=require('./kings-discord-channel-source');
 const API = 'https://discord.com/api/v10';
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -16,7 +17,6 @@ function readStaffChangeSummary(){
   try{return JSON.parse(fs.readFileSync(STAFF_UPDATE_SUMMARY,'utf8'));}catch{return null;}
 }
 const MARKER = 'Kings Staff Leadership — Live Role Overview';
-function norm(v) { return String(v || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' '); }
 async function discord(route, method='GET', body) {
   if (!TOKEN) throw Error('DISCORD_BOT_TOKEN is missing');
   // This is an UPDATE-ONLY dashboard. A bot must never silently replace a
@@ -36,9 +36,12 @@ async function allMembers() {
 }
 async function channel(channels) {
   if(!channels)channels=await discord('/guilds/'+GUILD+'/channels');
-  const matches=channels.filter(c=>[0,5].includes(c.type)&&norm(c.name)===norm(NAME));
-  if(matches.length!==1) throw Error('Staff leadership channel missing or ambiguous');
-  return matches[0];
+  const target=confirmedChannelTarget('staff-leadership');
+  if(normalizeChannelName(NAME)!==normalizeChannelName(target.name))
+    throw Error('Staff leadership channel configuration is not the confirmed target');
+  const resolved=resolveChannelReference(target,channels,GUILD);
+  if(resolved.status!=='resolved')throw Error('Confirmed Staff leadership channel unverified: '+resolved.reason);
+  return resolved.channel;
 }
 function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot(members,roles), review=staffReviewWorklist(organization,null),accessReview=unavailable()) {
   const snapshot=currentStaffRoleSnapshot(members,roles);
@@ -51,6 +54,7 @@ function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot
     fields:[
       {name:'Total unique Staff hierarchy members',value:'**'+snapshot.uniqueStaffRoleHolders+'**',inline:false},
       ...fields,
+      ...(snapshot.hierarchyIdentityAdvisories.length?[{name:'Hierarchy identity review',value:snapshot.hierarchyIdentityAdvisories.map(row=>row.label+': '+row.additionalSameNameRoles+' additional same-name role(s), '+row.additionalRoleHolders+' human holder(s). Only confirmed IDs count.').join('\n'),inline:false}]:[]),
       ...organization.supplemental.map(row=>({name:row.label,value:row.status==='verified'?'**'+row.count+'** members (hierarchy overlap '+row.hierarchyOverlap+')':'Not verified — '+row.status+' role',inline:true})),
       {name:'Department assignments (hierarchy Staff)',value:organization.departmentCounts.map(row=>row.label+': **'+row.count+'**').join('\n'),inline:false},
       {name:'Position / department coverage',value:'Concrete position: **'+organization.staffWithConcretePosition+'/'+organization.hierarchyStaff+'**\nRecognized department: **'+organization.staffWithKnownDepartment+'/'+organization.hierarchyStaff+'**\nUnknown positions or departments remain unassigned for review.',inline:false},

@@ -58,3 +58,13 @@ test('event-driven audit fails closed after bounded transient retries',async()=>
  const transport=async()=>new Response('{}',{status:429,headers:{'retry-after':'0'}});
  await assert.rejects(()=>a.getJson('https://discord.com/api/v10/channels/123/messages',{},transport,async()=>{}),/discord-read-transient-exhausted/);
 });
+
+test('technical alert audit binds the confirmed destination, not a same-name substitute',()=>{
+ const guild='1114967437788577792';
+ const target={id:'1551676060645597255',type:0,name:'renamed-alerts',guild_id:guild};
+ const candidate={id:'111111111111111111',type:0,name:'system-alerts',guild_id:guild};
+ assert.equal(a.resolveAlertsAuditChannel([candidate,target],guild).channel.id,target.id);
+ assert.equal(a.resolveAlertsAuditChannel([candidate],guild).status,'unverified');
+ assert.equal(a.resolveAlertsAuditChannel([{...target,type:2}],guild).status,'unverified');
+ assert.equal(a.resolveAlertsAuditChannel([{...target,guild_id:candidate.id}],guild).reason,'guild-mismatch');
+});

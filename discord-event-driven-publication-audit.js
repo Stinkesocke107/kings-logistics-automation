@@ -4,6 +4,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {endpoint}=require('./discord-webhook-destination-audit');
+const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
 const API='https://discord.com/api/v10';
 const TOKEN=process.env.DISCORD_BOT_TOKEN||'';
 const GUILD=process.env.DISCORD_GUILD_ID||'1114967437788577792';
@@ -173,15 +174,17 @@ function alertMessageIsTechnical(message,botId){
     /Kings System Alert — (Critical|Warning|Escalated|Resolved)/.test(String(embed.title||''))&&
     String(embed.footer?.text||'').includes('Kings Logistics • System Monitoring'));
 }
+function resolveAlertsAuditChannel(channels,guildId=GUILD){
+  return resolveChannelReference(confirmedChannelTarget('system-alerts'),channels,guildId);
+}
 async function alertsAudit(){
   const channels=await getJson(API+'/guilds/'+GUILD+'/channels',botHeaders());
   if(!Array.isArray(channels))return status('system-alerts','UNVERIFIED','alert-channel-inventory-invalid');
-  const normalize=name=>String(name||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
-  const found=channels.filter(c=>[0,5].includes(Number(c.type))&&normalize(c.name)===normalize('system-alerts'));
-  if(found.length!==1)return status('system-alerts','UNVERIFIED','alert-channel-ambiguous-or-missing');
+  const found=resolveAlertsAuditChannel(channels);
+  if(found.status!=='resolved')return status('system-alerts','UNVERIFIED','confirmed-alert-channel-'+found.reason);
   const bot=await getJson(API+'/users/@me',botHeaders());
   if(!validId(bot?.id))return status('system-alerts','UNVERIFIED','bot-identity-unavailable');
-  const messages=await getJson(API+'/channels/'+found[0].id+'/messages?limit=100',botHeaders());
+  const messages=await getJson(API+'/channels/'+found.channel.id+'/messages?limit=100',botHeaders());
   if(!Array.isArray(messages))return status('system-alerts','UNVERIFIED','alert-history-unreadable');
   return messages.some(x=>alertMessageIsTechnical(x,bot.id))
     ?status('system-alerts','VERIFIED','technical-alert-publisher-confirmed-in-recent-window')
@@ -225,4 +228,4 @@ if(require.main===module)main().catch(()=>{
   console.error('Kings event-driven read-only publication audit incomplete; no Discord writes attempted');
   process.exitCode=1;
 });
-module.exports={checkMonthlyMessage,checkChangelogMessages,milestoneExpectation,staffExpectation,alertMessageIsTechnical,boundedMessages,getJson};
+module.exports={resolveAlertsAuditChannel,checkMonthlyMessage,checkChangelogMessages,milestoneExpectation,staffExpectation,alertMessageIsTechnical,boundedMessages,getJson};

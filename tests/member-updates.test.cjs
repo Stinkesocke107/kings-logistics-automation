@@ -3,7 +3,8 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {snapshot,classify,plans,payload,encrypt,decrypt,sync,GUILD,CHANNEL,WAIT,STAFF_ROLE_ID}=require('../member-updates');
 const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
-const id=n=>String(100000000000000000n+BigInt(n));
+const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS}=require('../kings-staff-role-source');
+const id=n=>STAFF_HIERARCHY_ROLE_IDS[HIERARCHY[n-1]]||String(100000000000000000n+BigInt(n));
 const STAFF=STAFF_ROLE_ID,LEAD=id(4),HR=id(6),RECRUITER=id(7),EVENTS=id(8),COORD=id(9),TRIAL=id(10),ASSET=id(11),BOT=id(98),A=id(99),B=id(97);
 const names=['Leadership','Management','Director','Team Lead','Staff','Human Resources','Recruiter','Events','Event Coordinator','Kings Trial','Staff Access'];
 const roles=[{id:GUILD,name:'@everyone',permissions:'0'},{id:DRIVER_ROLE_ID,name:'| Kings Driver',permissions:'0'},

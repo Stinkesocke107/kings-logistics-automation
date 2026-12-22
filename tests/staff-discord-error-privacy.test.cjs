@@ -11,8 +11,8 @@ const MESSAGE='1559808918761373737';
 const BOT='999999999999999999';
 const STRANGER='888888888888888888';
 const STAFF='777777777777777777';
-const ROLE_IDS=Array.from({length:5},(_,i)=>String(200000000000000001n+BigInt(i)));
-const HIERARCHY=['Leadership','Management','Director','Team Lead','Staff'];
+const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS}=require('../kings-staff-role-source');
+const ROLE_IDS=HIERARCHY.map(label=>STAFF_HIERARCHY_ROLE_IDS[label]);
 const roles=HIERARCHY.map((name,i)=>({name,id:ROLE_IDS[i],position:15-i}));
 const members=[{user:{id:STAFF,bot:false},roles:[ROLE_IDS[4]]},
   {user:{id:BOT,bot:true},roles:[]}];
@@ -156,4 +156,14 @@ test('unverified updated overview content never advances persisted message state
  await assert.rejects(s.run('main()'),/exact message readback not verified/);
  assert.equal(s.files.get('data/staff-leadership-live-overview.json'),stored);
  assert.equal(s.calls.filter(c=>c.options.method==='PATCH').length,1);
+});
+
+test('Staff dashboard uses confirmed channel ID despite renamed target and rejects same-name replacement',async()=>{
+  const s=setup();
+  s.context.renamed=[{...CHANNEL_DESCRIPTOR,name:'renamed-staff-dashboard'},{...CHANNEL_DESCRIPTOR,id:'111111111111111111'}];
+  assert.equal((await s.run('channel(renamed)')).id,CHANNEL);
+  s.context.replacement=[{...CHANNEL_DESCRIPTOR,id:'111111111111111111'}];
+  await assert.rejects(()=>s.run('channel(replacement)'),/confirmed Staff leadership channel unverified/i);
+  s.context.wrongGuild=[{...CHANNEL_DESCRIPTOR,guild_id:'111111111111111111'}];
+  await assert.rejects(()=>s.run('channel(wrongGuild)'),/guild-mismatch/);
 });
