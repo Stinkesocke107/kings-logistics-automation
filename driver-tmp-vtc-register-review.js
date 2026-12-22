@@ -10,7 +10,7 @@ const {loadRegister,MAX_MESSAGES}=require('./driver-loyalty-register');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {activeDriverSourceCoverage}=require('./kings-data-sources');
 const {pendingHrDriverIntake}=require('./hr-driver-intake-review');
-const {compareRegister,auditPages,membershipComparisonPages,REPORT_PREFIX,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
+const {compareRegister,auditPages,compareRegisterMembership,membershipComparisonPages,REPORT_PREFIX,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {inspectRegisterMessages,diagnosticPages}=require('./driver-register-format-diagnostics');
 
 const GUILD='1114967437788577792';
@@ -180,9 +180,15 @@ async function review({token,transport=fetch,mode='preview'}) {
     // exist; never copy them to Leadership or public workflow output.
     return {type:'audit-membership-only',channelId:REGISTER_CHANNEL_ID,botId:bot.id,...comparison};
   }
+  // Reuse the same verified complete Discord roster and private identity
+  // register. Only the aggregate partition enters the fixed Leadership embed;
+  // individual historical identities and links stay in the original register.
+  const membership=mode.startsWith('audit-')
+    ? compareRegisterMembership({drivers:fullDriverRoster,members,register}).counts
+    : null;
   if(mode.startsWith('audit-driver-only-')) {
     const audit=driverOnlyAuditPages(drivers,register);
-    return {channelId:String(leadership.id),type:'audit-driver-only',...audit};
+    return {channelId:String(leadership.id),type:'audit-driver-only',...audit,membership};
   }
   // Invalid or unauthorized register entries are diagnosed without hitting
   // the rate-limited TruckersMP API. A complete register still requires the
@@ -215,7 +221,7 @@ async function review({token,transport=fetch,mode='preview'}) {
        audit.registeredDrivers!==coverage.registered)
       throw Error('Kings Driver VTC audit does not match the authoritative private identity source.');
     const pages=auditPages(audit);
-    return {channelId:String(leadership.id),pages,type:'audit',
+    return {channelId:String(leadership.id),pages,type:'audit',membership,
       counts:{currentDrivers:audit.currentDrivers,vtc:audit.officialVtcMembers,
         registered:audit.registeredDrivers,linkedVtc:audit.matchedVtcCount,
         sourceStatus:coverage.status,

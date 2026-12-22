@@ -172,12 +172,14 @@ function auditPages(report, checkedAt=new Date(), maxLength=MAX_DISCORD_MESSAGE)
 // Reverse direction: compare every verified stored identity with the COMPLETE
 // Discord roster. Output is for the same protected register channel only.
 // No joining dates, platform IDs, names, pings or deletion recommendations.
-function membershipComparisonPages({drivers,members,register,checkedAt=new Date()}) {
+// One classifier for the existing manual private comparison and the fixed
+// Driver Leadership overview. A complete current roster is a snapshot, not
+// evidence of exit dates, completed admission/return decisions or duration.
+function compareRegisterMembership({drivers,members,register,checkedAt=new Date()}) {
   if(!Array.isArray(drivers)||!Array.isArray(members)||!members.length||
      !register?.enabled||register.channelId!==REGISTER_CHANNEL_ID||
-     !(register.identities instanceof Map)||!(register.recordLocations instanceof Map)||
-     !(checkedAt instanceof Date)||!Number.isFinite(checkedAt.getTime())||
-     register.recordLocations.size!==register.identities.size)
+     !(register.identities instanceof Map)||
+     !(checkedAt instanceof Date)||!Number.isFinite(checkedAt.getTime()))
     throw Error('Complete private register and Discord roster required for membership comparison.');
   const memberIds=new Set(), activeIds=new Set(), trialIds=new Set();
   for(const member of members){
@@ -197,15 +199,12 @@ function membershipComparisonPages({drivers,members,register,checkedAt=new Date(
   const rows=[];
   for(const [id] of register.identities){
     if(typeof id!=='string'||!snowflake(id))throw Error('Invalid private register identity.');
-    const location=register.recordLocations.get(id);
-    if(!snowflake(location?.messageId)||!Number.isInteger(location.recordsInMessage)||location.recordsInMessage<1)
-      throw Error('Invalid private register source message locator.');
     if(activeIds.has(id)){activeRegistered++;continue;}
     const present=memberIds.has(id);
     if(present)stillOnGuild++;else notOnGuild++;
     const trialOnly=trialIds.has(id);
     if(trialOnly)registeredTrialOnly++;
-    rows.push({id,present,trialOnly,location});
+    rows.push({id,present,trialOnly});
   }
   rows.sort((a,b)=>Number(b.trialOnly)-Number(a.trialOnly)||Number(b.present)-Number(a.present)||a.id.localeCompare(b.id));
   const counts={totalRecords:register.identities.size,currentDrivers:activeIds.size,
@@ -213,7 +212,22 @@ function membershipComparisonPages({drivers,members,register,checkedAt=new Date(
     withoutDriverRole:rows.length,stillOnGuild,notOnGuild,
     currentTrialOnly:trialIds.size,registeredTrialOnly,unregisteredTrialOnly:trialIds.size-registeredTrialOnly,
     stillOnGuildWithoutDriverOrTrial:stillOnGuild-registeredTrialOnly};
-  const items=rows.map(({id,present,trialOnly,location})=>
+  return {counts,rows};
+}
+
+function membershipComparisonPages({drivers,members,register,checkedAt=new Date()}) {
+  if(!(register?.recordLocations instanceof Map)||!(register.identities instanceof Map)||
+     register.recordLocations.size!==register.identities.size)
+    throw Error('Complete private register and Discord roster required for membership comparison.');
+  const {counts,rows}=compareRegisterMembership({drivers,members,register,checkedAt});
+  // Individual source links are allowed only in the on-demand report back to
+  // the protected original register, never in the scheduled overview.
+  for(const [id] of register.identities){
+    const location=register.recordLocations.get(id);
+    if(!snowflake(location?.messageId)||!Number.isInteger(location.recordsInMessage)||location.recordsInMessage<1)
+      throw Error('Invalid private register source message locator.');
+  }
+  const items=rows.map(row=>({...row,location:register.recordLocations.get(row.id)})).map(({id,present,trialOnly,location})=>
     '• Discord ID: '+id+' — '+(trialOnly?'Kings Trial only; keep original entry':
       present?'On Discord; neither Kings Driver nor Kings Trial':'Not in the current Discord roster')+
     ' — [Open register entry](https://discord.com/channels/'+GUILD_ID+'/'+REGISTER_CHANNEL_ID+'/'+location.messageId+')'+
@@ -252,4 +266,4 @@ function membershipComparisonPages({drivers,members,register,checkedAt=new Date(
   return {counts,pages};
 }
 
-module.exports={GUILD_ID,REPORT_PREFIX,REGISTER_CHANNEL_ID,compareRegister,auditPages,membershipComparisonPages};
+module.exports={GUILD_ID,REPORT_PREFIX,REGISTER_CHANNEL_ID,compareRegister,auditPages,compareRegisterMembership,membershipComparisonPages};

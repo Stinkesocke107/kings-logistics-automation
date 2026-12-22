@@ -65,3 +65,20 @@ test('duplicate new overview refuses mutation',async()=>{
   await assert.rejects(publishRegistrationOverview({token:'test',channelId:CHANNEL,result:daily,transport:f.transport,now}),/Multiple/);
   assert.ok(f.actions.every(([m])=>m==='GET'));
 });
+
+test('current registered membership categories reconcile and only aggregates enter the existing embed',()=>{
+ const membership={totalRecords:79,currentDrivers:74,activeRegistered:74,missingActive:0,
+   withoutDriverRole:5,stillOnGuild:3,notOnGuild:2,currentTrialOnly:2,registeredTrialOnly:1,
+   unregisteredTrialOnly:1,stillOnGuildWithoutDriverOrTrial:2};
+ const result={...daily,membership};
+ const value=field(buildRegistrationEmbed(result,null,now),'Driver Identity Register');
+ assert.match(value,/Stored original records: \*\*79\*\*/);
+ assert.match(value,/Trial \*\*1\*\*/);
+ assert.match(value,/On Discord, no Driver\/Trial \*\*2\*\*/);
+ assert.match(value,/Not in Discord roster \*\*2\*\*/);
+ assert.match(value,/no confirmed departure date or return decision/);
+ assert.match(value,/Keep original records/);
+ assert.match(field(buildRegistrationEmbed(daily,null,now),'Driver Identity Register'),/Membership status: Unavailable/);
+ assert.match(field(buildRegistrationEmbed({type:'audit-diagnostics',counts:{invalidMessages:1},membership},null,now),'Driver Identity Register'),/Unavailable/);
+ assert.throws(()=>buildRegistrationEmbed({...result,membership:{...membership,notOnGuild:1}},null,now),/Invalid private membership comparison/);
+});
