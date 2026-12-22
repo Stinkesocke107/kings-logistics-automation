@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const branding = require('../kings-branding');
+const channelSource = require('../kings-discord-channel-source');
+const channelId = channelSource.confirmedChannelTarget('system-monitor').id;
 const source = fs.readFileSync(path.join(__dirname, '../system-monitor-discord.js'), 'utf8');
 const messageId = '1234567890123456789';
 const marker = '👑 **Kings Systems — Live Monitor**';
@@ -14,6 +16,7 @@ async function run({ content = branding.brandMessageContent(marker + '\nOld stat
   let stored = { id: messageId, author: { id: author }, content };
   const ctx = {
     require(name) {
+      if (name === './kings-discord-channel-source') return channelSource;
       if (name === './kings-branding') return { ...branding, installDiscordBranding() {} };
       if (name === 'fs') return {
         existsSync: () => true,
@@ -32,9 +35,9 @@ async function run({ content = branding.brandMessageContent(marker + '\nOld stat
       calls.push({ endpoint, method: opts.method });
       let result;
       if (endpoint === '/users/@me') result = { id: 'bot' };
-      else if (endpoint.endsWith('/channels')) result = [{ id: 'channel', name: 'system-monitor', type: 0 }];
-      else if (endpoint === '/channels/channel/messages') result = [stored];
-      else if (endpoint === '/channels/channel/messages/' + messageId) {
+      else if (endpoint.endsWith('/channels')) result = [{ id: channelId, guild_id: channelSource.DEFAULT_GUILD, name: 'system-monitor', type: 0 }];
+      else if (endpoint === '/channels/' + channelId + '/messages') result = [stored];
+      else if (endpoint === '/channels/' + channelId + '/messages/' + messageId) {
         if (opts.method === 'PATCH') {
           const body = branding.brandDiscordPayload(JSON.parse(opts.body));
           stored = { ...stored, content: body.content };
