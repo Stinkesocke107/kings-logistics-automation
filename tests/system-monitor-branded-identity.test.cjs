@@ -10,7 +10,7 @@ const source = fs.readFileSync(path.join(__dirname, '../system-monitor-discord.j
 const messageId = '1234567890123456789';
 const marker = '👑 **Kings Systems — Live Monitor**';
 
-async function run({ content = branding.brandMessageContent(marker + '\nOld status'), author = 'bot', pinned = true, corruptReadback = false } = {}) {
+async function run({ content = branding.brandMessageContent(marker + '\nOld status'), author = 'bot', pinned = true, corruptReadback = false, health = {} } = {}) {
   const calls = [];
   const errors = [];
   let stored = { id: messageId, author: { id: author }, content };
@@ -20,7 +20,7 @@ async function run({ content = branding.brandMessageContent(marker + '\nOld stat
       if (name === './kings-branding') return { ...branding, installDiscordBranding() {} };
       if (name === 'fs') return {
         existsSync: () => true,
-        readFileSync: () => JSON.stringify({ status: 'UNHEALTHY', checkedAt: '2026-12-02T03:38:00Z' })
+        readFileSync: () => JSON.stringify({ status: 'UNHEALTHY', checkedAt: '2026-12-02T03:38:00Z', ...health })
       };
       if (name === 'path') return path;
       throw new Error('Unexpected require: ' + name);
@@ -84,4 +84,11 @@ test('independent alerts require successful health and permissions even on monit
   const step = yaml.split('- name: Process Kings System Alerts')[1].split('- name: Save Monitoring State')[0];
   assert.ok(step.includes("!cancelled() && steps.health.outcome == 'success' && steps.discord_permissions.outcome == 'success'"));
   assert.ok(!step.includes('continue-on-error'));
+});
+
+test('monitor discloses the CEO-approved global role-management exception while retaining overall health',async()=>{
+  const r=await run({health:{summary:{discordPermissionHealthy:13,discordPermissionChecks:13},discordPermissionAudit:{approvedGlobalPermissions:['MANAGE_ROLES']}}});
+  assert.deepEqual(r.errors,[]);
+  assert.match(r.stored.content,/MANAGE_ROLES \(CEO-approved\)/);
+  assert.match(r.stored.content,/UNHEALTHY/);
 });

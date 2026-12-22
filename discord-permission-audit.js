@@ -1,7 +1,10 @@
 const fs = require('fs');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
 const path = require('path');
-const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
+const {DEFAULT_GUILD,confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
+// CEO decision 2026-12-22: this one authenticated bot may retain MANAGE_ROLES.
+// The identity was verified from the previous production read-only permission audit.
+const APPROVED_ROLE_MANAGEMENT_BOT_ID='1404524559214051499';
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
@@ -115,6 +118,33 @@ function permissionNames(value) {
 // Guild-wide critical rights must be reported independently of channel-scoped advisories.
 function globalHighRiskPermissions(value) {
   return permissionNames(value).filter(name => CRITICAL.has(name) || GLOBAL_WARNING.has(name));
+}
+// Keep observed high-risk rights visible. Accept only the narrowly authorized bot
+// and permission; an @everyone grant or incomplete identity/role metadata is
+// not part of this exception. No permission is granted by this read-only audit.
+function assessGlobalPermissions(base,{guildId,guild,me,botMember,roles}={}) {
+  const permissions=globalHighRiskPermissions(base);
+  const approved=[];
+  const idPattern=/^\d{17,22}$/;
+  const validPermissionRole=r=>idPattern.test(String(r?.id||''))&&/^\d+$/.test(String(r?.permissions??''));
+  const allRolesValid=Array.isArray(roles)&&roles.every(validPermissionRole)&&
+    new Set(roles.map(r=>String(r.id))).size===roles.length;
+  const roleMap=allRolesValid?new Map(roles.map(r=>[String(r.id),r])):new Map();
+  const everyone=roleMap.get(DEFAULT_GUILD);
+  const assigned=botMember?.roles;
+  const membershipVerified=Array.isArray(assigned)&&
+    new Set(assigned.map(String)).size===assigned.length&&assigned.every(id=>roleMap.has(String(id)));
+  const identityVerified=guildId===DEFAULT_GUILD&&String(guild?.id||'')===DEFAULT_GUILD&&
+    me?.bot===true&&String(me.id)===APPROVED_ROLE_MANAGEMENT_BOT_ID&&
+    botMember?.user?.bot===true&&String(botMember.user.id)===APPROVED_ROLE_MANAGEMENT_BOT_ID&&
+    allRolesValid&&membershipVerified&&!!everyone&&
+    basePermissions(DEFAULT_GUILD,assigned,roles)===bits(base);
+  if(permissions.includes('MANAGE_ROLES')&&identityVerified&&
+     (bits(everyone.permissions)&PERMISSIONS.MANAGE_ROLES)===0n) {
+    approved.push({permission:'MANAGE_ROLES',reason:'CEO-approved Kings Systems Bot exception (2026-12-22)'});
+  }
+  const approvedNames=new Set(approved.map(x=>x.permission));
+  return {permissions,approved,unapproved:permissions.filter(name=>!approvedNames.has(name))};
 }
 function hasPermission(value, name) {
   const valueBits = bits(value);
@@ -366,9 +396,11 @@ async function main() {
     }
   }
 
-  const globalBasePermissions = globalHighRiskPermissions(base);
-  checks.push({ name: 'global-base-high-risk', healthy: globalBasePermissions.length === 0, details: { permissions: globalBasePermissions } });
-  for (const permission of globalBasePermissions) {
+  const globalAssessment=assessGlobalPermissions(base,{guildId:DISCORD_GUILD_ID,guild,me,botMember,roles});
+  checks.push({name:'global-base-high-risk',healthy:globalAssessment.unapproved.length===0,details:{
+    permissions:globalAssessment.permissions,approvedExceptions:globalAssessment.approved,unapproved:globalAssessment.unapproved
+  }});
+  for (const permission of globalAssessment.unapproved) {
     issues.push({
       id: `discord-permission:global:${permission.toLowerCase()}`,
       severity: CRITICAL.has(permission) ? 'critical' : 'warning',
@@ -390,10 +422,12 @@ async function main() {
     guildChannelsInspected: Array.isArray(channels) ? channels.length : 0,
     globalCritical: issues.filter((x) => x.severity === 'critical').length,
     globalWarnings: issues.filter((x) => x.severity === 'warning').length,
+    acceptedGlobalExceptions: globalAssessment.approved.length,
+    approvedGlobalPermissions: globalAssessment.approved.map(item=>item.permission),
     acceptedScopedAdvisories: scopedFindings.length,
     roleMentionPolicy
   };
-  const result = { version: 3, generatedAt: nowISO(), summary, checks, issues, scopedFindings };
+  const result = { version: 3, generatedAt: nowISO(), summary, checks, issues, approvedGlobalExceptions:globalAssessment.approved, scopedFindings };
   writeJson(OUTPUT_FILE, result);
   const merged = mergeIntoHealth(result);
 
@@ -403,11 +437,12 @@ async function main() {
   console.log('CONFIRMED_CHANNEL_PERMISSION_AUDIT: '+checks.filter(x=>x.name.startsWith('target:')&&x.details?.requestedId&&x.healthy).length+'/'+targets.filter(x=>x.id).length+' stable IDs verified');
   console.log(`Guild channels inspected: ${summary.guildChannelsInspected}`);
   console.log(`Global critical: ${summary.globalCritical}; global warnings: ${summary.globalWarnings}; accepted scoped advisories: ${summary.acceptedScopedAdvisories}`);
+  console.log(`CEO-approved global exceptions: ${summary.acceptedGlobalExceptions} (${summary.approvedGlobalPermissions.join(', ')||'none'}). Role mutation authority is unchanged.`);
   console.log(`Role mention policy: ${JSON.stringify(roleMentionPolicy)}`);
   console.log(`Merged into System Health: ${merged ? 'yes' : 'no'}`);
 
   if (STEP_SUMMARY) {
-    fs.appendFileSync(STEP_SUMMARY, `\n### Kings Discord Permission Audit v3.2\n- Status: **${summary.status}**\n- Checks: **${summary.healthyChecks}/${summary.checks}**\n- Targets: **${summary.resolvedTargets}/${summary.targets}**\n- Global critical: **${summary.globalCritical}**\n- Global warnings: **${summary.globalWarnings}**\n- Accepted scoped advisories: **${summary.acceptedScopedAdvisories}**\n`);
+    fs.appendFileSync(STEP_SUMMARY, `\n### Kings Discord Permission Audit v3.2\n- Status: **${summary.status}**\n- Checks: **${summary.healthyChecks}/${summary.checks}**\n- Targets: **${summary.resolvedTargets}/${summary.targets}**\n- Global critical: **${summary.globalCritical}**\n- Global warnings: **${summary.globalWarnings}**\n- CEO-approved global exceptions: **${summary.approvedGlobalPermissions.join(', ')||'none'}**\n- Accepted scoped advisories: **${summary.acceptedScopedAdvisories}**\n`);
   }
 
   if (summary.status !== 'HEALTHY') process.exitCode = 1;
@@ -424,6 +459,7 @@ module.exports = {
   PERMISSIONS,
   basePermissions,
   globalHighRiskPermissions,
+  assessGlobalPermissions,
   effectiveChannelPermissions,
   resolveTarget,
   targetsForGuild,

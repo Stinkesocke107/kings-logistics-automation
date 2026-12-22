@@ -5,6 +5,7 @@ const {
   PERMISSIONS: P,
   basePermissions,
   globalHighRiskPermissions,
+  assessGlobalPermissions,
   effectiveChannelPermissions,
   resolveTarget,
   scopedHighRiskFindings,
@@ -188,4 +189,50 @@ test('guild-wide warnings and critical rights are reported separately from ordin
     role(botRoleId, value('SEND_MESSAGES','MANAGE_ROLES'))
   ]);
   assert.deepEqual(new Set(globalHighRiskPermissions(elevated)), new Set(['MANAGE_GUILD','MANAGE_ROLES']));
+});
+
+// The bot ID was verified from its authenticated production audit member overwrites.
+const approvedBotId='1404524559214051499';
+function approvalFixture(permissions=['MANAGE_ROLES']){
+  const roleId='1444444444444444444';
+  const roles=[role(guildId,value('VIEW_CHANNEL')),role(roleId,value(...permissions))];
+  const me={id:approvedBotId,bot:true};
+  return {base:basePermissions(guildId,[roleId],roles),context:{guildId,guild:{id:guildId},me,botMember:{user:{...me},roles:[roleId]},roles}};
+}
+test('CEO exception retains observed MANAGE_ROLES only for the verified Kings Systems Bot on the Kings guild',()=>{
+  const {base,context}=approvalFixture();
+  const a=assessGlobalPermissions(base,context);
+  assert.deepEqual(a.permissions,['MANAGE_ROLES']);
+  assert.deepEqual(a.approved.map(x=>x.permission),['MANAGE_ROLES']);
+  assert.deepEqual(a.unapproved,[]);
+});
+test('permission exception never suppresses administrator or moderation rights',()=>{
+  const {base,context}=approvalFixture(['MANAGE_ROLES','ADMINISTRATOR','KICK_MEMBERS','BAN_MEMBERS','MODERATE_MEMBERS','MANAGE_GUILD']);
+  const a=assessGlobalPermissions(base,context);
+  assert.deepEqual(a.approved.map(x=>x.permission),['MANAGE_ROLES']);
+  assert.deepEqual(new Set(a.unapproved),new Set(['ADMINISTRATOR','KICK_MEMBERS','BAN_MEMBERS','MODERATE_MEMBERS','MANAGE_GUILD']));
+});
+test('permission exception fails closed for wrong guild, another bot, human identity, incomplete role evidence and everyone grants',()=>{
+  const {base,context}=approvalFixture();
+  for (const variant of [
+    {...context,guildId:'1999999999999999999'},
+    {...context,guild:{id:'1999999999999999999'}},
+    {...context,me:{id:'1999999999999999999',bot:true}},
+    {...context,me:{id:approvedBotId,bot:false}},
+    {...context,botMember:{...context.botMember,user:{id:'1999999999999999999',bot:true}}},
+    {...context,botMember:{...context.botMember,user:{id:approvedBotId,bot:false}}},
+    {...context,roles:[...context.roles,context.roles[1]]},
+    {...context,roles:[context.roles[0]]},
+    {...context,roles:[role(guildId,value('VIEW_CHANNEL','MANAGE_ROLES')),context.roles[1]]}
+  ]){
+    const observed=basePermissions(guildId,variant.botMember.roles,variant.roles);
+    assert.deepEqual(assessGlobalPermissions(observed|P.MANAGE_ROLES,variant).approved,[]);
+    assert.deepEqual(assessGlobalPermissions(observed|P.MANAGE_ROLES,variant).unapproved,['MANAGE_ROLES']);
+  }
+});
+test('absence of MANAGE_ROLES does not create an exception record',()=>{
+  const {base,context}=approvalFixture(['VIEW_CHANNEL']);
+  const a=assessGlobalPermissions(base,context);
+  assert.deepEqual(a.permissions,[]);
+  assert.deepEqual(a.approved,[]);
 });
