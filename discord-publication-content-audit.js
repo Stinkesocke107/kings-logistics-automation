@@ -262,7 +262,12 @@ function verifyStaff(message,state,summary,botId,now=Date.now()){
  if(!String(embed.description||'').includes('hierarchy roles only')||
     !String(embed.description||'').includes('does NOT prove an HR-approved Staff appointment'))
    return 'staff-source-qualification-missing';
- const count=embed.fields?.find(x=>x.name==='Total unique Staff members');
+ // Current publishers describe the hierarchy explicitly. Continue to accept
+ // exactly one older qualified count label for already published fixed cards.
+ const counts=Array.isArray(embed.fields)?embed.fields.filter(x=>
+   ['Total unique Staff hierarchy members','Total unique Staff members'].includes(x.name)):[];
+ if(counts.length!==1)return 'staff-role-count-mismatch';
+ const count=counts[0];
  const approval=embed.fields?.find(x=>x.name==='Staff appointment / HR authorization');
  if(!Number.isSafeInteger(state.totalStaff)||String(count?.value||'')!=='**'+state.totalStaff+'**')
    return 'staff-role-count-mismatch';

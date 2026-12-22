@@ -167,3 +167,18 @@ test('Staff dashboard uses confirmed channel ID despite renamed target and rejec
   s.context.wrongGuild=[{...CHANNEL_DESCRIPTOR,guild_id:'111111111111111111'}];
   await assert.rejects(()=>s.run('channel(wrongGuild)'),/guild-mismatch/);
 });
+
+test('actual Staff dashboard embed satisfies independent publication audit and preserves HR source qualification',()=>{
+  const {verifyStaff}=require('../discord-publication-content-audit');
+  const s=setup();
+  s.context.members=members;s.context.roles=roles;
+  const embed=s.run('makeEmbed(members,roles)');
+  const now=Date.now();
+  const state={channelId:CHANNEL,messageId:MESSAGE,totalStaff:1,updatedAt:new Date(now).toISOString()};
+  const message={id:MESSAGE,channel_id:CHANNEL,author:{id:BOT},embeds:[embed]};
+  assert.equal(verifyStaff(message,state,{currentStaff:1,updatedAt:state.updatedAt},BOT,now),null);
+  const missingQualification={...message,embeds:[{...embed,description:'Current Discord Staff hierarchy roles only.'}]};
+  assert.equal(verifyStaff(missingQualification,state,null,BOT,now),'staff-source-qualification-missing');
+  const duplicateCount={...message,embeds:[{...embed,fields:[...embed.fields,{name:'Total unique Staff members',value:'**1**'}]}]};
+  assert.equal(verifyStaff(duplicateCount,state,null,BOT,now),'staff-role-count-mismatch');
+});

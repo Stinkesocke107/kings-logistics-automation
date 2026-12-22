@@ -74,3 +74,13 @@ test('monitor audit and writer share the same configured fixed-message target',(
  assert.match(audit,/id: verify_scripts/);
  assert.match(audit,/name: Audit protected Kings Driver register[^\n]*\n\s+if:.*steps\.verify_scripts\.outcome == 'success'/);
 });
+
+test('explicit hierarchy count label works only with the same qualified source, single field and exact count',()=>{
+ const st={channelId:'1551675877178474526',messageId:'123456789012345678',totalStaff:12,updatedAt:mk(now)};
+ const owner='111111111111111111';
+ const embed={title:'👔 Kings Staff Leadership — Live Role Overview',description:'Current Discord Staff hierarchy roles only. A role does NOT prove an HR-approved Staff appointment.',fields:[{name:'Total unique Staff hierarchy members',value:'**12**'},{name:'Staff appointment / HR authorization',value:'**Not verified**'}]};
+ const msg={id:st.messageId,channel_id:st.channelId,author:{id:owner},embeds:[embed]};
+ assert.equal(a.verifyStaff(msg,st,null,owner,now),null);
+ assert.equal(a.verifyStaff({...msg,embeds:[{...embed,fields:[...embed.fields,{name:'Total unique Staff members',value:'**12**'}]}]},st,null,owner,now),'staff-role-count-mismatch');
+ assert.equal(a.verifyStaff({...msg,embeds:[{...embed,fields:[{name:'Total unique Staff hierarchy members',value:'**11**'},embed.fields[1]]}]},st,null,owner,now),'staff-role-count-mismatch');
+});
