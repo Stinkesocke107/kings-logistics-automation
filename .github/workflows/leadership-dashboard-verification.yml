@@ -142,7 +142,6 @@ jobs:
           NEWS_DISCORD_WEBHOOK_URL: ${{ secrets.NEWS_DISCORD_WEBHOOK_URL }}
           CHANGELOG_DISCORD_WEBHOOK_URL: ${{ secrets.CHANGELOG_DISCORD_WEBHOOK_URL }}
           MILESTONE_DISCORD_WEBHOOK_URL: ${{ secrets.MILESTONE_DISCORD_WEBHOOK_URL }}
-          DRIVER_UPDATES_WEBHOOK_URL: ${{ secrets.DRIVER_UPDATES_WEBHOOK_URL }}
           MONTHLY_REPORT_DISCORD_WEBHOOK_URL: ${{ secrets.MONTHLY_REPORT_DISCORD_WEBHOOK_URL }}
         run: node discord-webhook-destination-audit.js
 
@@ -155,12 +154,11 @@ jobs:
           MONTHLY_REPORT_DISCORD_WEBHOOK_URL: ${{ secrets.MONTHLY_REPORT_DISCORD_WEBHOOK_URL }}
         run: node discord-event-driven-publication-audit.js
 
-      - name: Verify latest Kings Driver Update post and mention boundaries (read-only)
+      - name: Verify latest unified Kings Member Update post and mention boundaries (read-only)
         if: ${{ !cancelled() && steps.verify_scripts.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
-          DRIVER_UPDATES_WEBHOOK_URL: ${{ secrets.DRIVER_UPDATES_WEBHOOK_URL }}
         run: node discord-driver-public-updates-audit.js
 
       - name: Verify existing Public Convoy posts read-only

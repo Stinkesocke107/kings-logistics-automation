@@ -357,11 +357,21 @@ function verifyConvoyOverview(messages,botId,now=Date.now()){
    String(m?.content||'').includes(CONVOY_MARKER));
  if(matches.length!==1)return matches.length?'convoy-overview-duplicate-visible':'convoy-overview-missing';
  const content=String(matches[0].content||'');
- const time=content.match(/Latest Kings Convoy Center snapshot\s*<t:(\d+):R>/);
- if(!time||!ageOk(new Date(Number(time[1])*1000).toISOString(),180,now))
+ const time=content.match(/^(Latest )?Kings Convoy Center snapshot\s*<t:(\d+):R>$/m);
+ const stamp=time?Number(time[2])*1000:NaN;
+ if(!Number.isSafeInteger(stamp)||!Number.isFinite(new Date(stamp).getTime())||
+    !ageOk(new Date(stamp).toISOString(),180,now))
    return 'convoy-overview-source-stale';
- if(!content.includes('Convoy Planning')||!content.includes('System Overview'))
-   return 'convoy-overview-contract-missing';
+ // Current overview renamed the heading and explicitly marks source claims
+ // rather than approvals. Retain the old layout check for older evidence.
+ if(time[1]){
+   if(!content.includes('Convoy Planning')||!content.includes('System Overview'))
+     return 'convoy-overview-contract-missing';
+ }else{
+   if(!content.includes('## Planning — UTC claims only')||!content.includes('## System Overview')||
+      (!content.includes('(not free slots).')&&!content.includes('Remaining headroom UNVERIFIED; review required.')))
+     return 'convoy-overview-contract-missing';
+ }
  return null;
 }
 async function ownedFixedAndRecent(channelId,messageId,headers){

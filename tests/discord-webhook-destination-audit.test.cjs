@@ -4,9 +4,10 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {TARGETS,endpoint,verifyDestination}=require('../discord-webhook-destination-audit');
-test('eight known active Kings webhook publishers are present and secrets are resolved only at runtime',()=>{
- assert.equal(TARGETS.length,8);
- assert.equal(new Set(TARGETS.map(x=>x.secret)).size,8);
+test('seven known active Kings webhook publishers are present and secrets are resolved only at runtime',()=>{
+ assert.equal(TARGETS.length,7);
+ assert.equal(new Set(TARGETS.map(x=>x.secret)).size,7);
+ assert.ok(!TARGETS.some(x=>x.secret==='DRIVER_UPDATES_WEBHOOK_URL'));
  const r=endpoint('https://discord.com/api/webhooks/123456789123456789/secrettoken');
  assert.deepEqual(r,{url:'https://discord.com/api/webhooks/123456789123456789/secrettoken',id:'123456789123456789'});
  assert.equal(endpoint('https://evil.test/api/webhooks/123456789123456789/secrettoken'),null);

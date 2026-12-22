@@ -14,7 +14,6 @@ const TARGETS=Object.freeze([
  {key:'news-webhook',secret:'NEWS_DISCORD_WEBHOOK_URL',expectedChannel:'news-publication-state.json'},
  {key:'changelog-webhook',secret:'CHANGELOG_DISCORD_WEBHOOK_URL'},
  {key:'milestones-webhook',secret:'MILESTONE_DISCORD_WEBHOOK_URL'},
- {key:'driver-updates-webhook',secret:'DRIVER_UPDATES_WEBHOOK_URL'},
  {key:'monthly-report-webhook',secret:'MONTHLY_REPORT_DISCORD_WEBHOOK_URL'}
 ]);
 function readJson(file){
@@ -82,6 +81,10 @@ async function main(){
    results.push({key:target.key,status,reason});
    console.log('[Kings Webhook Destination] '+target.key+': '+status+' ('+reason+')');
  }
+ // The Driver/Staff public publisher was consolidated into bot-owned
+ // Member Updates. The old webhook is historical, not an active route.
+ // The separate Member Updates audit checks the actual bot and fixed channel.
+ console.log('[Kings Webhook Destination] driver-updates-webhook: RETIRED (unified-bot-member-updates)');
  const verified=results.filter(x=>x.status==='VERIFIED').length;
  console.log('Kings live webhook destinations confirmed: '+verified+'/'+results.length);
  console.log('This audit confirms webhook routing only. No article, event or scheduled publication is created.');

@@ -24,3 +24,26 @@ test('Driver posts use valid HTTPS banners and do not expose private message tex
  assert.doesNotMatch(source,/console\.log\([^\n]*description/);
  assert.match(source,/no claim about every historical Driver event/);
 });
+
+test('unified actual Member Updates audit binds present bot, fixed channel, one user and actual publisher payload',()=>{
+ const {payload,CHANNEL,STAFF_ROLE_ID}=require('../member-updates');
+ const {checkMemberPost,inspectMemberWindow}=require('../discord-driver-public-updates-audit');
+ const bot='123456789012345679',user='123456789012345680',id='123456789012345681';
+ const e={id:user,type:'promotion',b:{driver:false,staff:true,rank:{id:STAFF_ROLE_ID},details:[]},
+   a:{driver:false,staff:true,rank:{id:'1378657307986235423'},details:[]},avatar:'https://cdn.discordapp.com/embed/avatars/1.png'};
+ const body=payload(e,'123456789012345682','a'.repeat(32),new Date().toISOString());
+ const msg={...body,id,channel_id:CHANNEL,author:{id:bot,bot:true},mention_everyone:false,mention_roles:[],mentions:[{id:user}]};
+ assert.equal(checkMemberPost(msg,bot),null);
+ assert.equal(inspectMemberWindow([msg],bot).status,'VERIFIED');
+ assert.equal(checkMemberPost({...msg,webhook_id:webhook},bot),'member-post-publisher-or-location-mismatch');
+ assert.equal(checkMemberPost({...msg,channel_id:channel},bot),'member-post-publisher-or-location-mismatch');
+ assert.equal(checkMemberPost({...msg,mentions:[{id:bot}]},bot),'member-post-broad-mention-detected');
+ assert.equal(inspectMemberWindow([{...msg,author:{id:user,bot:true}}],bot).status,'UNVERIFIED');
+ const example={...msg,content:'**TEST ONLY — no member roles have changed.** <@'+bot+'>',mentions:[{id:bot}],
+   embeds:[{...msg.embeds[0],title:'TEST — Staff Promotion',description:'This is an automated delivery test. The bot is used as an example; this is not a real promotion.',footer:{text:'Kings Logistics • TEST • Ref '+'b'.repeat(32)}}]};
+ assert.equal(checkMemberPost(example,bot),null);
+ assert.equal(inspectMemberWindow([example],bot).status,'TEST_ONLY');
+ assert.equal(inspectMemberWindow([example,msg],bot).status,'VERIFIED');
+ assert.equal(inspectMemberWindow([{...example,content:'<@'+bot+'>'}],bot).status,'UNVERIFIED');
+ assert.equal(inspectMemberWindow([],bot).status,'UNVERIFIED');
+});

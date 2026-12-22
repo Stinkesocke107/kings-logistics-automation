@@ -84,3 +84,12 @@ test('explicit hierarchy count label works only with the same qualified source, 
  assert.equal(a.verifyStaff({...msg,embeds:[{...embed,fields:[...embed.fields,{name:'Total unique Staff members',value:'**12**'}]}]},st,null,owner,now),'staff-role-count-mismatch');
  assert.equal(a.verifyStaff({...msg,embeds:[{...embed,fields:[{name:'Total unique Staff hierarchy members',value:'**11**'},embed.fields[1]]}]},st,null,owner,now),'staff-role-count-mismatch');
 });
+
+test('current Convoy Overview heading and qualified planning claims retain the fresh-source and ownership checks',()=>{
+ const bot='123456789012345678',stamp=Math.floor((now-600000)/1000);
+ const msg={author:{id:bot},content:'👑 **Kings Logistics | Convoy Overview**\nKings Convoy Center snapshot <t:'+stamp+':R>\n## Planning — UTC claims only\nRemaining headroom UNVERIFIED; review required.\n## System Overview'};
+ assert.equal(a.verifyConvoyOverview([msg],bot,now),null);
+ assert.equal(a.verifyConvoyOverview([{...msg,content:msg.content.replace('Remaining headroom UNVERIFIED; review required.','All slots available.')}],bot,now),'convoy-overview-contract-missing');
+ assert.equal(a.verifyConvoyOverview([{...msg,content:msg.content.replace(String(stamp),String(stamp-181*60))}],bot,now),'convoy-overview-source-stale');
+ assert.equal(a.verifyConvoyOverview([{...msg,author:{id:'999999999999999999'}}],bot,now),'convoy-overview-missing');
+});
