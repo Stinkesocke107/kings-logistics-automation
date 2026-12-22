@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "live",
-  "updatedAt": "2026-12-22T11:41:26.529Z",
+  "updatedAt": "2026-12-22T14:39:03.494Z",
   "currentStaff": 12,
   "staffWithConcretePosition": 9,
   "staffWithKnownDepartment": 9,
@@ -30,7 +30,7 @@
     "version": 1,
     "source": "discord-staff-role-observations",
     "startedAt": "2026-12-20T04:29:56.083Z",
-    "lastObservedAt": "2026-12-22T11:41:26.501Z",
+    "lastObservedAt": "2026-12-22T14:39:03.493Z",
     "currentStaff": 12,
     "periods": {
       "today": {
@@ -48,7 +48,7 @@
         "startStaff": 12,
         "endStaff": 12,
         "firstObservedAt": "2026-12-22T00:40:56.606Z",
-        "lastObservedAt": "2026-12-22T11:41:26.501Z"
+        "lastObservedAt": "2026-12-22T14:39:03.493Z"
       },
       "week": {
         "start": "2026-12-14T00:00:00.000Z",
