@@ -66,4 +66,29 @@ function applyMembershipBatch(state,{entries,complete,roleId,now=new Date()}={})
   }
   return {history,cursor};
 }
-module.exports={applyMembershipEvent,seedMembershipHistory,applyMembershipBatch};
+// Shared Driver/Staff Trial evidence rule. A continuously observed, proven
+// current grant can survive audit retention only while complete windows
+// overlap and the same Discord server membership remains intact.
+function resolveCurrentRoleGrant({events,joinedAt,prior,now,lookbackMs}) {
+  const time=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):NaN;
+  if(!Array.isArray(events)||!(now instanceof Date)||!Number.isFinite(now.getTime())||
+     !Number.isSafeInteger(lookbackMs)||lookbackMs<=0)throw Error('Verified Trial grant evidence required.');
+  const joined=time(joinedAt),since=now.getTime()-lookbackMs;
+  const old=prior&&prior.joinedAt===joinedAt&&time(prior.observedAt)>=since&&
+    time(prior.observedAt)<=now.getTime();
+  const last=events.at(-1),previous=events.at(-2);
+  if(last?.active===true){
+    const at=time(last.at),repeated=previous?.active===true&&time(previous.at)>=joined;
+    const priorRepeat=old&&prior.grantEventId!==last.id&&at>time(prior.grantedAt)&&
+      (!previous||previous.active!==false||time(previous.at)<time(prior.grantedAt));
+    if(Number.isFinite(joined)&&joined<=at&&at<=now.getTime()&&at>=since&&!repeated&&!priorRepeat)
+      return {grantedAt:last.at,grantEventId:last.id};
+  }else if(!last&&old&&time(prior.grantedAt)<since){
+    // If a known grant is still inside a complete window it must appear
+    // there. Missing in-window evidence is a conflict, not a fallback.
+    return {grantedAt:prior.grantedAt,grantEventId:prior.grantEventId};
+  }
+  return {grantedAt:null,grantEventId:null};
+}
+module.exports={applyMembershipEvent,seedMembershipHistory,applyMembershipBatch,resolveCurrentRoleGrant};
+

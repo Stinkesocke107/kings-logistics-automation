@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
 const {GUILD_ID}=require('../driver-register-completeness');
 const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
-const {planTrialReview,verifyHrDestination,runDriverTrialReview,HR_CHANNEL_ID,APPROVED_HR_SERVICE_BOT_ID}=require('../driver-trial-review');
+const {planTrialReview,verifyHrDestination,runDriverTrialReview,HR_CHANNEL_ID,APPROVED_HR_SERVICE_BOT_ID,sealTrialEvidence,openTrialEvidence}=require('../driver-trial-review');
 const TRIAL='100000000000000001',BOT_ROLE='100000000000000002',HR='100000000000000003',OUT='100000000000000004';
 const BOT='100000000000000005',OWNER='100000000000000006',A='100000000000000007',B='100000000000000008',
  C='100000000000000009',D='100000000000000010',E='100000000000000011',HUMAN='100000000000000012';
@@ -86,7 +86,7 @@ test('live notice only for due and unknown Trial, exact readback, repeat is idem
  const f=fixture(),s=state();let saved=0;
  const opt={token:'test',state:s,mode:'live',saveState:()=>saved++,keyFor,transport:f.transport,now};
  const r=await runDriverTrialReview(opt);
- assert.equal(r.sent,2);assert.equal(saved,2);assert.equal(s.notified.length,2);
+ assert.equal(r.sent,2);assert.equal(saved,3);assert.equal(s.notified.length,2);
  assert.ok(f.writes.some(m=>m.content.includes('7 Days Reached')));
  assert.ok(f.writes.some(m=>m.content.includes('Start Date Needs Verification')));
  assert.ok(f.writes.every(m=>!m.content.includes(C)&&!m.content.includes(B)&&m.content.includes('No roles are changed automatically')));
@@ -108,4 +108,69 @@ test('only the pinned service bot identity is trusted, not lookalikes or humans'
  assert.throws(()=>verifyHrDestination({...ctx,members:[...members,{...service,user:{...service.user,bot:false}}]}),/unapproved role/);
  assert.throws(()=>verifyHrDestination({...ctx,members:[...members]}),/unapproved role/);
  assert.throws(()=>verifyHrDestination({...ctx,members:ctx.members.map(m=>m.user.id===A?member(A,[serviceRole]):m)}),/human=1, other bots=0/);
+});
+
+
+test('confirmed Driver Trial evidence survives audit retention only with overlapping history and same server membership',async()=>{
+ const f=fixture(),s=state();
+ const opt={token:'test',state:s,mode:'live',saveState:()=>{},keyFor,transport:f.transport,now};
+ await runDriverTrialReview(opt);
+ const evidence=s.trialEvidence;
+ assert.equal(evidence.active.length,2);
+ // A's grant ages out; the current window still overlaps the last observation.
+ const later=new Date('2027-01-25T20:00:00Z');
+ const plan=(extra={})=>planTrialReview({roles,members,audit:{entries:[],complete:true},now:later,evidence,keyFor,...extra});
+ const row=plan().find(x=>x.discordId===A);
+ assert.equal(row.status,'due');
+ assert.equal(row.grantedAt,'2026-12-11T19:00:00.000Z');
+ assert.equal(plan({now:new Date('2027-03-20T00:00:00Z')}).find(x=>x.discordId===A).status,'unverified');
+ assert.equal(plan({members:members.map(m=>m.user.id===A?{...m,joined_at:'2027-01-01T00:00:00Z'}:m)}).find(x=>x.discordId===A).status,'unverified');
+ assert.equal(plan({now,audit:{entries:[],complete:true}}).find(x=>x.discordId===A).status,'unverified','missing in-window grant cannot be assumed');
+ const laterEvents=[event(A,'2027-01-23T00:00:00Z','$remove'),event(A,'2027-01-24T00:00:00Z','$add')];
+ assert.equal(plan({audit:{entries:laterEvents,complete:true}}).find(x=>x.discordId===A).status,'in-progress');
+ assert.throws(()=>plan({evidence:{...evidence,roleId:'100000000000000099'}}),/identity changed/);
+ const key=Buffer.alloc(32,7),sealed=sealTrialEvidence(evidence,key);
+ assert.equal(JSON.stringify(sealed).includes('2026-12-11'),false);
+ assert.equal(JSON.stringify(sealed).includes(A),false);
+ assert.deepEqual(openTrialEvidence(sealed,key),evidence);
+ assert.throws(()=>openTrialEvidence(sealed,Buffer.alloc(32,8)),/refusing to reset/);
+ const tampered={...sealed,authTag:Buffer.alloc(16,0).toString('base64')};
+ assert.throws(()=>openTrialEvidence(tampered,key),/refusing to reset/);
+});
+test('Driver Trial role removal or regrant during review aborts before notice POST',async()=>{
+ const f=fixture(),s=state();let auditLookups=0;
+ const opt={token:'test',state:s,mode:'live',saveState:()=>{},keyFor,now,transport:async(url,o)=>{
+  if(url.includes('/audit-logs?')&&++auditLookups===2){
+   return new Response(JSON.stringify({audit_log_entries:[event(A,'2026-12-19T20:00:01Z','$remove')]}),{status:200});
+  }
+  return f.transport(url,o);
+ }};
+ await assert.rejects(runDriverTrialReview(opt),/role evidence changed during review/);
+ assert.equal(f.writes.length,0);
+});
+test('same-day unchanged Driver Trial observations avoid redundant persistence',async()=>{
+ const f=fixture(),s=state();let saves=0;
+ const opt={token:'test',state:s,mode:'live',saveState:()=>saves++,keyFor,now,transport:f.transport};
+ await runDriverTrialReview(opt); assert.equal(saves,3);
+ await runDriverTrialReview({...opt,now:new Date(now.getTime()+60000)});
+ assert.equal(saves,3);
+});
+test('existing probation state preserves legacy dedupe keys and persists only authenticated Trial evidence',async()=>{
+ const {sandbox}=require('./sandbox.cjs');
+ const legacy={...state(),initializedAt:'2026-09-18T00:00:00.000Z',updatedAt:'2026-09-18T00:00:00.000Z',
+  notified:[{key:'a'.repeat(64),notifiedAt:null}]};
+ const f=fixture(),s=structuredClone(legacy);
+ await runDriverTrialReview({token:'test',state:s,mode:'live',saveState:()=>{},keyFor,transport:f.transport,now});
+ const ctx=sandbox('probation.js',{files:{'data/probation-state.json':JSON.stringify(legacy)}});
+ assert.equal(ctx.run('loadState().notified[0].key'),legacy.notified[0].key);
+ ctx.run('saveState('+JSON.stringify(s)+')');
+ const persisted=ctx.files.get('data/probation-state.json');
+ assert.equal(JSON.parse(persisted).trialEvidence.encrypted,true);
+ assert.equal(persisted.includes('2026-12-11T19:00:00.000Z'),false);
+ assert.equal(persisted.includes(A),false);
+ assert.equal(ctx.run('JSON.stringify(loadState().trialEvidence)'),JSON.stringify(s.trialEvidence));
+ assert.equal(ctx.run('loadState().notified[0].key'),legacy.notified[0].key);
+ const invalid=JSON.parse(persisted); invalid.trialEvidence.authTag=Buffer.alloc(16,0).toString('base64');
+ const corrupt=sandbox('probation.js',{files:{'data/probation-state.json':JSON.stringify(invalid)}});
+ assert.throws(()=>corrupt.run('loadState()'),/refusing to reset/);
 });

@@ -3,10 +3,11 @@
 // The existing probation workflow/state is reused. Trial dates are never
 // inferred from server joins, VTC membership or the first observation.
 const {GUILD_ID}=require('./driver-register-completeness');
-const {currentDrivers}=require('./driver-welcome-register-review');
+const crypto=require('node:crypto');
+const {currentDrivers,resolveDriverMembershipRoles,DRIVER_ROLE_ID}=require('./driver-welcome-register-review');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {fetchRoleAuditWindow}=require('./driver-discord-role-evidence');
-const {applyMembershipBatch}=require('./driver-membership-history');
+const {applyMembershipBatch,resolveCurrentRoleGrant}=require('./driver-membership-history');
 const {permissionBits}=require('./private-text-reader-permissions');
 const {basePermissions,effectiveChannelPermissions}=require('./discord-permission-audit');
 const {validateRegisterPage}=require('./driver-loyalty-register');
@@ -24,32 +25,66 @@ const norm=v=>String(v||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/
 const HR_NAMES=new Set(['head of hr','hr manager','head of human resources','human resources manager',
   'founder ceo','ceo founder','ceo','kings founder ceo','kings ceo founder','kings ceo']);
 function trialRole(roles) {
-  const found=roles.filter(r=>norm(r.name)==='kings trial');
-  if(found.length!==1||!ID.test(found[0].id))throw Error('Authoritative Kings Trial role unavailable or ambiguous.');
-  return found[0];
+  try{return resolveDriverMembershipRoles(roles,{requireTrial:true}).trialRole;}
+  catch{throw Error('Authoritative Kings Trial role unavailable or ambiguous.');}
 }
-function planTrialReview({roles,members,audit,now=new Date()}) {
+const HEX=/^[a-f0-9]{64}$/;
+const validDate=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
+function emptyTrialEvidence(){return {version:1,roleId:null,active:[]};}
+function validateTrialEvidence(evidence){
+  if(!evidence||evidence.version!==1||!(evidence.roleId===null||ID.test(evidence.roleId))||
+    !Array.isArray(evidence.active)||new Set(evidence.active.map(r=>r?.key)).size!==evidence.active.length||
+    evidence.active.some(row=>!row||!HEX.test(row.key)||!validDate(row.joinedAt)||!validDate(row.grantedAt)||
+      !ID.test(row.grantEventId)||!validDate(row.observedAt)||row.joinedAt>row.grantedAt||
+      row.grantedAt>row.observedAt||
+      Number((BigInt(row.grantEventId)>>22n)+1420070400000n)!==Date.parse(row.grantedAt))||
+    (evidence.roleId===null&&evidence.active.length))throw Error('Invalid Driver Trial evidence; refusing to reset.');
+  return evidence;
+}
+function sealTrialEvidence(evidence,key){
+  validateTrialEvidence(evidence);
+  if(!Buffer.isBuffer(key)||key.length!==32)throw Error('Driver Trial evidence key unavailable.');
+  const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+  const ciphertext=Buffer.concat([cipher.update(JSON.stringify(evidence),'utf8'),cipher.final()]);
+  return {version:1,encrypted:true,algorithm:'aes-256-gcm',iv:iv.toString('base64'),
+    authTag:cipher.getAuthTag().toString('base64'),ciphertext:ciphertext.toString('base64')};
+}
+function openTrialEvidence(envelope,key){
+  try{
+    if(envelope?.version!==1||envelope.encrypted!==true||envelope.algorithm!=='aes-256-gcm'||
+       !Buffer.isBuffer(key)||key.length!==32)throw Error('invalid');
+    const dc=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(envelope.iv,'base64'));
+    dc.setAuthTag(Buffer.from(envelope.authTag,'base64'));
+    return validateTrialEvidence(JSON.parse(Buffer.concat([dc.update(Buffer.from(envelope.ciphertext,'base64')),dc.final()]).toString('utf8')));
+  }catch{throw Error('Invalid encrypted Driver Trial evidence; refusing to reset.');}
+}
+function planTrialReview({roles,members,audit,now=new Date(),evidence=emptyTrialEvidence(),keyFor}) {
   if(!(now instanceof Date)||!Number.isFinite(now.getTime())||!Array.isArray(roles)||!Array.isArray(members))
     throw Error('Verified Trial sources required.');
+  validateTrialEvidence(evidence);
   const trial=trialRole(roles);
+  if(evidence.roleId&&evidence.roleId!==trial.id)throw Error('Driver Trial role identity changed; authorized review required.');
+  if(evidence.active.length&&typeof keyFor!=='function')throw Error('Driver Trial evidence key unavailable.');
   const roster=currentDrivers(roles,members);
   const {history}=applyMembershipBatch({history:new Map(),cursor:null},{...audit,roleId:trial.id,now});
-  const byId=new Map(members.map(m=>[m.user.id,m]));
+  const byId=new Map(members.map(m=>[m.user.id,m])),prior=new Map(evidence.active.map(r=>[r.key,r]));
   const rows=[];
   for(const entry of roster.filter(d=>d.role==='Trial')){
     const member=byId.get(entry.discordId);
     const joined=Date.parse(member?.joined_at||'');
-    const events=history.get(entry.discordId)?.events||[];
-    const last=events.at(-1), previous=events.at(-2);
-    // Latest genuine grant after current server join; repeated adds without
-    // documented removal are inconsistent, not a basis for a guessed date.
-    const grant=last?.active===true?Date.parse(last.at):NaN;
-    const valid=Number.isFinite(joined)&&joined<=grant&&grant<=now.getTime()&&
-      grant>=now.getTime()-LOOKBACK&&(!previous||previous.active===false);
-    const status=!valid?'unverified':now.getTime()-grant<120000?'settling':now.getTime()>=grant+7*DAY?'due':'in-progress';
-    rows.push({discordId:entry.discordId,status,
-      grantedAt:valid?new Date(grant).toISOString():null,
-      joinedAt:Number.isFinite(joined)?new Date(joined).toISOString():null});
+    const joinedAt=Number.isFinite(joined)?new Date(joined).toISOString():null;
+    const evidenceKey=keyFor?keyFor('discord-trial-evidence-v1:'+trial.id,entry.discordId):null;
+    const previous=prior.get(evidenceKey);
+    const {grantedAt,grantEventId}=resolveCurrentRoleGrant({events:history.get(entry.discordId)?.events||[],
+      joinedAt,prior:previous,now,lookbackMs:LOOKBACK});
+    const grant=Date.parse(grantedAt||'');
+    const status=!grantedAt?'unverified':now.getTime()-grant<120000?'settling':now.getTime()>=grant+7*DAY?'due':'in-progress';
+    // Daily refresh is enough for the 44-day overlapping lookback; avoid
+    // extra hourly Git commits when the verified grant is unchanged.
+    const observedAt=previous&&previous.grantEventId===grantEventId&&previous.joinedAt===joinedAt&&
+      Date.parse(previous.observedAt)<=now.getTime()&&now.getTime()-Date.parse(previous.observedAt)<DAY?
+      previous.observedAt:now.toISOString();
+    rows.push({discordId:entry.discordId,status,grantedAt,joinedAt,grantEventId,evidenceKey,observedAt});
   }
   return rows.sort((a,b)=>a.discordId.localeCompare(b.discordId));
 }
@@ -151,10 +186,16 @@ async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor
   if(bot?.bot!==true||!ID.test(bot.id)||guildData?.id!==GUILD_ID||!ID.test(guildData.owner_id))
     throw Error('Trial review guild or bot identity unverified.');
   const audit=await fetchRoleAuditWindow(get,GUILD_ID,{since:new Date(now.getTime()-LOOKBACK),maxPages:100});
-  const rows=planTrialReview({roles,members,audit,now});
+  const previousEvidence=state.trialEvidence??emptyTrialEvidence();
+  const role=trialRole(roles);
+  const rows=planTrialReview({roles,members,audit,now,evidence:previousEvidence,keyFor});
+  const nextEvidence=validateTrialEvidence({version:1,roleId:role.id,active:rows.filter(r=>r.grantedAt).map(r=>({
+    key:r.evidenceKey,joinedAt:r.joinedAt,grantedAt:r.grantedAt,grantEventId:r.grantEventId,observedAt:r.observedAt
+  })).sort((a,b)=>a.key.localeCompare(b.key))});
   const counts={mode,trialOnly:rows.length,inProgress:rows.filter(r=>r.status==='in-progress').length,
     settling:rows.filter(r=>r.status==='settling').length,due:rows.filter(r=>r.status==='due').length,unverified:rows.filter(r=>r.status==='unverified').length,
-    sent:0,recovered:0,deferred:0};
+    sent:0,recovered:0,deferred:0,verifiedGrantEvidence:nextEvidence.active.length,
+    storedGrantEvidence:previousEvidence.active.length,evidenceUpdated:false};
   // Publish only aggregate source counts before the separate privacy gate.
   // Even a blocked preflight gives a verifiable current Trial source result.
   onSourceSummary({...counts});
@@ -170,7 +211,14 @@ async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor
     keyFor('discord-trial-v2:'+row.discordId,row.grantedAt||'unverified:'+String(row.joinedAt||'unknown'))}))
     .filter(x=>!known.has(x.key));
   counts.pending=pending.length;
-  if(mode==='preview'||!pending.length)return counts;
+  if(mode==='preview')return counts;
+  if(JSON.stringify(previousEvidence)!==JSON.stringify(nextEvidence)){
+    state.trialEvidence=nextEvidence;
+    saveState(state);
+    counts.storedGrantEvidence=nextEvidence.active.length;
+    counts.evidenceUpdated=true;
+  }
+  if(!pending.length)return counts;
   const capped=pending.slice(0,10);
   counts.deferred=pending.length-capped.length;
   // Recover a successful Discord delivery after a failed state commit.
@@ -191,11 +239,18 @@ async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor
     if(batch.length<100){complete=true;break;}
   }
   if(!complete)throw Error('Trial reminder history exceeds safe scan limit.');
+  const originalAuditIds=new Set(audit.entries.map(event=>event.id));
   for(const {row,key} of capped){
     const current=await get(guild+'/members/'+row.discordId);
     if(current?.user?.id!==row.discordId||currentDrivers(roles,[current]).every(d=>d.role!=='Trial')||
        (row.joinedAt&&Date.parse(current.joined_at)!==Date.parse(row.joinedAt)))
       throw Error('Trial membership changed during review; retry next run.');
+    // A remove/regrant may leave the same role visible in the roster. Recheck
+    // new audit events affecting the Trial or Driver role before delivery.
+    const recent=await fetchRoleAuditWindow(get,GUILD_ID,{since:new Date(now.getTime()-5*60000),maxPages:100});
+    if(recent.entries.some(event=>!originalAuditIds.has(event.id)&&event.target_id===row.discordId&&
+      event.changes?.some(change=>['$add','$remove'].includes(change.key)&&change.new_value?.some(r=>r.id===role.id||r.id===DRIVER_ROLE_ID))))
+      throw Error('Driver Trial role evidence changed during review; retry next run.');
     let id=markers.get(key);
     if(!id){
       const sent=await call(messages,'POST',{content:expected.get(key),nonce:key.slice(0,25),enforce_nonce:true,allowed_mentions:{parse:[]}});
@@ -212,4 +267,5 @@ async function runDriverTrialReview({token,mode='preview',state,saveState,keyFor
   }
   return counts;
 }
-module.exports={planTrialReview,verifyHrDestination,runDriverTrialReview,makeNotice,HR_CHANNEL_ID,APPROVED_HR_SERVICE_BOT_ID};
+module.exports={planTrialReview,verifyHrDestination,runDriverTrialReview,makeNotice,HR_CHANNEL_ID,APPROVED_HR_SERVICE_BOT_ID,emptyTrialEvidence,sealTrialEvidence,openTrialEvidence};
+

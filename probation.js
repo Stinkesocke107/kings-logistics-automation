@@ -61,6 +61,11 @@ function getProbationKey() {
     .digest();
 }
 
+function trialEvidenceKey() {
+  // Domain-separated from the existing public-safe legacy notification keys.
+  return crypto.createHmac('sha256',getProbationKey()).update('kings-driver-trial-evidence-v1').digest();
+}
+
 function membershipKey(tmpId, joinedAt) {
   return crypto
     .createHmac("sha256", getProbationKey())
@@ -150,13 +155,21 @@ function loadState() {
       notified: []
     };
   }
-  return validateState(state);
+  validateState(state);
+  if(Object.prototype.hasOwnProperty.call(state,'trialEvidence'))
+    state.trialEvidence=require('./driver-trial-review').openTrialEvidence(state.trialEvidence,trialEvidenceKey());
+  return state;
 }
 
 function saveState(state) {
   state.updatedAt = nowISO();
-  writeJson(STATE_FILE, state);
-  console.log("Public-safe probation state saved.");
+  const persisted={...state};
+  if(Object.prototype.hasOwnProperty.call(state,'trialEvidence'))
+    persisted.trialEvidence=require('./driver-trial-review').sealTrialEvidence(state.trialEvidence,trialEvidenceKey());
+  writeJson(STATE_FILE, persisted);
+  if(JSON.stringify(loadState())!==JSON.stringify(state))
+    throw Error("Probation state readback unverified.");
+  console.log("Public-safe probation state saved and readback verified.");
 }
 
 async function discord(pathname, options = {}) {
