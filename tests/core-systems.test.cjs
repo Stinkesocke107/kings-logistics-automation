@@ -222,7 +222,7 @@ test('Kings outage message is edited if previously verified VTC membership becom
   const s=sandbox('live-outage-notice.js',{
     files,env:{DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/'+id+'/token'},
     fetch:async(url,opts)=>{
-      if(opts.method==='GET')return json({embeds:[{
+      if(opts.method==='GET')return json(patch||{embeds:[{
         title:'👑 Kings Live Tracker — Live Data Unavailable',
         description:'Old outage notice', fields:[{name:'VTC members',value:'112'}]
       }]});
@@ -231,7 +231,7 @@ test('Kings outage message is edited if previously verified VTC membership becom
     }
   });
   await s.run('main()');
-  assert.equal(s.calls.length,2);
+  assert.equal(s.calls.length,3);
   assert.equal(patch.embeds[0].fields.length,2,'Stale roster membership removed from displayed outage notice');
   assert.deepEqual(patch.allowed_mentions,{parse:[]});
 });
@@ -248,7 +248,7 @@ test('a failed live refresh edits only existing Discord status messages and pres
     }),
     'data/central-overview.json':JSON.stringify({version:1,messageId:id})
   };
-  const payloads=[];
+  const payloads=[],stored=new Map();
   const s=sandbox('live-outage-notice.js',{
     env:{
       DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/'+id+'/tracker-token',
@@ -257,9 +257,9 @@ test('a failed live refresh edits only existing Discord status messages and pres
     },
     files,
     fetch:async(url,opts)=>{
-      if(opts.method==='GET') return json({embeds:[{title:'Kings Live'}]});
+      if(opts.method==='GET') return json(stored.get(url)||{embeds:[{title:'Kings Live'}]});
       if(opts.method==='PATCH'){
-        payloads.push(JSON.parse(opts.body));
+        const payload=JSON.parse(opts.body);payloads.push(payload);stored.set(url,payload);
         return new Response(null,{status:204});
       }
       throw Error('Unexpected webhook method');
@@ -268,7 +268,7 @@ test('a failed live refresh edits only existing Discord status messages and pres
   await s.run('main()');
   assert.equal(s.process.exitCode,0);
   assert.equal(payloads.length,3);
-  assert.equal(s.calls.length,6);
+  assert.equal(s.calls.length,9);
   for(const p of payloads){
     assert.equal(p.content,'');
     assert.deepEqual(p.allowed_mentions,{parse:[]});
