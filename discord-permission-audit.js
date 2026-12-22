@@ -1,6 +1,7 @@
 const fs = require('fs');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
 const path = require('path');
+const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
@@ -61,42 +62,37 @@ const SCOPED_HIGH_RISK = new Set([
 ]);
 
 const BASE_TARGETS = [
-  { key: 'driver-leadership', name: 'driver-leadership', types: [0, 5], required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'] },
-  { key: 'staff-leadership', name: 'staff-leadership', types: [0, 5], required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'] },
-  { key: 'hr-leadership', name: 'hr-leadership', types: [0, 5], required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'] },
-  { key: 'management-overview', name: 'management-overview', types: [0, 5], required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY', 'EMBED_LINKS'] },
-  { key: 'system-monitor', name: 'system-monitor', types: [0, 5], required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'] },
-  { key: 'system-alerts', name: 'system-alerts', types: [0, 5], required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY', 'EMBED_LINKS'] },
+  { ...confirmedChannelTarget('driver-leadership'), key: 'driver-leadership', required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'] },
+  { ...confirmedChannelTarget('staff-leadership'), key: 'staff-leadership', required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'] },
+  { ...confirmedChannelTarget('hr-leadership'), key: 'hr-leadership', required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'] },
+  { ...confirmedChannelTarget('management-leadership'), key: 'management-overview', required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY', 'EMBED_LINKS'] },
+  { ...confirmedChannelTarget('system-monitor'), key: 'system-monitor', required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY'] },
+  { ...confirmedChannelTarget('system-alerts'), key: 'system-alerts', required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY', 'EMBED_LINKS'] },
   {
+    ...confirmedChannelTarget('convoy-management-forum'),
     key: 'convoy-management-forum',
-    id: '1550619824005062697',
-    types: [15, 16],
     required: ['VIEW_CHANNEL', 'READ_MESSAGE_HISTORY', 'SEND_MESSAGES_IN_THREADS', 'MANAGE_THREADS'],
     allowedRisk: ['MANAGE_THREADS']
   },
   {
+    ...confirmedChannelTarget('kings-convoy-source-forum'),
     key: 'kings-convoy-source-forum',
-    id: '1506133821693755502',
-    types: [15, 16],
     required: ['VIEW_CHANNEL', 'READ_MESSAGE_HISTORY']
   },
   {
+    ...confirmedChannelTarget('public-convoy-announcements'),
     key: 'public-convoys',
-    id: '1351613882791366838',
-    types: [0, 5],
     required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY', 'EMBED_LINKS', 'ATTACH_FILES', 'MENTION_EVERYONE'],
     allowedRisk: ['MENTION_EVERYONE']
   },
   {
+    ...confirmedChannelTarget('convoy-overview'),
     key: 'convoy-overview',
-    id: '1550619865805754378',
-    types: [0, 5],
     required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY']
   },
   {
+    ...confirmedChannelTarget('internal-convoy-reminders'),
     key: 'convoy-reminders',
-    id: '1550997669596631200',
-    types: [0, 5],
     required: ['VIEW_CHANNEL', 'SEND_MESSAGES', 'READ_MESSAGE_HISTORY']
   }
 ];
@@ -112,12 +108,13 @@ function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
 }
-function normalizeChannelName(value = '') {
-  return String(value).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
 function permissionNames(value) {
   const valueBits = bits(value);
   return Object.entries(PERMISSIONS).filter(([, bit]) => (valueBits & bit) === bit).map(([name]) => name);
+}
+// Guild-wide critical rights must be reported independently of channel-scoped advisories.
+function globalHighRiskPermissions(value) {
+  return permissionNames(value).filter(name => CRITICAL.has(name) || GLOBAL_WARNING.has(name));
 }
 function hasPermission(value, name) {
   const valueBits = bits(value);
@@ -148,23 +145,16 @@ function effectiveChannelPermissions(channel, guildId, memberId, memberRoleIds, 
   return applyOverwrite(value, overwrites.find((o) => Number(o.type) === 1 && String(o.id) === String(memberId)));
 }
 function missingPermissions(value, required) { return required.filter((name) => !hasPermission(value, name)); }
-function candidateChannels(target, channels) {
-  const types = new Set(target.types);
-  if (target.id) return (channels || []).filter((c) => types.has(Number(c.type)) && String(c.id) === String(target.id));
-  const wanted = normalizeChannelName(target.name);
-  return (channels || []).filter((c) => types.has(Number(c.type)) && normalizeChannelName(c.name) === wanted);
-}
 function resolveTarget(target, channels, context) {
-  const candidates = candidateChannels(target, channels).map((channel) => {
-    const effective = effectiveChannelPermissions(channel, context.guildId, context.memberId, context.memberRoleIds, context.base);
-    const missing = missingPermissions(effective, target.required);
-    return { channel, effective, missing, satisfies: missing.length === 0, visible: hasPermission(effective, 'VIEW_CHANNEL') };
+  const reference=resolveChannelReference(target,channels,context.guildId);
+  const candidates=reference.candidates.map((channel)=>{
+    const effective=effectiveChannelPermissions(channel,context.guildId,context.memberId,context.memberRoleIds,context.base);
+    const missing=missingPermissions(effective,target.required);
+    return {channel,effective,missing,satisfies:missing.length===0,visible:hasPermission(effective,'VIEW_CHANNEL')};
   });
-  const good = candidates.filter((item) => item.satisfies);
-  if (good.length === 1) return { status: 'resolved', selected: good[0], candidates };
-  if (good.length > 1) return { status: 'ambiguous', selected: null, candidates };
-  if (!candidates.length) return { status: 'missing', selected: null, candidates };
-  return { status: 'insufficient', selected: candidates.find((item) => item.visible) || candidates[0], candidates };
+  if(reference.status!=='resolved')return {status:reference.reason==='ambiguous'?'ambiguous':'missing',reason:reference.reason,selected:null,candidates};
+  const selected=candidates[0];
+  return {status:selected.satisfies?'resolved':'insufficient',reason:reference.reason,selected,candidates};
 }
 function roleById(roles, id) {
   return (roles || []).find((role) => String(role.id) === String(id)) || null;
@@ -346,6 +336,7 @@ async function main() {
       requestedId: target.id || null,
       requestedName: target.name || null,
       status: resolution.status,
+      identityReason: resolution.reason,
       candidates: resolution.candidates.map((item) => ({
         id: String(item.channel.id),
         name: String(item.channel.name || ''),
@@ -370,12 +361,12 @@ async function main() {
         id: `discord-permission:target:${target.key}`,
         severity: 'critical',
         system: 'Discord Permission Audit',
-        message: `${target.key} target is ${resolution.status}.`
+        message: `${target.key} target is ${resolution.status} (${resolution.reason}).`
       });
     }
   }
 
-  const globalBasePermissions = permissionNames(base).filter((name) => GLOBAL_WARNING.has(name));
+  const globalBasePermissions = globalHighRiskPermissions(base);
   checks.push({ name: 'global-base-high-risk', healthy: globalBasePermissions.length === 0, details: { permissions: globalBasePermissions } });
   for (const permission of globalBasePermissions) {
     issues.push({
@@ -409,6 +400,7 @@ async function main() {
   console.log(`Kings Discord Permission Audit v3.2: ${summary.status}`);
   console.log(`Checks: ${summary.healthyChecks}/${summary.checks}`);
   console.log(`Targets: ${summary.resolvedTargets}/${summary.targets}`);
+  console.log('CONFIRMED_CHANNEL_PERMISSION_AUDIT: '+checks.filter(x=>x.name.startsWith('target:')&&x.details?.requestedId&&x.healthy).length+'/'+targets.filter(x=>x.id).length+' stable IDs verified');
   console.log(`Guild channels inspected: ${summary.guildChannelsInspected}`);
   console.log(`Global critical: ${summary.globalCritical}; global warnings: ${summary.globalWarnings}; accepted scoped advisories: ${summary.acceptedScopedAdvisories}`);
   console.log(`Role mention policy: ${JSON.stringify(roleMentionPolicy)}`);
@@ -431,6 +423,7 @@ if (require.main === module) {
 module.exports = {
   PERMISSIONS,
   basePermissions,
+  globalHighRiskPermissions,
   effectiveChannelPermissions,
   resolveTarget,
   targetsForGuild,

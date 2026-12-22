@@ -1,6 +1,7 @@
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
+const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
 
 const ROOT = __dirname;
 const HEALTH_FILE = path.join(ROOT, 'data', 'system-health.json');
@@ -10,7 +11,7 @@ const DISCORD_API = 'https://discord.com/api/v10';
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const SYSTEM_ALERTS_CHANNEL_ID = process.env.SYSTEM_ALERTS_CHANNEL_ID || null;
-const SYSTEM_ALERTS_CHANNEL_NAME = process.env.SYSTEM_ALERTS_CHANNEL_NAME || 'system-alerts';
+const ALERT_TARGET=confirmedChannelTarget('system-alerts');
 
 const WARNING_CONFIRMATIONS = 2;
 let resolvedWriteChannelId = null;
@@ -38,13 +39,6 @@ function writeJson(file, value) {
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
 }
 
-function normalizeChannelName(value = '') {
-  return String(value)
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
 
 function severityRank(value) {
   return value === 'critical' ? 2 : value === 'warning' ? 1 : 0;
@@ -108,41 +102,14 @@ async function discord(pathname, options = {}) {
 }
 
 async function resolveSystemAlertsChannel() {
-  if (SYSTEM_ALERTS_CHANNEL_ID) {
-    const channel = await discord(`/channels/${SYSTEM_ALERTS_CHANNEL_ID}`);
-    if (channel.guild_id && String(channel.guild_id) !== String(DISCORD_GUILD_ID)) {
-      throw new Error('Configured System Alerts channel is not in the configured guild.');
-    }
-    resolvedWriteChannelId = String(channel.id);
-    return channel;
-  }
-
-  const channels = await discord(`/guilds/${DISCORD_GUILD_ID}/channels`);
-  const textChannels = (channels || []).filter((channel) => [0, 5].includes(channel.type));
-  const wanted = normalizeChannelName(SYSTEM_ALERTS_CHANNEL_NAME);
-
-  const exact = textChannels.filter((channel) => normalizeChannelName(channel.name) === wanted);
-  if (exact.length === 1) {
-    resolvedWriteChannelId = String(exact[0].id);
-    return exact[0];
-  }
-  if (exact.length > 1) {
-    throw new Error(`Multiple exact System Alerts channels found: ${exact.map((c) => c.name).join(', ')}`);
-  }
-
-  const fuzzy = textChannels.filter((channel) => {
-    const name = normalizeChannelName(channel.name);
-    return name.includes('system') && name.includes('alert');
-  });
-  if (fuzzy.length === 1) {
-    resolvedWriteChannelId = String(fuzzy[0].id);
-    return fuzzy[0];
-  }
-  if (fuzzy.length > 1) {
-    throw new Error(`Multiple System Alerts channels found: ${fuzzy.map((c) => c.name).join(', ')}`);
-  }
-
-  throw new Error(`Could not find System Alerts channel "${SYSTEM_ALERTS_CHANNEL_NAME}".`);
+  resolvedWriteChannelId=null;
+  if(SYSTEM_ALERTS_CHANNEL_ID&&String(SYSTEM_ALERTS_CHANNEL_ID)!==ALERT_TARGET.id)
+    throw new Error('System Alerts configured replacement channel is not approved; no Discord write performed.');
+  const channels=await discord(`/guilds/${DISCORD_GUILD_ID}/channels`);
+  const result=resolveChannelReference(ALERT_TARGET,channels,DISCORD_GUILD_ID);
+  if(result.status!=='resolved')throw new Error('System Alerts confirmed channel unverified ('+result.reason+'); no write performed.');
+  resolvedWriteChannelId=String(result.channel.id);
+  return result.channel;
 }
 
 function emptyState() {

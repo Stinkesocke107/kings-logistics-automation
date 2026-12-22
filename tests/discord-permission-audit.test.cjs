@@ -4,10 +4,12 @@ const assert = require('node:assert/strict');
 const {
   PERMISSIONS: P,
   basePermissions,
+  globalHighRiskPermissions,
   effectiveChannelPermissions,
   resolveTarget,
   scopedHighRiskFindings,
-  parseDiscordRetryMs
+  parseDiscordRetryMs,
+  targetsForGuild
 } = require('../discord-permission-audit');
 
 function value(...names) {
@@ -22,13 +24,13 @@ function role(id, permissions) {
   return { id: String(id), permissions: String(permissions) };
 }
 function channel(id, name, type = 0, permission_overwrites = []) {
-  return { id: String(id), name, type, permission_overwrites };
+  return { id: String(id).length>=17?String(id):String(100000000000000000n+BigInt(id)), name, type, permission_overwrites };
 }
 function overwrite(id, type, allow = 0n, deny = 0n) {
   return { id: String(id), type, allow: String(allow), deny: String(deny) };
 }
 
-const guildId = '100';
+const guildId = '1114967437788577792';
 const memberId = '999';
 const botRoleId = '200';
 const baseRoles = [
@@ -82,7 +84,7 @@ test('administrator bypass satisfies channel requirements', () => {
   }
 });
 
-test('duplicate normalized HR channels resolve to the single channel with required access', () => {
+test('unconfirmed duplicate names remain ambiguous even when only one allows access', () => {
   const target = {
     key: 'hr-leadership',
     name: 'hr-leadership',
@@ -94,8 +96,9 @@ test('duplicate normalized HR channels resolve to the single channel with requir
     channel('11', 'hr-leadership')
   ];
   const result = resolveTarget(target, channels, { guildId, memberId, memberRoleIds: memberRoles, base });
-  assert.equal(result.status, 'resolved');
-  assert.equal(result.selected.channel.id, '11');
+  assert.equal(result.status, 'ambiguous');
+  assert.equal(result.selected, null);
+  assert.equal(result.candidates.filter(x=>x.satisfies).length,1);
 });
 
 test('multiple fully usable duplicate targets fail closed as ambiguous', () => {
@@ -123,7 +126,7 @@ test('scoped high-risk permissions are accepted only on the intended target', ()
   const source = channel('30', 'kings-convoys', 15, [overwrite(botRoleId, 0, P.MANAGE_THREADS, 0n)]);
   const other = channel('31', 'general', 0, [overwrite(botRoleId, 0, P.MANAGE_THREADS, 0n)]);
   const targetById = new Map([
-    ['30', { key: 'source', allowedRisk: ['MANAGE_THREADS'] }]
+    [source.id, { key: 'source', allowedRisk: ['MANAGE_THREADS'] }]
   ]);
   const findings = scopedHighRiskFindings(
     [source, other],
@@ -137,7 +140,7 @@ test('scoped high-risk permissions are accepted only on the intended target', ()
     }
   );
   assert.equal(findings.length, 1);
-  assert.equal(findings[0].channelId, '31');
+  assert.equal(findings[0].channelId, other.id);
   assert.deepEqual(findings[0].permissions, ['MANAGE_THREADS']);
 });
 
@@ -145,4 +148,44 @@ test('Discord retry timing honors retry_after and caps excessive delays', () => 
   const response = { headers: { get: () => null } };
   assert.equal(parseDiscordRetryMs(response, JSON.stringify({ retry_after: 9.999 }), 0), 9999);
   assert.equal(parseDiscordRetryMs(response, JSON.stringify({ retry_after: 60 }), 0), 30000);
+});
+
+test('all permission audit targets use confirmed IDs shared with the inventory',()=>{
+  const {TARGETS}=require('../kings-discord-channel-source');
+  const {targets}=targetsForGuild([]);
+  assert.equal(targets.length,11);
+  for(const t of targets){
+    assert.ok(TARGETS.some(ref=>ref.id===t.id&&JSON.stringify(ref.types)===JSON.stringify(t.types)));
+  }
+  assert.equal(new Set(targets.map(t=>t.id)).size,targets.length);
+});
+test('confirmed target is immune to name changes and refuses accessible replacement lookalikes',()=>{
+  const target=targetsForGuild([]).targets.find(t=>t.key==='driver-leadership');
+  const actual=channel(target.id,'new channel name');
+  const lookalike=channel('50','driver-leadership');
+  const context={guildId,memberId,memberRoleIds:memberRoles,base};
+  const verified=resolveTarget(target,[actual,lookalike],context);
+  assert.equal(verified.status,'resolved');
+  assert.equal(verified.selected.channel.id,target.id);
+  assert.equal(verified.reason,'channel-name-differs-id-verified');
+  assert.equal(resolveTarget(target,[lookalike],context).status,'missing');
+  const noAccess=channel(target.id,'new channel name',0,[overwrite(memberId,1,0n,P.VIEW_CHANNEL)]);
+  assert.equal(resolveTarget(target,[noAccess,lookalike],context).status,'insufficient');
+  assert.equal(resolveTarget(target,[{...actual,guild_id:'999999999999999999'},lookalike],context).reason,'guild-mismatch');
+  assert.equal(resolveTarget(target,[actual,{...actual}],context).status,'ambiguous');
+  assert.equal(resolveTarget(target,[{...actual,type:15},lookalike],context).status,'missing');
+});
+
+test('guild-wide critical permissions are never omitted from the base risk audit', () => {
+  for (const permission of ['ADMINISTRATOR','KICK_MEMBERS','BAN_MEMBERS','MANAGE_ROLES','MODERATE_MEMBERS']) {
+    assert.deepEqual(globalHighRiskPermissions(value(permission, 'VIEW_CHANNEL')), [permission]);
+  }
+});
+test('guild-wide warnings and critical rights are reported separately from ordinary access', () => {
+  assert.deepEqual(globalHighRiskPermissions(base), []);
+  const elevated = basePermissions(guildId, memberRoles, [
+    role(guildId, value('VIEW_CHANNEL','MANAGE_GUILD')),
+    role(botRoleId, value('SEND_MESSAGES','MANAGE_ROLES'))
+  ]);
+  assert.deepEqual(new Set(globalHighRiskPermissions(elevated)), new Set(['MANAGE_GUILD','MANAGE_ROLES']));
 });
