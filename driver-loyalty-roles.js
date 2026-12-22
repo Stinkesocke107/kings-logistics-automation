@@ -7,6 +7,7 @@ const { loadRegister } = require('./driver-loyalty-register');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const { activeDriverSourceCoverage } = require('./kings-data-sources');
 const { resolveDriverMembershipRoles } = require('./driver-welcome-register-review');
+const { publishPrivateLoyaltyReview } = require('./driver-loyalty-review');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -431,6 +432,17 @@ async function main() {
     }
   };
   writeSummary(summary);
+  // Only the existing dry-run workflow may maintain the explicitly approved
+  // private review message; the role API remains read-only in dry-run.
+  if (SYNC_MODE === 'dry-run' && !BATCH_PREFLIGHT && process.env.DRIVER_LOYALTY_REVIEW_PUBLISH === 'confirmed') {
+    summary.privateReviewDelivery={status:'unverified'};
+    writeSummary(summary);
+    const delivery=await publishPrivateLoyaltyReview({token:DISCORD_BOT_TOKEN,plan:fullPlan,managed});
+    if(!delivery.deliveryVerified)throw Error('Private Loyalty review delivery unverified.');
+    summary.privateReviewDelivery={status:'verified',checkedAt:nowISO()};
+    writeSummary(summary);
+    console.log('Private Loyalty review message '+delivery.action+' and readback verified. No roles or records changed.');
+  }
   // Keep the blocked run visibly failed after persisting aggregate evidence.
   // A fresh observation is not permission to change roles.
   if (plan.reviewRequired) {
