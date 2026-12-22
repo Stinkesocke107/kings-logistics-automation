@@ -236,7 +236,8 @@ function buildMessage(health) {
     freshnessLine(health, 'data/statistics.json', 'Statistics source'),
     ratioLine('🧩', 'Data Integrity', summary.deepIntegrityHealthy, summary.deepIntegrityChecks),
     ratioLine('🔐', 'Repository Security', summary.securityHealthy, summary.securityChecks),
-    ratioLine('🔑', 'Discord Permissions', summary.discordPermissionHealthy, summary.discordPermissionChecks),
+    ratioLine('🔑', 'Discord Permissions', summary.discordPermissionHealthy, summary.discordPermissionChecks)+
+      (health.discordPermissionAudit?.approvedGlobalPermissions?.includes('MANAGE_ROLES')?' · MANAGE_ROLES (CEO-approved)':''),
     recoveryLine(),
     '',
     ...technicalIssueLines(health),
