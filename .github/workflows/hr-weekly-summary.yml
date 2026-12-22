@@ -12,8 +12,7 @@ on:
           - preview
           - publish
 
-  schedule:
-    - cron: "15 10 * * 1"
+  # Historical diagnostics only. The scheduled Leadership dashboard owns publication.
 
 env:
   LEADERSHIP_CONSOLIDATED_ONLY: 'true'
@@ -52,7 +51,7 @@ jobs:
         run: node hr-weekly-summary-runner.js
 
       - name: Save HR Weekly Summary Data Safely
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish') }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' }}
         run: |
           if git diff --quiet -- data/hr-weekly-summary-state.json && [ -z "$(git status --porcelain data/hr-weekly-summary-state.json)" ]; then
             echo "No HR Weekly Summary state changes to save."

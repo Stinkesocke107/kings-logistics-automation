@@ -12,8 +12,7 @@ on:
           - preview
           - publish
 
-  schedule:
-    - cron: "5 10 * * 1"
+  # Historical diagnostics only. The scheduled Leadership dashboard owns publication.
 
 env:
   LEADERSHIP_CONSOLIDATED_ONLY: 'true'
@@ -52,7 +51,7 @@ jobs:
         run: node driver-weekly-summary.js
 
       - name: Save Driver Weekly Summary State Safely
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish') }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' }}
         run: |
           if git diff --quiet -- data/driver-weekly-summary-state.json && [ -z "$(git status --porcelain data/driver-weekly-summary-state.json)" ]; then
             echo "No Driver Weekly Summary state changes to save."

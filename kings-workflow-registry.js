@@ -95,10 +95,8 @@ const WORKFLOW_REGISTRY = Object.freeze(
     {
       "file": "driver-leadership-reports.yml",
       "label": "Driver Leadership Reports",
-      "mode": "scheduled",
-      "area": "Reports",
-      "maxAgeMinutes": 2400,
-      "severity": "warning"
+      "mode": "on-change",
+      "area": "Reports"
     },
     {
       "file": "driver-management.yml",
@@ -139,11 +137,8 @@ const WORKFLOW_REGISTRY = Object.freeze(
     {
       "file": "driver-weekly-summary.yml",
       "label": "Driver Weekly Summary",
-      "mode": "scheduled",
-      "area": "Reports",
-      "maxAgeMinutes": 12000,
-      "severity": "warning",
-      "optionalUntilFirstRun": true
+      "mode": "manual",
+      "area": "Reports"
     },
     {
       "file": "event-leadership-reports.yml",
@@ -185,10 +180,8 @@ const WORKFLOW_REGISTRY = Object.freeze(
     {
       "file": "hr-leadership-reports.yml",
       "label": "HR Leadership Reports",
-      "mode": "scheduled",
-      "area": "Reports",
-      "maxAgeMinutes": 2400,
-      "severity": "warning"
+      "mode": "on-change",
+      "area": "Reports"
     },
     {
       "file": "hr-leadership.yml",
@@ -199,11 +192,8 @@ const WORKFLOW_REGISTRY = Object.freeze(
     {
       "file": "hr-weekly-summary.yml",
       "label": "HR Weekly Summary",
-      "mode": "scheduled",
-      "area": "Reports",
-      "maxAgeMinutes": 12000,
-      "severity": "warning",
-      "optionalUntilFirstRun": true
+      "mode": "manual",
+      "area": "Reports"
     },
     {
       "file": "leadership-dashboard-verification.yml",

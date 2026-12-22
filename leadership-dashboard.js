@@ -207,6 +207,18 @@ function loadAll() {
   };
 }
 
+// Both department views display the same verified aggregate, not a second
+// register or an inferred count from TruckersMP membership.
+function driverRegisterOverview(register) {
+  return register.status==='complete'||register.status==='incomplete'
+    ? `Active Discord Kings Drivers registered **${register.registered}/${register.activeDrivers}** • Needs HR registration review **${register.missing}** • Source <t:${Math.floor(Date.parse(register.sourceAt)/1000)}:R>.`
+    : 'Verified Kings Driver registration **Unavailable / stale**.';
+}
+function historicalVtcPeriod(record, value) {
+  return record ? 'Historical VTC report (not a current recruiting statistic)\n'+value
+    : 'No historical VTC report available; current period is unverified.';
+}
+
 function buildDriver(data, now = Date.now()) {
   const start = now - DAY_MS;
   const drivers = data.driver.drivers || [];
@@ -221,6 +233,7 @@ function buildDriver(data, now = Date.now()) {
   const w = latest(data.driverWeekly.publishedWeeks);
   const m = latest(data.driverReports.monthlyReports);
   const s = data.driverSummary;
+  const register = assessHrDriverRegistration(data.driverLoyaltySummary,now);
   const t = s.tenure || {};
   const activity = s.activity || {};
   const safeActivityCount = key => Number.isSafeInteger(activity[key]) &&
@@ -228,7 +241,7 @@ function buildDriver(data, now = Date.now()) {
   const live =
     `VTC Drivers **${s.currentDrivers ?? current.length}** • Online **${verifiedLiveOnline(s, now)}** • Grace **${s.activity?.grace ?? 0}** • LOA **${s.activity?.approvedLeave ?? 0}**\n` +
     `Activity: Active **${s.activity?.active ?? 0}** • Info **${s.activity?.info7Days ?? 0}** • Attention **${s.activity?.attention14Days ?? 0}** • HR Review **${s.activity?.hrReview30Days ?? 0}**\n` +
-    `Activity data are advisory and use the last verified observations.`;
+    `Activity data are advisory and use the last verified observations.\n` + driverRegisterOverview(register);
   // Resolve named newest drivers only from decrypted, authorized Leadership
   // state, NEVER from the public Driver Management aggregate summary.
   const newestPrivate = current.filter(driver => date(driver.joinDate || driver.firstObservedAt))
@@ -246,7 +259,7 @@ function buildDriver(data, now = Date.now()) {
     : 'No completed monthly report yet.';
   return {
     title: '🚛 Kings Driver Leadership Dashboard',
-    description: 'One fixed Driver dashboard. Driver totals cover the full TruckersMP VTC roster, including members without the Discord Kings Driver role. Live online status is shown only when verified.',
+    description: 'One fixed Driver dashboard. Driver totals cover the full TruckersMP VTC roster; verified Discord Kings Driver registration is a separate count. Live online status is shown only when verified.',
     color: KINGS_BLUE,
     fields: [
       field('🔵 Live Overview',live),
@@ -255,8 +268,8 @@ function buildDriver(data, now = Date.now()) {
         safeActivityCount('hrReview30Days')+'** • Approved LOA **'+
         safeActivityCount('approvedLeave')+'**. Review only current trusted private Driver records; no automated decisions.'),
       field('🟢 Last 24 Hours',daily),
-      field('🟣 Last Completed Week',weekly),
-      field('👑 Last Completed Month',monthly)
+      field('🟣 Last Completed Week — VTC Archive',historicalVtcPeriod(w,weekly)),
+      field('👑 Last Completed Month — VTC Archive',historicalVtcPeriod(m,monthly))
     ],
     footer: { text: 'Kings Logistics • Driver Leadership • Advisory only' },
     timestamp: nowISO()
@@ -283,9 +296,9 @@ function buildHr(data, now = Date.now()) {
   const w = latest(data.hrWeekly.publishedWeeks);
   const m = latest(data.hrReports.monthlyReports);
   const register = assessHrDriverRegistration(data.driverLoyaltySummary,now);
-  const registerStatus = register.status==='complete'||register.status==='incomplete'
-    ? `Active Discord Kings Drivers registered **${register.registered}/${register.activeDrivers}** • Needs HR registration review **${register.missing}** • Source <t:${Math.floor(Date.parse(register.sourceAt)/1000)}:R>. Original Kings dates and rejoin decisions require human Management confirmation.`
-    : 'Verified Kings Driver registration **Unavailable / stale**. Do not infer a joining date or treat missing data as zero. Consult the private Driver Leadership register queue.';
+  const registerStatus = driverRegisterOverview(register) + ((register.status==='complete'||register.status==='incomplete')
+    ? ' Original Kings dates and rejoin decisions require human Management confirmation.'
+    : ' Do not infer a joining date or treat missing data as zero. Consult the private Driver Leadership register queue.');
   return {
     title: '👥 Kings HR Leadership Dashboard',
     description: 'One fixed HR dashboard. Information only — all HR and personnel decisions remain human. Probation handling takes place exclusively in the relevant HR ticket; no reply, reaction or command is required here. VTC dates are not original Kings dates or confirmed probation starts.',
@@ -299,8 +312,8 @@ function buildHr(data, now = Date.now()) {
         '** pending source review. Human HR/Management confirmation is required.'),
       field('🗂️ Kings Driver Registration — HR Review', registerStatus),
       field('🟢 Last 24 Hours', `New HR Reviews **${hrStarted24.length}** • LOA approved **${loa24.length}**`),
-      field('🟣 Last Completed Week', w ? `${fmtKey(w.key)} • Drivers **${w.currentDrivers}** • Joined **${w.joined}** • Left **${w.left}** • Net **${signed(w.netGrowth)}** • HR Reviews **${w.hrReviews30d ?? 0}**` : 'No completed weekly report yet.'),
-      field('👑 Last Completed Month', m ? `${fmtKey(m.key)} • Start **${m.startDrivers}** → End **${m.endDrivers}** • Joined **${m.joined}** • Left **${m.left}** • Retention **${pct(m.retention)}**` : 'No completed monthly report yet.')
+      field('🟣 Last Completed Week — VTC Archive', historicalVtcPeriod(w,w ? `${fmtKey(w.key)} • Drivers **${w.currentDrivers}** • Joined **${w.joined}** • Left **${w.left}** • Net **${signed(w.netGrowth)}** • HR Reviews **${w.hrReviews30d ?? 0}**` : '')),
+      field('👑 Last Completed Month — VTC Archive', historicalVtcPeriod(m,m ? `${fmtKey(m.key)} • Start **${m.startDrivers}** → End **${m.endDrivers}** • Joined **${m.joined}** • Left **${m.left}** • Retention **${pct(m.retention)}**` : ''))
     ],
     footer: { text: 'Kings Logistics • HR Leadership • Information only' },
     timestamp: nowISO()

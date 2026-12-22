@@ -21,6 +21,7 @@ function source(overrides={}){
 function state(loyalty) {
   return {
     driver:{drivers:[{current:true,joinDate:'2025-01-01'}]},
+    driverSummary:{currentDrivers:1,activity:{},tenure:{}},
     driverLoyaltySummary:loyalty,
     loa:{leaves:[]},hr:{reviews:[]},
     hrWeekly:{publishedWeeks:[]},hrReports:{monthlyReports:[]},
@@ -84,4 +85,21 @@ test('active Leadership workflow imports read-only authoritative source and uses
   assert.match(workflow,/node leadership-dashboard\.js/);
   assert.match(workflow,/node --check hr-driver-register-status\.js/);
   assert.doesNotMatch(workflow,/node hr-leadership\.js/);
+});
+
+test('fixed HR and Driver views use the same verified aggregate and mark legacy periods as historical',()=>{
+  const sb=sandbox('leadership-dashboard.js');
+  const data=state(source());
+  data.driverWeekly.publishedWeeks=[{key:'2026-W43',currentDrivers:99,joined:2,left:1,netGrowth:1,openReviews:1,restored:0}];
+  data.hrWeekly.publishedWeeks=[{key:'2026-W43',currentDrivers:99,joined:2,left:1,netGrowth:1,hrReviews30d:1}];
+  for(const name of ['buildDriver','buildHr']){
+    const result=sb.run(name+'('+JSON.stringify(data)+','+Date.parse(AT)+')');
+    const printed=JSON.stringify(result);
+    assert.match(printed,/Active Discord Kings Drivers registered \*\*74\/74\*\*/);
+    assert.match(printed,/Historical VTC report \(not a current recruiting statistic\)/);
+    assert.match(printed,/current period is unverified/);
+    const stale=sb.run(name+'('+JSON.stringify(state(null))+','+Date.parse(AT)+')');
+    assert.match(JSON.stringify(stale),/Unavailable \/ stale/);
+    assert.doesNotMatch(JSON.stringify(stale),/Needs HR registration review \*\*0\*\*/);
+  }
 });
