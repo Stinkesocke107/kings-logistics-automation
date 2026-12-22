@@ -2,7 +2,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {sandbox}=require('./sandbox.cjs');
-const id=n=>String(100000000000000000n+BigInt(n));
+const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS}=require('../kings-staff-role-source');
+const id=n=>STAFF_HIERARCHY_ROLE_IDS[HIERARCHY[n-1]]||String(100000000000000000n+BigInt(n));
 const roles=[
   ...['Leadership','Management','Director','Team Lead','Staff','Head Management Access','Advisor','Staff of the Month','HR Recruiter','Media Designer','Support Agent','Kings Driver','Development Access'].map((name,i)=>({id:id(i+1),name,position:30-i}))
 ];

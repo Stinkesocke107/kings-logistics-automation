@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['staff-leadership-live-overview.js', 'kings-staff-role-source.js', 'kings-discord-member-pagination.js', 'kings-staff-responsibility-source.js', 'kings-staff-access-review.js', '.github/workflows/staff-leadership-live-overview.yml']
+    paths: ['staff-leadership-live-overview.js', 'kings-staff-role-source.js', 'kings-discord-channel-source.js', 'kings-discord-member-pagination.js', 'kings-staff-responsibility-source.js', 'kings-staff-access-review.js', '.github/workflows/staff-leadership-live-overview.yml']
   schedule:
     - cron: '8,23,38,53 * * * *'
 permissions:
@@ -30,6 +30,7 @@ jobs:
         run: |
           node --check staff-leadership-live-overview.js
           node --check kings-staff-role-source.js
+          node --check kings-discord-channel-source.js
           node --check kings-discord-member-pagination.js
           node --check kings-staff-responsibility-source.js
           node --check kings-staff-access-review.js

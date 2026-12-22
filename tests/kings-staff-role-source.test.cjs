@@ -4,15 +4,12 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {currentStaffRoleSnapshot,currentStaffOrganizationSnapshot,HIERARCHY}=require('../kings-staff-role-source');
+const {currentStaffRoleSnapshot,currentStaffOrganizationSnapshot,HIERARCHY,STAFF_HIERARCHY_ROLE_IDS}=require('../kings-staff-role-source');
 const {sourceFor,SOURCES}=require('../kings-data-sources');
 
 const A='123456789012345678',B='123456789012345679',C='123456789012345680';
 const BOT='123456789012345681';
-const roleIds=[
-  '223456789012345678','223456789012345679','223456789012345680',
-  '223456789012345681','223456789012345682'
-];
+const roleIds=HIERARCHY.map(label=>STAFF_HIERARCHY_ROLE_IDS[label]);
 const at=new Date('2026-11-21T18:30:00.000Z');
 const roleList=()=>HIERARCHY.map((name,i)=>({id:roleIds[i],name,position:55-i}));
 const guildMembers=[
@@ -33,7 +30,7 @@ test('verified current Discord Staff roles count unique humans and each hierarch
   assert.equal(snap.hrAppointmentEvidence,'unavailable-no-authorized-staff-appointment-source');
   assert.equal(snap.observedAt,at.toISOString());
   const publicSafe=JSON.stringify(snap);
-  for(const forbidden of [A,B,C,BOT,'tmpId','joinedAt','department']){
+  for(const forbidden of [A,B,C,BOT,...roleIds,'tmpId','joinedAt','department']){
     assert.equal(publicSafe.includes(forbidden),false);
   }
   assert.ok(Object.isFrozen(snap));
@@ -70,16 +67,16 @@ test('new Leadership replaces Head Management; Advisor and CEO are not Staff tie
   assert.throws(()=>currentStaffRoleSnapshot(members,roles.filter(r=>r.name!=='Leadership'),at),/missing: Leadership/);
 });
 
-test('incomplete, duplicated or ambiguous guild role snapshots fail closed',()=>{
+test('incomplete, duplicated or replaced confirmed guild role snapshots fail closed',()=>{
   assert.throws(()=>currentStaffRoleSnapshot(guildMembers,roleList().slice(0,4),at),/missing/);
   assert.throws(()=>currentStaffRoleSnapshot([],roleList(),at),/incomplete/);
   assert.throws(()=>currentStaffRoleSnapshot([...guildMembers,guildMembers[0]],roleList(),at),/duplicate verified identities/);
   assert.throws(()=>currentStaffRoleSnapshot([{user:{id:'invalid'},roles:[]}],roleList(),at),/missing or duplicate/);
   assert.throws(()=>currentStaffRoleSnapshot(guildMembers,[...roleList(),roleList()[0]],at),/duplicate role IDs/);
-  const extra={id:'223456789012345683',name:'Staff',position:1};
-  const roles=roleList();
-  roles[4].position=1;
-  assert.throws(()=>currentStaffRoleSnapshot([{user:{id:A,bot:false},roles:[]}], [...roles,extra],at),/ambiguous/);
+  const replacement={id:'223456789012345683',name:'Staff',position:100};
+  assert.throws(()=>currentStaffRoleSnapshot(guildMembers,[...roleList().slice(0,4),replacement],at),/missing: Staff/);
+  const renamed=roleList();renamed[4].name='Retired Staff';
+  assert.throws(()=>currentStaffRoleSnapshot(guildMembers,[...renamed,replacement],at),/label changed: Staff/);
   assert.throws(()=>currentStaffRoleSnapshot(guildMembers,roleList(),new Date('invalid')),/incomplete/);
 });
 
@@ -143,4 +140,19 @@ test('missing or ambiguous supplementary roles are unknown, not zero; unknown as
  assert.equal(ambiguous.supplemental[0].status,'ambiguous');
  assert.equal(ambiguous.supplemental[0].count,null);
  assert.throws(()=>currentStaffOrganizationSnapshot([...guildMembers,{user:{id:'123456789012345699'},roles:['223456789012345699']}],roleList()),/unknown role/);
+});
+
+test('confirmed hierarchy ID wins even against a more populated and higher same-name role; counts only, no IDs leak',()=>{
+  const duplicate={id:'223456789012345699',name:'| Leadership',position:100};
+  const extra=[{user:{id:'123456789012345692'},roles:[duplicate.id]},{user:{id:'123456789012345693'},roles:[duplicate.id]}];
+  const roster=[...guildMembers,...extra];
+  const roles=[...roleList(),duplicate];
+  const snapshot=currentStaffRoleSnapshot(roster,roles,at);
+  const organization=currentStaffOrganizationSnapshot(roster,roles);
+  assert.equal(snapshot.uniqueStaffRoleHolders,3);
+  assert.equal(snapshot.roleCounts[0].count,1);
+  assert.deepEqual(snapshot.hierarchyIdentityAdvisories,[{label:'Leadership',additionalSameNameRoles:1,additionalRoleHolders:2}]);
+  assert.deepEqual(organization.hierarchyIdentityAdvisories,snapshot.hierarchyIdentityAdvisories);
+  assert.equal(JSON.stringify(snapshot).includes(duplicate.id),false);
+  assert.equal(organization.hierarchyStaff,3);
 });

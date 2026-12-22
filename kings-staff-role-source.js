@@ -9,6 +9,15 @@
 const HIERARCHY=Object.freeze([
   'Leadership','Management','Director','Team Lead','Staff'
 ]);
+// Existing verified live hierarchy identities. Selection is observational,
+// not an authorization grant. A replacement or semantic rename needs review.
+const STAFF_HIERARCHY_ROLE_IDS=Object.freeze({
+  'Leadership':'1389816047242182760',
+  'Management':'1243255104388206622',
+  'Director':'1527766670469238876',
+  'Team Lead':'1378657307986235423',
+  'Staff':'1527770553409077359'
+});
 const ID=/^\d{17,20}$/;
 
 function normalizeRole(value){
@@ -36,29 +45,26 @@ function resolveStaffHierarchyRoles(members,roles){
     }
     roleIds.add(String(role.id));
   }
+  const identityAdvisories=[];
   const selected=HIERARCHY.map(label=>{
-    const matched=roles.filter(r=>normalizeRole(r.name)===normalizeRole(label))
-      .map(r=>({
-        id:String(r.id),label,
-        assigned:active.filter(member=>member.roles.map(String).includes(String(r.id))).length,
-        preferred:/^\s*[|｜]/.test(r.name)?1:0,
-        position:Number.isFinite(Number(r.position))?Number(r.position):0
-      }))
-      .sort((a,b)=>b.assigned-a.assigned||
-        b.preferred-a.preferred||b.position-a.position);
-    if(!matched.length)throw new Error('Kings Staff hierarchy role is missing: '+label);
-    if(matched.length>1&&matched[0].assigned===matched[1].assigned&&
-       matched[0].preferred===matched[1].preferred){
-      throw new Error('Kings Staff role is ambiguous: '+label);
-    }
-    return matched[0];
+    const id=STAFF_HIERARCHY_ROLE_IDS[label];
+    const role=roles.find(r=>String(r.id)===id);
+    if(!role)throw new Error('Kings Staff hierarchy role is missing: '+label);
+    if(normalizeRole(role.name)!==normalizeRole(label))
+      throw new Error('Kings Staff hierarchy role label changed: '+label);
+    const duplicates=new Set(roles.filter(r=>String(r.id)!==id&&normalizeRole(r.name)===normalizeRole(label)).map(r=>String(r.id)));
+    if(duplicates.size)identityAdvisories.push(Object.freeze({
+      label,additionalSameNameRoles:duplicates.size,
+      additionalRoleHolders:active.filter(m=>m.roles.some(r=>duplicates.has(String(r)))).length
+    }));
+    return {id,label,assigned:active.filter(m=>m.roles.some(r=>String(r)===id)).length};
   });
-  return {selected,active};
+  return {selected,active,identityAdvisories:Object.freeze(identityAdvisories)};
 }
 
 function currentStaffRoleSnapshot(members,roles,at=new Date()){
   if(!(at instanceof Date)||!Number.isFinite(at.getTime()))throw new Error("Kings Staff Discord role source is incomplete.");
-  const {selected,active}=resolveStaffHierarchyRoles(members,roles);
+  const {selected,active,identityAdvisories}=resolveStaffHierarchyRoles(members,roles);
   const selectedIds=new Set(selected.map(role=>role.id));
   const total=active.filter(member=>
     member.roles.some(roleId=>selectedIds.has(String(roleId)))
@@ -75,6 +81,7 @@ function currentStaffRoleSnapshot(members,roles,at=new Date()){
     observedAt:at.toISOString(),
     uniqueStaffRoleHolders:total,
     roleCounts:Object.freeze(counts),
+    hierarchyIdentityAdvisories:identityAdvisories,
     rolesAreHrAppointmentProof:false,
     hrAppointmentEvidence:'unavailable-no-authorized-staff-appointment-source',
     // These counts must NOT be reconciled to the TMP VTC Staff classification.
@@ -84,7 +91,7 @@ function currentStaffRoleSnapshot(members,roles,at=new Date()){
 
 
 // Organizational overview is a separate aggregate contract; the historical
-// hierarchy-only snapshot above remains unchanged. Never expose person/role
+// hierarchy-only snapshot above is the shared source. Never expose person/role
 // identifiers, unverified titles or supposed appointment dates in the output.
 // Only explicit department names and narrowly defined professional titles are
 // interpreted. Generic access, awards, loyalty, streamer and driver roles
@@ -134,7 +141,7 @@ function positionsOf(details){
 }
 
 function currentStaffOrganizationSnapshot(members,roles){
-  const {selected,active}=resolveStaffHierarchyRoles(members,roles);
+  const {selected,active,identityAdvisories}=resolveStaffHierarchyRoles(members,roles);
   const selectedIds=new Set(selected.map(r=>r.id));
   const byId=new Map(roles.map(r=>[String(r.id),r]));
   if(members.some(m=>m.roles.some(id=>!byId.has(String(id)))))
@@ -162,7 +169,8 @@ function currentStaffOrganizationSnapshot(members,roles){
     staffWithKnownDepartment,staffWithoutKnownDepartment:staff.length-staffWithKnownDepartment,
     staffWithConcretePosition,staffWithoutConcretePosition:staff.length-staffWithConcretePosition,
     staffNeedingPositionDepartmentReview,
+    hierarchyIdentityAdvisories:identityAdvisories,
     departmentCounts:[...departments].map(([label,count])=>({label,count})),supplemental};
 }
 
-module.exports={HIERARCHY,normalizeRole,resolveStaffHierarchyRoles,currentStaffRoleSnapshot,classifyStaffRole,cleanRoleDisplay,staffRoleDetails,departmentsOf,positionsOf,currentStaffOrganizationSnapshot};
+module.exports={HIERARCHY,STAFF_HIERARCHY_ROLE_IDS,normalizeRole,resolveStaffHierarchyRoles,currentStaffRoleSnapshot,classifyStaffRole,cleanRoleDisplay,staffRoleDetails,departmentsOf,positionsOf,currentStaffOrganizationSnapshot};
