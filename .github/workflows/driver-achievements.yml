@@ -37,6 +37,7 @@ on:
     paths:
       - 'private-text-reader-permissions.js'
       - 'driver-loyalty-roles.js'
+      - 'driver-loyalty-review.js'
       - 'driver-loyalty-register.js'
       - 'driver-identity-register.js'
       - '.github/workflows/driver-achievements.yml'
@@ -74,7 +75,7 @@ jobs:
         env:
           REQUESTED_MODE: ${{ inputs.role_sync_mode }}
         run: |
-          # Scheduled and push runs are strictly read-only previews.
+          # Scheduled and push runs are role-read-only previews; one approved private review may be refreshed.
           # Role writes require an explicit manual workflow_dispatch opt-in.
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
             MODE="dry-run"
@@ -90,6 +91,7 @@ jobs:
       - name: Verify Driver Loyalty role synchronizer
         run: |
           node --check driver-loyalty-roles.js
+          node --check driver-loyalty-review.js
           node --check driver-loyalty-register.js
           node --check driver-identity-register.js
 
@@ -114,6 +116,7 @@ jobs:
           DISCORD_GUILD_ID: '1114967437788577792'
           DRIVER_LOYALTY_REGISTER_CHANNEL_ID: '1572736232969084948'
           DRIVER_LOYALTY_ROLE_MODE: ${{ steps.loyalty_mode.outputs.mode }}
+          DRIVER_LOYALTY_REVIEW_PUBLISH: ${{ steps.loyalty_mode.outputs.mode == 'dry-run' && 'confirmed' || '' }}
           DRIVER_LOYALTY_BATCH_APPROVAL: ${{ github.event_name == 'workflow_dispatch' && inputs.role_sync_mode == 'live' && inputs.bounded_batch == true && 'confirmed' || '' }}
           DRIVER_LOYALTY_APPROVED_ADDITIONS: ${{ inputs.approved_additions }}
           DRIVER_LOYALTY_APPROVED_REMOVALS: ${{ inputs.approved_removals }}
