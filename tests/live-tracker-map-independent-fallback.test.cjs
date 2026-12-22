@@ -88,11 +88,11 @@ test('deleted tracker message fails fallback closed without creating a duplicate
 });
 
 test('fallback without any map or official API still displays unavailable (never fake zero)',async()=>{
-  const sent=[];
-  const s=notice({fetch:async(_url,options)=>{
-    if(options.method==='GET')return json({embeds:[{title:'Previous verified live data'}]});
+  const sent=[],stored=new Map();
+  const s=notice({fetch:async(url,options)=>{
+    if(options.method==='GET')return json(stored.get(url)||{embeds:[{title:'Previous verified live data'}]});
     assert.equal(options.method,'PATCH');
-    sent.push(JSON.parse(options.body));
+    const payload=JSON.parse(options.body);sent.push(payload);stored.set(url,payload);
     return new Response(null,{status:204});
   }});
   await s.run('main()');
@@ -112,14 +112,14 @@ test('fallback without any map or official API still displays unavailable (never
 });
 
 test('missing Statistics target is not silently treated as a working live fallback',async()=>{
-  const patches=[];
+  const patches=[],stored=new Map();
   const s=notice({fetch:async(url,options)=>{
     if(options.method==='GET'){
       if(url.includes('statistics-token'))return new Response('missing',{status:404});
-      return json({embeds:[{title:'Old live data'}]});
+      return json(stored.get(url)||{embeds:[{title:'Old live data'}]});
     }
     assert.equal(options.method,'PATCH');
-    patches.push(url);
+    patches.push(url);stored.set(url,JSON.parse(options.body));
     return new Response(null,{status:204});
   }});
   await s.run('main()');
@@ -200,4 +200,16 @@ test('invalid history, unconfirmed samples and future changelogs are never displ
   assert.equal(central.fields.some(x=>x.name.includes('Latest archived Kings Changelog')),false);
   assert.match(central.fields[1].value,/Unavailable — not zero/);
   assert.doesNotMatch(JSON.stringify(central),/BAD-INJECTED|999 Kings Members/);
+});
+
+test('PATCH acknowledgement cannot establish all-displays fallback proof when actual readback is stale',async()=>{
+ const stored=new Map();
+ const s=notice({fetch:async(url,options)=>{
+   if(options.method==='GET')return json(url.includes('overview-token')?{embeds:[{title:'Old live data'}]}:stored.get(url)||{embeds:[{title:'Old live data'}]});
+   assert.equal(options.method,'PATCH');stored.set(url,JSON.parse(options.body));return new Response(null,{status:204});
+ }});
+ await s.run('main()');
+ const proof=JSON.parse(s.files.get('data/live-systems-delivery.json'));
+ assert.equal(s.process.exitCode,1);assert.equal(proof.mode,'fallback-incomplete');
+ assert.equal(proof.allDisplaysVerified,false);assert.equal(proof.displaysVerified.includes('Central Overview'),false);
 });

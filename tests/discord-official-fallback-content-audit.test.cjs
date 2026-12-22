@@ -3,6 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {trustedOfficialFallback,trustedVerifiedMap,verifyOfficialFallback}=
   require('../discord-publication-content-audit');
+const {membershipChangeField,milestoneField}=require('../official-membership-statistics');
 const NOW=Date.parse('2026-11-26T22:58:00.000Z');
 const AT=new Date(NOW-45000).toISOString();
 const stamp=Math.floor(Date.parse(AT)/1000);
@@ -11,7 +12,8 @@ function official(){
  return {version:1,source:'truckersmp-official-v2',
    sourceMode:'map-independent',updatedAt:AT,vtcMemberCount:110,
    kingsOnline:null,allTruckersMpPlayers:1281,ets2AllPlayers:1239,
-   atsAllPlayers:42,activeTruckersMpServers:10};
+   atsAllPlayers:42,activeTruckersMpServers:10,
+   membershipObservations:{version:1,source:'truckersmp-official-v2',days:[{date:AT.slice(0,10),firstAt:new Date(Date.parse(AT)-3600000).toISOString(),firstCount:109,lastAt:AT,lastCount:110}]}};
 }
 function delivery(){
  return {version:1,mode:'fallback-delivered',
@@ -31,7 +33,8 @@ function embed(label='Live Tracker',o=official()){
      {name:'ALL TruckersMP players online (not Kings Drivers)',
        value:'**'+o.allTruckersMpPlayers+' players** across '+o.activeTruckersMpServers+
         ' online servers (ETS2: **'+o.ets2AllPlayers+'** · ATS: **'+o.atsAllPlayers+
-        '**) — <t:'+stamp+':R>'}
+        '**) — <t:'+stamp+':R>'},
+     ...(label==='Advanced Statistics'?[membershipChangeField(o.membershipObservations),milestoneField(o.vtcMemberCount,o.updatedAt)]:[])
    ],
    footer:{text:'Kings Systems | Official TruckersMP source; Kings player presence unavailable without verified player data.'}}]};
 }
@@ -99,4 +102,30 @@ test('full map must present consistent fresh snapshot, statistics and delivery p
  assert.equal(trustedVerifiedMap({...d,sourceSnapshotAt:'yesterday'},tracker,stats,NOW),false);
  assert.equal(trustedVerifiedMap(d,{...tracker,online:111},stats,NOW),false);
  assert.equal(trustedVerifiedMap(d,tracker,{sourceSnapshotAt:null},NOW),false);
+});
+
+test('observed Tracker fallback is independently verified without certifying a full census',()=>{
+ const o=official(),d={...delivery(),observedMapDisplay:{status:'observed-only',complete:false,observedAt:new Date(Date.parse(AT)+1000).toISOString(),displayedLinks:1}};
+ const msg=embed();
+ msg.embeds[0].title='👑 Kings Live Tracker — Observed Drivers';
+ msg.embeds[0].description='Fresh TruckersMP map observations from <t:'+Math.floor(Date.parse(d.observedMapDisplay.observedAt)/1000)+':R>. Only roster-matched players actually returned by the map are listed below. **The complete Kings online count is unavailable; unlisted members are not considered offline.** Statistics remain unchanged until full coverage is verified.';
+ msg.embeds[0].footer={text:'Kings Systems | Map observations only — not a complete online census.'};
+ msg.embeds.push({title:'ETS2 — Simulation — 1 observed',description:'[Live Map](https://map.truckersmp.com/?follow=123)'});
+ assert.equal(verifyOfficialFallback(msg,'Live Tracker',o,d,NOW),null);
+ assert.equal(verifyOfficialFallback(msg,'Live Tracker',o,null,NOW),'official-title-missing');
+ assert.equal(verifyOfficialFallback(msg,'Live Tracker',o,{...d,observedMapDisplay:{...d.observedMapDisplay,complete:true}},NOW),'observed-map-proof-unverified');
+ assert.equal(verifyOfficialFallback({...msg,embeds:[msg.embeds[0]]},'Live Tracker',o,d,NOW),'observed-map-link-count-mismatch');
+ assert.equal(verifyOfficialFallback({...msg,content:'[123](https://map.truckersmp.com/?follow=123)'},'Live Tracker',o,d,NOW),'observed-map-link-count-mismatch');
+ const zero={...d,observedMapDisplay:{...d.observedMapDisplay,displayedLinks:0}};
+ const zeroEmbed={...msg.embeds[0],description:msg.embeds[0].description+' This is not a verified zero-online result.'};
+ assert.equal(verifyOfficialFallback({embeds:[zeroEmbed]},'Live Tracker',o,zero,NOW),null);
+ assert.equal(verifyOfficialFallback({embeds:[msg.embeds[0]]},'Live Tracker',o,zero,NOW),'observed-map-link-count-mismatch');
+});
+test('official statistics coverage is validated independently but does not refresh full map statistics',()=>{
+ const o=official(),msg=embed('Advanced Statistics',o);
+ assert.equal(verifyOfficialFallback(msg,'Advanced Statistics',o,delivery(),NOW),null);
+ assert.equal(verifyOfficialFallback(msg,'Advanced Statistics',{...o,membershipObservations:undefined},delivery(),NOW),'official-membership-history-unverified');
+ const broken=structuredClone(msg);broken.embeds[0].fields.find(f=>f.name==='Observed VTC membership change (UTC)').value='All days verified';
+ assert.equal(verifyOfficialFallback(broken,'Advanced Statistics',o,delivery(),NOW),'official-membership-statistics-mismatch');
+ assert.equal(verifyOfficialFallback(msg,'Advanced Statistics',{...o,membershipObservations:{...o.membershipObservations,days:o.membershipObservations.days.map(d=>({...d,lastCount:109}))}},delivery(),NOW),'official-membership-history-unverified');
 });

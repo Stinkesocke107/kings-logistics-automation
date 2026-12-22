@@ -457,7 +457,13 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
             // Replace the entire server frame (never union old/new identities);
             // require exact population against a fresh directory AFTER it.
             recoveryRechecks++;
-            console.log('Rechecking one mismatched server in the bounded recovery scan.');
+            console.log('Waiting for independently refreshed counts before the bounded server recheck.');
+            // The public server directory frequently holds the same population
+            // while successive map frames change. Space the existing retry
+            // across a provider refresh instead of issuing an immediate duplicate.
+            // No extra map requests, tolerance, or merged player frames.
+            await waitForMapRefresh();
+            if(Date.now()-scanStartedAt>MAX_SCAN_AGE_MS)throw coverageError('directory-unverified');
             players=await getPlayers(server,{probe:true});
             mapCount=Array.isArray(players)?players.length:null;
             if(mapCount===null)throw coverageError('provider-response-unverified');
