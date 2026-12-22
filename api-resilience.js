@@ -26,7 +26,9 @@ const RETRYABLE_ERROR_CODES = new Set([
   'API_INVALID_RESPONSE'
 ]);
 
-const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS', 'PATCH']);
+// Transport replay is intentionally stricter than HTTP method idempotency:
+// mutations with an unknown outcome must be reconciled by their caller.
+const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function nowISO() {
   return new Date().toISOString();
@@ -101,10 +103,9 @@ function canRetryRequest(method, error, retryUnsafeMethods = false) {
   if (!isRetryableError(error)) return false;
   if (retryUnsafeMethods || IDEMPOTENT_METHODS.has(method)) return true;
 
-  // A Discord-style POST may safely retry an explicit 429 because the server
-  // rejected it for rate limiting. Ambiguous timeouts, network failures and
-  // 5xx responses are NOT retried by default, preventing duplicate posts when
-  // the remote service accepted the request but the response was lost.
+  // An explicit 429 is a rejected request. For every mutation, ambiguous
+  // timeouts, network failures, invalid responses and 5xx must instead reach
+  // the caller for readback/reconciliation unless it explicitly opted in.
   return Number(error?.status) === 429;
 }
 

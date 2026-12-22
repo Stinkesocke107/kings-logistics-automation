@@ -7,7 +7,8 @@ const {
   replaceBrandText,
   brandDiscordPayload,
   canRetryDiscordResponse,
-  canRetryDiscordError
+  canRetryDiscordError,
+  discordResilientFetch
 } = require('../kings-branding');
 
 test('keeps valid Kings custom emoji mentions intact', () => {
@@ -125,10 +126,39 @@ test('Discord POST retries explicit 429 but never ambiguous 5xx', () => {
   assert.equal(canRetryDiscordResponse('POST', 408), false);
 });
 
-test('Discord idempotent writes retry transient responses and network failures', () => {
-  assert.equal(canRetryDiscordResponse('PATCH', 503), true);
-  assert.equal(canRetryDiscordResponse('DELETE', 429), true);
+test('Discord mutations retry only explicit rate-limit rejection, not ambiguous responses or errors', () => {
+  for (const method of ['POST','PATCH','PUT','DELETE']) {
+    assert.equal(canRetryDiscordResponse(method, 429), true);
+    for(const status of [408,425,500,503]) assert.equal(canRetryDiscordResponse(method,status),false);
+    assert.equal(canRetryDiscordError(method, { cause: { code: 'ECONNRESET' } }), false);
+    assert.equal(canRetryDiscordError(method, { name: 'TimeoutError' }), false);
+  }
   assert.equal(canRetryDiscordResponse('GET', 408), true);
-  assert.equal(canRetryDiscordError('PATCH', { cause: { code: 'ECONNRESET' } }), true);
-  assert.equal(canRetryDiscordError('POST', { cause: { code: 'ECONNRESET' } }), false);
+  assert.equal(canRetryDiscordError('GET',{cause:{code:'ECONNRESET'}}),true);
 });
+
+test('central Discord transport never replays a mutation after an unknown outcome', async () => {
+  for (const method of ['POST','PATCH','PUT','DELETE']) {
+    let calls=0;
+    const uncertain=await discordResilientFetch(async()=>{
+      calls++;
+      return new Response('Unknown mutation outcome',{status:503});
+    },'https://discord.com/api/v10/test',{method});
+    assert.equal(uncertain.status,503);
+    assert.equal(calls,1);
+    calls=0;
+    await assert.rejects(discordResilientFetch(async()=>{
+      calls++;
+      throw Object.assign(new Error('Connection reset after possible write'),{code:'ECONNRESET'});
+    },'https://discord.com/api/v10/test',{method}),/Connection reset/);
+    assert.equal(calls,1);
+    calls=0;
+    const response=await discordResilientFetch(async()=>{
+      calls++;
+      return calls===1?new Response('Rate limited',{status:429,headers:{'retry-after':'0'}}):new Response('{}',{status:200});
+    },'https://discord.com/api/v10/test',{method});
+    assert.equal(response.status,200);
+    assert.equal(calls,2);
+  }
+});
+

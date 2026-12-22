@@ -6,6 +6,8 @@ on:
     paths:
       - 'api-resilience.js'
       - 'api-resilience-verifier.js'
+      - 'kings-branding.js'
+      - 'tests/kings-branding.test.cjs'
       - 'tests/api-resilience.test.cjs'
       - '.github/workflows/api-resilience-verification.yml'
   push:
@@ -51,7 +53,7 @@ jobs:
           node --check tests/kings-branding.test.cjs
 
       - name: Run controlled local API failure matrix
-        run: node --test tests/api-resilience.test.cjs
+        run: node --test tests/api-resilience.test.cjs tests/kings-branding.test.cjs
 
       - name: Verify production API health and integrations
         if: github.ref == 'refs/heads/main'
@@ -76,6 +78,6 @@ jobs:
           echo '- Failure injection: **local mock server only**' >> "$GITHUB_STEP_SUMMARY"
           echo '- External API disruption: **none**' >> "$GITHUB_STEP_SUMMARY"
           echo '- Production API-health check: **read-only**' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Unsafe POST retry rule: **only explicit HTTP 429 by default**' >> "$GITHUB_STEP_SUMMARY"
-          echo '- Idempotent GET/PATCH/DELETE/PUT requests: **transient retry + backoff**' >> "$GITHUB_STEP_SUMMARY"
+          echo '- Mutation retry rule (POST/PATCH/PUT/DELETE): **only explicit HTTP 429 by default**' >> "$GITHUB_STEP_SUMMARY"
+          echo '- Read-only GET/HEAD/OPTIONS: **transient retry + backoff**; uncertain mutations require reconciliation' >> "$GITHUB_STEP_SUMMARY"
           echo '- Circuit breaker and recovery: **verified by controlled injection**' >> "$GITHUB_STEP_SUMMARY"

@@ -8,7 +8,9 @@ const KINGS_HEART = '<:kings_heart:1500949819110326352>';
 const DISCORD_MAX_RETRIES = 3;
 const DISCORD_BASE_DELAY_MS = 750;
 const DISCORD_MAX_DELAY_MS = 15000;
-const DISCORD_IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS', 'PATCH']);
+// Do not replay ambiguous Discord mutations, including edits and role changes.
+// A caller that owns a fixed message or role must reconcile the actual outcome.
+const DISCORD_IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const DISCORD_RETRYABLE_ERROR_CODES = new Set([
   'UND_ERR_CONNECT_TIMEOUT',
   'UND_ERR_HEADERS_TIMEOUT',

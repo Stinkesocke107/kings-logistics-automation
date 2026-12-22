@@ -65,6 +65,13 @@ test('Kings API resilience failure matrix', async () => {
       return writeJson(res, 503, { error: 'ambiguous-post-failure' });
     }
 
+    if (/^\/mutation-503-(patch|put|delete)$/.test(key)) return writeJson(res, 503, { error: 'unknown-write-outcome' });
+    if (/^\/mutation-invalid-(patch|put|delete)$/.test(key)) return writeText(res, 200, '{invalid-after-write');
+    if (/^\/mutation-429-(patch|put|delete)$/.test(key)) {
+      if (n === 1) return writeJson(res, 429, { retry: true }, { 'retry-after': '0' });
+      return writeJson(res, 200, { ok: true });
+    }
+
     if (key === '/truckersmp-500') {
       if (n <= 2) return writeJson(res, 503, { error: 'temporary' });
       return writeJson(res, 200, { ok: true, provider: 'truckersmp' });
@@ -161,6 +168,27 @@ test('Kings API resilience failure matrix', async () => {
     );
     assert.equal(counts.get('/post-503'), 1);
     results.push({ scenario: 'POST 5xx fails once to prevent duplicate creation', passed: true, attempts: 1 });
+
+    // Exercise the real transport with local responses, not just classification.
+    for (const method of ['PATCH', 'PUT', 'DELETE']) {
+      const suffix = method.toLowerCase();
+      for (const failure of ['503', 'invalid']) {
+        const route = '/mutation-' + failure + '-' + suffix;
+        await assert.rejects(resilientFetchJson(base + route, {
+          label: 'Ambiguous mutation ' + method + ' ' + failure,
+          retries: 3, timeoutMs: 500, baseDelayMs: 1,
+          fetchOptions: { method, body: '{}' }
+        }), failure === '503' ? /HTTP 503/ : /invalid JSON/);
+        assert.equal(counts.get(route), 1, method + ' must not be replayed after an unknown outcome');
+      }
+      const rateRoute='/mutation-429-'+suffix;
+      assert.equal((await resilientFetchJson(base+rateRoute,{
+        label:'Explicit 429 '+method,retries:2,timeoutMs:500,baseDelayMs:1,
+        fetchOptions:{method,body:'{}'}
+      })).ok,true);
+      assert.equal(counts.get(rateRoute),2);
+    }
+    results.push({ scenario: 'PATCH PUT DELETE ambiguous responses fail once; explicit 429 retries', passed: true });
 
     const tmp = await resilientFetchJson(`${base}/truckersmp-500`, {
       label: 'TruckersMP API mock', retries: 3, timeoutMs: 500, baseDelayMs: 1,

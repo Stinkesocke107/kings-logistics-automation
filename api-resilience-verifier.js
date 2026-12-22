@@ -58,7 +58,14 @@ function main() {
 
   const resilienceSource = readText('api-resilience.js');
   const brandingSource = readText('kings-branding.js');
+  const {canRetryRequest}=require('./api-resilience');
+  const {canRetryDiscordResponse,canRetryDiscordError}=require('./kings-branding');
+  const ambiguousMutationRetriesBlocked=['POST','PATCH','PUT','DELETE'].every(method=>
+    [408,425,503].every(status=>!canRetryRequest(method,{status})&&!canRetryDiscordResponse(method,status))&&
+    !canRetryRequest(method,{code:'ECONNRESET'})&&!canRetryDiscordError(method,{code:'ECONNRESET'})&&
+    canRetryRequest(method,{status:429})&&canRetryDiscordResponse(method,429));
   const capabilityChecks = {
+    ambiguousMutationRetriesBlocked,
     timeout: resilienceSource.includes('AbortController'),
     rateLimit429: resilienceSource.includes('status === 429'),
     serverErrors: resilienceSource.includes('status >= 500'),
