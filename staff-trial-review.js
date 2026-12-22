@@ -8,7 +8,7 @@ const {GUILD_ID}=require('./driver-register-completeness');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {resolveStaffHierarchyRoles}=require('./kings-staff-role-source');
 const {fetchRoleAuditWindow}=require('./driver-discord-role-evidence');
-const {applyMembershipBatch}=require('./driver-membership-history');
+const {applyMembershipBatch,resolveCurrentRoleGrant}=require('./driver-membership-history');
 const {verifyHrDestination,HR_CHANNEL_ID}=require('./driver-trial-review');
 const {validateRegisterPage}=require('./driver-loyalty-register');
 const {brandMessageContent}=require('./kings-branding');
@@ -87,23 +87,8 @@ function planStaffTrialReview({roles,members,audit,state,keyFor,now=new Date()})
   for(const m of active.filter(m=>m.roles.includes(role.id))){
     const id=m.user.id,memberKey=keyFor(['member',role.id,id]),joined=time(m.joined_at),prior=old.get(memberKey);
     const joinedAt=Number.isFinite(joined)?new Date(joined).toISOString():null;
-    const previouslyValid=prior&&prior.joinedAt===joinedAt&&time(prior.observedAt)<=now.getTime()&&
-      time(prior.observedAt)>=now.getTime()-LOOKBACK;
-    const events=history.get(id)?.events||[],last=events.at(-1),previous=events.at(-2);
-    let grant=null,grantEventId=null;
-    if(last?.active===true){
-      const at=time(last.at),repeated=previous?.active===true&&time(previous.at)>=joined;
-      // A repeated ADD after an already verified grant without a removal is inconsistent.
-      const priorRepeat=previouslyValid&&prior.grantEventId!==last.id&&at>time(prior.grantedAt)&&
-        (!previous||previous.active!==false||time(previous.at)<time(prior.grantedAt));
-      if(Number.isFinite(joined)&&joined<=at&&at<=now.getTime()&&at>=now.getTime()-LOOKBACK&&!repeated&&!priorRepeat){
-        grant=last.at;grantEventId=last.id;
-      }
-    }else if(!last&&previouslyValid){
-      // A complete overlapping audit window and the same server membership
-      // preserve the previously verified grant beyond Discord audit retention.
-      grant=prior.grantedAt;grantEventId=prior.grantEventId;
-    }
+    const {grantedAt:grant,grantEventId}=resolveCurrentRoleGrant({
+      events:history.get(id)?.events||[],joinedAt,prior,now,lookbackMs:LOOKBACK});
     const conflict=m.roles.some(id=>elevated.has(id));
     const status=conflict?'conflict':!grant?'unverified':now.getTime()-time(grant)<120000?'settling':
       now.getTime()>=time(grant)+TRIAL_DAYS*DAY?'due':'in-progress';
@@ -222,3 +207,4 @@ async function main(){
 }
 module.exports={staffTrialRole,planStaffTrialReview,runStaffTrialReview,makeNotice,makeKey,emptyState,encryptState,decryptState,TRIAL_DAYS};
 if(require.main===module)main().catch(error=>{console.error('Staff Trial review failed: '+String(error.message));process.exitCode=1;});
+
