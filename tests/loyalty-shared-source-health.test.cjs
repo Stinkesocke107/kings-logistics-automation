@@ -69,3 +69,24 @@ test('Loyalty workflow stores source coverage counters only; never records indiv
   assert.match(source,/activeDriverSourceCoverage\(register,activeIds,at\)/);
   assert.doesNotMatch(source,/identitySourceCoverage:\s*\{[^}]*\b(?:userId|discordId|joinedAt|username)\b/s);
 });
+
+
+test('Loyalty shares the authoritative membership-role resolver with register and updates',()=>{
+  const s=sandbox('driver-loyalty-roles.js');
+  const roles=[{id:ROLE,name:'| Kings Driver',permissions:'0'},
+    {id:'123456789012345690',name:'Kings Drivers',permissions:'0'},
+    {id:'123456789012345691',name:'Kings Trial',permissions:'0'},
+    {id:'11',name:'Driver Loyalty',permissions:'0'},
+    ...['1 Month with Kings','3 Months with Kings','6 Months with Kings','1 Year with Kings','2 Years with Kings','3 Years with Kings','4 Years with Kings','5 Years with Kings'].map((name,i)=>({id:String(20+i),name,permissions:'0'}))];
+  const resolve=rs=>s.run('resolveManagedRoles('+JSON.stringify(rs)+').driver.id');
+  assert.equal(resolve(roles),ROLE);
+  assert.throws(()=>resolve(roles.map(r=>r.id===ROLE?{...r,name:'Kings Drivers'}:r)),/Authoritative Kings Driver role/);
+  assert.throws(()=>resolve([...roles,roles[0]]),/Authoritative Kings Driver role/);
+  assert.throws(()=>resolve([...roles,{id:'123456789012345699',name:'Kings Trial'}]),/Ambiguous Kings Trial roles/);
+});
+
+test('missing private register blocks even the dry-run plan, never estimates from guild joined_at',()=>{
+  const s=sandbox('driver-loyalty-roles.js');
+  assert.throws(()=>s.run('planDiscordLoyalty([{user:{id:"'+D1+'"},roles:["'+ROLE+'"],joined_at:"2020-01-01"}],{driver:{id:"'+ROLE+'"},ids:[]},new Date("2026-12-22"))'),/private original Kings joining-date register is unavailable/);
+  assert.equal(s.calls.length,0);
+});

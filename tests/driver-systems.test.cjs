@@ -531,11 +531,11 @@ test('Driver Achievements sends only genuinely newly earned milestones and summa
 });
 
 
-test('Kings Loyalty is based on Discord joined_at and full Kings Driver role only', () => {
+test('Kings Loyalty uses recorded Kings dates and full Kings Driver role only', () => {
   const { sandbox } = require('./sandbox.cjs');
   const s=sandbox('driver-loyalty-roles.js');
   const roles=[
-    {id:'1204836048845410405',name:'| Kings Drivers',permissions:'0',position:5},
+    {id:'1204836048845410405',name:'| Kings Driver',permissions:'0',position:5},
     {id:'11',name:'── Driver Loyalty ──',permissions:'0',position:4},
     {id:'12',name:'| 1 Month with Kings',permissions:'0',position:4},
     {id:'13',name:'| 3 Months with Kings',permissions:'0',position:4},
@@ -558,10 +558,14 @@ test('Kings Loyalty is based on Discord joined_at and full Kings Driver role onl
     {user:{id:'108',bot:true},roles:['1204836048845410405'],joined_at:'2023-01-01T00:00:00.000Z'}
   ];
   const managed=s.run('resolveManagedRoles('+JSON.stringify(roles)+')');
-  const plan=s.run('planDiscordLoyalty('+JSON.stringify(members)+',resolveManagedRoles('+JSON.stringify(roles)+'),new Date("2026-11-01T15:00:00.000Z"))');
+  const records=members.filter(m=>['100','101','102','103'].includes(m.user.id)).map(m=>[m.user.id,m.joined_at]);
+  // Use explicit private register dates; guild joined_at is intentionally ignored.
+  members[0].joined_at='2026-10-30T00:00:00Z';
+  const plan=s.run('planDiscordLoyalty('+JSON.stringify(members)+',resolveManagedRoles('+JSON.stringify(roles)+'),new Date("2026-11-01T15:00:00.000Z"),{enabled:true,records:new Map('+JSON.stringify(records)+'.map(([id,date])=>[id,new Date(date)]))})');
   assert.equal(managed.driver.id,'1204836048845410405');
   assert.equal(plan.stats.currentDrivers,5);
-  assert.equal(plan.stats.missingJoinDate,1);
+  assert.equal(plan.stats.missingJoinDate,0);
+  assert.equal(plan.stats.unregisteredDrivers,1);
   assert.equal(plan.stats.nonDriverCleanupCandidates,1);
   assert.equal(plan.stats.eligibleForLoyaltyTier,3);
   assert.equal(plan.changes.find(c=>c.userId==='100').tier,'3m');
@@ -577,7 +581,7 @@ test('Kings Loyalty is based on Discord joined_at and full Kings Driver role onl
 test('Kings Loyalty fails closed on missing/ambiguous Driver roles, dangerous rewards, or incomplete guild data', () => {
   const s=sandbox('driver-loyalty-roles.js');
   const roles=[
-    {id:'1204836048845410405',name:'| Kings Drivers',permissions:'0'},
+    {id:'1204836048845410405',name:'| Kings Driver',permissions:'0'},
     {id:'11',name:'Driver Loyalty',permissions:'0'},
     ...[
       '1 Month with Kings','3 Months with Kings','6 Months with Kings',
@@ -586,12 +590,12 @@ test('Kings Loyalty fails closed on missing/ambiguous Driver roles, dangerous re
     ].map((name,i)=>({id:String(20+i),name,permissions:'0'}))
   ];
   const plan=(people,available=roles)=>s.run(
-    'planDiscordLoyalty('+JSON.stringify(people)+',resolveManagedRoles('+JSON.stringify(available)+'),new Date("2026-11-01T15:00:00.000Z"))');
+    'planDiscordLoyalty('+JSON.stringify(people)+',resolveManagedRoles('+JSON.stringify(available)+'),new Date("2026-11-01T15:00:00.000Z"),{enabled:true,records:new Map([["100",new Date("2026-08-01T00:00:00Z")]])})');
   const one={user:{id:'100',bot:false},roles:['1204836048845410405'],joined_at:'2026-08-01T00:00:00Z'};
   assert.throws(()=>plan([]),/missing or empty/);
   assert.throws(()=>plan([one,one]),/Duplicate Discord member/);
   assert.throws(()=>plan([{user:{id:'100'},joined_at:'2025-01-01T00:00:00Z'}]),/Incomplete Discord/);
-  assert.throws(()=>plan([one],roles.filter(r=>r.id!=='1204836048845410405')),/Verified Kings Driver Discord role/);
+  assert.throws(()=>plan([one],roles.filter(r=>r.id!=='1204836048845410405')),/Authoritative Kings Driver role/);
   assert.equal(s.run('resolveManagedRoles('+JSON.stringify([...roles,{id:'99',name:'━━ Kings Drivers ━━'}])+').driver.id'), '1204836048845410405', 'Separator role must never be treated as full Kings Driver');
   assert.throws(()=>plan([one],roles.filter(r=>r.name!=='5 Years with Kings')),/exactly one Discord role/);
   assert.throws(()=>plan([one],roles.map(r=>r.name==='1 Month with Kings'?{...r,permissions:String(1n<<3n)}:r)),/dangerous permissions/);
@@ -650,9 +654,9 @@ test('Loyalty Discord integration: dry-run cannot mutate and live touches cosmet
   };
 
   const dry=sandbox('driver-loyalty-roles.js',{fetch:transport});
-  await dry.run('main()');
+  await assert.rejects(dry.run('main()'),/private original Kings joining-date register is unavailable/);
   assert.equal(dry.calls.filter(x=>(x.options.method||'GET')!=='GET').length,0);
-  assert.equal(JSON.parse(dry.files.get('data/driver-loyalty-roles-summary.json')).currentDrivers,2);
+  assert.equal(dry.files.has('data/driver-loyalty-roles-summary.json'),false,'No aggregate plan from unverified Discord join dates');
   assert.equal(dry.files.has('data/driver-loyalty-roles.json'),false,'Old identity mappings are not rewritten');
 
   // Manual live mode must never fall back to Discord guild joined_at.
