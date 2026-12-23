@@ -73,7 +73,9 @@ jobs:
           STAFF_LEADERSHIP_OVERVIEW_MODE: 'suppress'
         run: node staff-management.js
 
+      # Current Discord role history must not depend on the legacy VTC producer.
       - name: Sync Staff statistics and role history
+        if: always() && !cancelled()
         id: public_staff_updates
         continue-on-error: true
         env:
@@ -88,7 +90,7 @@ jobs:
       - name: Public Staff Updates warning
         if: steps.public_staff_updates.outcome == 'failure'
         run: |
-          echo "::warning::Staff role history/Statistics synchronization failed. Core Staff Management completed successfully; this auxiliary Discord publishing failure is non-critical."
+          echo "::warning::Staff Discord role history/Statistics synchronization failed; current Staff observations are not confirmed. No additional public publisher or personnel action was started."
 
       - name: Review verified 14-day Staff Trial
         id: staff_trial_review

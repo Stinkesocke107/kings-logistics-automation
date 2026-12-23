@@ -451,6 +451,8 @@ function eventKey(event,baselineAt) {
 }
 
 function detectChanges(previous, currentStaff, currentTmpIds) {
+  // null means Discord-only authority; no platform comparison is applicable.
+  const crossCheckEnabled=currentTmpIds!==null;
   const previousMembers = new Map(
     (previous?.members || []).map((member) => [String(member.discordUserId), member])
   );
@@ -466,7 +468,7 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
     const old = previousMembers.get(id);
 
     if (!old || old.currentStaff === false) {
-      if (!current.truckersmpVerified) {
+      if (crossCheckEnabled && !current.truckersmpVerified) {
         mismatches.push({
           type: 'staff_joined',
           discordUserId: id,
@@ -497,7 +499,7 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
       continue;
     }
     if (Number(current.hierarchyLevel || 0) > Number(old.hierarchyLevel || 0)) {
-      if (!current.truckersmpVerified) {
+      if (crossCheckEnabled && !current.truckersmpVerified) {
         mismatches.push({
           type: 'staff_promoted',
           discordUserId: id,
@@ -529,7 +531,7 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
         oldDepartments:old.departments||[],newDepartments:current.departments||[]});
     }
 
-    if (!current.truckersmpVerified) {
+    if (crossCheckEnabled && !current.truckersmpVerified) {
       mismatches.push({
         type: 'staff_present',
         discordUserId: id,
@@ -544,14 +546,14 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
     if (old.currentStaff === false || currentMembers.has(id)) continue;
 
     const tmpId = Number(old.tmpId);
-    if (!Number.isFinite(tmpId)) {
+    if (crossCheckEnabled && !Number.isFinite(tmpId)) {
       mismatches.push({
         type: 'staff_left',
         discordUserId: id,
         username: old.username,
         reason: 'discord-authoritative-leave-without-truckersmp-link'
       });
-    } else if (currentTmpIds.has(tmpId)) {
+    } else if (crossCheckEnabled && currentTmpIds.has(tmpId)) {
       mismatches.push({
         type: 'staff_left',
         discordUserId: id,
@@ -788,7 +790,26 @@ async function publishEvent(channel, botId, event) {
   return { action: 'published', messageId: sent?.id || null };
 }
 
+// The old platform snapshot remains encrypted for authorized historical
+// review. It is not a dependency, current identity source, or event baseline.
+function applyDiscordOnlyAuthority(state, now=nowISO()){
+  if(state.sourceAuthority==='discord-only')return state;
+  return {...state,sourceAuthority:'discord-only',
+    legacyTmpStaffCrossCheck:state.legacyTmpStaffCrossCheck||{archivedAt:now,members:state.members||[]}};
+}
+function crossCheckSummary(currentStaff,crossCheck,additional=0){
+  return crossCheck?{
+    truckersmpCurrentStaff:crossCheck.currentTmpStaff.length,
+    crossConfirmedStaff:currentStaff.filter(person=>person.truckersmpVerified).length,
+    sourceMismatches:additional+crossCheck.unresolved.length,
+    truckersmpCrossCheckMode:'advisory-only',crossCheckSources:crossCheck.sourceCounts
+  }:{
+    truckersmpCurrentStaff:null,crossConfirmedStaff:null,sourceMismatches:null,
+    truckersmpCrossCheckMode:'not-applicable-discord-only',crossCheckSources:null
+  };
+}
 async function main() {
+  const discordOnly=process.env.KINGS_MEMBER_UPDATES_MODE==='unified';
   console.log('=====================================');
   console.log('Kings Public Staff Updates');
   console.log('=====================================');
@@ -800,8 +821,6 @@ async function main() {
     discord(`/channels/${PUBLIC_CHANNEL_ID}`),
     discord('/users/@me')
   ]);
-  const staffManagementState = loadStaffManagementState();
-  const loyaltyMappings = loadLoyaltyMappings();
 
   if (String(channel.guild_id || '') !== String(DISCORD_GUILD_ID)) {
     throw new Error('Configured public Staff Updates channel does not belong to Kings Logistics.');
@@ -810,11 +829,21 @@ async function main() {
   const hierarchyRoles = resolveHierarchyRoles(roles, members);
   const roleById = new Map((roles || []).map((role) => [String(role.id), role]));
   const discordStaff = members
+    .filter(member=>member?.user?.bot!==true)
     .map((member) => memberStaffSnapshot(member, hierarchyRoles, roleById))
     .filter(Boolean)
     .sort((a, b) => a.username.localeCompare(b.username));
-  const crossCheck = await buildTruckersMpCrossCheck(staffManagementState, loyaltyMappings, members);
-  const currentStaff = enrichDiscordStaffWithTruckersMp(discordStaff, crossCheck);
+  let state = loadState();
+  const firstRun = !state;
+  if(!discordOnly&&MODE==='live'&&state?.sourceAuthority==='discord-only')throw Error('Legacy Staff writer disabled after Discord-only migration.');
+  if(discordOnly&&state){
+    const botIds=new Set(members.filter(member=>member?.user?.bot===true).map(member=>String(member.user.id)));
+    if(state.members.some(member=>member.currentStaff!==false&&botIds.has(String(member.discordUserId))))
+      throw Error('Legacy Staff baseline contains a bot; manual history review required instead of a false departure.');
+    state=applyDiscordOnlyAuthority(state);
+  }
+  const crossCheck = discordOnly?null:await buildTruckersMpCrossCheck(loadStaffManagementState(),loadLoyaltyMappings(),members);
+  const currentStaff = discordOnly?discordStaff:enrichDiscordStaffWithTruckersMp(discordStaff,crossCheck);
 
   console.log(`Discord members inspected: ${members.length}`);
   console.log(
@@ -825,21 +854,21 @@ async function main() {
       .join(', ')
   );
   console.log(`Current Staff detected from Discord roles: ${currentStaff.length}`);
-  console.log(`Current Staff confirmed by TruckersMP: ${crossCheck.currentTmpStaff.length}`);
-  console.log(`Discord Staff cross-confirmed with TruckersMP: ${currentStaff.filter((person) => person.truckersmpVerified).length}/${currentStaff.length}`);
-  console.log(
-    `Cross-check sources: TruckersMP Discord link ${crossCheck.sourceCounts.truckersmpDiscordSnowflake} | ` +
-    `verified Driver mapping ${crossCheck.sourceCounts.verifiedDriverMapping} | ` +
-    `exact-name fallback ${crossCheck.sourceCounts.uniqueExactNameMatch}`
-  );
-  if (crossCheck.unresolved.length) console.log(`TruckersMP Staff without a safe Discord match: ${crossCheck.unresolved.length}`);
+  if(crossCheck){
+    console.log(`Current Staff confirmed by TruckersMP: ${crossCheck.currentTmpStaff.length}`);
+    console.log(`Discord Staff cross-confirmed with TruckersMP: ${currentStaff.filter((person) => person.truckersmpVerified).length}/${currentStaff.length}`);
+    console.log(
+      `Cross-check sources: TruckersMP Discord link ${crossCheck.sourceCounts.truckersmpDiscordSnowflake} | ` +
+      `verified Driver mapping ${crossCheck.sourceCounts.verifiedDriverMapping} | ` +
+      `exact-name fallback ${crossCheck.sourceCounts.uniqueExactNameMatch}`
+    );
+    if (crossCheck.unresolved.length) console.log(`TruckersMP Staff without a safe Discord match: ${crossCheck.unresolved.length}`);
+  }else console.log('Staff authority: Discord-only; no external identity lookup.');
   // Staff identities and complete role memberships stay in the encrypted state,
   // never in public GitHub job logs.
   console.log(`Public Staff Updates channel: #${channel.name} (${channel.id})`);
 
   const hierarchySignature=[...hierarchyRoles.keys()].sort().join(',');
-  let state = loadState();
-  const firstRun = !state;
 
   if (!state || state.positionSchema!==POSITION_SCHEMA) {
     const prior=state;
@@ -858,6 +887,7 @@ async function main() {
       migrationReview:prior?.members||[]
     };
 
+    if(discordOnly)state.sourceAuthority='discord-only';
     if(MODE==='live'){
       state.statistics=recordStaffStatistics(null,{at:state.baselineAt,previousStaff:currentStaff.length,currentStaff:currentStaff.length,
         counts:{joined:0,left:0,promotions:0,positionChanges:0,reviewRequired:0}});
@@ -870,12 +900,8 @@ async function main() {
       currentStaff: currentStaff.length,
       staffWithConcretePosition:currentStaff.filter(member=>positionsOf(member.staffRoleDetails).length>0).length,
       staffWithKnownDepartment:currentStaff.filter(member=>member.departments.length>0).length,
-      truckersmpCurrentStaff: crossCheck.currentTmpStaff.length,
-      crossConfirmedStaff: currentStaff.filter((person) => person.truckersmpVerified).length,
-      sourceMismatches: crossCheck.unresolved.length,
       authority: 'discord',
-      truckersmpCrossCheckMode: 'advisory-only',
-      crossCheckSources: crossCheck.sourceCounts,
+      ...crossCheckSummary(currentStaff,crossCheck),
       joined: 0,
       promotions: 0,
       left: 0,
@@ -898,7 +924,7 @@ async function main() {
   }
 
   if(state.hierarchySignature!==hierarchySignature)throw new Error('Staff hierarchy IDs changed; authorized review required before public updates.');
-  const detection = detectChanges(state, currentStaff, crossCheck.currentTmpIds);
+  const detection = detectChanges(state, currentStaff, crossCheck?.currentTmpIds??null);
   const changes = detection.changes;
   const sourceMismatches = detection.mismatches;
 
@@ -973,12 +999,8 @@ async function main() {
     currentStaff: currentStaff.length,
     staffWithConcretePosition:currentStaff.filter(member=>positionsOf(member.staffRoleDetails).length>0).length,
     staffWithKnownDepartment:currentStaff.filter(member=>member.departments.length>0).length,
-    truckersmpCurrentStaff: crossCheck.currentTmpStaff.length,
-    crossConfirmedStaff: currentStaff.filter((person) => person.truckersmpVerified).length,
-    sourceMismatches: sourceMismatches.length + crossCheck.unresolved.length,
     authority: 'discord',
-    truckersmpCrossCheckMode: 'advisory-only',
-    crossCheckSources: crossCheck.sourceCounts,
+    ...crossCheckSummary(currentStaff,crossCheck,sourceMismatches.length),
     // Do not serialize per-person mismatch details in the public aggregate summary.
     ...counts,
     published,
@@ -998,12 +1020,14 @@ async function main() {
   console.log(
     `Changes: joined ${counts.joined}, promotions ${counts.promotions}, left ${counts.left}.`
   );
-  console.log(
-    `Staff authority: Discord. TruckersMP is advisory-only. Discord ${currentStaff.length} Staff | ` +
-    `TruckersMP ${crossCheck.currentTmpStaff.length} Staff | cross-confirmed ` +
-    `${currentStaff.filter((person) => person.truckersmpVerified).length}.`
-  );
-  console.log(`Advisory TruckersMP mismatches: ${sourceMismatches.length + crossCheck.unresolved.length}.`);
+  if(crossCheck){
+    console.log(
+      `Staff authority: Discord. TruckersMP is advisory-only. Discord ${currentStaff.length} Staff | ` +
+      `TruckersMP ${crossCheck.currentTmpStaff.length} Staff | cross-confirmed ` +
+      `${currentStaff.filter((person) => person.truckersmpVerified).length}.`
+    );
+    console.log(`Advisory TruckersMP mismatches: ${sourceMismatches.length + crossCheck.unresolved.length}.`);
+  }else console.log('Staff authority: Discord-only; '+currentStaff.length+' observed Staff.');
   console.log(
     `Published: ${published}. Duplicate-suppressed: ${duplicate}. Dry-run posts: ${dryRun}.`
   );
