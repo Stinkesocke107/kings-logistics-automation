@@ -87,7 +87,7 @@ test('minimal HR projection excludes recruiter, ticket, signer and detects cross
   assert.doesNotMatch(JSON.stringify([...p.values()]),/ticket|recruiter|approvedBy|999999999999999999/);
 });
 
-function server({denied=false,wrongDate=false,readback=false,history=[],noDecision=false}={}){
+function server({denied=false,wrongDate=false,readback=false,history=[],noDecision=false,dropBeforePost=false}={}){
   const roles=[
     {id:G,name:'@everyone',permissions:'0'},
     {id:M,name:'HR Manager',permissions:'0'},
@@ -108,7 +108,7 @@ function server({denied=false,wrongDate=false,readback=false,history=[],noDecisi
   const reg=channel(C),hr=channel(HR);
   if(denied)hr.permission_overwrites=[];
   const old={id:snow('2026-01-01T00:00:00Z'),author:{id:OWNER,bot:false},content:'discord_id: '+A+'\nkings_join_date: 2.2.2021'};
-  const messages=[old,...history],calls=[];
+  const messages=[old,...history],calls=[];let rosterReads=0;
   const d={id:decisionId,author:{id:MGR,bot:false},timestamp:approved.recordedAt,edited_timestamp:null,webhook_id:null,
     content:'KINGS_HR_DRIVER_DECISION_V2\ndiscord_id: '+A+'\ndecision: approved\nadmission: return\nticket_id: 1777777777777777771\nrecruiter_id: -\nmembership_start: '+(wrongDate?'2026-12-21':'2026-12-22')};
   const transport=async(url,opt)=>{
@@ -126,7 +126,9 @@ function server({denied=false,wrongDate=false,readback=false,history=[],noDecisi
       if(p==='/users/@me')value=bot;
       else if(p==='/guilds/'+G)value={id:G,owner_id:OWNER};
       else if(p==='/guilds/'+G+'/roles')value=roles;
-      else if(p==='/guilds/'+G+'/members')value=members;
+      else if(p==='/guilds/'+G+'/members'){
+        rosterReads++;value=dropBeforePost&&rosterReads>=5?members.map(m=>m.user.id===A?{...m,roles:[]}:m):members;
+      }
       else if(p==='/guilds/'+G+'/channels')value=[reg,hr];
       else if(p==='/guilds/'+G+'/audit-logs')value={audit_log_entries:[event(grant,true),event(remove,false)]};
       else if(p==='/channels/'+C)value=reg;
@@ -221,4 +223,11 @@ test('a known HR return can never be misregistered as a new original identity',(
   assert.equal(firstGrantAllowedByHr(entry,new Map([[A,approved]])),false);
   assert.equal(firstGrantAllowedByHr(entry,new Map([[A,{...approved,hasReturn:false,admission:'first'}]])),true);
   assert.equal(firstGrantAllowedByHr(entry,new Map([[A,{...approved,hasReturn:false,admission:'first',decision:'revoked'}]])),false);
+});
+
+test('late role removal before persistence prevents the only permitted POST',async()=>{
+  const fake=server({dropBeforePost:true});
+  await assert.rejects(runReturnReconciliation({token:'test-only',channelId:HR,transport:fake.transport,
+    clock:()=>now,mode:'live',authorization:'confirmed'}),/Current Driver membership changed/);
+  assert.ok(fake.calls.every(c=>c.method==='GET'));
 });

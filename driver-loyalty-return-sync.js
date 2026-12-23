@@ -72,6 +72,17 @@ async function runReturnReconciliation({token=process.env.DISCORD_BOT_TOKEN,
     if(!current.plan.create.some(x=>x.userId===entry.userId&&x.grantId===entry.grantId)||
       !Number.isSafeInteger(current.register.scannedMessages)||current.register.scannedMessages>=MAX_MESSAGES-1)
       throw Error('Verified Loyalty return plan or register capacity changed; no further writes.');
+    // Recheck the privacy boundary and current membership after the full
+    // history/HR scan, immediately before the only permitted POST.
+    const [channel,roles,members,guild]=await Promise.all([
+      request(CHANNEL),request(GUILD+'/roles'),readCompleteGuildMembers(request,GUILD_ID),request(GUILD)]);
+    verifyReviewDestination({channel,roles,members,bot:current.bot,ownerId:guild?.owner_id});
+    const {driverRole}=resolveDriverMembershipRoles(roles);
+    const before=current.members.find(m=>m?.user?.id===entry.userId);
+    const present=members.find(m=>m?.user?.id===entry.userId);
+    if(!before||!present||present.user.bot||present.joined_at!==before.joined_at||
+       !present.roles.includes(driverRole.id))
+      throw Error('Current Driver membership changed; no return record written.');
     const content=formatReturnRecord(entry.userId,entry.grantId,clock());
     // One writer workflow; on a failed or uncertain send, stop. A retry
     // must re-read the register before any POST. No edits/deletes/pings.
