@@ -327,21 +327,38 @@ function buildDriver(data, now = Date.now()) {
 function renderPrivateRecruiting(recruiting){
   if(!recruiting)return 'Unavailable — confirmed private HR source has not been verified.';
   const lines=[];
+  let closedEntries=[];
   for(const period of [recruiting.current,recruiting.closed]){
     if(period?.authority!=='confirmed-records-only'||!(period.byRecruiter instanceof Map))
       throw Error('Unverified recruiting projection');
+    for(const key of ['firstAdmissions','returns','conflictingTickets','conflictingFirstIdentities',
+      'unattributedFirst','unverifiedFirstMembership','unverifiedReturnMembership','conflictingReturns'])
+      if(!Number.isSafeInteger(period[key])||period[key]<0)throw Error('Invalid recruiting evidence count');
     const entries=[...period.byRecruiter].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-    const rows=entries.slice(0,6).map(([id,count])=>{
+    for(const [id,count] of entries)
       if(!/^\d{17,20}$/.test(id)||!Number.isSafeInteger(count)||count<1)throw Error('Invalid recruiter attribution');
-      return '<@'+id+'> **'+count+'**';
-    });
+    if(entries.reduce((sum,[,count])=>sum+count,0)!==period.firstAdmissions)
+      throw Error('Recruitment totals do not reconcile');
+    if(period===recruiting.closed)closedEntries=entries;
+    const rows=entries.slice(0,6).map(([id,count])=>'<@'+id+'> **'+count+'**');
     lines.push('**'+period.period+' UTC** — First admissions **'+period.firstAdmissions+
       '** · Returns (separate) **'+period.returns+'**'+
       (rows.length?'\n'+rows.join(' · '):'\nNo confirmed recruiter attribution.')+
       (entries.length>rows.length?' · +'+(entries.length-rows.length)+' other recruiters':''));
+    const pending=period.unverifiedFirstMembership+period.unattributedFirst+
+      period.unverifiedReturnMembership+period.conflictingReturns;
+    if(pending)lines.push('Pending evidence review: first '+(period.unverifiedFirstMembership+period.unattributedFirst)+
+      ' / returns '+(period.unverifiedReturnMembership+period.conflictingReturns)+'.');
   }
-  lines.push('Source-wide conflicts: '+recruiting.closed.conflictingTickets+' tickets / '+
-    recruiting.closed.conflictingFirstIdentities+' first identities. Confirmed records only; historic coverage is not guaranteed. Returns do not count for Recruiter of the Month. Human review and CEO approval; no automatic award.');
+  const closed=recruiting.closed;
+  const leaders=closedEntries.filter(([,count])=>count===closedEntries[0]?.[1]);
+  const blocked=closed.conflictingTickets||closed.conflictingFirstIdentities||
+    closed.unverifiedFirstMembership||closed.unattributedFirst;
+  lines.push('**Recruiter of the Month (closed)** — '+(blocked?'Evidence conflict / missing proof; review required.':
+    leaders.length===0?'No confirmed candidate.':leaders.length>1?'Tie: '+leaders.length+' leading recruiters; CEO review.':
+    'One leading candidate; CEO review required.'));
+  lines.push('Source conflicts: '+closed.conflictingTickets+' tickets / '+closed.conflictingFirstIdentities+
+    ' first identities. HR evidence + original register; historic coverage not guaranteed. Returns excluded; no automatic award.');
   const result=lines.join('\n');
   if(result.length>1024)throw Error('Recruitment embed field budget exceeded');
   return result;

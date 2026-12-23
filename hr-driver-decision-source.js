@@ -165,39 +165,61 @@ function verifyHrDecisionMessages(messages, members, roles, ownerId, now=new Dat
 // admissions; separate return counts never contribute to candidate totals.
 // This is an evidence review, not an award decision. Individual attribution
 // stays in memory and must never be serialized into public Actions output.
-function verifiedRecruitingPeriod(evidence, now=new Date(), window='closed'){
-  if(!Array.isArray(evidence?.events)||!(now instanceof Date)||!Number.isFinite(now.getTime()))
-    throw Error('Verified HR recruiting evidence required.');
+function verifiedRecruitingPeriod(evidence, identityRegister, now=new Date(), window='closed'){
+  if(!Array.isArray(evidence?.events)||identityRegister?.enabled!==true||
+     !(identityRegister.records instanceof Map)||!(now instanceof Date)||!Number.isFinite(now.getTime()))
+    throw Error('Verified HR recruiting and original register evidence required.');
   if(!['closed','current'].includes(window))throw Error('Invalid HR recruiting period.');
   const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+(window==='current'?1:0),1));
   const start=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-1,1));
   const from=start.toISOString().slice(0,10),to=end.toISOString().slice(0,10);
-  const tickets=new Map(),conflicts=new Set();
+  const tickets=new Map(),conflicts=new Set(),conflictingMembers=new Set();
   for(const event of evidence.events){
     const old=tickets.get(event.ticketId);
-    if(old&&(old.discordId!==event.discordId||old.admission!==event.admission))conflicts.add(event.ticketId);
+    if(old&&(old.discordId!==event.discordId||old.admission!==event.admission)){
+      conflicts.add(event.ticketId);conflictingMembers.add(old.discordId);conflictingMembers.add(event.discordId);
+    }
     tickets.set(event.ticketId,event);
   }
-  const firstByMember=new Map();
+  const firstByMember=new Map(),returnsByStart=new Map();
   for(const [ticket,event] of tickets){
-    if(!conflicts.has(ticket)&&event.decision==='approved'&&event.admission==='first'){
+    if(conflicts.has(ticket)||conflictingMembers.has(event.discordId)||event.decision!=='approved')continue;
+    if(event.admission==='first'){
       const list=firstByMember.get(event.discordId)||[];list.push(event);firstByMember.set(event.discordId,list);
+    }else if(event.admission==='return'&&event.membershipStart){
+      const key=event.discordId+':'+event.membershipStart;
+      const list=returnsByStart.get(key)||[];list.push(event);returnsByStart.set(key,list);
     }
   }
   const inPeriod=e=>e.membershipStart&&e.membershipStart>=from&&e.membershipStart<to&&e.membershipStart<=now.toISOString().slice(0,10);
+  const originalDate=e=>{
+    const d=identityRegister.records.get(e.discordId);
+    return d instanceof Date&&Number.isFinite(d.getTime())?d.toISOString().slice(0,10):null;
+  };
   const byRecruiter=new Map();
   let firstAdmissions=0,returns=0,conflictingFirstIdentities=0,unattributedFirst=0;
+  let unverifiedFirstMembership=0,unverifiedReturnMembership=0,conflictingReturns=0;
   for(const list of firstByMember.values()){
     if(list.length!==1){conflictingFirstIdentities++;continue;}
     const event=list[0];
     if(!inPeriod(event))continue;
     if(!event.recruiterId){unattributedFirst++;continue;}
+    // A real first admission must match the immutable original Kings date.
+    // Present-day roles are not required for completed historical admissions.
+    if(originalDate(event)!==event.membershipStart){unverifiedFirstMembership++;continue;}
     firstAdmissions++;byRecruiter.set(event.recruiterId,(byRecruiter.get(event.recruiterId)||0)+1);
   }
-  for(const [ticket,event] of tickets)
-    if(!conflicts.has(ticket)&&event.decision==='approved'&&event.admission==='return'&&inPeriod(event))returns++;
+  for(const list of returnsByStart.values()){
+    const event=list[0];
+    if(!inPeriod(event))continue;
+    if(list.length!==1){conflictingReturns++;continue;}
+    const original=originalDate(event);
+    if(!original||original>=event.membershipStart){unverifiedReturnMembership++;continue;}
+    returns++;
+  }
   return Object.freeze({period:from.slice(0,7),firstAdmissions,returns,conflictingFirstIdentities,
-    conflictingTickets:conflicts.size,unattributedFirst,byRecruiter,
+    conflictingTickets:conflicts.size,unattributedFirst,unverifiedFirstMembership,
+    unverifiedReturnMembership,conflictingReturns,byRecruiter,
     authority:'confirmed-records-only'});
 }
 
