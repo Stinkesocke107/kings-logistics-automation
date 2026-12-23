@@ -1,6 +1,6 @@
 # Kings Driver Identity & Loyalty — private Management register
 
-This private Discord register is the authoritative source of a **Kings Driver's original Kings joining date**, and may also hold **verified Discord ↔ platform account mappings**. It is intentionally the same existing Management channel, not a second public database. The monthly Driver Leadership membership-duration section and automated TruckersMP achievement notices remain disabled. Welcome and promotion messages in **Driver Updates are unchanged**.
+This private Discord register is the authoritative source of a **Kings Driver's original Kings joining date**, and is keyed only by the Discord ID for HR and Loyalty. It is intentionally the same existing Management channel, not a second public database. The monthly Driver Leadership membership-duration section and automated TruckersMP achievement notices remain disabled. Welcome and promotion messages in **Driver Updates are unchanged**.
 
 ## Setup
 
@@ -15,7 +15,7 @@ id: 123456789012345678
 datum: 2.2.2020
 ```
 
-Alternatively, use the extended identity format:
+Existing historical extended identity format (compatibility only; use the two-line Discord-only format for new HR records):
 
 ```text
 discord_id: 123456789012345678
@@ -27,47 +27,11 @@ kings_join_date: 02.02.2020
 
 The IDs above are examples, not real driver accounts. `id` and `discord_id` are aliases, as are `datum` and `kings_join_date`; never include both versions of the same field in one message. Keep the Discord ID first. The mandatory date is the **original Kings membership date**, not the Discord join date or a platform registration date. The day and month may have one or two digits. The three platform ID fields are optional; use `-` or omit a field when no verified ID is available. TruckersMP IDs are positive numeric strings; HaulMP and TrucklineMP IDs are treated as opaque alphanumeric identifiers (including `-` and `_`) pending provider integrations. Do not assume a player's display name proves identity.
 
-**Important distinction:** This private channel stores identity links and the original Kings joining dates. It is **not** a source of real-time game presence, positions, or live activity. The Live Tracker still gets actual TruckersMP server data from the existing TruckersMP APIs and (where available) its player-map feed. Official server totals alone cannot establish which Kings drivers are online. If that player feed is unavailable, the tracker must mark live data unavailable and preserve the last verified aggregates — never fabricate an online count. HaulMP and TrucklineMP account IDs can already be recorded in this register; integration of their own live-data sources remains future work. No Trucky app registration or alternative third-party provider is required by this channel configuration.
+**Important distinction:** This private channel stores identity links and the original Kings joining dates. It is **not** a source of real-time game presence, positions, or live activity. The Live Tracker still gets actual TruckersMP server data from the existing TruckersMP APIs and (where available) its player-map feed. Official server totals alone cannot establish which Kings drivers are online. If that player feed is unavailable, the tracker must mark live data unavailable and preserve the last verified aggregates — never fabricate an online count. No new external account links are required for HR, and existing optional fields are retained only for compatibility with historical records and independent systems. No Trucky app registration or alternative third-party provider is required by this channel configuration.
 
-## Fast TruckersMP VTC joining-date import (manual approval, no guessed IDs)
+## Discord-only registration and completeness (CEO, 23 December 2026)
 
-Use **Actions → Kings TruckersMP Driver Joining Date Review** in GitHub:
-
-1. Choose `preview` to compare the official Kings TruckersMP VTC roster (`/v2/vtc/64284/members`) against the current Kings Driver / Trial Discord roles. It uses **exact `discordSnowflake` to Discord-ID matches** from current TruckersMP public profiles and can also reuse **historical mappings that Kings originally verified through the exact public `discordSnowflake` link**. Those previous links remain encrypted (`data/driver-loyalty-roles.json`) and are decrypted in memory using the existing `DRIVER_STATE_KEY` secret. No usernames or unverified guesses qualify. Conflicting public-versus-historical links are excluded. The GitHub log prints aggregate counts only.
-2. Choose `publish` to send an ID-and-date review in the existing **private `driver-leadership`** channel. Matched records have the **current Kings VTC joining date**, not the TruckersMP account registration date. The report also lists current Discord Drivers/Trials whose TruckersMP-to-Discord link could not be verified. For some unmatched Drivers, an **exact, unique nickname match** supplies an optional *Possible TMP — VERIFY* link and VTC date to speed **manual review only**. Such name hints NEVER become automatically verified identities or approved register batches.
-3. For each candidate, **verify that the VTC join date represents the original Kings membership date**. A VTC rejoin or earlier Kings participation can make the recorded current VTC date newer than the true Kings date.
-4. Copy a confirmed batch (the content of its code block, without Markdown triple-backtick markers) to the private register <#1572736232969084948>. The batch must be sent by a current **Management, Head Management or CEO** account. The existing private channel safety/permission checks remain mandatory. The Bot does not self-authorize records, and publishing the review NEVER updates roles.
-5. For new Drivers, run the same review after onboarding or add an ordinary 2-line record manually; this feature is currently **on-demand**, not an unattended weekly sync. Enabling automatic registration later requires a trusted original Kings date and an explicit sign-off design.
-
-The importer recognizes the following **Management-authored batch format** as a single Discord message (maximum 12 entries; each Discord message stays under Discord's message-length limit):
-
-```text
-KINGS_REGISTER_BATCH_V1
-discord_id: 123456789012345678
-truckersmp_id: 1234567
-kings_join_date: 02.02.2020
----
-discord_id: 123456789012345679
-truckersmp_id: 1234568
-kings_join_date: 03.03.2021
-```
-
-These are examples, never real Kings identities. Duplicate IDs, duplicate platform links, invalid dates, unauthorized authors or unsafe channel permissions stop role processing rather than assigning uncertain Loyalty awards. Existing single-driver messages remain supported. The new VTC review never writes personal dates or Discord↔TruckersMP IDs into the public GitHub repository.
-
-## Final completeness audit when current Kings Drivers have been registered
-
-Once Management has finished entering the IDs and original joining dates, run **Actions → Kings TruckersMP Driver Joining Date Review → Run workflow** with:
-
-- `audit-preview` – checks the existing **private** register, current Discord Driver/Trial roles, current official Kings TruckersMP VTC membership, and existing exact public/previously verified TMP↔Discord links. Outputs **counts only** to public GitHub logs. Does not send, alter or reveal private records.
-- `audit-publish` – performs the same strict checks and publishes the **remaining Discord IDs and TruckersMP profile links in the private `driver-leadership` channel only**, alongside an explicit `COMPLETE` or `INCOMPLETE` assessment. Older bot-owned audit pages are removed safely; no unrelated Discord messages are changed.
-
-The report distinguishes **missing Discord records**, **registered Drivers without a TruckersMP ID**, **registered IDs that are absent from the current official Kings VTC roster**, **exact public profile identity conflicts**, and **current official VTC members without a verified, current Driver/Trial record link**. The final category can include verified public Discord-ID candidates marked `VERIFY`, but never treats nickname matches as verified identity. A current VTC member without an exact Discord link is reported with their TruckersMP profile only, not an invented Discord ID.
-
-**The audit reports two separate completion results:** (1) current Discord Kings Driver/Trial records with valid current TruckersMP IDs, and (2) all official current Kings VTC accounts represented by confirmed current Driver/Trial links. Overall `COMPLETE` requires both. You can therefore finish all currently registered Discord Drivers while still seeing unresolved VTC accounts. If a VTC member is not on the Discord Driver/Trial roster, or a current member is exempt, Management must resolve/record the exception before a global `COMPLETE` claim is possible. A `COMPLETE` audit validates coverage, **not** that every historical Kings joining date is accurate; dates still require Management verification.
-
-The private register channel must still deny `View Channel` to `@everyone` and unapproved roles (including any broad `Leadership` role not exclusively limited to CEO/Management). The bot **refuses to inspect the register** if privacy/author checks, duplicate records, or identity validation fail. Correct permissions before rerunning the audit. All audits are manual only; no automatic driver registrations or Loyalty role changes occur.
-
-**When to use it:** Tell ChatGPT you have finished entering all current Driver IDs, then use `audit-preview` and `audit-publish` to review the remaining cases. Re-run after corrections for an updated list. Do not paste driver identities in GitHub issues, PRs or public workflow logs.
+The two-hour onboarding workflow verifies the complete Discord Kings Driver roster and protected original-date register. No TruckersMP or other platform matching is needed. The fixed private registration overview reports only Discord registration and membership categories. New original records require the existing verified grant, HR first-admission evidence and authenticated continuous history; returning members preserve original dates and use an independently confirmed Loyalty start. Manual corrections remain restricted to authorized Management. Prior optional platform fields remain readable for historical compatibility; do not require or add them for HR purposes. The old VTC-import workflow is offline regression verification only, never a live platform import. No historical records or mappings are removed.
 
 ## Easier onboarding-date review from Driver Updates
 
@@ -76,7 +40,7 @@ The **Kings Driver Leadership Reports** GitHub Actions workflow now supports a s
 1. Open **Actions → Kings Driver Leadership Reports → Run workflow**.
 2. Choose **welcome-review-preview** first. It scans the existing `driver-updates` channel but shows **only aggregate counts** in GitHub Actions logs; it sends **no** Discord messages.
 3. Choose **welcome-review-publish** to publish/update paginated lists in the existing private `driver-leadership` channel. Each current Kings Driver/Trial Driver has a row with their Discord user ID, role, the oldest identifiable **official welcome-message timestamp**, and a direct Discord link to that message. Missing historical welcomes are marked as unknown; no names are matched or guessed.
-4. For each Driver, verify that the welcome-message time actually reflects the **original Kings joining date**. Only then create a **separate Management-authored record** in <#1572736232969084948> using the extended record format above.
+4. For each Driver, verify that the welcome-message time actually reflects the **original Kings joining date**. Only then create a **separate Management-authored record** in <#1572736232969084948> using the two-line Discord-only record format above.
 
 **Important:** The report is a manual review aid, **not a data migration**. A welcome announcement may have been delayed, may have used an earlier webhook, or may have been sent after a member rejoined. The posted date is **not automatically accepted** as the Kings joining date and does not automatically trigger a Loyalty role. The scan verifies the official Driver Updates webhook, ignores promotions/departures, and includes only current verified Driver/Trial roles. It does not use guessed TruckersMP mappings, nor does it modify the existing announcements. No personal roster, Discord IDs, message links or dates are written to public GitHub files or Actions logs. Publishing refuses a channel without explicit @everyone denial or with Driver/Trial visibility overrides.
 

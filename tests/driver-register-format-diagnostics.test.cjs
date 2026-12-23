@@ -126,13 +126,10 @@ test('audit-preview reports private correction links without writing or exposing
   assert.ok(calls.every(c=>!c.url.includes('api.truckersmp.com')),
     'Invalid private register must be diagnosed before any TruckersMP API call');
 });
-test('one-time publishing remains disabled for normal GitHub pushes',()=>{
+test('retired platform workflow is offline only, including manual dispatch',()=>{
   const yaml=fs.readFileSync(path.join(__dirname,
     '../.github/workflows/driver-tmp-vtc-review.yml'),'utf8');
-  assert.match(yaml,/startsWith\(github\.event\.head_commit\.message, 'Run private Kings Driver register diagnostics'\)/);
-  assert.match(yaml,/Read-only Kings private Driver register completion audit/);
-  assert.match(yaml,/KINGS_TMP_VTC_REVIEW_MODE: audit-driver-only-publish/);
-  assert.match(yaml,/KINGS_TMP_VTC_REVIEW_MODE: audit-publish/);
-  assert.match(yaml,/Run private Kings Driver VTC verification/);
-  assert.doesNotMatch(yaml,/schedule:/);
+  assert.match(yaml,/workflow_dispatch:/);
+  assert.match(yaml,/node --test /);
+  assert.doesNotMatch(yaml,/schedule:|push:|secrets\.|KINGS_TMP_VTC_REVIEW_MODE|contents: write/);
 });

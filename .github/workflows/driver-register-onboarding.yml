@@ -53,8 +53,6 @@ on:
   schedule:
     # Every two hours, at minute 17 of odd UTC hours (including 07:17 UTC).
     - cron: '17 1-23/2 * * *'
-    # Full VTC verification weekly, independently of daily registration.
-    - cron: '47 8 * * 0'
 
 permissions:
   contents: read
@@ -158,14 +156,6 @@ jobs:
           KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
           KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
         run: node driver-loyalty-return-sync.js
-
-      - name: Weekly full VTC verification for the same private overview
-        if: github.event_name == 'schedule' && github.event.schedule == '47 8 * * 0'
-        env:
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          KINGS_TMP_VTC_REVIEW_MODE: audit-publish
-        run: node driver-tmp-vtc-register-review.js
 
       # Keep the existing private audits operational even when the new source
       # cannot be read, but expose a failed automatic reconciliation as failure.

@@ -7,16 +7,16 @@ const earlier=new Date('2026-11-21T01:21:00.000Z');
 const daily={type:'audit-driver-only',counts:{currentDrivers:74,registered:74,missingRecords:0,platformLinksPresent:74}};
 const full={type:'audit',counts:{...daily.counts,linkedVtc:74,missingTmp:0,notOnVtc:0,identityConflicts:0}};
 const field=(e,n)=>e.fields.find(f=>f.name===n).value;
-test('combined registration embed retains previous VTC observation without claiming a fresh check',()=>{
-  const past={embeds:[buildRegistrationEmbed(full,null,earlier)]};
+test('Discord-only registration drops a prior external verification field without touching the original register',()=>{
+  const past={embeds:[{title:TITLE,fields:[{name:'TruckersMP Verification',value:'Last checked: 2026-11-21'}]}]};
   const e=buildRegistrationEmbed(daily,past,now);
   assert.match(field(e,'Driver Registration'),/74\/74/);
-  assert.match(field(e,'TruckersMP Verification'),/2026-11-21.*\nRegistered VTC links: \*\*74\/74\*\*/);
-  assert.match(field(e,'TruckersMP Verification'),/Historical \/ refresh required/);
+  assert.doesNotMatch(JSON.stringify(e),/TruckersMP|VTC|platform ID|2026-11-21/i);
   assert.equal(field(e,'Last Registration Check'),now.toISOString());
 });
-test('daily registration never manufactures VTC verification and invalid counts fail closed',()=>{
-  assert.match(field(buildRegistrationEmbed(daily,null,now),'TruckersMP Verification'),/Unavailable/);
+test('Discord-only registration does not require platform counts and invalid counts fail closed',()=>{
+  const {platformLinksPresent,...counts}=daily.counts;
+  assert.match(field(buildRegistrationEmbed({...daily,counts},null,now),'Driver Registration'),/COMPLETE/);
   assert.throws(()=>buildRegistrationEmbed({...daily,counts:{...daily.counts,registered:73}},null,now),/Invalid registration/);
   assert.match(field(buildRegistrationEmbed({type:'audit-diagnostics',counts:{invalidMessages:2}},null,now),'Driver Registration'),/Unavailable/);
 });
@@ -82,3 +82,4 @@ test('current registered membership categories reconcile and only aggregates ent
  assert.match(field(buildRegistrationEmbed({type:'audit-diagnostics',counts:{invalidMessages:1},membership},null,now),'Driver Identity Register'),/Unavailable/);
  assert.throws(()=>buildRegistrationEmbed({...result,membership:{...membership,notOnGuild:1}},null,now),/Invalid private membership comparison/);
 });
+
