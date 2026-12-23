@@ -56,7 +56,8 @@ test('already committed public summary snapshot contains no personal Driver tenu
   }
   assert.equal(Object.hasOwn(summary.tenure,'longestServing'),false,'Public summary has private longest-serving list');
   assert.equal(Object.hasOwn(summary.tenure,'newestDrivers'),false,'Public summary has private newest-driver list');
-  assert.doesNotMatch(raw,/"(?:tmpId|username|joinDate|tenureDays|lastOnlineSeenAt|discordId|discordUserId|userId|membershipStart|recruiterId|ticketId|originalKingsDate)"\s*:/);\n  assert.doesNotMatch(raw,/"\d{17,20}"/, "Public summary contains a Discord snowflake");
+  assert.doesNotMatch(raw,/"(?:tmpId|username|joinDate|tenureDays|lastOnlineSeenAt|discordId|discordUserId|userId|membershipStart|recruiterId|ticketId|originalKingsDate)"\s*:/);
+  assert.doesNotMatch(raw,/"\d{17,20}"/, "Public summary contains a Discord snowflake");
 });
 
 test('authorized Driver Leadership still displays newest member names from private encrypted source',()=>{
