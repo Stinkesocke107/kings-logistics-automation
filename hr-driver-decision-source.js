@@ -201,6 +201,23 @@ function verifiedRecruitingPeriod(evidence, now=new Date(), window='closed'){
     authority:'confirmed-records-only'});
 }
 
+// Minimal in-memory projection for Loyalty; no ticket/recruiter/signer IDs.
+function returnDecisionProjection(evidence){
+  if(!Array.isArray(evidence?.events)||!(evidence.latest instanceof Map))throw Error('Verified HR return evidence required.');
+  const tickets=new Map(),conflictingMembers=new Set(),returnMembers=new Set();
+  for(const e of evidence.events){
+    if(e.admission==='return')returnMembers.add(e.discordId);
+    const old=tickets.get(e.ticketId);
+    if(old&&(old.discordId!==e.discordId||old.admission!==e.admission)){
+      conflictingMembers.add(old.discordId);conflictingMembers.add(e.discordId);
+    }
+    tickets.set(e.ticketId,e);
+  }
+  return new Map([...evidence.latest].map(([id,e])=>[id,Object.freeze({
+    hasReturn:returnMembers.has(id),conflict:conflictingMembers.has(id),
+    admission:e.admission,decision:e.decision,membershipStart:e.membershipStart||null,recordedAt:e.recordedAt
+  })]));
+}
 function auditCurrentHrDecisions(driverRoleIds, identityRegister, evidence, at=new Date()) {
   const coverage=activeDriverSourceCoverage(identityRegister,driverRoleIds,at);
   if(!['complete','incomplete'].includes(coverage.status)||
@@ -237,6 +254,6 @@ function auditCurrentHrDecisions(driverRoleIds, identityRegister, evidence, at=n
 module.exports={
   HEADER,HEADER_V2,MAX_EVENTS,hrApproverRole,authorizedHrApprover,
   assertPrivateHrDecisionChannel,parseHrDecisionRecord,
-  verifyHrDecisionMessages,verifiedRecruitingPeriod,auditCurrentHrDecisions
+  verifyHrDecisionMessages,verifiedRecruitingPeriod,returnDecisionProjection,auditCurrentHrDecisions
 };
 

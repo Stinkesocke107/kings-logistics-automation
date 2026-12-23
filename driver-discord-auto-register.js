@@ -11,6 +11,7 @@ const {fetchRoleAuditWindow}=require('./driver-discord-role-evidence');
 const {applyMembershipBatch}=require('./driver-membership-history');
 const {planRegister}=require('./driver-discord-register-plan');
 const {publishAutomaticRegisterPlan}=require('./driver-discord-register-publisher');
+const {auditHrDecisions}=require('./hr-driver-decision-audit');
 
 // Confirmed full active-roster coverage, 2026-12-19, before automatic enrollment.
 // CEO policy: use the first documented new grant after this baseline for an
@@ -113,7 +114,16 @@ function makeRequest({token,mode,transport}){
    try{return await response.json();}catch{throw Error('Automatic register invalid Discord response.');}
  };
 }
-async function runAutomaticDriverRegister({token,mode='preview',authorization,transport=fetch,now=new Date()}={}){
+// A role grant does not establish a first Kings membership when an HR
+// return or conflicting/negative decision exists. Keep that identity in review.
+function firstGrantAllowedByHr(entry,decisions){
+ if(!(decisions instanceof Map))throw Error('Verified HR decision projection required.');
+ const decision=decisions.get(entry.userId);
+ return !decision||(!decision.hasReturn&&!decision.conflict&&decision.admission==='first'&&
+   decision.decision==='approved'&&(!decision.membershipStart||decision.membershipStart===entry.joinedAt.toISOString().slice(0,10)));
+}
+async function runAutomaticDriverRegister({token,mode='preview',authorization,transport=fetch,now=new Date(),
+ channelId=process.env.KINGS_HR_DECISIONS_CHANNEL_ID}={}){
  if(!token||!['preview','live'].includes(mode)||typeof transport!=='function'||
     (mode==='live'&&authorization!=='confirmed'))throw Error('Automatic registration mode not authorized.');
  const since=auditWindowStart(now);
@@ -132,11 +142,26 @@ async function runAutomaticDriverRegister({token,mode='preview',authorization,tr
  // Even with no missing drivers, exercise audit access in a read-only preflight.
  const audit=await fetchRoleAuditWindow(get,GUILD_ID,{since,maxPages:100});
  const result=planAutomaticDriverRegister({roles,members,register,audit,now});
- const bounded={...result.plan,create:result.plan.create.slice(0,10)};
+ const readHr=async()=>{
+   let decisions=null;
+   await auditHrDecisions({token,channelId,transport,privateReturnSink:projection=>{
+     if(projection.botId!==bot.id||projection.sourceChannelId!==channelId)throw Error('Private HR register guard identity mismatch.');
+     decisions=projection.decisions;
+   }});
+   if(!(decisions instanceof Map))throw Error('Private HR register guard unavailable.');
+   return decisions;
+ };
+ const decisions=result.plan.create.length?await readHr():new Map();
+ const eligible=result.plan.create.filter(entry=>firstGrantAllowedByHr(entry,decisions));
+ const held=result.plan.create.length-eligible.length;
+ const bounded={...result.plan,create:eligible.slice(0,10)};
  const publication=await publishAutomaticRegisterPlan({request,plan:bounded,
-   firstMembershipIds:result.firstMembershipIds,mode,authorization,now});
- return {mode,registered:result.plan.retain.length,eligible:result.plan.create.length,
-   pendingReview:result.plan.review.length,deferred:result.plan.create.length-bounded.create.length,
+   firstMembershipIds:result.firstMembershipIds,mode,authorization,now,
+   beforeCreate:async entry=>{
+     if(!firstGrantAllowedByHr(entry,await readHr()))throw Error('HR first-grant evidence changed; no new original date.');
+   }});
+ return {mode,registered:result.plan.retain.length,eligible:eligible.length,
+   pendingReview:result.plan.review.length+held,deferred:eligible.length-bounded.create.length,
    ...result.reasons,created:publication.created,existing:publication.existing};
 }
 if(require.main===module){
@@ -155,4 +180,4 @@ if(require.main===module){
    process.exitCode=1;
  });
 }
-module.exports={planAutomaticDriverRegister,botCanWriteRegister,runAutomaticDriverRegister,auditWindowStart};
+module.exports={planAutomaticDriverRegister,botCanWriteRegister,runAutomaticDriverRegister,auditWindowStart,firstGrantAllowedByHr};

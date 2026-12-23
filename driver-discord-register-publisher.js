@@ -10,12 +10,13 @@ const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {currentDrivers}=require('./driver-welcome-register-review');
 
 async function publishAutomaticRegisterPlan({
- request,plan,firstMembershipIds,mode='preview',authorization,now=new Date()
+ request,plan,firstMembershipIds,mode='preview',authorization,now=new Date(),beforeCreate=null
 }={}) {
   if(typeof request!=='function'||!['preview','live'].includes(mode)||
       !(firstMembershipIds instanceof Set)||!Array.isArray(plan?.create)||
       plan.create.some(entry=>!firstMembershipIds.has(entry?.userId)))
     throw Error('Verified first-membership plan required.');
+  if(beforeCreate!==null&&typeof beforeCreate!=='function')throw Error('Invalid private register pre-write check.');
   const contents=prepareRegisterMessages(plan,new Map(),now);
   if(mode==='preview')return {planned:contents.length,created:0,existing:0};
   if(authorization!=='confirmed')throw Error('Automatic register writing is not enabled.');
@@ -54,6 +55,7 @@ async function publishAutomaticRegisterPlan({
       throw Error('Planned driver role no longer verified; no write.');
     // No pings, public records, edits, deletes or role mutations. A retry must
     // re-read the register first instead of blindly posting again.
+    if(beforeCreate)await beforeCreate(entry);
     const written=await request(route,'POST',{content,allowed_mentions:{parse:[]}});
     if(typeof written?.id!=='string'||!/^\d{17,20}$/.test(written.id))
       throw Error('Automatic register message creation not confirmed.');

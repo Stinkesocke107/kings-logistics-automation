@@ -12,7 +12,7 @@ const {REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {buildPrivateHrCaseView,privateHrCasePages}=require('./hr-driver-case-view');
 const {publishPrivateHrCasePages}=require('./hr-driver-case-publisher');
 const {
-  verifyHrDecisionMessages,verifiedRecruitingPeriod,
+  verifyHrDecisionMessages,verifiedRecruitingPeriod,returnDecisionProjection,
   auditCurrentHrDecisions,MAX_EVENTS
 }=require('./hr-driver-decision-source');
 
@@ -26,13 +26,16 @@ async function auditHrDecisions({
   channelId=process.env.KINGS_HR_DECISIONS_CHANNEL_ID,
   transport=fetch,
   privateCaseSink=null,
-  privateRecruitingSink=null
+  privateRecruitingSink=null,
+  privateReturnSink=null
 }={}) {
   if(privateCaseSink!==null && typeof privateCaseSink!=='function') {
     throw new Error('Private HR case renderer must be an authorized in-memory callback.');
   }
   if(privateRecruitingSink!==null && typeof privateRecruitingSink!=='function')
     throw Error('Private recruiting renderer must be an in-memory callback.');
+  if(privateReturnSink!==null && typeof privateReturnSink!=='function')
+    throw Error('Private return projection must be an in-memory callback.');
   if(!channelId) {
     // A missing decision channel is not evidence of HR approval. No network,
     // no name, ID, date or member record is read or written in this case.
@@ -122,6 +125,8 @@ async function auditHrDecisions({
         sourceChannelId:channelId,botId:bot.id,checkedAt:checkedAt.toISOString(),
         current:verifiedRecruitingPeriod(evidence,checkedAt,'current'),closed:period
       }));
+      if(privateReturnSink)await privateReturnSink(Object.freeze({botId:bot.id,sourceChannelId:channelId,
+        decisions:returnDecisionProjection(evidence)}));
       return Object.freeze({
         ...aggregate,recruitment,
         privateCaseReviewCount:privateView.cases.filter(x=>x.needsHumanReview).length,

@@ -9,7 +9,7 @@ on:
         required: false
         default: false
       sync_driver_register:
-        description: 'Create verified missing Discord-only Driver register entries (no role changes).'
+        description: 'Create verified missing original Driver dates and confirmed separate Loyalty return dates (no role changes).'
         type: boolean
         required: false
         default: false
@@ -24,6 +24,8 @@ on:
       - 'private-text-reader-permissions.js'
       - 'driver-identity-register.js'
       - 'driver-loyalty-register.js'
+      - 'driver-loyalty-return-evidence.js'
+      - 'driver-loyalty-return-sync.js'
       - 'driver-register-completeness.js'
       - 'driver-discord-role-evidence.js'
       - 'driver-discord-register-plan.js'
@@ -76,6 +78,8 @@ jobs:
           node --check hr-driver-case-view.js
           node --check hr-driver-case-publisher.js
           node --check driver-loyalty-register.js
+          node --check driver-loyalty-return-evidence.js
+          node --check driver-loyalty-return-sync.js
           node --check driver-welcome-register-review.js
           node --check driver-tmp-vtc-register-review.js
           node --check driver-registration-overview.js
@@ -93,6 +97,7 @@ jobs:
         continue-on-error: true
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
           KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
           KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
         run: node driver-discord-auto-register.js
@@ -116,6 +121,16 @@ jobs:
           KINGS_HR_CASE_VIEW_CHANNEL_ID: ${{ secrets.KINGS_HR_CASE_VIEW_CHANNEL_ID }}
           KINGS_HR_CASE_VIEW_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_private_hr_case_view == true && 'confirmed' || '' }}
         run: node hr-driver-decision-audit.js
+
+      # Same writer lock and CEO-approved schedule. A push or default manual
+      # dispatch is a read-only preview; never change roles in this job.
+      - name: Reconcile confirmed return dates into existing private register
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
+          KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
+          KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
+        run: node driver-loyalty-return-sync.js
 
       - name: Weekly full VTC verification for the same private overview
         if: github.event_name == 'schedule' && github.event.schedule == '47 8 * * 0'

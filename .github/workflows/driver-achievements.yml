@@ -39,6 +39,10 @@ on:
       - 'driver-loyalty-roles.js'
       - 'driver-loyalty-review.js'
       - 'driver-loyalty-register.js'
+      - 'driver-loyalty-return-evidence.js'
+      - 'driver-loyalty-return-sync.js'
+      - 'hr-driver-decision-audit.js'
+      - 'hr-driver-decision-source.js'
       - 'driver-identity-register.js'
       - '.github/workflows/driver-achievements.yml'
 
@@ -93,6 +97,8 @@ jobs:
           node --check driver-loyalty-roles.js
           node --check driver-loyalty-review.js
           node --check driver-loyalty-register.js
+          node --check driver-loyalty-return-evidence.js
+          node --check driver-loyalty-return-sync.js
           node --check driver-identity-register.js
 
       - name: Preflight full Kings Driver Loyalty sync (no role writes)
@@ -100,6 +106,7 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
+          KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
           DRIVER_LOYALTY_REGISTER_CHANNEL_ID: '1572736232969084948'
           DRIVER_LOYALTY_ROLE_MODE: dry-run
           DRIVER_LOYALTY_BATCH_PREFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.bounded_batch == true && 'confirmed' || '' }}
@@ -114,6 +121,7 @@ jobs:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
+          KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
           DRIVER_LOYALTY_REGISTER_CHANNEL_ID: '1572736232969084948'
           DRIVER_LOYALTY_ROLE_MODE: ${{ steps.loyalty_mode.outputs.mode }}
           DRIVER_LOYALTY_REVIEW_PUBLISH: ${{ steps.loyalty_mode.outputs.mode == 'dry-run' && 'confirmed' || '' }}

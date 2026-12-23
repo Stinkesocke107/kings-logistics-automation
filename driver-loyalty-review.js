@@ -59,7 +59,7 @@ function buildReviewEmbed(plan,managed,now=new Date()){
   }));
   const description='Checked: '+now.toISOString()+'\nCurrent Drivers registered: **'+plan.stats.registeredKingsDates+'/'+plan.stats.currentDrivers+
     '**\nChanges: **'+additions+' additions / '+removals+' removals** · **'+rows.length+
-    ' members**\n'+(plan.reviewRequired?'**Manual review required — removal safety limit reached.**\n':'')+
+    ' members**\n'+(Number.isSafeInteger(plan.stats.returnStartReview)?'Verified return starts: **'+plan.stats.verifiedReturnStarts+'** · Return cases held: **'+plan.stats.returnStartReview+'**\n':'')+(plan.reviewRequired?'**Manual review required — removal safety limit reached.**\n':'')+
     'Advisory only. No roles or register records were changed. Recheck the plan before any separate manual authorization.';
   const footer={text:'Kings Logistics • Private Loyalty review'};
   const size=TITLE.length+description.length+footer.text.length+fields.reduce((n,f)=>n+f.name.length+f.value.length,0);
