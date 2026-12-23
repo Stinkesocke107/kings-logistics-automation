@@ -333,7 +333,8 @@
           },
           "timestamp": "2026-12-23T11:20:48.597Z"
         },
-        "status": "attempted"
+        "status": "verified",
+        "receiptHash": "37ed3391a7b4ef592b4bf22b3ecb2e06efb20bb1818a4d419be2d1c8af79a02d"
       }
     ],
     "id": "35911ab7eae711d980aa35b52382254cc4e334bd976a83c5809e4d7839a9a5e0"
