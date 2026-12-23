@@ -14,7 +14,7 @@ const {CODES}=require('./event-history-review-agenda');
 const {buildEventEmbed,buildEventPrivateReviewEmbed}=require('./event-leadership-dashboard-embed');
 const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed,renderEventViewRepair}=require('./kings-staff-access-review');
 const {syncPrivateReview}=require('./event-operations-dashboard-delivery');
-const {trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
+const {activeDiscordStaffSummary,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
 const {auditHrDecisions}=require('./hr-driver-decision-audit');
 
@@ -187,6 +187,7 @@ function shortPeople(items, limit = 3) {
 function loadAll() {
   const driver=decryptFile(FILES.driverState, 'kings-driver-management-v1', { drivers: [] });
   const driverSummary=readJson(FILES.driverSummary, {});
+  const discordOnly=hasDiscordDriverSource({driver,driverSummary});
   return {
     driver,
     driverSummary,
@@ -195,8 +196,8 @@ function loadAll() {
     // open the retired leave archive even before the next membership refresh.
     loa: {leaves:[]},
     hr: decryptFile(FILES.hr, 'kings-hr-probation-v1', { reviews: [] }),
-    staff: decryptFile(FILES.staffState, 'kings-staff-management-v1', { staff: [], history: [] }),
-    staffSummary: readJson(FILES.staffSummary, {}),
+    staff: discordOnly?{staff:[],history:[]}:decryptFile(FILES.staffState, 'kings-staff-management-v1', { staff: [], history: [] }),
+    staffSummary: discordOnly?{}:readJson(FILES.staffSummary, {}),
     staffDiscordSummary:readJson(FILES.staffDiscordSummary,null),
     staffLiveOverview:readJson(FILES.staffLiveOverview,null),
     awardsCatalog:readJson(FILES.awardsCatalog,null),
@@ -204,7 +205,7 @@ function loadAll() {
     driverWeekly: readJson(FILES.driverWeekly, {}),
     hrReports: readJson(FILES.hrReports, {}),
     hrWeekly: readJson(FILES.hrWeekly, {}),
-    staffReports: readJson(FILES.staffReports, {}),
+    staffReports: discordOnly?{}:readJson(FILES.staffReports, {}),
     eventReports: readPrivateEventReports(),
     managementWeekly: readJson(FILES.managementWeekly, {}),
     managementMonthly: readJson(FILES.managementMonthly, {})
@@ -461,7 +462,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const mm = latest(data.managementMonthly.monthlyReports);
   const ds = data.driverSummary;
   const ss = data.staffSummary;
-  const discordStaff=verifiedDiscordStaffCount(data.staffLiveOverview,data.staffDiscordSummary,now);
+  const discordStaff=verifiedDiscordStaffCount(data.staffLiveOverview,activeDiscordStaffSummary(data.staffDiscordSummary,now)?data.staffDiscordSummary:null,now);
   const eventSource=trustedEventObservation(data.eventReports?.eventSourceObservation,now);
   const invitationSource=trustedInvitationObservation(data.eventReports?.invitationSourceObservation,now);
   const operations=observeOperations({
@@ -483,10 +484,11 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   // count historical channel-command reviews as outstanding HR actions.
   const discordOnly=hasDiscordDriverSource(data);
   const discordDriver=discordOnly?discordManagementView(data,now):null;
+  const staffStats=activeDiscordStaffSummary(data.staffDiscordSummary,now)?.statistics;
   const attention = (discordOnly?0:ds.activity?.attention14Days || 0) + (discordOnly?0:ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
     title: '👑 Kings Management Leadership Dashboard',
-    description: discordOnly?'One fixed Management dashboard. Driver membership uses Discord only; Staff and Event sources remain separately labelled.':`One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
+    description: discordOnly?'One fixed Management dashboard. Driver membership uses Discord only; Staff and Event sources remain separately labelled. Staff uses verified Discord role observations.':`One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
     color: KINGS_BLUE,
     fields: [
       field('🎯 Management — Next Review',
@@ -497,7 +499,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
       discordOnly?field('🚛 Discord Drivers — Live',discordManagementOverview(data,now)):field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
       field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
       field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'**':'Unavailable — Discord role source not fresh and verified.'),
-      field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
+      discordOnly?field('🛡️ Discord Staff — Observed Changes (UTC Today)',renderStaffPeriod(staffStats?.periods.today)):field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
       field('🧾 Event History — Evidence Gaps', eventSource
         ? `Historical outcomes unclear **${eventSource.historyPastCenterOutcomeUnresolved}** · frozen Legacy claims needing original records **${eventSource.historyLegacyEvidencePending}** · future Legacy dated holds to review **${eventSource.historyFutureLegacyHoldReview}**. Priority month: ${historyAgendaSummary}. No original Staff decisions independently verified.`
         : 'Unavailable — missing fresh original Event source evidence. Never infer capacity release.'),
@@ -507,8 +509,8 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
       field('📅 Events — Live', eventSource ? `Reconciled source: Tracked **${eventSource.tracked}** • Source Scheduled **${eventSource.scheduled}** • Ready **${eventReady}** • Needs Info **${eventNeeds}** (advisory, not approval)` : 'Unavailable — no recent reconciled Event source; historical state is not a verified zero.'),
       field('✉️ Event Invitations — Source Review', invitationSource ? `Documented unique VTC invitations **${invitationSource.invitedVtcs}** • convoy threads **${invitationSource.convoyThreads}** • duplicate replies **${invitationSource.duplicateVtcReplies}** • malformed replies **${invitationSource.malformedReplies}** • Forum lifecycle tags **${invitationSource.tagSchemaVerified?'schema matched':'UNVERIFIED'}** (recorded claims, NOT confirmed attendance)` : 'Unavailable — no verified recent read-only Invitation Tracker scan.'),
       field('🛠️ Event Operations — Staff Review', `Convoy/Calendar source: **${operations.eventSource}** · Invitation source: **${operations.invitationSource}**. Suggested next Staff review: **${nextOperationsReview?.priority||'NONE'}** · ${nextOperationsReview?WORK_LABELS[nextOperationsReview.code]:'No current source-review items'}. Manual checks recorded: **${manualProgress.valid?manualProgress.staffChecksRecorded:'Unavailable'}**; source conflicts remain advisory. Open private Event Leadership dashboard; no auto invitations, approvals or rebookings.`),
-      field('🟣 Last Completed Week', dw ? `${fmtKey(dw.key)} • Drivers **${dw.members}** • Joined **${dw.joined}** • Left **${dw.left}** • Net **${signed(dw.netGrowth)}** • VTC-classified Staff **${dw.currentStaff ?? 'Unavailable'}** • Active Event Threads **${dw.activeEventThreads ?? 0}** • Weekly Peak **${dw.weeklyPeak ?? 0}**` : 'No completed Management weekly report yet.'),
-      field('👑 Last Completed Month', mm ? `${fmtKey(mm.key)} • Drivers **${mm.drivers}** • Driver Net **${signed(mm.driverNetGrowth)}** • VTC-classified Staff **${mm.staff}** • VTC Staff Net **${signed(mm.staffNetGrowth)}** • Open Reviews **${mm.openReviews}** • Event Issues **${mm.eventIssues}**` : 'No completed Management monthly report yet.')
+      discordOnly?field('🟣 Last Completed Week — Discord Staff',renderStaffPeriod(staffStats?.periods.week)):field('🟣 Last Completed Week', dw ? `${fmtKey(dw.key)} • Drivers **${dw.members}** • Joined **${dw.joined}** • Left **${dw.left}** • Net **${signed(dw.netGrowth)}** • VTC-classified Staff **${dw.currentStaff ?? 'Unavailable'}** • Active Event Threads **${dw.activeEventThreads ?? 0}** • Weekly Peak **${dw.weeklyPeak ?? 0}**` : 'No completed Management weekly report yet.'),
+      discordOnly?field('👑 Last Completed Month — Discord Staff',renderStaffPeriod(staffStats?.periods.month)):field('👑 Last Completed Month', mm ? `${fmtKey(mm.key)} • Drivers **${mm.drivers}** • Driver Net **${signed(mm.driverNetGrowth)}** • VTC-classified Staff **${mm.staff}** • VTC Staff Net **${signed(mm.staffNetGrowth)}** • Open Reviews **${mm.openReviews}** • Event Issues **${mm.eventIssues}**` : 'No completed Management monthly report yet.')
     ],
     footer: { text: 'Kings Logistics • Management Control • One-message dashboard' },
     timestamp: nowISO()

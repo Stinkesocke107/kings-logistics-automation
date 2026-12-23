@@ -86,3 +86,29 @@ test('existing Staff dashboard is PATCH only, with exact owned message readback;
   await assert.rejects(s.run('syncFixedStaffDashboard(st,bot,embed)'),/identity unverified/);
   assert.deepEqual(verbs,['GET']);
 });
+
+test('active Management card rejects legacy Staff counts and hides unobserved periods',()=>{
+  const {activeDiscordStaffSummary:active}=require('../kings-staff-statistics-source');
+  const p=project(first(),Date.parse(at)),ss={...summary(p),staffWithConcretePosition:9,staffWithKnownDepartment:9,
+    truckersmpCrossCheckMode:'not-applicable-discord-only',truckersmpCurrentStaff:null,crossConfirmedStaff:null,
+    sourceMismatches:null,crossCheckSources:null};
+  assert.equal(active(ss,now).count,12);
+  for(const change of [{truckersmpCurrentStaff:12},{staffWithKnownDepartment:13},{mode:'preview'},{currentStaff:-1}])
+    assert.equal(active({...ss,...change},now),null);
+  assert.equal(active(ss,now+46*60000),null);
+  const s=sandbox('leadership-dashboard.js');s.context.now=now;
+  s.context.data={driver:{source:'discord-kings-driver-role',drivers:[]},driverSummary:{source:'discord-kings-driver-role'},
+    staffDiscordSummary:ss,staffSummary:{currentStaff:999},eventReports:{},
+    managementWeekly:{publishedWeeks:[{key:'old',currentStaff:999}]},managementMonthly:{monthlyReports:[{key:'old',staff:999}]}};
+  const embed=s.run('buildManagement(data,{},{},{},{},now)'),plain=JSON.stringify(embed);
+  assert.match(plain,/Discord hierarchy Staff \*\*12\*\*/);
+  assert.match(plain,/Partial polling coverage/);
+  assert.match(embed.fields.at(-1).value,/Unavailable/);
+  assert.match(embed.fields.at(-2).value,/Unavailable/);
+  assert.doesNotMatch(plain,/999|VTC Staff Classification|VTC-classified Staff|TruckersMP/);
+  assert.ok(embed.fields.reduce((n,f)=>n+f.name.length+f.value.length,embed.title.length+embed.description.length+embed.footer.text.length)<6000);
+  s.context.data.staffDiscordSummary={...ss,updatedAt:'2020-01-01T00:00:00.000Z'};
+  const stale=s.run('buildManagement(data,{},{},{},{},now)');
+  assert.match(stale.fields.find(f=>f.name.includes('Current Roles')).value,/Unavailable/);
+  assert.match(stale.fields.find(f=>f.name.includes('Observed Changes')).value,/Unavailable/);
+});

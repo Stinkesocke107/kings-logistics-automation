@@ -47,13 +47,15 @@ test('monitor ignores intentionally skipped workflow_run callbacks without hidin
   assert.ok(bad.reasons.includes('latest-completed-failure'));
 });
 
-test('staff workflow heartbeat accepts unchanged valid state but never a missing state', () => {
-  const s = sandbox('system-monitoring.js', {files:{'data/staff-management-summary.json':'{"updatedAt":"2020-01-01"}'}});
-  let r = s.run("checkFreshData([], [{file:'staff-management.yml',ok:true}]).find(x=>x.file.includes('staff-management'))");
-  assert.equal(r.ok,true);
-  s.files.delete('data/staff-management-summary.json');
-  r = s.run("checkFreshData([], [{file:'staff-management.yml',ok:true}]).find(x=>x.file.includes('staff-management'))");
-  assert.equal(r.ok,false);
+test('Staff workflow heartbeat never substitutes for fresh Discord observations', () => {
+  const file='data/staff-discord-updates-summary.json';
+  const s = sandbox('system-monitoring.js', {files:{[file]:'{"updatedAt":"2020-01-01"}'}});
+  const get=()=>s.run("checkFreshData([], [{file:'staff-management.yml',ok:true}]).find(x=>x.file.includes('staff-discord-updates'))");
+  assert.equal(get().ok,false);
+  s.files.delete(file);
+  assert.equal(get().ok,false);
+  s.files.set(file,JSON.stringify({updatedAt:new Date().toISOString()}));
+  assert.equal(get().ok,true);
 });
 
 test('Driver online observation integrity distinguishes unavailable from a verified zero', () => {
@@ -76,10 +78,19 @@ test('Driver online observation integrity distinguishes unavailable from a verif
   assert.ok(summary(null,'verified-live').issues.some(x=>x.id==='integrity-driver-online-observation'));
 });
 
-test('staff history may exceed current count but cannot omit current staff', () => {
+test('Staff integrity does not compare the Discord hierarchy to the Driver or VTC cohort', () => {
   const s = sandbox('data-integrity.js');
-  assert.equal(s.run("const issues=[];checkStaffSummary({staff:{currentStaff:5,trackedStaffRecords:7}},issues,[]);issues.length"),0);
-  assert.equal(s.run("const missing=[];checkStaffSummary({staff:{currentStaff:5,trackedStaffRecords:4}},missing,[]);missing.length"),1);
+  const at=new Date().toISOString(),stats=require('../kings-staff-statistics-source');
+  const journal=stats.recordStaffStatistics(null,{at,previousStaff:5,currentStaff:5,
+    counts:{joined:0,left:0,promotions:0,positionChanges:0,reviewRequired:0}});
+  const staff={version:1,authority:'discord',mode:'live',positionSchema:'discord-staff-positions-v2',
+    updatedAt:at,currentStaff:5,staffWithConcretePosition:4,staffWithKnownDepartment:3,
+    truckersmpCrossCheckMode:'not-applicable-discord-only',truckersmpCurrentStaff:null,crossConfirmedStaff:null,
+    sourceMismatches:null,crossCheckSources:null,discordStatistics:stats.projectStaffStatistics(journal)};
+  s.context.data={staff,driver:{currentDrivers:1},live:{members:1}};
+  assert.equal(s.run("const issues=[];checkStaffSummary(data,issues,[]);issues.length"),0);
+  s.context.data.staff={...staff,staffWithConcretePosition:6};
+  assert.equal(s.run("const bad=[];checkStaffSummary(data,bad,[]);bad[0].id"),'integrity-discord-staff-source');
 });
 
 test('malformed HTTP-200 API payloads retry, accumulate logical failures and open the circuit', async () => {

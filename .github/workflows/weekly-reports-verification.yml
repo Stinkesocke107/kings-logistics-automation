@@ -19,7 +19,7 @@ on:
       - '.github/workflows/hr-weekly-summary.yml'
       - '.github/workflows/management-weekly-overview.yml'
       - '.github/workflows/weekly-reports-verification.yml'
-      - 'data/staff-management-summary.json'
+      - 'kings-staff-statistics-source.js'
 
 permissions:
   contents: write

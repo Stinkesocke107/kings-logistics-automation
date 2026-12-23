@@ -1,4 +1,5 @@
 const fs = require('fs');
+const {activeDiscordStaffSummary}=require('./kings-staff-statistics-source');
 const {loadPublicationState} = require('./report-publication-journal-guard');
 const path = require('path');
 const crypto = require('crypto');
@@ -149,7 +150,7 @@ async function main() {
   const driverState = loadPublicationState(path.join(DATA,'driver-weekly-summary-state.json'),'publishedWeeks',()=>({publishedWeeks:[]}));
   const hrState = loadPublicationState(path.join(DATA,'hr-weekly-summary-state.json'),'publishedWeeks',()=>({publishedWeeks:[]}));
   const managementState = loadPublicationState(path.join(DATA,'management-weekly-overview-state.json'),'publishedWeeks',()=>({publishedWeeks:[]}));
-  const staff = readJson('staff-management-summary.json');
+  const staff = activeDiscordStaffSummary(readJson('staff-discord-updates-summary.json'));
   const driverEncrypted = readJson('driver-management.json');
   if (!driverEncrypted) throw new Error('Driver Management state is missing.');
   const driverManagement = decrypt(driverEncrypted, 'kings-driver-management-v1');
@@ -241,7 +242,7 @@ async function main() {
     }
   }
 
-  if (!staff || !Number.isFinite(Number(staff.currentStaff))) issues.push('Staff Management summary missing or invalid.');
+  if (!staff) issues.push('Current Discord Staff summary missing, stale or invalid.');
   const nextWeekCoverageEligible = initializedAt <= period.end;
 
   const channelSummary = (resolved) => ({
@@ -278,7 +279,7 @@ async function main() {
     },
     managementWeekly: {
       statePublished: Boolean(managementEntry), discordPostFound: managementEvidence.found, verificationMode: managementEvidence.mode, messageId: managementEvidence.messageId,
-      state: managementEntry, staffSummaryAvailable: Boolean(staff), currentStaff: Number(staff?.currentStaff || 0)
+      state: managementEntry, staffSummaryAvailable: Boolean(staff), currentStaff: (staff?.count ?? null)
     },
     issues,
     healthy: issues.length === 0
@@ -292,7 +293,7 @@ async function main() {
     `HR: expected=${coverageComplete} state=${Boolean(hrEntry)} discord=${hrEvidence.found} ` +
     `channel=${hrResolved.channel.id} resolution=${hrResolved.method}`
   );
-  console.log(`Management: state=${Boolean(managementEntry)} discord=${managementEvidence.found} staff=${Number(staff?.currentStaff || 0)}`);
+  console.log(`Management: state=${Boolean(managementEntry)} discord=${managementEvidence.found} staff=${staff?.count ?? 'Unavailable'}`);
   console.log(`Next week full-coverage eligible: ${nextWeekCoverageEligible}`);
   console.log(`Issues: ${issues.length}`);
   for (const issue of issues) console.error(`- ${issue}`);
