@@ -32,3 +32,12 @@ test('monitoring and recovery follow the two-hour register cadence without auto 
   const scheduler=fs.readFileSync(path.join(__dirname,'../.github/workflows/central-scheduler.yml'),'utf8');
   assert.match(scheduler,/dispatch_if_due driver-register-onboarding\.yml 10800 '' 1200 3600/);
 });
+
+
+test('original-register reconciliation uses existing protected history key and is skipped during explicit initialization',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../.github/workflows/driver-register-onboarding.yml'),'utf8');
+ const step=source.slice(source.indexOf('name: Reconcile verified new Driver grants'),source.indexOf('name: Verify encrypted private membership history'));
+ assert.match(step,/inputs.initialize_membership_history == true/);
+ assert.match(step,/DRIVER_STATE_KEY: \$\{\{ secrets.DRIVER_STATE_KEY \}\}/);
+ assert.match(step,/node driver-discord-auto-register.js/);
+});

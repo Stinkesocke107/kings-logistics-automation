@@ -180,3 +180,25 @@ An initialized checkpoint and successful production previews establish
 technical readiness, not proof of a first actual newly approved return or
 a future historical interruption. Those genuine cases remain to be accepted.
 
+
+### Original register creation also checks membership history
+
+The existing automatic first-registration step now reads the same authenticated
+continuous membership checkpoint before planning and immediately before each
+permitted append. In addition to the prior post-policy settled role grant and
+HR guard, an automated new original date requires an exact sole Driver grant
+after the checkpoint's initialization, no retained original date for that
+identity, no earlier observed Driver membership or additional grant/removal,
+no later inactive observation, and consistent current server membership.
+A previously stored original date that is missing from the current register is
+an exception for human reconciliation: never replace it with a new grant's
+date. Missing/corrupt/ambiguous/stale history blocks automatic writes; independent
+HR/register overview checks still run, and the existing overall failure gate
+reports the blocked run. No automatic reconstruction or deletion of original
+records. An explicit one-time checkpoint initialization never executes automatic
+original registration. The current bounded batch, private permissions and
+post-write exact register readback remain unchanged.
+
+This is evidence from the verified baseline onward, not a reconstruction of
+unknown pre-baseline membership. Neither the presence of a role nor absence of
+a retained past event proves a historical first membership.
