@@ -361,11 +361,20 @@ test('daily onboarding queue cleanup never removes private VTC mismatch audit re
   }), /cleanup scope/);
 });
 
-test('existing VTC review workflow exposes only manual register audit modes',()=>{
+test('retired platform workflow exposes no live VTC or Discord publication modes',()=>{
   const text=fs.readFileSync(path.join(__dirname,'../.github/workflows/driver-tmp-vtc-review.yml'),'utf8');
-  assert.match(text,/audit-preview/);
-  assert.match(text,/audit-publish/);
-  assert.match(text,/github\.event_name == 'workflow_dispatch'/);
-  assert.match(text,/KINGS_TMP_VTC_REVIEW_MODE: \$\{\{ inputs\.mode \}\}/);
-  assert.doesNotMatch(text,/schedule:/);
+  assert.match(text,/github\.ref == 'refs\/heads\/main'/);
+  assert.match(text,/workflow_dispatch:/);
+  assert.doesNotMatch(text,/schedule:|push:|inputs\.mode|secrets\.|KINGS_TMP_VTC_REVIEW_MODE/);
+});
+
+test('legacy CLI modes fail before any authenticated or public API request',()=>{
+  const {spawnSync}=require('node:child_process');
+  for(const mode of ['preview','publish','audit-preview','audit-publish']){
+    const result=spawnSync(process.execPath,[path.join(__dirname,'../driver-tmp-vtc-register-review.js')],{
+      env:{...process.env,KINGS_TMP_VTC_REVIEW_MODE:mode,DISCORD_BOT_TOKEN:''},encoding:'utf8',timeout:3000
+    });
+    assert.equal(result.status,1);
+    assert.match(result.stderr,/External platform Driver review retired/);
+  }
 });

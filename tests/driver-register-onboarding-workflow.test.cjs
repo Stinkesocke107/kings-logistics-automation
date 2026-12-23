@@ -20,8 +20,9 @@ test('two-hour Driver onboarding review uses only the private, idempotent Discor
   assert.match(source,/KINGS_TMP_VTC_REVIEW_MODE: audit-driver-only-publish/);
   assert.match(source,/DISCORD_BOT_TOKEN: \$\{\{ secrets.DISCORD_BOT_TOKEN \}\}/);
   assert.doesNotMatch(source,/DRIVER_LOYALTY_ROLE_MODE|git push|contents: write/);
-  assert.match(source,/github.event.schedule == '47 8 \* \* 0'/);
-  assert.match(source,/KINGS_TMP_VTC_REVIEW_MODE: audit-publish/);
+  assert.doesNotMatch(source,/47 8 \* \* 0/);
+  assert.doesNotMatch(source,/KINGS_TMP_VTC_REVIEW_MODE: audit-publish/);
+  assert.doesNotMatch(source,/Weekly full VTC verification/);
 });
 
 test('monitoring and recovery follow the two-hour register cadence without auto role writes',()=>{

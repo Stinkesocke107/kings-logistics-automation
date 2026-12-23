@@ -82,11 +82,9 @@ function driverOnlyAuditPages(drivers, register, checkedAt=new Date()){
     'Verified private Kings Driver records: **'+coverage.registered+'/'+coverage.activeDrivers+'**',
     'Missing current Driver registrations: **'+coverage.needsHumanReview+'**',
     'HR first-admission / returner cases pending human review: **'+coverage.needsHumanReview+'**',
-    'Register records with at least one platform ID: **'+coverage.platformLinksPresent+'** (not proof of current VTC membership).',
     'Joining-date authority: **private Management-approved Kings Driver Register**.',
-    'Only current Discord Kings Driver holders are in scope. Kings Trial and',
-    'TruckersMP VTC-only accounts are excluded from registration requirements.',
-    'The separate TruckersMP verification was NOT performed in this report.',
+    'Only current Discord Kings Driver holders are in scope; Kings Trial is excluded.',
+    'No external-platform identity verification is required.',
     'A Kings Driver role is NOT evidence that HR approved an admission or return.',
     'Only HR/Management can decide first admission vs returner; preserve original Kings date when policy requires.',
     'Ask Management to correct missing records in <#'+REGISTER_CHANNEL_ID+'>.',
@@ -102,7 +100,7 @@ function driverOnlyAuditPages(drivers, register, checkedAt=new Date()){
       '**Private HR Intake / Returning Driver Review — confirmation required**',
       'Current Driver role only: no verified private Kings identity record.',
       'HR: confirm actual approval, classify FIRST ADMISSION or RETURNER, and verify the original Kings date.',
-      'Management: verify platform IDs and correct <#'+REGISTER_CHANNEL_ID+'>. Never infer dates.',
+      'Management: verify the Discord ID and correct <#'+REGISTER_CHANNEL_ID+'>. Never infer dates.',
       ...batch.map(d=>'• Discord ID: '+d.discordId+' • Kings Driver • HR intake: review')
     ].join('\n');
     if(content.length>1900)throw Error('Private missing Driver page exceeds limit.');
@@ -279,10 +277,12 @@ async function cleanupObsoleteAuditPages({token,channelId,markers,transport=fetc
 }
 
 async function main(){
-  const mode=String(process.env.KINGS_TMP_VTC_REVIEW_MODE||'preview').trim();
-  if(!['preview','publish','audit-preview','audit-publish',
-       'audit-driver-only-preview','audit-driver-only-publish','audit-membership-only-preview','audit-membership-only-publish'].includes(mode))
-    throw Error('Invalid VTC review mode.');
+  // The legacy network review is deliberately unreachable from the production
+  // CLI. The historical pure/injected-transport functions remain testable.
+  const mode=String(process.env.KINGS_TMP_VTC_REVIEW_MODE||'audit-driver-only-preview').trim();
+  if(!['audit-driver-only-preview','audit-driver-only-publish',
+       'audit-membership-only-preview','audit-membership-only-publish'].includes(mode))
+    throw Error('External platform Driver review retired; use Discord-only registration modes.');
   const token=process.env.DISCORD_BOT_TOKEN;
   const result=await review({token,mode});
   // Print counts only, never Discord identities, profiles, joining dates or
@@ -298,7 +298,7 @@ async function main(){
     console.log('Private active Kings Driver-only register audit: '+
       result.counts.registered+'/'+result.counts.currentDrivers+
       ' recorded; '+result.counts.missingRecords+
-      ' current Kings Drivers missing. TruckersMP API not queried.');
+      ' current Kings Drivers missing. Discord-only source; no external APIs queried.');
   }else if(result.type==='audit') {
     console.log('Private Kings Driver register audit: '+
       result.counts.registered+'/'+result.counts.currentDrivers+
@@ -363,3 +363,4 @@ if(require.main===module){
   });
 }
 module.exports={getJson,fetchPublicProfiles,review,driverOnlyAuditPages,cleanupObsoleteAuditPages};
+

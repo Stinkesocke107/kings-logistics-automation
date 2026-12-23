@@ -1,27 +1,12 @@
 'use strict';
 // A single private fixed Discord message, independently refreshed by the
-// existing daily register and full VTC audit modes. No person/role writes.
+// existing Discord-only registration audit. No person/role writes.
 const TITLE='👑 Kings Driver Registration & Verification';
 const QUEUE='👑 **Kings Driver Registration Queue | Summary**';
 const AUDIT='👑 **Kings Driver Register Audit | Summary**';
 const ID=/^[1-9]\d{16,19}$/;
 const API='https://discord.com/api/v10';
-const VTC_FIELD='TruckersMP Verification';
 const int=n=>Number.isSafeInteger(n)&&n>=0;
-function validVtc(v,now){
-  return v&&typeof v.at==='string'&&Number.isFinite(Date.parse(v.at))&&
-    Date.parse(v.at)<=now.getTime()&&[v.total,v.linked,v.missingTmp,v.notOnVtc,v.conflicts].every(int)&&
-    v.total>0&&v.linked<=v.total&&v.linked+v.missingTmp+v.notOnVtc+v.conflicts<=v.total;
-}
-function previousVtc(message,now){
-  const field=message?.embeds?.find(e=>e.title===TITLE)?.fields?.find(f=>f.name===VTC_FIELD);
-  if(!field)return null;
-  const match=String(field.value).match(/^Last checked: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\nRegistered VTC links: \*\*(\d+)\/(\d+)\*\*\nMissing TMP IDs: \*\*(\d+)\*\* · Not in VTC: \*\*(\d+)\*\* · Conflicts: \*\*(\d+)\*\*/);
-  if(!match)return null;
-  const [,at,linked,total,missingTmp,notOnVtc,conflicts]=match;
-  const v={at,linked:+linked,total:+total,missingTmp:+missingTmp,notOnVtc:+notOnVtc,conflicts:+conflicts};
-  return validVtc(v,now)?v:null;
-}
 // No identities, dates, source-message links or claims of a confirmed
 // departure/rejoin. All four categories must reconcile with the same current
 // registration count before displaying them.
@@ -48,33 +33,17 @@ function buildRegistrationEmbed(result,previous=null,now=new Date()){
     throw Error('Invalid registration overview input.');
   const c=result.counts||{};
   const diagnostic=result.type==='audit-diagnostics';
-  if(!diagnostic&&(![c.currentDrivers,c.registered,c.missingRecords,c.platformLinksPresent].every(int)||
-      c.currentDrivers===0||c.registered+c.missingRecords!==c.currentDrivers||c.platformLinksPresent>c.registered))
+  if(!diagnostic&&(![c.currentDrivers,c.registered,c.missingRecords].every(int)||
+      c.currentDrivers===0||c.registered+c.missingRecords!==c.currentDrivers))
     throw Error('Invalid registration overview counts.');
-  let v=previousVtc(previous,now);
-  if(result.type==='audit'){
-    v={at:now.toISOString(),total:c.currentDrivers,linked:c.linkedVtc,missingTmp:c.missingTmp,
-      notOnVtc:c.notOnVtc,conflicts:c.identityConflicts};
-    if(!validVtc(v,now))throw Error('Invalid VTC verification counts.');
-  }
-  let vtc='Unavailable — no full TruckersMP check recorded in this overview.';
-  if(v){
-    const stale=now.getTime()-Date.parse(v.at)>8*86400000;
-    const changed=!diagnostic&&v.total!==c.currentDrivers;
-    const status=result.type==='audit'?'Checked in this run (registered IDs against official VTC roster; available exact profile conflicts checked).':
-      (stale||changed?'Historical / refresh required. Not a current membership assertion.':'Previous check only; not rechecked in this run.');
-    vtc='Last checked: '+v.at+'\nRegistered VTC links: **'+v.linked+'/'+v.total+'**\nMissing TMP IDs: **'+v.missingTmp+'** · Not in VTC: **'+v.notOnVtc+'** · Conflicts: **'+v.conflicts+'**\n'+status;
-  }
   return {title:TITLE,color:0x182DFF,
-    description:'Private Driver Leadership overview. Active registration uses current Discord Kings Drivers only; Trials and VTC-only accounts are excluded. Historical register status is aggregate only.',
+    description:'Private Driver Leadership overview. Discord Kings Driver roles and the protected Kings register are the only membership sources. Trials are excluded from active Driver registration; historical status is aggregate only.',
     fields:[
       {name:'Driver Registration',value:diagnostic?'**Unavailable — register requires correction.** Invalid entries: **'+c.invalidMessages+'**':
         'Active Kings Drivers: **'+c.currentDrivers+'**\nRegistered: **'+c.registered+'/'+c.currentDrivers+'**\nMissing registrations: **'+c.missingRecords+'**\nCoverage: **'+(c.missingRecords===0?'COMPLETE':'REVIEW REQUIRED')+'**',inline:false},
-      {name:VTC_FIELD,value:vtc,inline:false},
       {name:'HR Registration Review',value:diagnostic?'Unavailable — correct the private register first.':
         'Missing-register cases requiring human HR/Management review: **'+c.missingRecords+'**\nA Driver role does not prove first admission or returner approval.',inline:false},
-      {name:'Driver Identity Register',value:(diagnostic?'Platform links: unavailable.':'Records with a platform ID: **'+c.platformLinksPresent+'/'+c.currentDrivers+'**')+
-        '\n'+(diagnostic?'Membership status: Unavailable — correct the private register first.':membershipStatus(result.membership,c))+
+      {name:'Driver Identity Register',value:(diagnostic?'Membership status: Unavailable — correct the private register first.':membershipStatus(result.membership,c))+
         '\nOriginal joining date: Management-approved private register. No automatic personnel or role changes.',inline:false},
       {name:'Last Registration Check',value:now.toISOString(),inline:false}
     ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'}};
@@ -138,3 +107,4 @@ async function publishRegistrationOverview({token,channelId,result,transport=fet
   return {messageId:id,removed,deliveryVerified:true};
 }
 module.exports={TITLE,buildRegistrationEmbed,publishRegistrationOverview};
+

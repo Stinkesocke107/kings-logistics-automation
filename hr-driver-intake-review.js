@@ -49,12 +49,13 @@ function pendingHrDriverIntake(drivers, register, checkedAt=new Date()) {
 function humanHrIntakeInstructions() {
   return Object.freeze([
     'Confirm the actual HR/Management admission approval; a Driver role alone is not an approval.',
-    'Ask HR to classify FIRST ADMISSION or RETURNING DRIVER. Do not guess from Discord or TMP dates.',
+    'Ask HR to classify FIRST ADMISSION or RETURNING DRIVER. Do not infer original admission from a Discord server join date.',
     'For a returner, verify whether the original Kings joining date remains valid under Kings policy.',
-    'Confirm Discord ID and optional official-platform IDs; resolve mismatches privately.',
+    'Confirm the Discord ID and protected original record; resolve mismatches privately.',
     'Only authorized Management edits the original Kings joining date in the protected Driver Register.',
     'Rerun the read-only registration check. Never auto-assign roles, approve applicants or alter dates.'
   ]);
 }
 
 module.exports={CASE_TYPE,CASE_STATUS,pendingHrDriverIntake,humanHrIntakeInstructions};
+

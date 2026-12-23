@@ -130,8 +130,8 @@ const WORKFLOW_REGISTRY = Object.freeze(
     },
     {
       "file": "driver-tmp-vtc-review.yml",
-      "label": "TruckersMP Driver VTC Date Review",
-      "mode": "on-change",
+      "label": "Retired Platform Driver Review (Offline)",
+      "mode": "manual",
       "area": "Drivers"
     },
     {
@@ -370,3 +370,4 @@ function assertRegistry() {
 }
 assertRegistry();
 module.exports = {WORKFLOW_REGISTRY, SCHEDULED_WORKFLOWS, ON_DEMAND_WORKFLOWS, assertRegistry};
+

@@ -71,7 +71,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 | `driver-achievements.yml` | Automatisch | 2160 Min. (Warnung) |
 | `driver-management.yml` | Automatisch | 150 Min. (kritisch) |
 | `driver-register-onboarding.yml` | Automatisch | 2160 Min. (Warnung) |
-| `driver-tmp-vtc-review.yml` | Bei Codeänderungen / manuell | Keine zeitgesteuerte Frist |
+| `driver-tmp-vtc-review.yml` | Nur manuell | Offline-Historientests; keine API/Discord-Schreibzugriffe |
 | `driver-updates.yml` | Automatisch | 30 Min. (kritisch) |
 | `milestones.yml` | Automatisch | 30 Min. (Warnung) |
 | `probation.yml` | Automatisch | 180 Min. (Warnung) |
@@ -134,7 +134,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 | `weekly-reports-verification.yml` | Automatisch | 12000 Min. (Warnung) |
 
 
-Die **Driver-Registrierung** wird täglich um 07:17 UTC (08:17 MEZ / 09:17 MESZ) per `driver-register-onboarding.yml` angestoßen. Die private Prüfung veröffentlicht nur notwendige Korrekturhinweise und ändert keine Rollen. `driver-tmp-vtc-review.yml` ist ein kontrollierter, explizit auslösbarer Review-/Diagnose-Workflow, keine ständig laufende zweite Registrierung.
+Die **Driver-Registrierung** läuft alle zwei Stunden über `driver-register-onboarding.yml` (Minute 17 ungerader UTC-Stunden). Seit CEO-Entscheidung 23.12.2026 ausschließlich Discord; kein zusätzlicher VTC-Zeitplan oder Plattformabgleich. `driver-tmp-vtc-review.yml` ist ausschließlich manueller Offline-Test alter Verträge; keine produktive API-Abfrage. Bestehende Registerdaten und History bleiben erhalten.
 
 ## Zuständigkeitsgrenzen außerhalb von GitHub
 
@@ -163,3 +163,4 @@ Der frühere Central-Scheduler-Fallback durfte einen ausgelassenen täglichen Lo
 - `role_sync_mode=live` muss im bestehenden `driver-achievements.yml` bewusst manuell gewählt und nach geplanter Rollenaktion separat überprüft werden. Removal-Freigabe ist zusätzlich erforderlich.
 - Central Scheduler darf keine unbeaufsichtigte Personal-/Loyalty-Rollenänderung nachholen, auch nicht bei ausbleibendem Cron-Lauf.
 - Ein ausgefallener tatsächlicher manueller Live-Sync wird nicht als automatisch ausgeführt dargestellt; die Management-Entscheidung bleibt offen. Kein Rollen-Write durch diesen Sicherheits-Patch.
+
