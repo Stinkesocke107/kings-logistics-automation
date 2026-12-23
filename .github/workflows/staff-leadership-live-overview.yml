@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['staff-leadership-live-overview.js', 'kings-staff-role-source.js', 'kings-discord-channel-source.js', 'kings-discord-member-pagination.js', 'kings-staff-responsibility-source.js', 'kings-staff-access-review.js', '.github/workflows/staff-leadership-live-overview.yml']
+    paths: ['staff-leadership-live-overview.js', 'kings-staff-role-source.js', 'kings-discord-channel-source.js', 'kings-discord-member-pagination.js', 'kings-staff-responsibility-source.js', 'kings-staff-access-review.js', 'kings-staff-statistics-source.js', 'kings-monthly-awards-review.js', 'kings-non-event-contracts.js', 'kings-leadership-embed-budget.js', '.github/workflows/staff-leadership-live-overview.yml']
   schedule:
     - cron: '8,23,38,53 * * * *'
 permissions:
@@ -34,6 +34,9 @@ jobs:
           node --check kings-discord-member-pagination.js
           node --check kings-staff-responsibility-source.js
           node --check kings-staff-access-review.js
+          node --check kings-staff-statistics-source.js
+          node --check kings-monthly-awards-review.js
+          node --check kings-leadership-embed-budget.js
       - name: Publish or update Staff role overview
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
