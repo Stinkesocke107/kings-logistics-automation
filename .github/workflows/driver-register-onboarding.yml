@@ -115,6 +115,8 @@ jobs:
       # Explicit initialization only; the two-hour writer may update but never
       # silently recreate a missing checkpoint. Push and default manual preview.
       - name: Verify encrypted private membership history
+        id: membership_history
+        continue-on-error: true
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
@@ -146,6 +148,7 @@ jobs:
       # Same writer lock and CEO-approved schedule. A push or default manual
       # dispatch is a read-only preview; never change roles in this job.
       - name: Reconcile confirmed return dates into existing private register
+        if: steps.membership_history.outcome == 'success'
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -166,4 +169,10 @@ jobs:
       # cannot be read, but expose a failed automatic reconciliation as failure.
       - name: Require successful automatic register reconciliation
         if: always() && steps.automatic_register.outcome == 'failure'
+        run: exit 1
+
+      # Treat a failed protected history as a failed workflow, but keep the
+      # unrelated registration and HR overview refreshes operational.
+      - name: Require successful private membership history
+        if: always() && steps.membership_history.outcome == 'failure'
         run: exit 1

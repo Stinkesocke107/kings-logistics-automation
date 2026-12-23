@@ -245,6 +245,9 @@ test('existing workflows reuse scheduled register writer and role-read-only prev
   assert.doesNotMatch(loyalty,/node driver-loyalty-return-sync\.js/);
   assert.equal((loyalty.match(/DRIVER_STATE_KEY:/g)||[]).length,2);
   assert.ok(onboarding.indexOf('Verify encrypted private membership history')<onboarding.indexOf('Reconcile confirmed return dates'));
+  assert.match(onboarding,/id: membership_history\s+continue-on-error: true/);
+  assert.match(onboarding,/Reconcile confirmed return dates into existing private register\s+if: steps.membership_history.outcome == 'success'/);
+  assert.match(onboarding,/always\(\) && steps.membership_history.outcome == 'failure'/);
 
 });
 

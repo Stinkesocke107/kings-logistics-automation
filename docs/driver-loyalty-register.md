@@ -160,6 +160,8 @@ memory; the reader never writes the checkpoint. Missing/duplicate/corrupt or
 stale history, changed identity or source conflict blocks the plan (and all
 role writes). The scheduled checkpoint writer runs before the HR decision and
 return reconciliation steps so unrelated HR outages do not interrupt collection.
+A failed checkpoint suppresses return reconciliation while allowing independent
+registration/HR overview refreshes; the overall workflow still fails visibly.
 
 A role grant after an original date, observed inactive membership after prior
 active membership, or a changed observed Discord server join may flag a case
