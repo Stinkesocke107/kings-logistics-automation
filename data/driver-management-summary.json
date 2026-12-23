@@ -2,11 +2,12 @@
   "version": 4,
   "source": "discord-kings-driver-role",
   "mode": "advisory-only",
-  "updatedAt": "2026-12-23T15:49:53.425Z",
+  "updatedAt": "2026-12-23T16:07:01.617Z",
   "currentDrivers": 71,
   "trialOnly": 1,
   "registeredKingsDates": 71,
   "unregisteredDrivers": 0,
+  "loaRetired": true,
   "activeLoa": 0,
   "scheduledLoa": 0,
   "onlineNow": null,
@@ -16,5 +17,5 @@
     "unknown": 71
   },
   "tenure": {},
-  "note": "Discord membership and confirmed leave only; no activity or external platform checks, no personnel actions."
+  "note": "Discord membership and original register only; no activity or external platform checks, no personnel actions."
 }
