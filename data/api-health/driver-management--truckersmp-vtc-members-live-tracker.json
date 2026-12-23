@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "namespace": "driver-management",
+  "service": "truckersmp-vtc-members-live-tracker",
+  "healthKey": "driver-management--truckersmp-vtc-members-live-tracker",
+  "status": "healthy",
+  "consecutiveFailures": 0,
+  "lastSuccessAt": "2026-12-23T05:49:26.614Z",
+  "recoveredAt": null,
+  "lastError": null,
+  "lastErrorCode": null,
+  "circuitOpenUntil": null,
+  "updatedAt": "2026-12-23T05:49:26.614Z"
+}

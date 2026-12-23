@@ -1,10 +1,10 @@
 {
   "version": 3,
   "mode": "advisory-only",
-  "updatedAt": "2026-12-23T02:15:49.981Z",
+  "updatedAt": "2026-12-23T05:49:26.614Z",
   "currentDrivers": 110,
-  "onlineNow": null,
-  "onlineObservationStatus": "unavailable",
+  "onlineNow": 0,
+  "onlineObservationStatus": "verified-live",
   "joinedLast7Days": 1,
   "joinedLast30Days": 1,
   "leftLast7Days": 0,
