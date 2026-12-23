@@ -138,7 +138,10 @@ test('Management publisher matches the independent source qualification contract
    }
    return new Response(JSON.stringify(stored));
  }});
- sb.context.data=fixture();sb.context.id=id;sb.context.bot=bot;
+ const current=fixture(),updatedAt=new Date(Date.now()-1000).toISOString();
+ current.driver={version:4,source:'discord-kings-driver-role',updatedAt,drivers:[{discordId:'777777777777777771',current:true,joinDate:'2025-01-01T00:00:00.000Z'}]};
+ current.driverSummary={version:4,source:current.driver.source,updatedAt,currentDrivers:1,trialOnly:0,registeredKingsDates:1,unregisteredDrivers:0,loaRetired:true,activity:{}};
+ sb.context.data=current;sb.context.id=id;sb.context.bot=bot;
  sb.run('var st={messageIds:{management:id}};var embed=buildManagement(data,{},{},{},{})');
  assert.equal(await sb.run("syncFixedLeadershipDashboard(st,bot,embed,'management')"),id);
  assert.deepEqual(calls,['GET','PATCH','GET']);

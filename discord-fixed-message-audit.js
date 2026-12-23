@@ -73,28 +73,29 @@ function targets() {
 // Only an aggregate status comparison, never member names or player records.
 // This validates what the two live Leadership embeds actually display using
 // the same Driver Management source that the producing dashboard reads.
-function expectedDriverObservation(summary, at = Date.now()) {
-  if (summary?.onlineObservationStatus !== 'verified-live') return 'Unavailable';
-  const count=summary.onlineNow;
-  if (!Number.isSafeInteger(count) || count<0 ||
-      (Number.isSafeInteger(summary.currentDrivers) && count>summary.currentDrivers)) {
-    return 'Unavailable';
-  }
-  const timestamp=Date.parse(summary.updatedAt || '');
-  if (!Number.isFinite(timestamp) || timestamp>at+5*60000 || at-timestamp>160*60000) {
-    return 'Unavailable';
-  }
-  return String(count);
-}
-function driverEmbeddedDataMatches(target, message) {
-  if (target.key !== 'driver' && target.key !== 'management') return true;
-  const driver=storedJson('driver-management-summary.json');
-  if (!driver || !Number.isSafeInteger(driver.currentDrivers) || driver.currentDrivers<0) return false;
-  const values=(message.embeds || []).flatMap(embed=>
-    Array.isArray(embed?.fields) ? embed.fields.map(field=>String(field?.value || '')) : []
-  ).join('\n');
-  return values.includes('VTC Drivers **'+driver.currentDrivers+'**') &&
-    values.includes('Online **'+expectedDriverObservation(driver)+'**');
+function driverEmbeddedDataMatches(target, message, driver=storedJson('driver-management-summary.json'), now=Date.now()) {
+  const fieldNames={driver:'🔵 Current Drivers',hr:'🔵 Discord Driver & HR Overview',management:'🚛 Discord Drivers — Live'};
+  if (!Object.hasOwn(fieldNames,target.key)) return true;
+  if(driver?.version!==4||driver.source!=='discord-kings-driver-role'||driver.loaRetired!==true||
+     ![driver.currentDrivers,driver.trialOnly,driver.registeredKingsDates,driver.unregisteredDrivers].every(n=>Number.isSafeInteger(n)&&n>=0)||
+     driver.currentDrivers<1||driver.registeredKingsDates+driver.unregisteredDrivers!==driver.currentDrivers)return false;
+  const sourceAt=Date.parse(driver.updatedAt||'');
+  if(!Number.isFinite(sourceAt)||sourceAt>now||now-sourceAt>3*60*60*1000)return false;
+  const embeds=Array.isArray(message?.embeds)?message.embeds:[];
+  const fields=embeds.flatMap(e=>Array.isArray(e?.fields)?e.fields:[]);
+  // No old LOA indicators or TruckersMP current Driver metrics may survive.
+  if(embeds.some(e=>/\bLOA\b/i.test(String(e.description||'')))||
+     fields.some(f=>/\bLOA\b|VTC Drivers \*\*|Online \*\*/i.test(String(f.name||'')+' '+String(f.value||''))))return false;
+  const actual=fields.filter(f=>f.name===fieldNames[target.key]);
+  if(actual.length!==1||typeof actual[0].value!=='string')return false;
+  const expected='Discord Kings Drivers **'+driver.currentDrivers+'** • Trials **'+driver.trialOnly+'** • Original records **'+driver.registeredKingsDates+'/'+driver.currentDrivers+'**';
+  const [counts,stamp,...extra]=actual[0].value.split('\n');
+  const match=/^Source <t:(\d+):R>\.$/.exec(stamp||'');
+  if(counts!==expected||extra.length||!match)return false;
+  const observed=Number(match[1])*1000;
+  // The writer can refresh the same aggregate after the dashboard's snapshot;
+  // permit only an older, still-fresh observation of the exact same counts.
+  return Number.isSafeInteger(observed)&&observed<=sourceAt&&observed<=now&&now-observed<=3*60*60*1000;
 }
 
 // Independent verification of the ACTUAL fixed HR Leadership embed.
@@ -209,7 +210,9 @@ async function main(transport=fetch) {
   }
   return result;
 }
-main().catch(error=>{
+if(require.main===module)main().catch(error=>{
   console.error('Kings fixed Discord delivery audit:',error.message);
   process.exitCode=1;
 });
+
+module.exports={driverEmbeddedDataMatches};

@@ -9,12 +9,14 @@ const TOKEN=process.env.DISCORD_BOT_TOKEN || '';
 const ID=/^\d{17,22}$/;
 const CONTRACTS=Object.freeze([
  {key:'driver',channel:'1551675577226887229',title:'Kings Driver Leadership Dashboard',
-  description:['Driver totals cover the full TruckersMP VTC roster','Live online status is shown only when verified'],
-  fields:['Live Overview','Last Completed Week','Last Completed Month'],
+  description:['Discord membership and original registration only','No platform or inactivity monitoring'],
+  fields:['Current Drivers','Register Review'],
+  retiredDriver:true,
   footer:'Kings Logistics • Driver Leadership • Advisory only'},
  {key:'hr',channel:'1383508442857340969',title:'Kings HR Leadership Dashboard',
-  description:['all HR and personnel decisions remain human','Probation handling takes place exclusively in the relevant HR ticket','no reply, reaction or command is required here'],
-  fields:['VTC Driver & HR Overview','Kings Driver Registration — HR Review','Last Completed Week','Last Completed Month'],
+  description:['Discord-only membership','GalaxyBot HR tickets and authorized human decisions','no reply, reaction or command is required here'],
+  fields:['Discord Driver & HR Overview','Kings Driver Registration — HR Review','Confirmed Recruiting — HR Only'],
+  retiredDriver:true,
   footer:'Kings Logistics • HR Leadership • Information only'},
  {key:'staff',channel:'1551675877178474526',title:'Kings Staff Leadership Dashboard',
   description:['TruckersMP VTC classifications','Discord Staff-role membership is a different count'],
@@ -25,8 +27,9 @@ const CONTRACTS=Object.freeze([
   fields:['Live Overview','Last Completed Week','Last Completed Month'],
   footer:'Kings Logistics • Event Leadership • Internal operations'},
  {key:'management',channel:'1492936683304517792',title:'Kings Management Leadership Dashboard',
-  description:['Drivers count the full TruckersMP VTC roster','Staff history uses VTC Staff classification','Discord role-member counts are separate'],
-  fields:['VTC Drivers — Live','VTC Staff Classification','Events — Live','Last Completed Week','Last Completed Month'],
+  description:['Driver membership uses Discord only','Staff and Event sources remain separately labelled'],
+  fields:['Discord Drivers — Live','HR — Live','Discord Staff — Current Roles','VTC Staff Classification','Events — Live','Last Completed Week','Last Completed Month'],
+  retiredDriver:true,
   footer:'Kings Logistics • Management Control • One-message dashboard'}
 ]);
 
@@ -49,6 +52,9 @@ function verifyEmbed(message,def,botId,messageId){
  if(!def.description.every(piece=>String(embed.description||'').includes(piece)))
     return 'dashboard-source-qualification-missing';
  const fields=Array.isArray(embed.fields)?embed.fields:[];
+ if(def.retiredDriver&&(/\bLOA\b/i.test(String(embed.description||''))||
+    fields.some(f=>/\bLOA\b|VTC Drivers \*\*|Online \*\*/i.test(String(f.name||'')+' '+String(f.value||'')))))
+    return 'retired-driver-content-present';
  if(!def.fields.every(piece=>fields.some(f=>String(f?.name||'').includes(piece)&&
     typeof f?.value==='string'&&f.value.trim().length)))
     return 'dashboard-required-fields-missing';
