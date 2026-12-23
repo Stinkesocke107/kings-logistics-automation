@@ -7,8 +7,13 @@ const root=path.resolve(__dirname,'..');
 
 test('public Staff summary contains aggregate mismatches, never personal mismatch details',()=>{
   const summary=JSON.parse(fs.readFileSync(path.join(root,'data','staff-discord-updates-summary.json'),'utf8'));
-  assert.ok(Number.isInteger(summary.sourceMismatches));
-  assert.ok(summary.sourceMismatches>=0);
+  if(summary.truckersmpCrossCheckMode==='not-applicable-discord-only'){
+    assert.equal(summary.authority,'discord');
+    for(const key of ['sourceMismatches','truckersmpCurrentStaff','crossConfirmedStaff','crossCheckSources'])assert.equal(summary[key],null);
+  }else{
+    assert.ok(Number.isInteger(summary.sourceMismatches));
+    assert.ok(summary.sourceMismatches>=0);
+  }
   assert.equal(Object.hasOwn(summary,'mismatchDetails'),false);
   const forbidden=['username','discordUserId','tmpId','discordSnowflake'];
   const walk=(obj)=>{
