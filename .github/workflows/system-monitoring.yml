@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - 'system-monitoring.js'
+      - 'driver-discord-consensus.js'
       - 'live-map-coverage.js'
       - 'system-health-readiness.js'
       - 'workflow-recovery.js'
@@ -86,7 +87,7 @@ jobs:
 
       - name: Verify Technical Health Engines
         run: |
-          for file in system-monitoring.js workflow-recovery.js system-alerts.js system-monitor-discord.js api-resilience.js kings-branding.js branding-self-test.js data-integrity.js system-hardening.js security-audit.js discord-permission-audit.js kings-discord-channel-source.js; do
+          for file in system-monitoring.js driver-discord-consensus.js workflow-recovery.js system-alerts.js system-monitor-discord.js api-resilience.js kings-branding.js branding-self-test.js data-integrity.js system-hardening.js security-audit.js discord-permission-audit.js kings-discord-channel-source.js; do
             if [ ! -f "$file" ]; then
               echo "ERROR: $file is missing."
               exit 1

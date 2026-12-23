@@ -1,3 +1,4 @@
+const {isDiscordDriver,discordDriverConsensus}=require('./driver-discord-consensus');
 const fs = require('fs');
 const path = require('path');
 const { resilientFetchJson } = require('./api-resilience');
@@ -460,7 +461,11 @@ function checkCrossSystemIntegrity(issues) {
   const staff = readJson('data/staff-management-summary.json').data;
   const checks = [];
 
-  if (live && driver) {
+  if(isDiscordDriver(driver)){
+    const result=discordDriverConsensus(driver,readJson('data/driver-updates-summary.json').data,
+      readJson('data/driver-loyalty-roles-summary.json').data);
+    checks.push(...result.checks);issues.push(...result.issues);
+  }else if (live && driver) {
     const liveMembers = Number(live.members);
     const driverMembers = Number(driver.currentDrivers);
     if (Number.isFinite(liveMembers) && Number.isFinite(driverMembers)) {

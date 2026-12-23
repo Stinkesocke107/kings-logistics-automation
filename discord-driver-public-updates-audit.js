@@ -68,18 +68,17 @@ function checkMemberPost(message,botId,channelId=MEMBER_TARGET.id){
     !/^[a-f0-9]{32}$/.test(footer.split(' • Ref ').at(-1))||
     !Number.isFinite(Date.parse(e.timestamp||'')))
    return 'member-post-contract-missing';
- const match=/^<@(\d{17,20})>$/.exec(testOnly?
-   String(message.content||'').replace(/^\*\*TEST ONLY — no member roles have changed\.\*\* /,''):
-   String(message.content||''));
- if(!match||message.mention_everyone!==false||!Array.isArray(message.mention_roles)||message.mention_roles.length||
-    !Array.isArray(message.mentions)||message.mentions.length>1||
-    message.mentions.some(m=>String(m?.id)!==match[1]))return 'member-post-broad-mention-detected';
  const description=String(e.description||'');
+ if(message.mention_everyone!==false||!Array.isArray(message.mention_roles)||message.mention_roles.length||
+    !Array.isArray(message.mentions))return 'member-post-broad-mention-detected';
  if(testOnly){
-   if(match[1]!==String(botId)||message.content!=='**TEST ONLY — no member roles have changed.** <@'+botId+'>'||
+   if(message.content!=='**TEST ONLY — no member roles have changed.**'||message.mentions.length||
       description!=='This is an automated delivery test. The bot is used as an example; this is not a real promotion.')
      return 'member-test-qualification-missing';
  }else{
+   const match=/^<@(\d{17,20})>$/.exec(String(message.content||''));
+   if(!match||message.mentions.length>1||message.mentions.some(m=>String(m?.id)!==match[1]))
+     return 'member-post-broad-mention-detected';
    if(match[1]===String(botId)||!description.includes('<@'+match[1]+'>')||
       [...description.matchAll(/<@!?(\d+)>/g)].some(m=>m[1]!==match[1])||
       /@everyone|@here/.test(description))return 'member-post-description-invalid';

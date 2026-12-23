@@ -1,6 +1,7 @@
 const fs = require('fs');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
 const { validDay } = require('./statistics-source-provenance');
+const {isDiscordDriver,discordDriverConsensus}=require('./driver-discord-consensus');
 const path = require('path');
 
 const ROOT = __dirname;
@@ -17,7 +18,8 @@ const SOURCES = {
   milestones: 'data/milestones.json',
   statistics: 'data/statistics.json',
   driverUpdates: 'data/driver-updates-summary.json',
-  driverHistory: 'data/driver-history.json'
+  driverHistory: 'data/driver-history.json',
+  loyalty: 'data/driver-loyalty-roles-summary.json'
 };
 
 function nowISO() {
@@ -97,6 +99,7 @@ function addCountComparison({ checks, issues, id, label, baselineLabel, baseline
 function loadSources(issues, checks) {
   const loaded = {};
   for (const [key, relativePath] of Object.entries(SOURCES)) {
+    if(key==='loyalty'&&!isDiscordDriver(loaded.driver))continue;
     const result = readJson(relativePath);
     if (!result.exists) {
       issues.push(issue(`integrity-source-missing:${key}`, 'critical', 'Data Integrity', `Required integrity source is missing: ${relativePath}`));
@@ -128,15 +131,25 @@ function checkMemberConsensus(data, issues, checks) {
   const latestStats = statsHistory.length ? statsHistory[statsHistory.length - 1] : null;
   const statsCount = number(latestStats?.members);
 
-  // TruckersMP/VTC operational systems intentionally share one cohort.
-  const baseline = driverCount ?? liveCount;
-  const baselineLabel = driverCount !== null ? 'Driver Management' : 'Live Tracker';
-
-  addCountComparison({ checks, issues, id: 'driver-count-mismatch', label: 'Live Tracker vs Driver Management', baselineLabel, baseline, sourceLabel: 'Live Tracker', source: liveCount });
-  addCountComparison({ checks, issues, id: 'integrity-achievement-driver-count', label: 'Achievements vs Driver Management', baselineLabel, baseline, sourceLabel: 'Driver Achievements', source: achievementCount });
-  addCountComparison({ checks, issues, id: 'integrity-achievement-tracked-count', label: 'Achievement tracked drivers vs Driver Management', baselineLabel, baseline, sourceLabel: 'Achievement Tracked Drivers', source: achievementTracked });
-  addCountComparison({ checks, issues, id: 'integrity-milestone-driver-count', label: 'Milestones vs Driver Management', baselineLabel, baseline, sourceLabel: 'Milestones', source: milestoneCount });
-  addCountComparison({ checks, issues, id: 'integrity-statistics-driver-count', label: 'Statistics vs Driver Management', baselineLabel, baseline, sourceLabel: 'Statistics', source: statsCount });
+  // Discord Driver Management and VTC roster are different populations.
+  // Legacy achievement counts remain internally validated but are not current
+  // estimates for either active cohort after the Discord-only cutover.
+  if(isDiscordDriver(data.driver)){
+    const result=discordDriverConsensus(data.driver,data.driverUpdates,data.loyalty);
+    checks.push(...result.checks);issues.push(...result.issues);
+    addCountComparison({checks,issues,id:'integrity-milestone-driver-count',label:'VTC Milestones vs Live Tracker',baselineLabel:'VTC Live Tracker',baseline:liveCount,sourceLabel:'VTC Milestones',source:milestoneCount});
+    addCountComparison({checks,issues,id:'integrity-statistics-driver-count',label:'VTC Statistics vs Live Tracker',baselineLabel:'VTC Live Tracker',baseline:liveCount,sourceLabel:'VTC Statistics',source:statsCount});
+  }else{
+    // TruckersMP/VTC operational systems intentionally share one cohort.
+    const baseline = driverCount ?? liveCount;
+    const baselineLabel = driverCount !== null ? 'Driver Management' : 'Live Tracker';
+  
+    addCountComparison({ checks, issues, id: 'driver-count-mismatch', label: 'Live Tracker vs Driver Management', baselineLabel, baseline, sourceLabel: 'Live Tracker', source: liveCount });
+    addCountComparison({ checks, issues, id: 'integrity-achievement-driver-count', label: 'Achievements vs Driver Management', baselineLabel, baseline, sourceLabel: 'Driver Achievements', source: achievementCount });
+    addCountComparison({ checks, issues, id: 'integrity-achievement-tracked-count', label: 'Achievement tracked drivers vs Driver Management', baselineLabel, baseline, sourceLabel: 'Achievement Tracked Drivers', source: achievementTracked });
+    addCountComparison({ checks, issues, id: 'integrity-milestone-driver-count', label: 'Milestones vs Driver Management', baselineLabel, baseline, sourceLabel: 'Milestones', source: milestoneCount });
+    addCountComparison({ checks, issues, id: 'integrity-statistics-driver-count', label: 'Statistics vs Driver Management', baselineLabel, baseline, sourceLabel: 'Statistics', source: statsCount });
+  }
 
   // Driver Updates / Driver History intentionally use Discord Driver and Trial roles as
   // their authority. They must be checked against each other, not against the
@@ -290,7 +303,7 @@ function checkStaffSummary(data, issues, checks) {
 
   const currentStaff = number(staff.currentStaff);
   const trackedStaff = number(staff.trackedStaffRecords);
-  const driverCount = number(data.driver?.currentDrivers) ?? number(data.live?.members);
+  const driverCount = isDiscordDriver(data.driver)?number(data.live?.members):number(data.driver?.currentDrivers) ?? number(data.live?.members);
 
   const trackedMatches = currentStaff !== null && trackedStaff !== null && Number.isInteger(currentStaff) && currentStaff >= 0 && Number.isInteger(trackedStaff) && trackedStaff >= currentStaff;
   checks.push(check('staff-tracked-coverage', trackedMatches, { currentStaff, trackedStaff }));

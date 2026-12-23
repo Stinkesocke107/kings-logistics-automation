@@ -177,7 +177,7 @@ function matches(message,expected,botId){
     same((a.fields||[]).map(({name,value,inline})=>({name,value,inline:!!inline})),b.fields);
 }
 // Shared production/test send-and-readback path. The test uses a distinctly
-// marked synthetic bot-self mention and never touches membership state.
+// marked synthetic bot example without notifications and never touches membership state.
 async function deliverMemberPayload(get,post,body,botId,history){
   const ref=/ • Ref ([a-f0-9]{32})$/.exec(body.embeds[0].footer.text)?.[1];
   if(!ref)throw Error('Missing Member Updates delivery reference.');
@@ -270,12 +270,12 @@ async function testDelivery({get,post,key,testId,baseline,now=()=>new Date().toI
   const ref=crypto.createHmac('sha256',key).update(JSON.stringify(['member-update-test-v1',testId])).digest('hex').slice(0,32);
   const body=payload(event,String(driverRole.id),ref,now());
   // Distinguish the test at a glance and from historical welcome parsers.
-  body.content='**TEST ONLY — no member roles have changed.** '+body.content;
+  body.content='**TEST ONLY — no member roles have changed.**';
+  body.allowed_mentions={parse:[],users:[],roles:[]};
   body.embeds[0].title='TEST — '+body.embeds[0].title;
   body.embeds[0].description='This is an automated delivery test. The bot is used as an example; this is not a real promotion.';
   body.embeds[0].footer.text='Kings Logistics • TEST • Ref '+ref;
-  // Only the automation bot itself is permitted as a mention target.
-  // No real member, role, @everyone or @here can receive a ping.
+  // The bot is a visual example only: no user or role can receive a ping.
   const history=await readPublicationWindow(get,CHANNEL,baseline,Date.now(),{allowEmpty:true});
   return deliverMemberPayload(get,post,body,bot.id,history);
 }

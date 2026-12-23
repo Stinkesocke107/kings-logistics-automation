@@ -547,7 +547,7 @@ function saveHistory(
   );
 }
 
-function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identitySourceStatus='unavailable') {
+function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identitySourceStatus='unavailable', discordOnly=false) {
   const available=Array.isArray(tmpMembers);
   const core = {
     version: 1,
@@ -558,7 +558,7 @@ function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identi
     discordDriverRoleId: String(driverRole?.id || ''),
     discordDriverRoleName: String(driverRole?.name || ''),
     truckersmpAdvisoryDrivers: available?tmpMembers.length:null,
-    truckersmpAdvisoryStatus:available?'available':'unavailable',
+    truckersmpAdvisoryStatus:discordOnly?'not-applicable-discord-only':available?'available':'unavailable',
     safelyMatchedToTruckersmp: available&&identitySourceStatus==='verified-register'?currentMembers.filter((member) => member.truckersmpVerified).length:null,
     identitySourceStatus
   };
@@ -580,14 +580,18 @@ function saveDriverUpdatesSummary(currentMembers, tmpMembers, driverRole, identi
       }
     : null;
 
-  if (previousCore && JSON.stringify(previousCore) === JSON.stringify(core)) {
+  // Current Discord observation is refreshed at most hourly when unchanged,
+  // and immediately on any real change. An old matching count is not fresh proof.
+  const previousAt=Date.parse(previous?.updatedAt||'');
+  const heartbeatDue=discordOnly&&(!Number.isFinite(previousAt)||previousAt>Date.now()||Date.now()-previousAt>=60*60000);
+  if (!heartbeatDue && previousCore && JSON.stringify(previousCore) === JSON.stringify(core)) {
     return false;
   }
 
   writeJson(SUMMARY_FILE, {
     ...core,
     updatedAt: nowISO(),
-    note: 'Discord Kings Driver and Kings Trial roles are authoritative. currentDrivers is the combined total; TruckersMP roster is advisory only; null means unavailable, not zero.'
+    note: discordOnly?'Discord-only Driver and Trial role membership; combined and separate counts, no external platform lookup.': 'Discord Kings Driver and Kings Trial roles are authoritative. currentDrivers is the combined total; TruckersMP roster is advisory only; null means unavailable, not zero.'
   });
 
   console.log(
@@ -940,7 +944,7 @@ function buildRegisterTmpEnrichment(tmpMembers,register,discordMembers){
 }
 
 async function getDiscordAuthoritativeDrivers(
-  tmpMembers
+  tmpMembers,{discordOnly=false}={}
 ) {
   const [
     roles,
@@ -962,8 +966,8 @@ async function getDiscordAuthoritativeDrivers(
   // Only the permission-validated Management register can assert a link.
   // The old loyalty cache and exact nickname matching are not identity proof.
   // An unavailable register must not stop Discord role-based membership updates.
-  let enrichment=new Map(),identitySourceStatus='unavailable';
-  try{
+  let enrichment=new Map(),identitySourceStatus=discordOnly?'not-applicable-discord-only':'unavailable';
+  if(!discordOnly)try{
     const bot=await discordGet('/users/@me');
     if(!/^\d{17,20}$/.test(String(bot?.id||'')))throw Error('Driver identity reader unavailable.');
     const register=await loadRegister(discordGet,DISCORD_GUILD_ID,roles,discordMembers,bot.id,{
@@ -1504,13 +1508,15 @@ async function sendDiscordMessage(
 async function checkDriverUpdates() {
   // TruckersMP enrichment is optional; a genuine outage must not delay
   // authoritative Discord membership synchronization or be reported as zero.
+  const discordOnly=process.env.KINGS_MEMBER_UPDATES_MODE==='unified';
   let tmpMembers=null;
-  try{tmpMembers=await getCurrentMembers();}
+  // Unified Member Updates and HR/Driver membership have no platform dependency.
+  if(!discordOnly)try{tmpMembers=await getCurrentMembers();}
   catch{console.warn('TruckersMP advisory roster unavailable; continuing with Discord.');}
 
   const discordAuthority =
     await getDiscordAuthoritativeDrivers(
-      tmpMembers
+      tmpMembers,{discordOnly}
     );
 
   const currentMembers =
@@ -1524,11 +1530,11 @@ async function checkDriverUpdates() {
     `Current Discord-authoritative Kings Drivers: ${currentMembers.length}`
   );
 
-  console.log(
+  if(!discordOnly)console.log(
     `TruckersMP advisory roster: ${Array.isArray(tmpMembers)?tmpMembers.length:'unavailable'}`
   );
 
-  console.log(
+  if(!discordOnly)console.log(
     `Discord Drivers safely matched to TruckersMP: ${Array.isArray(tmpMembers)&&discordAuthority.identitySourceStatus==='verified-register'?currentMembers.filter(member=>member.truckersmpVerified).length:'unavailable'}/${currentMembers.length}`
   );
 
@@ -1556,7 +1562,7 @@ async function checkDriverUpdates() {
       "Creating Discord-authoritative Driver Updates baseline."
     );
 
-    saveDriverUpdatesSummary(currentMembers,tmpMembers,discordAuthority.driverRole,discordAuthority.identitySourceStatus);
+    saveDriverUpdatesSummary(currentMembers,tmpMembers,discordAuthority.driverRole,discordAuthority.identitySourceStatus,discordOnly);
     saveState(
       currentMembers
     );
@@ -1603,7 +1609,7 @@ async function checkDriverUpdates() {
     `Discord name changes: ${changes.renamed.length}`
   );
 
-  logTruckersMpAdvisories(
+  if(!discordOnly)logTruckersMpAdvisories(
     changes,
     tmpMembers
   );
@@ -1625,7 +1631,7 @@ async function checkDriverUpdates() {
   }
 
   // Do not persist a misleading count from an unconfirmed destructive poll.
-  saveDriverUpdatesSummary(currentMembers,tmpMembers,discordAuthority.driverRole,discordAuthority.identitySourceStatus);
+  saveDriverUpdatesSummary(currentMembers,tmpMembers,discordAuthority.driverRole,discordAuthority.identitySourceStatus,discordOnly);
   const previousPending = Array.isArray(state.pendingDepartures)
     ? state.pendingDepartures : [];
   const departurePlan = planKingsDepartures(

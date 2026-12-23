@@ -129,7 +129,7 @@ test('both legacy workflow publishers delegated while existing statistics script
  assert.match(read('staff-discord-updates.js'),/KINGS_MEMBER_UPDATES_MODE==='unified'\?\[\]:changes/);
 });
 
-test('explicit test delivery uses bot-self and verified role mentions, one isolated TEST message and exact readback on retry',async()=>{
+test('explicit test delivery uses bot example without any ping and verified role display, one isolated TEST message and exact readback on retry',async()=>{
  const {testDelivery}=require('../member-updates');
  const history=[];let posts=0;const key='x'.repeat(32);
  const baseline=new Date(Date.now()-60000).toISOString();
@@ -145,13 +145,14 @@ test('explicit test delivery uses bot-self and verified role mentions, one isola
  const post=async(p,body)=>{
    assert.equal(p,'/channels/'+CHANNEL+'/messages');
    assert.match(body.content,/TEST ONLY/);
-   assert.deepEqual(body.allowed_mentions,{parse:[],users:[BOT],roles:[]});
+   assert.equal(body.content,"**TEST ONLY — no member roles have changed.**");
+   assert.deepEqual(body.allowed_mentions,{parse:[],users:[],roles:[]});
    assert.match(body.embeds[0].title,/^TEST — Staff Promotion/);
    assert.match(body.embeds[0].description,/not a real promotion/);
    assert.match(body.embeds[0].fields[0].value,new RegExp(STAFF));
    assert.match(body.embeds[0].fields[1].value,new RegExp(LEAD));
    assert.equal(body.embeds[0].color,0x182DFF);
-   const message={...body,id:snow(),author:{id:BOT},channel_id:CHANNEL,mention_roles:[],mention_everyone:false,mentions:[{id:BOT}]};
+   const message={...body,id:snow(),author:{id:BOT},channel_id:CHANNEL,mention_roles:[],mention_everyone:false,mentions:[]};
    posts++;history.push(message);return message;
  };
  const run=()=>testDelivery({get,post,key,testId:'a'.repeat(40),baseline});
