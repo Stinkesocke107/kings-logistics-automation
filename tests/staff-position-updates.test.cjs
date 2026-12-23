@@ -84,3 +84,42 @@ test('legacy encrypted baseline migrates without sending posts and preserves pri
   assert.equal(summary.staffWithConcretePosition,1);
   assert.ok(s.calls.every(call=>call.options.method==='GET'));
 });
+
+test('unified Discord Staff history skips all TMP and loyalty lookups, preserves encrypted old evidence and verified periods',async()=>{
+ const guild='1114967437788577792',channel='1494095653096128604',bot=id(98);
+ const roster=[member([5,9]),{user:{id:bot,bot:true,username:'technical'},roles:[id(5)]}];
+ const s=setup({env:{STAFF_PUBLIC_UPDATES_MODE:'live',KINGS_MEMBER_UPDATES_MODE:'unified'},fetch:async(url,options)=>{
+   assert.equal(options.method,'GET');assert.match(url,/^https:\/\/discord\.com\//);
+   if(url.endsWith('/guilds/'+guild+'/roles'))return new Response(JSON.stringify(roles));
+   if(url.includes('/guilds/'+guild+'/members?'))return new Response(JSON.stringify(roster));
+   if(url.endsWith('/channels/'+channel))return new Response(JSON.stringify({id:channel,guild_id:guild,name:'member-updates'}));
+   if(url.endsWith('/users/@me'))return new Response(JSON.stringify({id:bot}));
+   throw Error('Unexpected mocked route');
+ }});
+ const {recordStaffStatistics}=require('../kings-staff-statistics-source');
+ const at=new Date(Date.now()-1000).toISOString();
+ const prior={version:1,initializedAt:at,updatedAt:at,baselineAt:at,positionSchema:'discord-staff-positions-v2',
+  hierarchySignature:HIERARCHY.map(label=>STAFF_HIERARCHY_ROLE_IDS[label]).sort().join(','),
+  members:[{...snapshot(s,[5,9]),tmpId:123,truckersmpVerified:true,truckersmpRoles:['old-platform-role']}],
+  delivered:['legacy-key'],reviewQueue:[{reason:'historical review'}],
+  statistics:recordStaffStatistics(null,{at,previousStaff:1,currentStaff:1,counts:{joined:0,left:0,promotions:0,positionChanges:0,reviewRequired:0}})};
+ s.context.prior=prior;s.files.set('data/staff-discord-updates.json',JSON.stringify(s.run('encrypt(prior)')));
+ // Corrupt legacy-dependent files are irrelevant in this mode and must not be read.
+ s.files.set('data/staff-management.json','{unreadable');s.files.set('data/driver-loyalty-roles.json','{unreadable');
+ await s.run('main()');
+ const state=s.run('loadState()');
+ const summary=JSON.parse(s.files.get('data/staff-discord-updates-summary.json'));
+ assert.equal(state.sourceAuthority,'discord-only');
+ assert.equal(state.legacyTmpStaffCrossCheck.members[0].tmpId,123);
+ assert.equal(state.members[0].tmpId,undefined);
+ assert.equal(state.delivered[0],'legacy-key');
+ assert.equal(state.reviewQueue[0].reason,'historical review');
+ assert.equal(state.statistics.startedAt,at);
+ assert.equal(summary.currentStaff,1);
+ assert.equal(summary.joined+summary.left+summary.promotions+summary.positionChanges,0);
+ assert.equal(summary.truckersmpCrossCheckMode,'not-applicable-discord-only');
+ assert.equal(summary.truckersmpCurrentStaff,null);
+ assert.equal(summary.sourceMismatches,null);
+ assert.equal(s.files.get('data/staff-management.json'),'{unreadable');
+ assert.ok(s.calls.every(call=>call.options.method==='GET'&&call.url.startsWith('https://discord.com/')));
+});
