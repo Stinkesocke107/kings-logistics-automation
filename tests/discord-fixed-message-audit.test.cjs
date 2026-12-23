@@ -9,8 +9,12 @@ const id='1559442670441730079';
 const webhook='https://discord.com/api/webhooks/123456789012345678/fake-secret?wait=true';
 const botId='1404524559214051499';
 const webhookId='123456789012345678';
+const sourceAt=new Date(Date.now()-1000).toISOString();
+const summary={version:4,source:'discord-kings-driver-role',loaRetired:true,updatedAt:sourceAt,currentDrivers:74,trialOnly:1,registeredKingsDates:74,unregisteredDrivers:0};
+const labels={driver:'🔵 Current Drivers',hr:'🔵 Discord Driver & HR Overview',management:'🚛 Discord Drivers — Live'};
+const counts='Discord Kings Drivers **74** • Trials **1** • Original records **74/74**';
 const body={id,embeds:[{title:'Kings fixed status',fields:[
-  {name:'Live',value:'VTC Drivers **111** • Online **Unavailable**'},
+  ...Object.values(labels).map(name=>({name,value:counts+'\nSource <t:'+Math.floor(Date.parse(sourceAt)/1000)+':R>.'})),
   {name:'🗂️ Kings Driver Registration — HR Review',value:'Active Discord Kings Drivers registered **74/74** • Needs HR registration review **0**'}
 ]}]};
 const response=(url='',payload=body)=>{
@@ -30,7 +34,7 @@ function setup(fetcher=async(url)=>response(url),options={}){
   'data/live-tracker-snapshot.json':JSON.stringify({discordMessageId:id}),
   'data/statistics.json':JSON.stringify({messageId:id}),
   'data/central-overview.json':JSON.stringify({messageId:id}),
-  'data/driver-management-summary.json':JSON.stringify({currentDrivers:111,onlineNow:null,onlineObservationStatus:'unavailable',updatedAt:new Date().toISOString()}),
+  'data/driver-management-summary.json':JSON.stringify(summary),
   'data/driver-loyalty-roles-summary.json':JSON.stringify({
     source:'management-private-kings-date-register',registrationChannelActive:true,
     updatedAt:new Date().toISOString(),currentDrivers:74,registeredKingsDates:74,unregisteredDrivers:0,
@@ -119,15 +123,28 @@ test('Driver and Management audit rejects visible stale online values even with 
   assert.ok(s.calls.every(x=>x.options.method==='GET'));
 });
 
-test('aggregate online evidence accepts verified zero, never invents a zero on an outage',()=>{
-  const s=setup();
-  const at=Date.now();
-  const source={currentDrivers:111,updatedAt:new Date(at).toISOString(),onlineObservationStatus:'verified-live',onlineNow:0};
-  assert.equal(s.run('expectedDriverObservation('+JSON.stringify(source)+','+at+')'),'0');
-  assert.equal(s.run('expectedDriverObservation('+JSON.stringify({...source,onlineObservationStatus:'unavailable',onlineNow:9})+','+at+')'),'Unavailable');
-  assert.equal(s.run('expectedDriverObservation('+JSON.stringify({...source,updatedAt:'2026-11-18T16:00:21Z',onlineNow:9})+','+at+')'),'Unavailable');
+test('all three existing dashboards match a fresh and exact Discord-only aggregate',()=>{
+ const s=setup();
+ for(const key of Object.keys(labels)){
+  assert.equal(s.run('driverEmbeddedDataMatches('+JSON.stringify({key})+','+JSON.stringify(body)+')'),true);
+ }
 });
-
+test('stale or future observations, wrong totals, retired content and ambiguous fields fail closed',()=>{
+ const s=setup(),key='driver',now=Date.now();
+ const make=(at=now-60000)=>({embeds:[{fields:[{name:labels[key],value:counts+'\nSource <t:'+Math.floor(at/1000)+':R>.'}]}]});
+ const matches=(msg,source=summary)=>s.run('driverEmbeddedDataMatches('+JSON.stringify({key})+','+JSON.stringify(msg)+','+JSON.stringify(source)+','+now+')');
+ assert.equal(matches(make()),true);
+ assert.equal(matches(make(now-4*3600000)),false);
+ assert.equal(matches(make(now+60000)),false);
+ const old=make();old.embeds[0].fields.push({name:'Active LOA',value:'**0**'});
+ assert.equal(matches(old),false);
+ const wrong=make();wrong.embeds[0].fields[0].value=wrong.embeds[0].fields[0].value.replace('74/74','73/74');
+ assert.equal(matches(wrong),false);
+ const duplicates=make();duplicates.embeds[0].fields.push(duplicates.embeds[0].fields[0]);
+ assert.equal(matches(duplicates),false);
+ for(const invalid of [{...summary,loaRetired:false},{...summary,unregisteredDrivers:1},{...summary,updatedAt:new Date(now-4*3600000).toISOString()},{...summary,source:'truckersmp'}])
+  assert.equal(matches(make(),invalid),false);
+});
 
 test('direct HR audit confirms the displayed fixed message has verified 74/74 registrations',async()=>{
   const s=setup();
@@ -137,11 +154,9 @@ test('direct HR audit confirms the displayed fixed message has verified 74/74 re
 });
 
 test('direct HR audit rejects a stale or mismatched Driver registration count without posting',async()=>{
-  const bad={id,embeds:[{title:'Kings fixed status',fields:[
-    {name:'Live',value:'VTC Drivers **111** • Online **Unavailable**'},
-    {name:'🗂️ Kings Driver Registration — HR Review',value:
-      'Active Discord Kings Drivers registered **73/74** • Needs HR registration review **1**'}
-  ]}]};
+  const bad=structuredClone(body);
+  bad.embeds[0].fields.find(f=>f.name==='🗂️ Kings Driver Registration — HR Review').value=
+    'Active Discord Kings Drivers registered **73/74** • Needs HR registration review **1**';
   const s=setup(async(url,opts)=>{
     assert.equal(opts.method,'GET');
     return response(url,url.includes('/channels/')&&url.includes('/messages/')?bad:body);

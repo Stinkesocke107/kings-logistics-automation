@@ -116,3 +116,14 @@ test('post-publication workflow uses only successful trusted main producer and n
  assert.match(yaml,/kings-leadership-post-publication-readback' \|\| 'kings-leadership-dashboard-verification'/);
  assert.match(yaml,/verify:\s*\n\s*if: github.event_name != 'workflow_run'/);
 });
+
+test('active Driver, HR and Management cards must not reintroduce retired leave or online status',()=>{
+ for(const def of CONTRACTS.filter(d=>d.retiredDriver)){
+  const message=msg(def);
+  message.embeds[0].fields.push({name:'Active LOA',value:'**0**'});
+  assert.equal(verifyEmbed(message,def,botId,ids[def.key]),'retired-driver-content-present');
+  message.embeds[0].fields.pop();
+  message.embeds[0].fields.push({name:'Old status',value:'VTC Drivers **1** • Online **1**'});
+  assert.equal(verifyEmbed(message,def,botId,ids[def.key]),'retired-driver-content-present');
+ }
+});
