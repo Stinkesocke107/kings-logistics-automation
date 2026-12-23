@@ -44,6 +44,7 @@ function webhookMessageUrl(raw, messageId) {
 }
 function targets() {
   const leadershipState=storedJson('leadership-dashboard-state.json');
+  const staffOverview=storedJson('staff-leadership-live-overview.json');
   return [
     ...FIXED.map(item=>{
       const state=storedJson(item.file);
@@ -57,16 +58,21 @@ function targets() {
         headers:{Accept:'application/json'}
       };
     }),
-    ...LEADERSHIP.map(item=>({
-      key:item.key,label:item.label,
-      url:validId(item.channel)&&validId(leadershipState?.messageIds?.[item.key])
-        ? DISCORD_API+'/channels/'+item.channel+'/messages/'+leadershipState.messageIds[item.key]
-        : null,
-      expectedMessageId:leadershipState?.messageIds?.[item.key] || null,
-      expectedChannelId:item.channel,
-      ownerType:'bot',
-      headers:{Accept:'application/json',Authorization:'Bot '+BOT_TOKEN,'User-Agent':'Kings Logistics Fixed Message Audit/1.0'}
-    }))
+    ...LEADERSHIP.map(item=>{
+      // Staff now has one current owner/pointer. Never fall back to the
+      // older consolidated Staff message when the canonical source is missing.
+      const id=item.key==='staff'
+        ? (staffOverview?.version===1&&String(staffOverview.channelId)===item.channel&&validId(staffOverview.messageId)?staffOverview.messageId:null)
+        : leadershipState?.messageIds?.[item.key];
+      return {
+        key:item.key,label:item.label,
+        url:validId(item.channel)&&validId(id)?DISCORD_API+'/channels/'+item.channel+'/messages/'+id:null,
+        expectedMessageId:id||null,
+        expectedChannelId:item.channel,
+        ownerType:'bot',
+        headers:{Accept:'application/json',Authorization:'Bot '+BOT_TOKEN,'User-Agent':'Kings Logistics Fixed Message Audit/1.0'}
+      };
+    })
   ];
 }
 
