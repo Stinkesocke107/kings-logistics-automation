@@ -105,3 +105,9 @@ test('preview, explicit bootstrap, same-message update, missing-state refusal an
   assert.equal(decrypt(bytes,options.secret).rows[0].original,original.toISOString());
   assert.doesNotMatch(JSON.stringify(updated),new RegExp(A));
 });
+test('live diagnostic emits only fixed stage and known safe reason, never raw personal data',()=>{
+  const {safeFailure}=require('../driver-membership-checkpoint-sync');
+  assert.deepEqual(safeFailure('private-permissions',Error('Private membership attachment permission unavailable.')),
+    {stage:'private-permissions',reason:'attach-files-required'});
+  assert.deepEqual(safeFailure(A,Error('private user '+A)),{stage:'unknown',reason:'source-or-verification-failed'});
+});
