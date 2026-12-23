@@ -49,6 +49,12 @@ test('already committed public summary snapshot contains no personal Driver tenu
     for(const count of Object.values(summary.activity))
       assert.ok(Number.isSafeInteger(count)&&count>=0);
     assert.equal(summary.activity.approvedLeave+summary.activity.unknown,summary.currentDrivers);
+    if(summary.loaRetired===true){
+      assert.equal(summary.activeLoa,0);
+      assert.equal(summary.scheduledLoa,0);
+      assert.equal(summary.activity.approvedLeave,0);
+      assert.equal(summary.activity.unknown,summary.currentDrivers);
+    }
     assert.equal(summary.onlineObservationStatus,'not-applicable-discord-only');
   }else{
     assert.equal(summary.version,3);

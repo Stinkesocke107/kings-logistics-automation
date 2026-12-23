@@ -138,17 +138,18 @@ test('real Driver and Staff poll evidence is strictly partial and cannot authori
   const hr=s.operationalSystems.find(x=>x.id==='HR_PROBATION');
   assert.ok(hr.capabilities.some(x=>x.id==='real_authorized_hr_command'&&x.state===PENDING));
   const driver=s.operationalSystems.find(x=>x.id==='DRIVER_MANAGEMENT');
-  assert.ok(driver.capabilities.some(x=>x.id==='real_driver_loa_lifecycle'&&x.state===PENDING));
+  assert.ok(driver.capabilities.some(x=>x.id==='real_driver_membership_change'&&x.state===PENDING));
+  assert.ok(driver.capabilities.every(x=>!x.id.includes('loa')));
   assert.equal(s.areas.find(x=>x.name==='Drivers').acceptance,'PARTIALLY_VERIFIED');
   assert.equal(s.areas.find(x=>x.name==='HR & Staff').acceptance,'PARTIALLY_VERIFIED');
   assert.equal(s.completeWorkflows,0);
 });
 
 
-test('new HR role, LOA pagination and Staff dedupe safety proof is recorded without false complete status',()=>{
+test('HR role, Discord Driver membership and Staff dedupe safety proof is recorded without false complete status',()=>{
   const s=snapshot();
   const checks={
-    DRIVER_MANAGEMENT:['loa_private_cursor_pagination'],
+    DRIVER_MANAGEMENT:['live_management_poll'],
     HR_PROBATION:['hr_command_cursor_pagination','hr_command_actor_authority'],
     STAFF_MANAGEMENT:['public_staff_journal_fail_closed']
   };

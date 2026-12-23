@@ -43,10 +43,10 @@ test('decrypt only authenticated existing state, failed authentication never con
    transport:async()=>{calls++;throw Error('network');},now:new Date(now)}),/encrypted-state-invalid/);
  assert.equal(calls,0);
 });
-test('existing workflow has a single Discord-only writer and persists before receipt delivery',()=>{
+test('existing workflow has one membership-only writer, no leave persistence or receipt processing',()=>{
  const yaml=fs.readFileSync(path.join(__dirname,'../.github/workflows/driver-management.yml'),'utf8');
  assert.match(yaml,/node driver-management-discord\.js/);
- assert.doesNotMatch(yaml,/run:.*driver-loa\.js|run:.*driver-management\.js/);
- assert.match(yaml,/Persist protected Driver Management and LOA before any command receipt[\s\S]*git-safe-push\.sh main[\s\S]*Deliver and verify only persisted private LOA command receipts/);
+ assert.doesNotMatch(yaml,/driver-loa\.js|data\/driver-loa\.json|KINGS_DISCORD_MANAGEMENT_MODE: deliver/);
+ assert.match(yaml,/Persist protected Driver membership and aggregate summary[\s\S]*git-safe-push\.sh main/);
  assert.equal((yaml.match(/schedule:/g)||[]).length,1);
 });

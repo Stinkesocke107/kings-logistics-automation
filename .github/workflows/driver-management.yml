@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       preview_discord_migration:
-        description: 'Read-only Discord migration readiness; no LOA or state writes'
+        description: 'Read-only Discord membership and register preview; no state writes'
         type: boolean
         required: false
         default: false
@@ -12,14 +12,12 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/driver-management.yml'
-      - 'driver-loa.js'
-      - 'driver-management.js'
       - 'driver-management-discord.js'
       - 'driver-management-discord-migration.js'
       - 'tests/driver-management-discord-migration.test.cjs'
       - 'driver-leadership-rate-limit.js'
   schedule:
-    # Driver data and LOA commands remain hourly.
+    # Discord Driver membership and original register remain hourly.
     # Kings has no minimum activity requirement: do not publish 7/14/30-day
     # inactivity alerts or Driver Activity Restored notifications.
     # Leadership Overview delivery is owned by the centralized 12-hour overview pipeline.
@@ -47,33 +45,19 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
-      - name: Maintain Discord Driver Management and approved leave
+      - name: Maintain Discord Driver membership
         id: management
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_DISCORD_MANAGEMENT_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true) && 'preview' || github.event_name == 'push' && 'initialize' || 'apply' }}
         run: node driver-management-discord.js
-      - name: Persist protected Driver Management and LOA before any command receipt
+      - name: Persist protected Driver membership and aggregate summary
         if: success() && !(github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true)
         run: |
           git config user.name "Kings Logistics Automation"
           git config user.email "actions@users.noreply.github.com"
-          git add -- data/driver-management.json data/driver-management-summary.json data/driver-loa.json
+          git add -- data/driver-management.json data/driver-management-summary.json
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Update Discord Driver Management and approved leave"
-          bash scripts/git-safe-push.sh main
-      - name: Deliver and verify only persisted private LOA command receipts
-        if: success() && github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true)
-        env:
-          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          KINGS_DISCORD_MANAGEMENT_MODE: deliver
-        run: node driver-management-discord.js
-      - name: Persist verified LOA receipt acknowledgments
-        if: success() && github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true)
-        run: |
-          git add -- data/driver-loa.json
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Persist verified Discord LOA receipts"
+          git commit -m "Update Discord Driver membership"
           bash scripts/git-safe-push.sh main

@@ -36,7 +36,6 @@ const FILES = {
   driverState: path.join(DATA, 'driver-management.json'),
   driverSummary: path.join(DATA, 'driver-management-summary.json'),
   driverLoyaltySummary: path.join(DATA, 'driver-loyalty-roles-summary.json'),
-  loa: path.join(DATA, 'driver-loa.json'),
   hr: path.join(DATA, 'hr-probation.json'),
   staffState: path.join(DATA, 'staff-management.json'),
   staffSummary: path.join(DATA, 'staff-management-summary.json'),
@@ -186,11 +185,15 @@ function shortPeople(items, limit = 3) {
 }
 
 function loadAll() {
+  const driver=decryptFile(FILES.driverState, 'kings-driver-management-v1', { drivers: [] });
+  const driverSummary=readJson(FILES.driverSummary, {});
   return {
-    driver: decryptFile(FILES.driverState, 'kings-driver-management-v1', { drivers: [] }),
-    driverSummary: readJson(FILES.driverSummary, {}),
+    driver,
+    driverSummary,
     driverLoyaltySummary: readJson(FILES.driverLoyaltySummary, null),
-    loa: decryptFile(FILES.loa, 'kings-driver-loa-v1', { leaves: [] }),
+    // Legacy fixture/report compatibility only; Discord-only dashboards never
+    // open the retired leave archive even before the next membership refresh.
+    loa: {leaves:[]},
     hr: decryptFile(FILES.hr, 'kings-hr-probation-v1', { reviews: [] }),
     staff: decryptFile(FILES.staffState, 'kings-staff-management-v1', { staff: [], history: [] }),
     staffSummary: readJson(FILES.staffSummary, {}),
@@ -221,37 +224,36 @@ function historicalVtcPeriod(record, value) {
 }
 
 // Discord-only source is a versioned, freshness-checked projection from the
-// existing encrypted Driver Management and LOA stores. Never translate old
+// existing encrypted Driver Management store. Never translate old
 // VTC activity metrics into Discord membership observations.
 function hasDiscordDriverSource(data){
   return data.driver?.source==='discord-kings-driver-role'||data.driverSummary?.source==='discord-kings-driver-role';
 }
 function discordManagementView(data,now){
-  const state=data.driver,s=data.driverSummary,l=data.loa,at=Date.parse(s?.updatedAt||'');
+  const state=data.driver,s=data.driverSummary,at=Date.parse(s?.updatedAt||'');
   if(state?.source!=='discord-kings-driver-role'||state.version!==4||s?.source!==state.source||s.version!==4||
-    l?.source!==state.source||l.version!==2||!Array.isArray(state.drivers)||!Array.isArray(l.leaves)||
+    !Array.isArray(state.drivers)||
     state.updatedAt!==s.updatedAt||!Number.isFinite(at)||at>now||now-at>3*60*60*1000||
     !Number.isSafeInteger(s.currentDrivers)||s.currentDrivers<1||
     state.drivers.length!==s.currentDrivers||!state.drivers.every(d=>d.current===true&&typeof d.discordId==='string'&&/^[1-9]\d{16,19}$/.test(d.discordId))||
     new Set(state.drivers.map(d=>d.discordId)).size!==s.currentDrivers||
-    ![s.trialOnly,s.registeredKingsDates,s.unregisteredDrivers,s.activeLoa,s.scheduledLoa].every(n=>Number.isSafeInteger(n)&&n>=0)||
+    ![s.trialOnly,s.registeredKingsDates,s.unregisteredDrivers].every(n=>Number.isSafeInteger(n)&&n>=0)||
     s.registeredKingsDates+s.unregisteredDrivers!==s.currentDrivers||
     state.drivers.filter(d=>typeof d.joinDate==='string'&&Number.isFinite(Date.parse(d.joinDate))).length!==s.registeredKingsDates)return null;
   return {drivers:s.currentDrivers,trials:s.trialOnly,registered:s.registeredKingsDates,missing:s.unregisteredDrivers,
-    active:l.leaves.filter(x=>leaveStatus(x,now)==='active').length,scheduled:l.leaves.filter(x=>leaveStatus(x,now)==='scheduled').length,at};
+    at};
 }
 function discordManagementOverview(data,now){
   const v=discordManagementView(data,now);
-  return v?'Discord Kings Drivers **'+v.drivers+'** • Trials **'+v.trials+'** • Original records **'+v.registered+'/'+v.drivers+'**\nApproved LOA **'+v.active+'** • Scheduled **'+v.scheduled+'** • Source <t:'+Math.floor(v.at/1000)+':R>.':
+  return v?'Discord Kings Drivers **'+v.drivers+'** • Trials **'+v.trials+'** • Original records **'+v.registered+'/'+v.drivers+'**\nSource <t:'+Math.floor(v.at/1000)+':R>.':
     'Unavailable — Discord Driver Management source not fresh and verified.';
 }
 function buildDiscordDriver(data,now){
   return {title:'🚛 Kings Driver Leadership Dashboard',
-    description:'Discord membership and approved leave only. No platform or inactivity monitoring.',
+    description:'Discord membership and original registration only. No platform or inactivity monitoring.',
     color:KINGS_BLUE,fields:[
       field('🔵 Current Drivers',discordManagementOverview(data,now)),
-      field('🎯 Register Review',driverRegisterOverview(assessHrDriverRegistration(data.driverLoyaltySummary,now))),
-      field('📋 Approved Leave','Use !loa list or !loa help in the authorized private Driver Leadership channel. Driver IDs are Discord IDs.')
+      field('🎯 Register Review',driverRegisterOverview(assessHrDriverRegistration(data.driverLoyaltySummary,now)))
     ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'},timestamp:nowISO()};
 }
 function buildDiscordHr(data,now,recruiting){
@@ -484,7 +486,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const attention = (discordOnly?0:ds.activity?.attention14Days || 0) + (discordOnly?0:ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
     title: '👑 Kings Management Leadership Dashboard',
-    description: discordOnly?'One fixed Management dashboard. Driver membership and approved leave use Discord only; Staff and Event sources remain separately labelled.':`One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
+    description: discordOnly?'One fixed Management dashboard. Driver membership uses Discord only; Staff and Event sources remain separately labelled.':`One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
     color: KINGS_BLUE,
     fields: [
       field('🎯 Management — Next Review',
@@ -493,7 +495,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
         (eventSource ? eventReady+eventNeeds : 'Unavailable')+'**. '+
         'Event counts require source reconciliation; no automatic personnel decisions or Event approvals.'),
       discordOnly?field('🚛 Discord Drivers — Live',discordManagementOverview(data,now)):field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
-      field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only • Active LOA **'+(discordDriver?discordDriver.active:'Unavailable')+'**':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
+      field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
       field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'**':'Unavailable — Discord role source not fresh and verified.'),
       field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
       field('🧾 Event History — Evidence Gaps', eventSource
@@ -770,6 +772,7 @@ async function publishPrivateHr({channelId,botId,audit=auditHrDecisions,publish,
 
 async function main() {
   const data = loadAll();
+  if(!hasDiscordDriverSource(data))throw Error('Discord Driver membership source not established; legacy personnel views remain retired.');
   const state = dashboardState();
   const originalIds = JSON.stringify([state.messageIds,state.eventGuideMessageId,state.eventOperationsPointer]);
   const self = await discord('/users/@me');

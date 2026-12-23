@@ -798,36 +798,10 @@ async function syncLeadershipOverview(channel, managementState, summary) {
 }
 
 async function main() {
-  const channel = await resolveLeadershipChannel();
-  const managementState = readManagementState();
-  const loaState = readLoaState();
-
-  const commandCount = COMMANDS_MODE === 'skip'
-    ? 0
-    : await processCommands(channel, managementState, loaState);
-
-  if (COMMANDS_MODE === 'skip') {
-    console.log('Driver LOA command processing skipped for Leadership Overview refresh.');
-  }
-
-  pruneLeaveHistory(loaState);
-  applyLeaveToManagement(managementState, loaState);
-
-  writeLoaState(loaState);
-  writeManagementState(managementState);
-  const summary = updateSummary(managementState);
-
-  if (OVERVIEW_MODE === 'suppress') {
-    console.log('Driver Leadership Overview write suppressed; centralized Leadership Overview pipeline owns delivery.');
-  } else {
-    await syncLeadershipOverview(channel, managementState, summary);
-  }
-
-  const active = (loaState.leaves || []).filter((leave) => leaveStatus(leave) === 'active').length;
-  const scheduled = (loaState.leaves || []).filter((leave) => leaveStatus(leave) === 'scheduled').length;
-
-  console.log(`Kings Driver LOA updated successfully. Commands processed: ${commandCount}. Active: ${active}. Scheduled: ${scheduled}.`);
-  console.log('Safety: LOA management never performs member, role, kick, ban, or disciplinary actions.');
+  // CEO retired the LOA system. Keep historical helper functions for offline
+  // regression/restore evidence only. Never read or modify the archive, scan
+  // commands, publish receipts, or run the legacy personnel workflow.
+  console.log('Kings Driver LOA is retired. No source, command, Discord or state operations performed.');
 }
 
 main().catch((error) => {
