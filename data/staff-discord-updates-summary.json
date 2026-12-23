@@ -1,20 +1,16 @@
 {
   "version": 1,
   "mode": "live",
-  "updatedAt": "2026-12-23T17:12:37.983Z",
+  "updatedAt": "2026-12-23T17:14:44.832Z",
   "currentStaff": 12,
   "staffWithConcretePosition": 9,
   "staffWithKnownDepartment": 9,
-  "truckersmpCurrentStaff": 15,
-  "crossConfirmedStaff": 6,
-  "sourceMismatches": 15,
   "authority": "discord",
-  "truckersmpCrossCheckMode": "advisory-only",
-  "crossCheckSources": {
-    "truckersmpDiscordSnowflake": 1,
-    "verifiedDriverMapping": 5,
-    "uniqueExactNameMatch": 0
-  },
+  "truckersmpCurrentStaff": null,
+  "crossConfirmedStaff": null,
+  "sourceMismatches": null,
+  "truckersmpCrossCheckMode": "not-applicable-discord-only",
+  "crossCheckSources": null,
   "joined": 0,
   "promotions": 0,
   "positionChanges": 0,
@@ -30,7 +26,7 @@
     "version": 1,
     "source": "discord-staff-role-observations",
     "startedAt": "2026-12-20T04:29:56.083Z",
-    "lastObservedAt": "2026-12-23T17:12:37.982Z",
+    "lastObservedAt": "2026-12-23T17:14:44.831Z",
     "currentStaff": 12,
     "periods": {
       "today": {
@@ -48,7 +44,7 @@
         "startStaff": 12,
         "endStaff": 12,
         "firstObservedAt": "2026-12-23T00:31:51.225Z",
-        "lastObservedAt": "2026-12-23T17:12:37.982Z"
+        "lastObservedAt": "2026-12-23T17:14:44.831Z"
       },
       "week": {
         "start": "2026-12-14T00:00:00.000Z",
