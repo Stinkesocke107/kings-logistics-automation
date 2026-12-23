@@ -544,14 +544,7 @@ async function runMonthly(state, reportState) {
   console.log(`Staff Monthly dashboard ${result.action} for ${period.key} in #${channel.name}.`);
 }
 async function main() {
-  const state = readStaffState();
-  const reportState = readReportState();
-
-  if (REPORT_MODE === 'daily') return runDaily(state, reportState);
-  if (REPORT_MODE === 'weekly') return runWeekly(state, reportState);
-  if (REPORT_MODE === 'monthly') return runMonthly(state, reportState);
-
-  throw new Error(`Unsupported STAFF_LEADERSHIP_REPORT_MODE: ${REPORT_MODE}`);
+  console.log('Historical Staff report archive only. Current Discord Staff role observations are published by the canonical Staff Leadership Live Overview. No writes.');
 }
 
 if (require.main === module) {

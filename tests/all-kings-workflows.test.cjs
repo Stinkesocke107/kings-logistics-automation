@@ -14,8 +14,8 @@ test('all Kings workflows have explicit ownership, cadence mode, and health poli
   const registered=WORKFLOW_REGISTRY.map(w=>w.file).sort();
   assert.deepEqual(registered,files,'Every workflow file must be registered: no invisible systems');
   assert.equal(WORKFLOW_REGISTRY.length,46);
-  assert.equal(SCHEDULED_WORKFLOWS.length,28);
-  assert.equal(ON_DEMAND_WORKFLOWS.length,18);
+  assert.equal(SCHEDULED_WORKFLOWS.length,27);
+  assert.equal(ON_DEMAND_WORKFLOWS.length,19);
   for(const item of WORKFLOW_REGISTRY){
     const yaml=fs.readFileSync(path.join(dir,item.file),'utf8');
     const actuallyScheduled=/^  schedule:/m.test(yaml);
@@ -55,12 +55,12 @@ test('Discord Kings System Monitor aggregates every area without stale leadershi
   const s=sandbox('system-monitor-discord.js',{files:{'data/system-health.json':JSON.stringify(health)},
     env:{DISCORD_BOT_TOKEN:'test-only'}});
   const msg=s.run('buildMessage('+JSON.stringify(health)+')');
-  assert.match(msg,/46 total workflows \(18 on-demand\)/);
+  assert.match(msg,/46 total workflows \(19 on-demand\)/);
   for(const phrase of ['Drivers, Probation & Awards','Convoy Center & Events','HR & Staff Systems',
     'Live Tracker & Statistics','Leadership & Periodic Reports','Backup & Restore Health','News & Changelog']){
     assert.ok(msg.includes(phrase),phrase);
   }
-  assert.ok(msg.includes('28/28 scheduled healthy'),msg);
+  assert.ok(msg.includes('27/27 scheduled healthy'),msg);
   assert.ok(!msg.includes('Unknown'),msg);
   assert.ok(msg.length<1950,'Discord output exceeds the safe message limit');
   assert.match(msg,/Read-only monitoring/);
@@ -133,4 +133,16 @@ test('four suppressed HR and Driver legacy reporters have no independent schedul
   assert.match(read('leadership-dashboard'),/^  schedule:/m);
   assert.match(read('leadership-dashboard-verification'),/^  workflow_run:/m);
   assert.match(read('weekly-reports-verification'),/^  schedule:/m);
+});
+
+test('retired TruckersMP Staff writer and report schedule cannot run as production paths',()=>{
+ const staff=fs.readFileSync(path.join(dir,'staff-management.yml'),'utf8');
+ const archive=fs.readFileSync(path.join(dir,'staff-leadership-reports.yml'),'utf8');
+ assert.doesNotMatch(staff,/run: node staff-management\.js|data\/staff-management(?:-summary)?\.json|data\/api-health/);
+ assert.match(staff,/run: node staff-discord-updates\.js/);
+ assert.match(staff,/run: node staff-trial-review\.js/);
+ assert.match(staff,/Require actual Discord Staff observation success/);
+ assert.doesNotMatch(archive,/^  schedule:|^  push:|secrets\.|contents: write|git add|git-safe-push|run: node staff-leadership-reports\.js/m);
+ assert.match(archive,/workflow_dispatch:/);
+ assert.equal(WORKFLOW_REGISTRY.find(w=>w.file==='staff-leadership-reports.yml').mode,'manual');
 });

@@ -73,7 +73,7 @@ const SOURCES = Object.freeze({
   staffVtc: Object.freeze({
     name: 'Official TruckersMP VTC Staff Role Classification',
     authority: 'official-truckersmp-api',
-    status: 'active-separate-classification',
+    status: 'historical-archive-only',
     privacy: 'aggregate-public',
     fields: Object.freeze(['tmp_vtc_staff_classification']),
     noPublicPersonalData: true

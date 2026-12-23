@@ -260,6 +260,8 @@ function checkApiHealth(issues) {
 
   const files = fs.readdirSync(directory)
     .filter((name) => name.toLowerCase().endsWith('.json'))
+    // These frozen API files are retained as historical evidence, not current services.
+    .filter(name=>!['staff-management--truckersmp-vtc-members.json','staff-management--truckersmp-vtc-roles.json'].includes(name))
     .sort();
 
   const services = [];

@@ -88,7 +88,7 @@ test('current Discord Staff, TMP VTC Staff and human-approved appointment remain
   assert.equal(sourceFor('approved_staff_department').key,'staffAppointments');
   assert.equal(SOURCES.staff.status,'active-roles-only');
   assert.equal(SOURCES.staffAppointments.status,'planned-not-configured');
-  assert.equal(SOURCES.staffVtc.status,'active-separate-classification');
+  assert.equal(SOURCES.staffVtc.status,'historical-archive-only');
 });
 
 test('actual live Staff Discord publisher imports the shared source but cannot change personnel permissions',()=>{

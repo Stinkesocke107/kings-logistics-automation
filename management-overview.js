@@ -431,40 +431,7 @@ async function syncOverview(channel, embed) {
 }
 
 async function main() {
-  const driver = readJson(DRIVER_SUMMARY_FILE, null);
-  const live = readJson(LIVE_FILE, null);
-  const statistics = readJson(STATISTICS_FILE, null);
-  if (!driver) throw new Error('Driver Management summary is missing.');
-  if (!live) throw new Error('Live Tracker snapshot is missing.');
-  if (!statistics) throw new Error('Statistics data is missing.');
-
-  const hr = loadHrState();
-  const monthlyReportState = readJson(MONTHLY_REPORT_STATE_FILE, { publishedMonths: [] });
-  const milestones = readJson(MILESTONE_FILE, { reachedMilestones: [] });
-  const loyaltySummary = readJson(LOYALTY_SUMMARY_FILE, null);
-  const awardsCatalog = readJson(AWARDS_CATALOG_FILE, { awards: [] });
-  const staffSummary = readJson(STAFF_SUMMARY_FILE, null);
-
-  const reports = reportingStatus(statistics, monthlyReportState);
-  const recognition = recognitionStatus(milestones, loyaltySummary, awardsCatalog, number(driver.currentDrivers, number(live.members)));
-  const staff = staffStatus(staffSummary);
-  const channel = await resolveManagementChannel();
-  const events = await getEventStatus();
-  const embed = buildEmbed(driver, live, statistics, hr, events, reports, recognition, staff);
-  await syncOverview(channel, embed);
-
-  console.log('Kings Management Overview synchronized successfully.');
-  console.log(`Drivers: ${number(driver.currentDrivers)}`);
-  console.log(`Event Threads: ${events.active}`);
-  console.log(`Open HR Reviews: ${(hr.reviews || []).filter((r) => r.status === 'open').length}`);
-  console.log(`Statistics history days: ${reports.retainedDays}`);
-  console.log(`Current month recorded days: ${reports.currentMonthDays}`);
-  console.log(`Next member milestone: ${recognition.nextMilestone || 'all configured reached'} (${recognition.remaining} remaining)`);
-  console.log(`Private Loyalty register source available: ${Boolean(recognition.loyalty)}`);
-  console.log(`Manual award types configured: ${recognition.awardTypes}`);
-  console.log(`Current Staff: ${staff.available ? staff.currentStaff : 'unavailable'}`);
-  console.log(`Staff VTC roles tracked: ${staff.available ? staff.staffRoles : 'unavailable'}`);
-  console.log('Safety: Aggregate/read-only management reporting. No personnel actions or automatic award decisions are implemented.');
+  console.log('Historical archive only. The canonical Discord Leadership pipeline owns current publication. No network or state writes.');
 }
 
 main().catch((error) => {

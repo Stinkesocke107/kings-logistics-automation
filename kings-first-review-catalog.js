@@ -118,11 +118,11 @@ const FIRST_REVIEWS=Object.freeze([
     pending:'Validate simultaneous real failure classes, escalation, cooldown and recovery without unauthorised production writes'
   },
   {
-    id:'STAFF_LEADERSHIP_REPORTS',name:'Staff Leadership Reports',
+    id:'STAFF_LEADERSHIP_REPORTS',name:'Staff Leadership Archive Verification',
     workflow:'staff-leadership-reports.yml',
     testFile:'tests/report-publication-journal-guard.test.cjs',
     verified:'Isolated Staff Leadership daily/weekly/monthly journal detects invalid period keys, duplicate history and corrupt data',
-    pending:'Check real Staff structure, role changes and private daily/weekly/monthly message read-back independently'
+    pending:'Preserve historical journals; current Staff structure, observations and fixed-message readback are verified in the canonical Staff Leadership Live Overview'
   },
   {
     id:'WEEKLY_REPORTS_VERIFICATION',name:'Weekly Reports Verification',

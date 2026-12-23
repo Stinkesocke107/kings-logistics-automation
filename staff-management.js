@@ -674,71 +674,7 @@ async function sendChangeAlerts(channel, changes) {
 }
 
 async function main() {
-  console.log('=================================');
-  console.log('Kings Staff Management');
-  console.log('=================================');
-
-  const [roles, members] = await Promise.all([getVtcRoles(), getVtcMembers()]);
-  const staffRoles = detectStaffRoles(roles);
-  const staffRoleIds = new Set(staffRoles.map((role) => Number(role.id)));
-  const nonStaffRoles = roles.filter((role) => !staffRoleIds.has(Number(role.id)));
-
-  console.log(`VTC roles discovered: ${roles.length}`);
-  for (const role of roles) {
-    const marker = staffRoleIds.has(Number(role.id)) ? 'STAFF' : 'OTHER';
-    console.log(`[${marker}] role ${role.id}: ${role.name} (order ${role.order}${role.owner ? ', owner' : ''})`);
-  }
-
-  if (!staffRoles.length) {
-    throw new Error('No Staff roles were detected. Configure STAFF_VTC_ROLE_IDS before enabling Staff monitoring.');
-  }
-
-  const roster = currentStaffRoster(members, staffRoles);
-  const previous = loadState();
-  const firstRun = !previous;
-
-  let state;
-  let changes = [];
-  let logicalChanged = false;
-
-  if (firstRun) {
-    state = buildInitialState(roster);
-    logicalChanged = true;
-    console.log('Initial Staff baseline created. Existing Staff will not generate historical change alerts.');
-  } else {
-    const result = updateState(previous, roster);
-    state = result.state;
-    changes = result.changes;
-    logicalChanged = result.logicalChanged;
-  }
-
-  const summary = buildSummary(state, staffRoles);
-
-  if (STAFF_OVERVIEW_MODE === 'suppress') {
-    console.log('Staff Leadership Overview write suppressed; centralized Leadership Overview pipeline owns delivery.');
-  } else {
-    const channel = await resolveStaffChannel();
-    await syncOverview(channel, buildOverviewEmbed(summary, state));
-  }
-
-  if (!firstRun && changes.length) {
-    console.log(
-      `${changes.length} Staff change(s) detected. Detailed Welcome / Promotion / Leave updates are handled in the public Staff Updates channel.`
-    );
-  }
-
-  const existingSummary = readJson(SUMMARY_FILE, null);
-  const summaryChanged = JSON.stringify(existingSummary) !== JSON.stringify(summary);
-
-  if (logicalChanged || !fs.existsSync(STATE_FILE)) writeJson(STATE_FILE, encryptState(state));
-  if (summaryChanged) writeJson(SUMMARY_FILE, summary);
-
-  console.log(`Current Staff detected: ${summary.currentStaff}`);
-  console.log(`Staff roles detected: ${staffRoles.length}`);
-  console.log(`Other VTC roles: ${nonStaffRoles.map((role) => role.name).join(', ') || 'none'}`);
-  console.log(`New Staff changes: ${changes.length}`);
-  console.log(`Repository state changed: ${logicalChanged || summaryChanged ? 'yes' : 'no'}`);
-  console.log('Safety: read-only/advisory. No automatic personnel or Discord role actions are implemented.');
+  console.log('Historical archive only. The canonical Discord Leadership pipeline owns current publication. No network or state writes.');
 }
 
 main().catch((error) => {
