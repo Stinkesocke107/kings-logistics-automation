@@ -104,9 +104,11 @@ jobs:
       # applies only the CEO-approved verified-new-grant policy; HR decisions
       # and Discord role writes remain independently outside this scope.
       - name: Reconcile verified new Driver grants into private register
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) }}
         id: automatic_register
         continue-on-error: true
         env:
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
           KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}

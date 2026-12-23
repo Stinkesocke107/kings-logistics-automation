@@ -50,9 +50,10 @@ async function publishAutomaticRegisterPlan({
       throw Error('Private automatic register capacity exhausted; no write.');
     const active=currentDrivers(roles,members).some(d=>d.discordId===entry.userId&&d.role==='Driver');
     if(!active)throw Error('Planned driver is no longer active; no write.');
-    if(beforeCreate)await beforeCreate(entry);
+    const expected=beforeCreate?await beforeCreate(entry):null;
     const member=await get('/guilds/'+GUILD_ID+'/members/'+entry.userId);
-    if(member?.user?.id!==entry.userId||!currentDrivers(roles,[member]).some(d=>d.role==='Driver'))
+    if(member?.user?.id!==entry.userId||!currentDrivers(roles,[member]).some(d=>d.role==='Driver')||
+       (expected&&(!Number.isFinite(Date.parse(expected.joinedAt))||Date.parse(member.joined_at)!==Date.parse(expected.joinedAt))))
       throw Error('Planned driver role no longer verified; no write.');
     // No pings, public records, edits, deletes or role mutations. A retry must
     // re-read the register first instead of blindly posting again.

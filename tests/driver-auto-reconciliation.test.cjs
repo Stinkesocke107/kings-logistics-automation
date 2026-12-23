@@ -3,7 +3,10 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {GUILD_ID,REGISTER_CHANNEL_ID}=require('../driver-register-completeness');
 const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
-const {planAutomaticDriverRegister,botCanWriteRegister,runAutomaticDriverRegister}=require('../driver-discord-auto-register');
+const {planAutomaticDriverRegister,botCanWriteRegister,runAutomaticDriverRegister,firstGrantAllowedByHistory}=require('../driver-discord-auto-register');
+const {advanceCheckpoint}=require('../driver-membership-checkpoint');
+const {encrypt,MARKER,FILE}=require('../driver-membership-checkpoint-sync');
+const SECRET='test-only-driver-history-encryption-key-123456';
 const {parseDriverIdentityRecord,formatAutomaticRecord}=require('../driver-identity-register');
 const NOW=new Date('2026-12-19T19:00:00Z');
 const HR='1383508442857340969',CEO='100000000000000011',HEAD='100000000000000012',MANAGER='100000000000000013';
@@ -17,7 +20,7 @@ const member=id=>({user:{id,bot:false},roles:[DRIVER_ROLE_ID],joined_at:'2026-12
 const botMember={user:{id:BOT,bot:true},roles:[BOT_ROLE]};
 const channel={id:REGISTER_CHANNEL_ID,guild_id:GUILD_ID,type:0,name:'driver-loyalty-records',
  permission_overwrites:[{id:GUILD_ID,type:0,allow:'0',deny:'1024'},
- {id:BOT_ROLE,type:0,allow:String((1n<<10n)|(1n<<11n)|(1n<<16n)),deny:'0'}]};
+ {id:BOT_ROLE,type:0,allow:String((1n<<10n)|(1n<<11n)|(1n<<14n)|(1n<<16n)),deny:'0'}]};
 const snowflake=at=>((BigInt(Date.parse(at))-1420070400000n)<<22n).toString();
 const event=(id,at,key='$add')=>({id:snowflake(at),target_id:id,action_type:25,changes:[{key,new_value:[{id:DRIVER_ROLE_ID}]}]});
 const postBaseline='2026-12-19T18:40:00Z';
@@ -54,9 +57,17 @@ test('bot permission check honors role and individual denies',()=>{
  assert.equal(botCanWriteRegister(channel,roleList,[botMember],BOT),true);
  assert.equal(botCanWriteRegister({...channel,permission_overwrites:[...channel.permission_overwrites,{id:BOT,type:1,allow:'0',deny:'2048'}]},roleList,[botMember],BOT),false);
 });
-function mock({auditStatus=200,denySend=false,history=[event(A,postBaseline)],returnDecision=false,denyHr=false}={}){
+function mock({auditStatus=200,denySend=false,history=[event(A,postBaseline)],returnDecision=false,denyHr=false,knownHistoricalOriginal=false,missingCheckpoint=false,corruptCheckpoint=false,lateGrantConflict=false,lateGuildJoin=false}={}){
  const messages=[{id:snowflake('2026-12-19T18:00:00Z'),author:{id:OWNER,bot:false},content:knownContent}];
  const calls=[];
+ const baseline=advanceCheckpoint({records:new Map([[B,knownDate],...(knownHistoricalOriginal?[[A,new Date('2023-01-02')]]:[])]),
+   members:[member(B)],audit:{complete:true,entries:[]},roleId:DRIVER_ROLE_ID,now:new Date('2026-12-19T18:36:00Z')});
+ const bytes=encrypt(baseline,SECRET);if(corruptCheckpoint)bytes[15]^=1;
+ const aid='100000000000000015';
+ if(!missingCheckpoint)messages.unshift({id:snowflake('2026-12-19T18:36:00Z'),channel_id:REGISTER_CHANNEL_ID,
+   author:{id:BOT,bot:true},type:0,embeds:[],content:MARKER,attachments:[{id:aid,filename:FILE,size:bytes.length,
+   url:'https://cdn.discordapp.com/attachments/'+REGISTER_CHANNEL_ID+'/'+aid+'/'+FILE}]});
+ let auditReads=0;
  const selected=denySend?{...channel,permission_overwrites:[...channel.permission_overwrites,{id:BOT,type:1,allow:'0',deny:'2048'}]}:channel;
  const hrRoles=[...roleList,{id:CEO,name:'Founder & CEO',permissions:'0'},
    {id:HEAD,name:'Head of HR',permissions:'0'},{id:MANAGER,name:'HR Manager',permissions:'0'}];
@@ -71,7 +82,8 @@ function mock({auditStatus=200,denySend=false,history=[event(A,postBaseline)],re
  const dto=(body,status=200)=>({ok:status===200,status,json:async()=>body});
  const transport=async(url,opts)=>{
    const path=url.replace('https://discord.com/api/v10','');
-   calls.push({path,method:opts.method}); 
+   calls.push({path,method:opts.method||'GET'});
+   if(url.startsWith('https://cdn.discordapp.com/attachments/')){assert.equal(opts.headers,undefined);return new Response(bytes);}
    if(opts.method==='POST'){
      assert.equal(path,route);
      const data=JSON.parse(opts.body);
@@ -89,8 +101,8 @@ function mock({auditStatus=200,denySend=false,history=[event(A,postBaseline)],re
    if(path==='/channels/'+HR)return dto(hrChannel);
    if(path.startsWith('/channels/'+HR+'/messages?'))return dto(hrMessages);
    if(path.startsWith(base+'/members?'))return dto([botMember,member(A),member(B),{user:{id:OWNER,bot:false},roles:[CEO]}]);
-   if(path===base+'/members/'+A)return dto(member(A));
-   if(path.startsWith(base+'/audit-logs?'))return dto({audit_log_entries:[...history].sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:1)},auditStatus);
+   if(path===base+'/members/'+A)return dto(lateGuildJoin?{...member(A),joined_at:'2026-12-19T18:55:00Z'}:member(A));
+   if(path.startsWith(base+'/audit-logs?')){auditReads++;const entries=[...history];if(lateGrantConflict&&auditReads>1)entries.push(event(A,'2026-12-19T18:56:00Z','$remove'));return dto({audit_log_entries:entries.sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:1)},auditStatus);}
    if(path.startsWith(route+'?'))return dto(messages);
    if(path.startsWith(route+'/'))return dto(messages.find(m=>m.id===path.slice(route.length+1)));
    throw Error('Unexpected mocked endpoint.');
@@ -98,9 +110,9 @@ function mock({auditStatus=200,denySend=false,history=[event(A,postBaseline)],re
  return {transport,calls,messages};
 }
 test('real workflow orchestration preview reads audit, never writes; live writes once and retry reads existing',async()=>{
- const api=mock(), args={token:'dummy-test-token',transport:api.transport,now:NOW,channelId:HR};
+ const api=mock(), args={token:'dummy-test-token',transport:api.transport,now:NOW,clock:()=>NOW,secret:SECRET,channelId:HR};
  const preview=await runAutomaticDriverRegister(args);
- assert.equal(preview.eligible,1);assert.equal(preview.created,0);
+ assert.equal(preview.membershipHistoryVerified,true);assert.equal(preview.eligible,1);assert.equal(preview.created,0);
  assert.equal(api.calls.filter(c=>c.method==='POST').length,0);
  const live=await runAutomaticDriverRegister({...args,mode:'live',authorization:'confirmed'});
  assert.equal(live.created,1);
@@ -110,19 +122,53 @@ test('real workflow orchestration preview reads audit, never writes; live writes
 });
 test('missing audit access or write permission blocks automatic path before any post',async()=>{
  for(const api of [mock({auditStatus:403}),mock({denySend:true})]){
-  await assert.rejects(runAutomaticDriverRegister({token:'dummy-test-token',transport:api.transport,now:NOW,mode:'live',authorization:'confirmed'}),/HTTP 403|lacks View Channel/);
+  await assert.rejects(runAutomaticDriverRegister({token:'dummy-test-token',transport:api.transport,now:NOW,clock:()=>NOW,secret:SECRET,mode:'live',authorization:'confirmed'}),/HTTP 403|lacks View Channel/);
   assert.equal(api.calls.filter(c=>c.method==='POST').length,0);
  }
 });
 
 test('automatic original registration holds a confirmed HR return and denies writes when HR source is missing or unsafe',async()=>{
  const api=mock({returnDecision:true});
- const args={token:'dummy-test-token',transport:api.transport,now:NOW,channelId:HR,mode:'live',authorization:'confirmed'};
+ const args={token:'dummy-test-token',transport:api.transport,now:NOW,clock:()=>NOW,secret:SECRET,channelId:HR,mode:'live',authorization:'confirmed'};
  const summary=await runAutomaticDriverRegister(args);
  assert.equal(summary.eligible,0);assert.equal(summary.created,0);assert.equal(summary.pendingReview,1);
  assert.ok(api.calls.every(c=>c.method==='GET'));
  for(const [blocked,channelId] of [[mock(), ''],[mock({denyHr:true}),HR]]){
    await assert.rejects(runAutomaticDriverRegister({...args,transport:blocked.transport,channelId}),/HR/);
    assert.ok(blocked.calls.every(c=>c.method==='GET'));
+ }
+});
+
+test('lost original register record never receives a newer original date; corrupted or missing history blocks writes',async()=>{
+ const api=mock({knownHistoricalOriginal:true});
+ const args={token:'dummy-test-token',transport:api.transport,now:NOW,clock:()=>NOW,secret:SECRET,channelId:HR,mode:'live',authorization:'confirmed'};
+ const summary=await runAutomaticDriverRegister(args);
+ assert.equal(summary.eligible,0);assert.equal(summary.historyReview,1);assert.equal(summary.pendingReview,1);
+ assert.ok(api.calls.every(c=>c.method==='GET'));
+ for(const blocked of [mock({missingCheckpoint:true}),mock({corruptCheckpoint:true})]){
+   await assert.rejects(runAutomaticDriverRegister({...args,transport:blocked.transport}));
+   assert.ok(blocked.calls.every(c=>c.method==='GET'));
+ }
+});
+test('a late role removal or changed guild membership after preflight stops the register POST',async()=>{
+ const args={token:'dummy-test-token',now:NOW,clock:()=>NOW,secret:SECRET,channelId:HR,mode:'live',authorization:'confirmed'};
+ for(const blocked of [mock({lateGrantConflict:true}),mock({lateGuildJoin:true})]){
+   await assert.rejects(runAutomaticDriverRegister({...args,transport:blocked.transport}),/history changed|role no longer verified/);
+   assert.ok(blocked.calls.every(c=>c.method==='GET'));
+ }
+});
+test('first-grant history guard excludes older grants, observed prior or interrupted membership, accepts only the new exact proven grant',()=>{
+ const entry={userId:A,joinedAt:new Date(postBaseline)};
+ const baseline=advanceCheckpoint({records:new Map(),members:[member(B)],audit:{complete:true,entries:[]},
+    roleId:DRIVER_ROLE_ID,now:new Date('2026-12-19T18:36:00Z')});
+ const state=advanceCheckpoint({prior:baseline,records:new Map(),members:[member(A),member(B)],
+    audit:{complete:true,entries:[event(A,postBaseline)]},roleId:DRIVER_ROLE_ID,now:NOW});
+ assert.equal(firstGrantAllowedByHistory(entry,state),true);
+ assert.equal(firstGrantAllowedByHistory(entry,{...state,initializedAt:'2026-12-19T18:41:00.000Z'}),false);
+ const a=state.rows.find(r=>r.id===A);
+ for(const bad of [{...a,original:'2024-01-02T00:00:00.000Z'},{...a,events:[{id:snowflake(prior),active:true,at:prior},...a.events]},
+   {...a,observations:[{status:'active',at:'2026-12-19T18:37:00.000Z',joinedAt:member(A).joined_at},...a.observations]},
+   {...a,observations:[{status:'absent',at:'2026-12-19T18:50:00.000Z',joinedAt:null},...a.observations]}]){
+   assert.equal(firstGrantAllowedByHistory(entry,{...state,rows:state.rows.map(r=>r.id===A?bad:r)}),false);
  }
 });

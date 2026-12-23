@@ -12,6 +12,8 @@ const {applyMembershipBatch}=require('./driver-membership-history');
 const {planRegister}=require('./driver-discord-register-plan');
 const {publishAutomaticRegisterPlan}=require('./driver-discord-register-publisher');
 const {auditHrDecisions}=require('./hr-driver-decision-audit');
+const {readVerifiedMembershipHistory}=require('./driver-membership-checkpoint-sync');
+const {verifyReviewDestination}=require('./driver-loyalty-review');
 
 // Confirmed full active-roster coverage, 2026-12-19, before automatic enrollment.
 // CEO policy: use the first documented new grant after this baseline for an
@@ -122,26 +124,52 @@ function firstGrantAllowedByHr(entry,decisions){
  return !decision||(!decision.hasReturn&&!decision.conflict&&decision.admission==='first'&&
    decision.decision==='approved'&&(!decision.membershipStart||decision.membershipStart===entry.joinedAt.toISOString().slice(0,10)));
 }
+// A first grant can be proven only after the durable baseline. A deleted
+// original record, any earlier Driver role evidence, or an observed later
+// interruption blocks automatic creation. A snapshot never invents a date.
+function firstGrantAllowedByHistory(entry,history){
+ if(history?.version!==1||history.roleId!==DRIVER_ROLE_ID||!Array.isArray(history.rows)||
+    !(entry?.joinedAt instanceof Date)||!Number.isFinite(entry.joinedAt.getTime())||
+    !Number.isFinite(Date.parse(history.initializedAt)))
+   throw Error('Verified membership history required for original registration.');
+ const row=history.rows.find(r=>r.id===entry.userId),at=entry.joinedAt.getTime();
+ if(!row||row.original!==null||at<=Date.parse(history.initializedAt)||
+    !Array.isArray(row.events)||row.events.length!==1||row.events[0].active!==true||
+    Date.parse(row.events[0].at)!==at||!Array.isArray(row.observations)||!row.observations.length)
+   return false;
+ const latest=row.observations.at(-1),joined=Date.parse(latest.joinedAt);
+ if(latest.status!=='active'||!Number.isFinite(joined)||joined>at)return false;
+ return !row.observations.some(o=>o.status==='active'?
+   Date.parse(o.at)<at||Date.parse(o.joinedAt)!==joined:Date.parse(o.at)>=at);
+}
 async function runAutomaticDriverRegister({token,mode='preview',authorization,transport=fetch,now=new Date(),
- channelId=process.env.KINGS_HR_DECISIONS_CHANNEL_ID}={}){
+ clock=()=>new Date(),secret=process.env.DRIVER_STATE_KEY,channelId=process.env.KINGS_HR_DECISIONS_CHANNEL_ID}={}){
  if(!token||!['preview','live'].includes(mode)||typeof transport!=='function'||
     (mode==='live'&&authorization!=='confirmed'))throw Error('Automatic registration mode not authorized.');
- const since=auditWindowStart(now);
  const request=makeRequest({token,mode,transport});
  const get=path=>request(path,'GET');
- const [bot,roles,members,guild,channel]=await Promise.all([
-   get('/users/@me'),get('/guilds/'+GUILD_ID+'/roles'),
-   readCompleteGuildMembers(get,GUILD_ID),get('/guilds/'+GUILD_ID),get('/channels/'+REGISTER_CHANNEL_ID)
- ]);
- if(!ID.test(String(bot?.id||''))||bot.bot!==true||!ID.test(String(guild?.owner_id||''))||
-    !Array.isArray(roles)||channel?.id!==REGISTER_CHANNEL_ID)throw Error('Automatic register Discord sources unavailable.');
- assertPrivateChannel(channel,GUILD_ID,roles,members,guild.owner_id,bot.id);
- if(!botCanWriteRegister(channel,roles,members,bot.id))
-   throw Error('Kings bot lacks View Channel, Send Messages or Read Message History in the private register.');
- const register=await loadRegister(get,GUILD_ID,roles,members,bot.id,{channelId:REGISTER_CHANNEL_ID});
- // Even with no missing drivers, exercise audit access in a read-only preflight.
- const audit=await fetchRoleAuditWindow(get,GUILD_ID,{since,maxPages:100});
- const result=planAutomaticDriverRegister({roles,members,register,audit,now});
+ const readEvidence=async at=>{
+   const since=auditWindowStart(at);
+   const [bot,roles,members,guild,channel]=await Promise.all([
+     get('/users/@me'),get('/guilds/'+GUILD_ID+'/roles'),
+     readCompleteGuildMembers(get,GUILD_ID),get('/guilds/'+GUILD_ID),get('/channels/'+REGISTER_CHANNEL_ID)
+   ]);
+   if(!ID.test(String(bot?.id||''))||bot.bot!==true||!ID.test(String(guild?.owner_id||''))||
+      !Array.isArray(roles)||channel?.id!==REGISTER_CHANNEL_ID)throw Error('Automatic register Discord sources unavailable.');
+   assertPrivateChannel(channel,GUILD_ID,roles,members,guild.owner_id,bot.id);
+   if(!botCanWriteRegister(channel,roles,members,bot.id))
+     throw Error('Kings bot lacks View Channel, Send Messages or Read Message History in the private register.');
+   // Use the same strict, effective private-channel boundary as the existing
+   // encrypted history/Loyalty readers, including the approved Galaxy exception.
+   verifyReviewDestination({channel,roles,members,bot,ownerId:guild.owner_id});
+   const register=await loadRegister(get,GUILD_ID,roles,members,bot.id,{channelId:REGISTER_CHANNEL_ID});
+   const audit=await fetchRoleAuditWindow(get,GUILD_ID,{since,maxPages:100});
+   const history=await readVerifiedMembershipHistory({get,botId:bot.id,secret,transport,
+     roleId:DRIVER_ROLE_ID,records:register.records,members,audit,now:at});
+   const result=planAutomaticDriverRegister({roles,members,register,audit,now:at});
+   return {bot,members,history,result};
+ };
+ const {bot,history,result}=await readEvidence(now);
  const readHr=async()=>{
    let decisions=null;
    await auditHrDecisions({token,channelId,transport,privateReturnSink:projection=>{
@@ -151,17 +179,28 @@ async function runAutomaticDriverRegister({token,mode='preview',authorization,tr
    if(!(decisions instanceof Map))throw Error('Private HR register guard unavailable.');
    return decisions;
  };
- const decisions=result.plan.create.length?await readHr():new Map();
- const eligible=result.plan.create.filter(entry=>firstGrantAllowedByHr(entry,decisions));
- const held=result.plan.create.length-eligible.length;
+ const candidates=result.plan.create.filter(entry=>firstGrantAllowedByHistory(entry,history));
+ const historyReview=result.plan.create.length-candidates.length;
+ const decisions=candidates.length?await readHr():new Map();
+ const eligible=candidates.filter(entry=>firstGrantAllowedByHr(entry,decisions));
+ const held=candidates.length-eligible.length;
  const bounded={...result.plan,create:eligible.slice(0,10)};
  const publication=await publishAutomaticRegisterPlan({request,plan:bounded,
-   firstMembershipIds:result.firstMembershipIds,mode,authorization,now,
+   firstMembershipIds:new Set(eligible.map(entry=>entry.userId)),mode,authorization,now,
    beforeCreate:async entry=>{
      if(!firstGrantAllowedByHr(entry,await readHr()))throw Error('HR first-grant evidence changed; no new original date.');
+     // Re-read the complete current register, audit, roster and encrypted
+     // checkpoint immediately before the only permitted POST.
+     const fresh=await readEvidence(clock());
+     if(fresh.bot.id!==bot.id||!fresh.result.plan.create.some(p=>p.userId===entry.userId&&
+       p.joinedAt.getTime()===entry.joinedAt.getTime())||!firstGrantAllowedByHistory(entry,fresh.history))
+       throw Error('Verified original first-grant history changed; no new original date.');
+     const member=fresh.members.find(m=>m?.user?.id===entry.userId);
+     if(!member||!Number.isFinite(Date.parse(member.joined_at)))throw Error('Verified first-grant guild membership unavailable.');
+     return {joinedAt:member.joined_at};
    }});
- return {mode,registered:result.plan.retain.length,eligible:eligible.length,
-   pendingReview:result.plan.review.length+held,deferred:eligible.length-bounded.create.length,
+ return {mode,membershipHistoryVerified:true,historyReview,registered:result.plan.retain.length,eligible:eligible.length,
+   pendingReview:result.plan.review.length+held+historyReview,deferred:eligible.length-bounded.create.length,
    ...result.reasons,created:publication.created,existing:publication.existing};
 }
 if(require.main===module){
@@ -180,4 +219,4 @@ if(require.main===module){
    process.exitCode=1;
  });
 }
-module.exports={planAutomaticDriverRegister,botCanWriteRegister,runAutomaticDriverRegister,auditWindowStart,firstGrantAllowedByHr};
+module.exports={planAutomaticDriverRegister,botCanWriteRegister,runAutomaticDriverRegister,auditWindowStart,firstGrantAllowedByHr,firstGrantAllowedByHistory};
