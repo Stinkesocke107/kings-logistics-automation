@@ -99,6 +99,30 @@ function trustedStaffStatistics(summary,nowMs=Date.now()){
   }
   return p;
 }
+// Active consumers must not silently accept the historical VTC classification.
+function activeDiscordStaffSummary(summary,nowMs=Date.now()){
+  const observed=Date.parse(summary?.updatedAt||'');
+  if(summary?.version!==1||summary.mode!=='live'||summary.authority!=='discord'||summary.positionSchema!=='discord-staff-positions-v2'||
+    summary.truckersmpCrossCheckMode!=='not-applicable-discord-only'||
+    ['truckersmpCurrentStaff','crossConfirmedStaff','sourceMismatches','crossCheckSources'].some(k=>summary[k]!==null)||
+    !int(summary.currentStaff)||!int(summary.staffWithConcretePosition)||!int(summary.staffWithKnownDepartment)||
+    summary.staffWithConcretePosition>summary.currentStaff||summary.staffWithKnownDepartment>summary.currentStaff||
+    !Number.isFinite(observed)||observed>nowMs||nowMs-observed>GAP)return null;
+  return {count:summary.currentStaff,observedAt:summary.updatedAt,statistics:trustedStaffStatistics(summary,nowMs)};
+}
+function staffSummaryIntegrity(summary,nowMs=Date.now()){
+  const active=activeDiscordStaffSummary(summary,nowMs);
+  const checks=[
+    {check:'discord-staff-source',ok:!!active,currentStaff:active?.count??null},
+    {check:'discord-staff-period-source',ok:!!active?.statistics}
+  ];
+  const issues=[];
+  if(!active)issues.push({id:'integrity-discord-staff-source',severity:'warning',system:'Staff Management',
+    message:'Current Discord Staff-role summary is missing, stale or not verified Discord-only.'});
+  else if(!active.statistics)issues.push({id:'integrity-discord-staff-period-source',severity:'warning',system:'Staff Management',
+    message:'Discord Staff period projections are unavailable or invalid; current role count remains separately verified.'});
+  return {checks,issues};
+}
 function verifiedDiscordStaffCount(overview,summary,nowMs=Date.now()){
   const checked=Date.parse(overview?.updatedAt||'');
   const candidates=[];
@@ -119,4 +143,4 @@ function renderStaffPeriod(period){
     '** · Joined **'+c.joined+'** · Left **'+c.left+'** · Promotions **'+c.promotions+'** · Position changes **'+c.positionChanges+
     '** · Review indicators **'+c.reviewRequired+'**. Role observations only; not HR appointment proof.';
 }
-module.exports={recordStaffStatistics,validateStatistics,projectStaffStatistics,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod,periodBounds};
+module.exports={activeDiscordStaffSummary,staffSummaryIntegrity,recordStaffStatistics,validateStatistics,projectStaffStatistics,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod,periodBounds};

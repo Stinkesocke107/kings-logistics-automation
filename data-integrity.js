@@ -1,4 +1,5 @@
 const fs = require('fs');
+const {staffSummaryIntegrity}=require('./kings-staff-statistics-source');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
 const { validDay } = require('./statistics-source-provenance');
 const {isDiscordDriver,discordDriverConsensus}=require('./driver-discord-consensus');
@@ -13,7 +14,7 @@ const STEP_SUMMARY = process.env.GITHUB_STEP_SUMMARY || null;
 const SOURCES = {
   live: 'data/live-tracker-snapshot.json',
   driver: 'data/driver-management-summary.json',
-  staff: 'data/staff-management-summary.json',
+  staff: 'data/staff-discord-updates-summary.json',
   achievements: 'data/driver-achievements-summary.json',
   milestones: 'data/milestones.json',
   statistics: 'data/statistics.json',
@@ -298,24 +299,8 @@ function checkAchievements(data, issues, checks) {
 }
 
 function checkStaffSummary(data, issues, checks) {
-  const staff = data.staff;
-  if (!staff) return;
-
-  const currentStaff = number(staff.currentStaff);
-  const trackedStaff = number(staff.trackedStaffRecords);
-  const driverCount = isDiscordDriver(data.driver)?number(data.live?.members):number(data.driver?.currentDrivers) ?? number(data.live?.members);
-
-  const trackedMatches = currentStaff !== null && trackedStaff !== null && Number.isInteger(currentStaff) && currentStaff >= 0 && Number.isInteger(trackedStaff) && trackedStaff >= currentStaff;
-  checks.push(check('staff-tracked-coverage', trackedMatches, { currentStaff, trackedStaff }));
-  if (!trackedMatches) {
-    issues.push(issue('integrity-staff-coverage', 'warning', 'Staff Management', 'Tracked Staff records must cover the current Staff cohort; historical records may increase the total.', { currentStaff, trackedStaff }));
-  }
-
-  const plausible = currentStaff !== null && Number.isInteger(currentStaff) && currentStaff >= 0 && (driverCount === null || currentStaff <= driverCount);
-  checks.push(check('staff-count-plausibility', plausible, { currentStaff, driverCount }));
-  if (!plausible) {
-    issues.push(issue('staff-count-invalid', 'critical', 'Staff Management', `Staff count (${currentStaff}) is not plausible for the current Driver count (${driverCount}).`));
-  }
+  const result=staffSummaryIntegrity(data.staff);
+  checks.push(...result.checks);issues.push(...result.issues);
 }
 
 function checkMilestones(data, issues, checks) {

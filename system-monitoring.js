@@ -1,5 +1,6 @@
 const {isDiscordDriver,discordDriverConsensus}=require('./driver-discord-consensus');
 const fs = require('fs');
+const {staffSummaryIntegrity}=require('./kings-staff-statistics-source');
 const path = require('path');
 const { resilientFetchJson } = require('./api-resilience');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
@@ -64,7 +65,7 @@ const FRESH_DATA = [
   { file: 'data/live-tracker-snapshot.json', label: 'Live Tracker data', maxAgeMinutes: 25, severity: 'critical' },
   { file: 'data/statistics.json', label: 'Statistics data', maxAgeMinutes: 35, severity: 'critical' },
   { file: 'data/driver-management-summary.json', label: 'Driver Management data', maxAgeMinutes: 160, severity: 'critical' },
-  { file: 'data/staff-management-summary.json', label: 'Staff Management data', maxAgeMinutes: 180, severity: 'warning' },
+  { file: 'data/staff-discord-updates-summary.json', label: 'Discord Staff data', maxAgeMinutes: 45, severity: 'warning' },
   // Legacy Achievement publisher is no longer scheduled. Live health depends
   // on the active private Kings joining-date Loyalty audit instead.
   { file: 'data/driver-loyalty-roles-summary.json', label: 'Driver Loyalty register data', maxAgeMinutes: 2400, severity: 'warning' }
@@ -228,13 +229,7 @@ function checkFreshData(issues, workflows = []) {
     }
     const updatedAt = result.data?.updatedAt || result.data?.checkedAt || null;
     const age = ageMinutes(updatedAt);
-    const staffWorkflow = config.file === 'data/staff-management-summary.json'
-      ? workflows.find((item) => item.file === 'staff-management.yml') : null;
-    const workflowHeartbeat = Boolean(staffWorkflow?.ok);
-    // A healthy Staff workflow may substitute for a missing summary timestamp,
-    // but an explicitly future-dated summary must never be accepted as fresh.
-    const futureTimestamp = Number.isFinite(age) && age < -5;
-    const ok = !futureTimestamp && (workflowHeartbeat || isFreshAge(age, config.maxAgeMinutes));
+    const ok = isFreshAge(age, config.maxAgeMinutes);
     if (!ok) {
       issues.push(issue(
         `stale-data:${config.file}`,
@@ -244,7 +239,7 @@ function checkFreshData(issues, workflows = []) {
         { updatedAt, ageMinutes: Number.isFinite(age) ? age : null, maxAgeMinutes: config.maxAgeMinutes }
       ));
     }
-    results.push({ file: config.file, label: config.label, ok, updatedAt, freshnessBasis: workflowHeartbeat ? 'staff-management-workflow' : 'data-timestamp', ageMinutes: Number.isFinite(age) ? age : null, maxAgeMinutes: config.maxAgeMinutes });
+    results.push({ file: config.file, label: config.label, ok, updatedAt, freshnessBasis: 'data-timestamp', ageMinutes: Number.isFinite(age) ? age : null, maxAgeMinutes: config.maxAgeMinutes });
   }
   return results;
 }
@@ -458,7 +453,7 @@ function checkMapCoverage(liveDelivery,issues,now=Date.now()){
 function checkCrossSystemIntegrity(issues) {
   const live = readJson('data/live-tracker-snapshot.json').data;
   const driver = readJson('data/driver-management-summary.json').data;
-  const staff = readJson('data/staff-management-summary.json').data;
+  const staff = readJson('data/staff-discord-updates-summary.json').data;
   const checks = [];
 
   if(isDiscordDriver(driver)){
@@ -508,20 +503,8 @@ function checkCrossSystemIntegrity(issues) {
     checks.push({ check: 'driver-activity-total', ok, activityTotal, currentDrivers });
   }
 
-  if (staff && live) {
-    const currentStaff = Number(staff.currentStaff);
-    const members = Number(live.members);
-    const ok = Number.isFinite(currentStaff) && Number.isFinite(members) && currentStaff >= 0 && currentStaff <= members;
-    if (!ok) {
-      issues.push(issue(
-        'staff-count-invalid',
-        'critical',
-        'Staff Management',
-        `Staff count (${staff.currentStaff}) is not plausible for the current VTC member count (${live.members}).`
-      ));
-    }
-    checks.push({ check: 'staff-count-plausibility', ok, currentStaff, members });
-  }
+  const staffResult=staffSummaryIntegrity(staff);
+  checks.push(...staffResult.checks);issues.push(...staffResult.issues);
 
   return checks;
 }

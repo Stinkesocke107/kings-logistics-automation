@@ -155,3 +155,10 @@ test('the regular consolidated dashboard no longer invokes a Staff writer',()=>{
  assert.match(main,/for \(const key of \['driver','hr','event','management'\]\)/);
  assert.doesNotMatch(main,/staff: buildStaff\(data\)/);
 });
+
+test('active Management auditor rejects old Staff classification even when all other sections are present',()=>{
+ const def=CONTRACTS.find(x=>x.key==='management'),message=msg(def);
+ assert.equal(verifyEmbed(message,def,botId,ids.management),null);
+ message.embeds[0].fields.push({name:'VTC Staff Classification',value:'**15**'});
+ assert.equal(verifyEmbed(message,def,botId,ids.management),'retired-staff-content-present');
+});
