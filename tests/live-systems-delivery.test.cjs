@@ -19,6 +19,7 @@ test('fully verified source is recorded only from matching fresh Tracker and Sta
   assert.equal(proof.mode,'verified-live');
   assert.equal(proof.source,'verified-map');
   assert.equal(proof.sourceSnapshotAt,recent);
+  assert.equal(proof.currentSourceAt,recent);
   assert.equal(proof.allDisplaysVerified,true);
   assert.equal(proof.livePlayerCountsAvailable,true);
   assert.equal(proof.displaysVerified.length,3);
@@ -56,6 +57,7 @@ test('fallback proof distinguishes official totals, membership only, recent rost
     })+")");
     assert.equal(proof.mode,'fallback-delivered');
     assert.equal(proof.source,expected);
+    assert.equal(proof.currentSourceAt,official?official.observedAt:null);
     assert.equal(proof.livePlayerCountsAvailable,false);
     assert.equal(proof.allDisplaysVerified,true);
     assert.equal(JSON.parse(s.files.get('data/live-systems-delivery.json')).source,expected);
@@ -76,4 +78,16 @@ test('failed fallback proof cannot be green and never persists arbitrary display
   assert.equal(proof.displaysVerified.join('|'),'Live Tracker|Advanced Statistics');
   const saved=s.files.get('data/live-systems-delivery.json');
   assert.doesNotMatch(saved,/privateUser|secretTokenUser|messageId|12345/);
+});
+
+test('official proof cannot certify a fresh generation without a recent source timestamp',()=>{
+  for(const observedAt of [null,'2020-01-01T00:00:00Z',new Date(Date.now()+3600000).toISOString()]){
+    const s=fixture();
+    const proof=s.run("require('./live-systems-delivery').recordFallbackDelivery("+JSON.stringify({
+      official:{vtcMemberCount:110,observedAt},displayResults:labels.map(label=>({label,ok:true}))
+    })+")");
+    assert.equal(proof.mode,'fallback-incomplete');
+    assert.equal(proof.currentSourceAt,null);
+    assert.equal(proof.allDisplaysVerified,false);
+  }
 });

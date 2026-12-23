@@ -23,7 +23,7 @@ test('Central Scheduler treats future-dated GitHub metadata as a manual-review b
 });
 
 test('Central Scheduler never recovers manual restores or Event approvals', () => {
-  assert.ok(source.includes('dispatch_if_due live-tracker.yml 540'));
+  assert.ok(source.includes('dispatch_if_due live-tracker.yml 300'));
   assert.ok(source.includes('dispatch_if_due system-monitoring.yml 4500'));
   assert.ok(!source.includes('dispatch_if_due core-recovery.yml'));
   assert.ok(!source.includes('dispatch_if_due event-operations-manual-review.yml'));
@@ -74,4 +74,11 @@ test('Central Scheduler blocks recovery during a production main push as well as
     'Main branch code push may still be writing protected Driver, Staff or Tracker data.');
   assert.match(activeFunction, /\.status == "in_progress"/);
   assert.match(activeFunction, /\.status == "queued"/);
+});
+
+test('five-minute Live Systems recovery rechecks a completion before dispatching',()=>{
+ const guard=source.slice(source.indexOf('# A competing watchdog may have completed'),source.indexOf('echo "${workflow}: overdue with no recent active run'));
+ assert.match(guard,/latest_successful_run/);assert.match(guard,/latest_completed_run/);
+ assert.match(guard,/max_success_age_seconds/);assert.match(guard,/cooldown_seconds/);
+ assert.match(guard,/no duplicate dispatch/);
 });

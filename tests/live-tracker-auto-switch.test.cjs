@@ -15,11 +15,12 @@ const stats={sourceSnapshotAt:now,messageId:id};
 const full={version:1,mode:'verified-live',source:'verified-map',checkedAt:now,
   allDisplaysVerified:true,
   displaysVerified:['Live Tracker','Advanced Statistics','Central Overview'],
-  livePlayerCountsAvailable:true,sourceSnapshotAt:now};
+  livePlayerCountsAvailable:true,sourceSnapshotAt:now,currentSourceAt:now};
 function health(files={},proof=full){
   const s=sandbox('system-monitoring.js',{files:{
     'data/live-tracker-snapshot.json':JSON.stringify(snapshot),
-    'data/statistics.json':JSON.stringify(stats),...files
+    'data/statistics.json':JSON.stringify(stats),
+    'data/central-overview.json':JSON.stringify({sourceSnapshotAt:now}),...files
   }});
   return s.run('checkOfficialTrackerSource('+JSON.stringify(proof)+')');
 }
@@ -61,6 +62,9 @@ test('verified complete map and all three shared-generation publishers automatic
 test('map success is NOT proven by canary, missing stats, incorrect generation, or unverified display',()=>{
   const invalid=[
     [{'data/statistics.json':JSON.stringify({...stats,sourceSnapshotAt:old})},full],
+    [{'data/central-overview.json':JSON.stringify({sourceSnapshotAt:old})},full],
+    [{}, {...full,currentSourceAt:old}],
+    [{}, {...full,currentSourceAt:undefined}],
     [{}, {...full,mode:'fallback-delivered'}],
     [{}, {...full,source:'official-vtc-and-servers'}],
     [{}, {...full,livePlayerCountsAvailable:false}],
@@ -141,4 +145,36 @@ test('Discord monitoring switches live-map/restored and official-fallback messag
   const unverified={...base,data:{officialTracker:{mode:'map-live',status:'not-verified'}}};
   assert.match(s.run('liveMapAvailabilityLine('+JSON.stringify(unverified)+')'),
     /not verified/);
+});
+
+test('partial map publication reconciles all three existing displays in a single fallback, never both branches',()=>{
+  const section=name=>yaml.split('      - name: '+name+'\n')[1].split('\n      - name: ')[0];
+  const late=section('Reconcile all Live Systems displays after partial map delivery');
+  assert.match(late,/steps\.live_tracker\.outcome == 'success'/);
+  for(const id of ['live_statistics','live_source','live_overview','live_delivery']){
+    assert.ok(late.includes("steps."+id+".outcome != 'success'"));
+  }
+  assert.match(late,/node live-outage-notice\.js/);
+  assert.doesNotMatch(late,/continue-on-error: true/);
+  const gates=[['Update Kings Advanced Statistics','live_statistics','live_tracker'],
+    ['Verify Tracker and Statistics use the same source generation','live_source','live_statistics'],
+    ['Update Kings Central Overview','live_overview','live_source'],
+    ['Record full Live Systems delivery evidence','live_delivery','live_overview']];
+  for(const [name,id,prior] of gates){
+    const step=section(name);
+    assert.ok(step.includes('id: '+id));
+    assert.ok(step.includes("steps."+prior+".outcome == 'success'"));
+    assert.match(step,/continue-on-error: true/);
+  }
+  assert.match(section('Continue Kings Live Systems without the live map'),/steps\.live_tracker\.outcome != 'success'/);
+});
+
+test('fallback never labels the Discord-only Driver count as TruckersMP membership',()=>{
+  const s=sandbox('live-outage-notice.js',{files:{
+    'data/driver-management-summary.json':JSON.stringify({
+      version:4,source:'discord-kings-driver-role',currentDrivers:71,updatedAt:now})
+  },env:{KINGS_TRACKER_SOURCE_MODE:'auto'}});
+  const embed=s.run('outageEmbed(SETTINGS[0],null)');
+  assert.match(JSON.stringify(embed),/Discord Driver-role membership/);
+  assert.doesNotMatch(JSON.stringify(embed),/Confirmed TruckersMP VTC membership/);
 });

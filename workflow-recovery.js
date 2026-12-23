@@ -14,7 +14,7 @@ const SAFE_WORKFLOWS = Object.freeze([
     inputs: Object.freeze({ force_all: 'false' })
   }),
   Object.freeze({ file: 'driver-updates.yml', label: 'Driver Updates', recoverAfterMinutes: 20 }),
-  Object.freeze({ file: 'live-tracker.yml', label: 'Live Tracker / Statistics', recoverAfterMinutes: 20 })
+  Object.freeze({ file: 'live-tracker.yml', label: 'Live Tracker / Statistics', recoverAfterMinutes: 5 })
 ]);
 
 const DEFAULT_WAIT_MS = 90_000;

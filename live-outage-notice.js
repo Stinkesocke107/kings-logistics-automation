@@ -46,7 +46,8 @@ function freshMemberCount(now = Date.now()) {
   const at=Date.parse(state?.updatedAt||'');
   if(!Number.isInteger(number)||number<0||number>10000||
       !Number.isFinite(at)||at>now+300000||now-at>90*60*1000) return null;
-  return {members:number,verifiedAt:Math.floor(at/1000)};
+  return {members:number,verifiedAt:Math.floor(at/1000),
+    source:state.source==='discord-kings-driver-role'?'discord-driver-role':'legacy-vtc'};
 }
 // Independent, last-verified aggregate history remains useful even when
 // live player positions are unavailable. Never re-label old peaks as current.
@@ -147,7 +148,9 @@ function outageEmbed(config,state,official=null,observed=null,membershipSeries=n
   const membership=official?null:freshMemberCount();
   if(membership){
     fields.push({
-      name:'Confirmed TruckersMP VTC membership (not live online)',
+      name:membership.source==='discord-driver-role'?
+        'Confirmed Discord Driver-role membership (not live online)':
+        'Confirmed TruckersMP VTC membership (not live online)',
       value:'**'+membership.members+' members** — verified <t:'+membership.verifiedAt+':R>',
       inline:false
     });
@@ -186,6 +189,8 @@ function outageEmbed(config,state,official=null,observed=null,membershipSeries=n
       'Fresh TruckersMP map observations from <t:'+Math.floor(Date.parse(observed.observedAt)/1000)+':R>. Only roster-matched players actually returned by the map are listed below. **The complete Kings online count is unavailable; unlisted members are not considered offline.**\n\n'+
       (observed.players.length?'Click Live Map (or a linked name/ID in compact view) to follow a driver in game.':'No Kings player was returned by this map observation. This is not a verified zero-online result.')+' Statistics remain unchanged until full coverage is verified.':mapFree&&official?
       '✅ **Map-independent Tracker active.**\n\n'+
+      (process.env.KINGS_LIVE_RECONCILIATION_REASON==='partial-publication'?
+        'A complete shared map publication could not be verified; all three panels are using one official refresh.\n\n':'')+
       'Kings VTC membership and global TruckersMP server populations are verified directly from the official source. '+
       'No live-map connection is required.\n\n'+
       '**Individual Kings Drivers online and live locations cannot be measured by this feed.** '+
@@ -344,9 +349,9 @@ async function main(){
   }
   // Persist aggregate delivery evidence even on partial failure. This
   // prevents monitoring from calling an old successful run the current state.
-  recordFallbackDelivery({official,displayResults,problems,
+  const delivery=recordFallbackDelivery({official,displayResults,problems,
     hasRecentRoster:freshMemberCount()!==null,
     observedMapDisplay:observed?{observedAt:observed.observedAt,displayedLinks:observedLinks}:null});
-  if(problems)process.exitCode=1;
+  if(problems||!delivery.allDisplaysVerified)process.exitCode=1;
 }
 main().catch(error=>{console.error('Kings outage status could not finish.');process.exitCode=1;});

@@ -383,6 +383,7 @@ function checkOfficialTrackerSource(delivery,now=Date.now()){
     // Overview must share one recent, proven generation before map is green.
     const snapshot=readJson('data/live-tracker-snapshot.json').data;
     const statistics=readJson('data/statistics.json').data;
+    const overview=readJson('data/central-overview.json').data;
     const online=Number.isSafeInteger(snapshot?.online)&&snapshot.online>=0;
     const games=Number.isSafeInteger(snapshot?.ets2Online)&&snapshot.ets2Online>=0&&
       Number.isSafeInteger(snapshot?.atsOnline)&&snapshot.atsOnline>=0;
@@ -390,7 +391,9 @@ function checkOfficialTrackerSource(delivery,now=Date.now()){
       delivery.livePlayerCountsAvailable===true&&delivered&&
       recent(delivery.checkedAt)&&recent(snapshot?.updatedAt)&&
       delivery.sourceSnapshotAt===snapshot?.updatedAt&&
+      delivery.currentSourceAt===snapshot?.updatedAt&&
       statistics?.sourceSnapshotAt===snapshot?.updatedAt&&
+      overview?.sourceSnapshotAt===snapshot?.updatedAt&&
       online&&games&&snapshot.online===snapshot.ets2Online+snapshot.atsOnline;
     return verified?
       {mode:'map-live',status:'verified',source:'verified-map',
@@ -425,6 +428,7 @@ function checkOfficialTrackerSource(delivery,now=Date.now()){
     value.source==='truckersmp-official-v2'&&
     value.sourceMode==='map-independent'&&value.kingsOnline===null&&
     memberOk&&totalsOk&&fresh(ms)&&fresh(checked)&&
+    delivery?.currentSourceAt===value?.updatedAt&&
     Math.abs(checked-ms)<=25*60000&&fullLabels&&
     delivery.mode==='fallback-delivered'&&delivery.source===source&&
     delivery.livePlayerCountsAvailable===false;
