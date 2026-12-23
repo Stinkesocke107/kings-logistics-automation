@@ -58,8 +58,9 @@ test('verified existing Staff overview is PATCH-only with same message ID and so
   assert.equal(writes[0].options.method,'PATCH');
   assert.ok(writes[0].url.endsWith('/channels/'+CHANNEL+'/messages/'+MESSAGE));
   const fields=JSON.parse(writes[0].options.body).embeds[0].fields;
-  assert.ok(fields.some(f=>f.name==='Leadership'));
-  assert.ok(!fields.some(f=>f.name==='Head Management'));
+  const hierarchy=fields.find(f=>f.name==='Staff hierarchy');
+  assert.equal(hierarchy.value,'Leadership **0** · Management **0** · Director **0** · Team Lead **0** · Staff **1**');
+  assert.doesNotMatch(hierarchy.value,/Head Management/);
   assert.ok(fields.some(f=>f.name==='Staff review priorities'&&f.value.includes('Verify incomplete position')));
   assert.ok(fields.some(f=>f.name==='Department responsibility routing'&&f.value.includes('existing Event Leadership worklist')));
   const persisted=JSON.parse(s.files.get('data/staff-leadership-live-overview.json'));

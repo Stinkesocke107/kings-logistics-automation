@@ -142,3 +142,44 @@ test('Event repair diagnosis locates role overwrite gaps versus per-member deny 
  assert.equal(renderEventViewRepair(reviewEventLeadershipAccess(f,{diagnoseEventTeam:true})),'eventViewRepair=unavailable');
  assert.doesNotMatch(renderEventViewRepair({eventViewRepair:{memberDenials:1,missingRoleView:0,unclassified:0,roles:[{label:'PRIVATE_MEMBER',status:'DENY'}]}}),/PRIVATE_MEMBER/);
 });
+
+test('compacted live overview includes existing verified statistics, Trial and manual award data without personal information',()=>{
+ const f=fixture(),s=sandbox('staff-leadership-live-overview.js');
+ const {recordStaffStatistics,projectStaffStatistics}=require('../kings-staff-statistics-source');
+ const {currentStaffOrganizationSnapshot}=require('../kings-staff-role-source');
+ const at=new Date(Date.now()-1000).toISOString();
+ const org=currentStaffOrganizationSnapshot(f.members,f.roles);
+ const journal=recordStaffStatistics(null,{at,previousStaff:org.hierarchyStaff,currentStaff:org.hierarchyStaff,
+   counts:{joined:0,left:0,promotions:0,positionChanges:0,reviewRequired:0}});
+ const source={version:1,mode:'live',authority:'discord',positionSchema:'discord-staff-positions-v2',
+   currentStaff:org.hierarchyStaff,updatedAt:at,discordStatistics:projectStaffStatistics(journal)};
+ const trial={version:1,mode:'live',source:'discord-staff-trial-role',roleStatus:'verified',updatedAt:at,
+   trialMembers:0,inProgress:0,settling:0,due:0,unverified:0,conflict:0,pending:0,deliveryGate:'verified'};
+ const awards=require('../data/awards-catalog.json');
+ s.context.f=f;s.context.sources={statistics:source,trial,awards};s.context.access=review(f);
+ const embed=s.run('makeEmbed(f.members,f.roles,undefined,undefined,access,sources)');
+ const value=name=>embed.fields.find(field=>field.name===name)?.value;
+ assert.equal(embed.color,0x182DFF);
+ assert.match(value('Staff statistics (UTC)'),/Today.*(?:Partial|Observed)/);
+ assert.match(value('Staff statistics (UTC)'),/Last month.*unavailable/);
+ assert.match(value('14-day Staff Trial'),/0\*\* Trial Staff.*HR delivery gate verified/s);
+ assert.match(value('Staff awards — manual monthly review'),/Staff of the Month.*CEO approval only/s);
+ assert.ok(embed.fields.length<=14);
+ assert.ok(embed.fields.every(field=>field.value.length<=1024));
+ assert.ok(JSON.stringify(embed).length<6000);
+ assert.doesNotMatch(JSON.stringify(embed),new RegExp(id(30)+'|'+id(31)+'|'+id(32)));
+ assert.doesNotMatch(JSON.stringify(embed),/TruckersMP/);
+});
+
+test('missing, stale, changed or invalid Staff sources do not become zero counts or award decisions',()=>{
+ const f=fixture(),s=sandbox('staff-leadership-live-overview.js');
+ s.context.f=f;
+ s.context.sources={statistics:{updatedAt:new Date(0).toISOString()},trial:{
+   version:1,mode:'live',source:'discord-staff-trial-role',roleStatus:'verified',updatedAt:new Date().toISOString(),
+   trialMembers:1,inProgress:0,settling:0,due:1,unverified:0,conflict:0,pending:0,deliveryGate:'verified'
+ },awards:{mode:'invalid'}};
+ const embed=s.run('makeEmbed(f.members,f.roles,undefined,undefined,undefined,sources)');
+ for(const name of ['Staff statistics (UTC)','14-day Staff Trial','Staff awards — manual monthly review'])
+   assert.match(embed.fields.find(x=>x.name===name).value,/^Unavailable/);
+ assert.match(embed.fields.find(x=>x.name==='Staff appointment / HR authorization').value,/Not verified.*manual/);
+});
