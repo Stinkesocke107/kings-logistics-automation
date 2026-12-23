@@ -110,9 +110,10 @@ test('private recruiting field separates current and closed UTC periods, limits 
   const data=JSON.stringify(state(source()));
   const embed=sb.run(`buildHr(${data},${Date.parse(AT)},{
     current:{period:'2026-11',firstAdmissions:8,returns:2,authority:'confirmed-records-only',
+      conflictingTickets:1,conflictingFirstIdentities:2,unattributedFirst:0,unverifiedFirstMembership:0,unverifiedReturnMembership:0,conflictingReturns:0,
       byRecruiter:new Map(Array.from({length:8},(_,i)=>[String(123456789012345670n+BigInt(i)),1]))},
     closed:{period:'2026-10',firstAdmissions:0,returns:4,authority:'confirmed-records-only',
-      byRecruiter:new Map(),conflictingTickets:1,conflictingFirstIdentities:2}
+      byRecruiter:new Map(),conflictingTickets:1,conflictingFirstIdentities:2,unattributedFirst:0,unverifiedFirstMembership:0,unverifiedReturnMembership:0,conflictingReturns:0}
   })`);
   const field=embed.fields.find(f=>f.name.includes('Confirmed Recruiting'));
   assert.match(field.value,/2026-11 UTC.*First admissions \*\*8\*\*.*Returns \(separate\) \*\*2\*\*/);
@@ -120,6 +121,7 @@ test('private recruiting field separates current and closed UTC periods, limits 
   assert.match(field.value,/<@123456789012345670>/);
   assert.match(field.value,/\+2 other recruiters/);
   assert.match(field.value,/no automatic award/);
+  assert.match(field.value,/Evidence conflict \/ missing proof; review required/);
   assert.ok(field.value.length<=1024);
   assert.doesNotMatch(JSON.stringify(sb.run('buildHr('+data+')')),/123456789012345670/);
   assert.doesNotMatch(JSON.stringify(sb.run('buildDriver('+data+')')),/123456789012345670/);
@@ -146,4 +148,22 @@ test('private publishing blocks missing, mismatched and unverified source or bot
     return {results,audits,writes};
   })()`);
   assert.deepEqual(JSON.parse(JSON.stringify(result)),{results:[false,false,false,false,true],audits:1,writes:1});
+});
+
+test('closed recruiting period flags ties, one candidate, zero and unresolved proof without selecting an award',()=>{
+  const sb=sandbox('leadership-dashboard.js');
+  const results=sb.run(`(()=>{
+    const period=(entries,overrides={})=>({period:'2026-11',authority:'confirmed-records-only',
+      firstAdmissions:entries.reduce((n,[,v])=>n+v,0),returns:0,byRecruiter:new Map(entries),
+      conflictingTickets:0,conflictingFirstIdentities:0,unattributedFirst:0,unverifiedFirstMembership:0,
+      unverifiedReturnMembership:0,conflictingReturns:0,...overrides});
+    const a='123456789012345670',b='123456789012345671';
+    const current=period([]);
+    return [period([[a,2],[b,2]]),period([[a,2],[b,1]]),period([]),
+      period([[a,2]],{unverifiedFirstMembership:1})].map(closed=>renderPrivateRecruiting({current,closed}));
+  })()`);
+  assert.match(results[0],/Tie: 2 leading recruiters/);
+  assert.match(results[1],/One leading candidate; CEO review required/);
+  assert.match(results[2],/No confirmed candidate/);
+  assert.match(results[3],/Evidence conflict \/ missing proof; review required/);
 });

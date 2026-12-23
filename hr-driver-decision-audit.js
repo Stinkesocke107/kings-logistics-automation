@@ -107,10 +107,11 @@ async function auditHrDecisions({
       const evidence=verifyHrDecisionMessages(events,memberships,roles,guild.owner_id,new Date(),approvedRoleIds);
       const aggregate=auditCurrentHrDecisions(drivers,privateIdentityRegister,evidence);
       const checkedAt=new Date();
-      const period=verifiedRecruitingPeriod(evidence,checkedAt);
+      const period=verifiedRecruitingPeriod(evidence,privateIdentityRegister,checkedAt);
       const recruitment={period:period.period,firstAdmissions:period.firstAdmissions,returns:period.returns,
         conflictingFirstIdentities:period.conflictingFirstIdentities,conflictingTickets:period.conflictingTickets,
-        unattributedFirst:period.unattributedFirst,authority:period.authority};
+        unattributedFirst:period.unattributedFirst,unverifiedFirstMembership:period.unverifiedFirstMembership,
+        unverifiedReturnMembership:period.unverifiedReturnMembership,conflictingReturns:period.conflictingReturns,authority:period.authority};
       // Individual IDs/tickets/original dates are rendered exclusively in
       // memory, AFTER both protected sources have passed permission checks.
       const privateView=buildPrivateHrCaseView(
@@ -123,7 +124,7 @@ async function auditHrDecisions({
       });
       if(privateRecruitingSink)await privateRecruitingSink(Object.freeze({
         sourceChannelId:channelId,botId:bot.id,checkedAt:checkedAt.toISOString(),
-        current:verifiedRecruitingPeriod(evidence,checkedAt,'current'),closed:period
+        current:verifiedRecruitingPeriod(evidence,privateIdentityRegister,checkedAt,'current'),closed:period
       }));
       if(privateReturnSink)await privateReturnSink(Object.freeze({botId:bot.id,sourceChannelId:channelId,
         decisions:returnDecisionProjection(evidence)}));

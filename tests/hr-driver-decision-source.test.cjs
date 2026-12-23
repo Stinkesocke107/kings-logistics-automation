@@ -166,10 +166,11 @@ test('V2 human completion separates confirmed membership start and actual recrui
  assert.throws(()=>parseHrDecisionRecord(a.replace(recruiter,'-')),/Invalid/);
  assert.throws(()=>parseHrDecisionRecord(a.replace('2026-11-16','2026-02-31')),/Invalid/);
  assert.throws(()=>verifyHrDecisionMessages([message('1777777777777777781',a.replace('2026-11-16','2026-12-01'))],members,roles,OWNER,NOW,new Set([MGT_ROLE])),/trusted unedited/);
- const stats=verifiedRecruitingPeriod(verified,new Date('2026-12-22T00:00:00Z'));
+ const register={enabled:true,records:new Map([[A,new Date('2026-11-16')],[B,new Date('2026-01-01')]])};
+ const stats=verifiedRecruitingPeriod(verified,register,new Date('2026-12-22T00:00:00Z'));
  assert.equal(stats.firstAdmissions,1);assert.equal(stats.returns,1);assert.equal(stats.byRecruiter.get(recruiter),1);
  const duplicated=verifyHrDecisionMessages([...records,message('1777777777777777783',a.replace('1777777777777777770','1777777777777777775'))],members,roles,OWNER,NOW);
- const conflict=verifiedRecruitingPeriod(duplicated,new Date('2026-12-22T00:00:00Z'));
+ const conflict=verifiedRecruitingPeriod(duplicated,register,new Date('2026-12-22T00:00:00Z'));
  assert.equal(conflict.firstAdmissions,0);assert.equal(conflict.conflictingFirstIdentities,1);
 });
 
@@ -183,9 +184,47 @@ test('current UTC recruiting period never counts returns as recruiter admissions
     {...base,discordId:'1777777777777777772',ticketId:'1777777777777777773',membershipStart:'2026-12-28'}
   ]};
   const now=new Date('2026-12-22T00:00:00Z');
-  const stats=verifiedRecruitingPeriod(evidence,now,'current');
+  const register={enabled:true,records:new Map([[A,new Date('2026-12-01')],[B,new Date('2026-01-01')]])};
+  const stats=verifiedRecruitingPeriod(evidence,register,now,'current');
   assert.equal(stats.period,'2026-12');assert.equal(stats.firstAdmissions,1);
   assert.equal(stats.returns,1);assert.equal(stats.byRecruiter.get(recruiter),1);
-  assert.equal(verifiedRecruitingPeriod(evidence,now).firstAdmissions,0);
-  assert.throws(()=>verifiedRecruitingPeriod(evidence,now,'annual'),/Invalid HR recruiting period/);
+  assert.equal(verifiedRecruitingPeriod(evidence,register,now).firstAdmissions,0);
+  assert.throws(()=>verifiedRecruitingPeriod(evidence,register,now,'annual'),/Invalid HR recruiting period/);
+});
+
+test('recruiter credit requires matching original membership, not merely HR approval or current role',()=>{
+  const now=new Date('2026-12-22T00:00:00Z'),recruiter='1777777777777777777';
+  const base={decision:'approved',admission:'first',recruiterId:recruiter,discordId:A,ticketId:'1777777777777777770',membershipStart:'2026-12-01'};
+  const evidence={events:[base]};
+  const empty={enabled:true,records:new Map()};
+  assert.throws(()=>verifiedRecruitingPeriod(evidence,null,now,'current'),/original register evidence/);
+  const missing=verifiedRecruitingPeriod(evidence,empty,now,'current');
+  assert.equal(missing.firstAdmissions,0);assert.equal(missing.unverifiedFirstMembership,1);
+  const mismatch=verifiedRecruitingPeriod(evidence,{enabled:true,records:new Map([[A,new Date('2026-11-01')]])},now,'current');
+  assert.equal(mismatch.firstAdmissions,0);assert.equal(mismatch.unverifiedFirstMembership,1);
+  const valid=verifiedRecruitingPeriod(evidence,{enabled:true,records:new Map([[A,new Date('2026-12-01')]])},now,'current');
+  assert.equal(valid.firstAdmissions,1);assert.equal(valid.byRecruiter.get(recruiter),1);
+});
+
+test('ambiguous reused tickets quarantine all affected identities; corrected same ticket can remove credit',()=>{
+  const now=new Date('2026-12-22T00:00:00Z'),recruiter='1777777777777777777';
+  const register={enabled:true,records:new Map([[A,new Date('2026-12-01')],[B,new Date('2026-12-01')]])};
+  const base={decision:'approved',admission:'first',recruiterId:recruiter,discordId:A,ticketId:'1777777777777777770',membershipStart:'2026-12-01'};
+  const events=[base,{...base,discordId:B},{...base,ticketId:'1777777777777777771'}];
+  const conflict=verifiedRecruitingPeriod({events},register,now,'current');
+  assert.equal(conflict.firstAdmissions,0);assert.equal(conflict.conflictingTickets,1);
+  const revoked=verifiedRecruitingPeriod({events:[base,{...base,decision:'revoked',membershipStart:null}]},register,now,'current');
+  assert.equal(revoked.firstAdmissions,0);
+});
+
+test('returns require an earlier original date and duplicate return tickets do not inflate totals',()=>{
+  const now=new Date('2026-12-22T00:00:00Z');
+  const base={decision:'approved',admission:'return',recruiterId:null,discordId:A,ticketId:'1777777777777777770',membershipStart:'2026-12-01'};
+  const date=d=>({enabled:true,records:new Map([[A,new Date(d)]])});
+  const bad=verifiedRecruitingPeriod({events:[base]},date('2026-12-01'),now,'current');
+  assert.equal(bad.returns,0);assert.equal(bad.unverifiedReturnMembership,1);
+  const duplicate=verifiedRecruitingPeriod({events:[base,{...base,ticketId:'1777777777777777771'}]},date('2026-01-01'),now,'current');
+  assert.equal(duplicate.returns,0);assert.equal(duplicate.conflictingReturns,1);
+  const good=verifiedRecruitingPeriod({events:[base]},date('2026-01-01'),now,'current');
+  assert.equal(good.returns,1);assert.equal(good.firstAdmissions,0);
 });
