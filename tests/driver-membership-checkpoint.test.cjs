@@ -111,3 +111,11 @@ test('live diagnostic emits only fixed stage and known safe reason, never raw pe
     {stage:'private-permissions',reason:'attach-files-required'});
   assert.deepEqual(safeFailure(A,Error('private user '+A)),{stage:'unknown',reason:'source-or-verification-failed'});
 });
+test('known bot role activity is excluded without weakening original-record conflict checks',()=>{
+  const botMember={user:{id:BOT,bot:true},roles:[DR],joined_at:member.joined_at};
+  const bEvent={...granted,id:snow('2026-12-22T02:00:00Z'),target_id:BOT};
+  const state=advanceCheckpoint({...args,members:[member,botMember],audit:{complete:true,entries:[granted,bEvent]}});
+  assert.equal(state.rows.length,1);assert.equal(state.rows[0].id,A);
+  assert.throws(()=>advanceCheckpoint({...args,members:[member,botMember],records:new Map([[BOT,original]]),
+    audit:{complete:true,entries:[granted,bEvent]}}),e=>e.checkpointReason==='registered-bot-conflict');
+});

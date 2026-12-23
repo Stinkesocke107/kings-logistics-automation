@@ -148,7 +148,11 @@ function safeFailure(stage,error){
     ['Private membership checkpoint invalid or incomplete.','invalid-history-source'],
     ['Private membership history missing; automatic initialization refused.','initialization-required']
   ]);
-  return {stage:stages.has(stage)?stage:'unknown',reason:known.get(error?.message)||'source-or-verification-failed'};
+  const modelReasons=new Set(['state-shape','row-shape','event-shape','observation-shape','source-shape','audit-window',
+    'roster-shape','identity-shape','registered-bot-conflict','original-date','guild-join-date']);
+  const modelReason=stage==='history-validation'&&error?.message==='Private membership checkpoint invalid or incomplete.'&&
+    modelReasons.has(error.checkpointReason)?error.checkpointReason:null;
+  return {stage:stages.has(stage)?stage:'unknown',reason:modelReason||known.get(error?.message)||'source-or-verification-failed'};
 }
 if(require.main===module){
   let stage='startup';
