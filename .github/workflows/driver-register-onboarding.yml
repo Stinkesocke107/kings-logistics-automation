@@ -3,6 +3,11 @@ name: Kings Driver Register Onboarding Check
 on:
   workflow_dispatch:
     inputs:
+      initialize_membership_history:
+        description: 'One-time initialization of encrypted private membership history (no role or original date changes). Never use to replace a lost checkpoint.'
+        type: boolean
+        required: false
+        default: false
       compare_all_register_memberships:
         description: 'Publish an advisory one-time list of stored IDs without the current Kings Driver role in the private register (no record deletion).'
         type: boolean
@@ -31,6 +36,8 @@ on:
       - 'driver-discord-register-plan.js'
       - 'driver-discord-register-publisher.js'
       - 'driver-membership-history.js'
+      - 'driver-membership-checkpoint.js'
+      - 'driver-membership-checkpoint-sync.js'
       - 'driver-discord-auto-register.js'
       - '.github/workflows/driver-register-onboarding.yml'
       - 'driver-tmp-vtc-register-review.js'
@@ -86,6 +93,8 @@ jobs:
           node --check driver-discord-role-evidence.js
           node --check driver-discord-register-plan.js
           node --check driver-membership-history.js
+          node --check driver-membership-checkpoint.js
+          node --check driver-membership-checkpoint-sync.js
           node --check driver-discord-register-publisher.js
           node --check driver-discord-auto-register.js
 
@@ -131,6 +140,16 @@ jobs:
           KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
           KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
         run: node driver-loyalty-return-sync.js
+
+      # Explicit initialization only; the two-hour writer may update but never
+      # silently recreate a missing checkpoint. Push and default manual preview.
+      - name: Verify encrypted private membership history
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          KINGS_MEMBERSHIP_HISTORY_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) && 'initialize' || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') && 'update' || 'preview' }}
+          KINGS_MEMBERSHIP_HISTORY_AUTHORIZATION: ${{ ((github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *')) && 'confirmed' || '' }}
+        run: node driver-membership-checkpoint-sync.js
 
       - name: Weekly full VTC verification for the same private overview
         if: github.event_name == 'schedule' && github.event.schedule == '47 8 * * 0'

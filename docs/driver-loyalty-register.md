@@ -120,3 +120,38 @@ The CEO approved the existing protected `driver-loyalty-records` channel for sep
 A return needs a currently authorized, unedited approved V2 HR return completion in the verified HR Leadership source; an original Kings date before the new start; the current Kings Driver role; a settled latest role grant on the confirmed UTC date, with chronology consistent with the member's current server membership and HR confirmation; and no contradictory decision or role evidence. The authenticated Kings Systems Bot may append at most five fully verified new return records per authorized register run. Exact stored-message and register readback are mandatory; repeats are idempotent and do not edit prior records. A later confirmed return may append a newer proven grant. An unconfirmed, conflicting, stale, revoked or not yet persisted start preserves existing roles pending human/source review. A freshly verified saved start remains usable beyond the 44-day audit window when the same HR confirmation remains valid, current server membership is consistent, and the complete current window shows no contradictory role event. A grant without HR completion is never a reset.
 
 The existing Loyalty workflow independently rechecks both protected sources; its scheduled/push runs remain role-read-only previews. A return-based tier mutation requires the existing separately reviewed bounded manual live batch, with separate removal confirmation and pre-write/readback gates. The private fixed review displays aggregate return/hold counts and actual proposed cosmetic role changes only. A source outage blocks a new Loyalty plan. The protected register is not a full continuous membership-history checkpoint: historic exits/re-entries that predate verified evidence, or interruptions missing from retained audit history, cannot be reconstructed automatically. No invented dates, automatic admission/exit/award decisions, new Discord channels or workflows.
+
+
+### Durable encrypted Driver membership checkpoint
+
+The protected existing register can hold one Kings Systems Bot technical message
+(`KINGS_DRIVER_MEMBERSHIP_HISTORY_V1`) with an authenticated encrypted attachment.
+It records the original verified dates, exact available Driver-role audit event
+IDs and timestamps, and time-stamped roster observations (active, on the server
+without the Driver role, absent). An observation is **not** an exact date of
+joining, leaving, or approved readmission. No HR ticket text, recruiters,
+signers, or inferred history is stored. Original dates are not overwritten;
+a later legitimate date correction requires separate reviewed reconciliation.
+
+Use **Kings Driver Register Onboarding Check → Run workflow → initialize_membership_history**
+once, with every other option unchecked. The preview checks the current protected
+channel, bot attachment permission and complete sources without writing. Only the
+same two-hour scheduled workflow may update the existing message after initialization.
+No automatic recreation after loss, duplicate checkpoint acceptance, role writes,
+or original-record edits. The writer requires overlap with a complete 44-day
+role-audit window and verifies retained evidence in that overlap; it stops on
+missing/inconsistent evidence, changed role identity, lost encryption key, unsafe
+permissions, or the 2 MiB encrypted attachment capacity. The key is derived from
+the existing protected DRIVER_STATE_KEY with a dedicated purpose and destination;
+all personnel data remains inside the protected encrypted attachment. Public
+Actions logs contain only totals or a generic failure. Exact Discord readback
+is required before reporting a successful write. Maintain the key securely;
+loss of the checkpoint or key requires an explicit reviewed recovery, not
+reinitialization. The checkpoint is a single private Discord copy, not an
+independent backup. A short departure/rejoin between observations without
+retained audit events may still go undetected.
+
+This persistence stage does not yet alter the Loyalty return planner; a follow-up
+must require continuous checkpoint evidence before treating aged return grants
+as current. Do not mark the entire Driver/Loyalty lifecycle complete solely from
+the checkpoint preview or initialization.
