@@ -38,10 +38,25 @@ test('already committed public summary snapshot contains no personal Driver tenu
   const raw=fs.readFileSync(path.join(ROOT,'data','driver-management-summary.json'),'utf8');
   const summary=JSON.parse(raw);
   assert.ok(Number.isInteger(summary.currentDrivers));
-  assert.ok(Number.isInteger(summary.tenure.known));
+  if(summary.version===4){
+    assert.equal(summary.source,'discord-kings-driver-role');
+    assert.deepEqual(summary.tenure,{},'Discord-only public summary has no tenure details');
+    for(const key of ['registeredKingsDates','unregisteredDrivers','trialOnly','activeLoa','scheduledLoa'])
+      assert.ok(Number.isSafeInteger(summary[key])&&summary[key]>=0,'Invalid aggregate '+key);
+    assert.equal(summary.registeredKingsDates+summary.unregisteredDrivers,summary.currentDrivers);
+    assert.equal(summary.onlineNow,null);
+    assert.deepEqual(Object.keys(summary.activity).sort(),['approvedLeave','unknown']);
+    for(const count of Object.values(summary.activity))
+      assert.ok(Number.isSafeInteger(count)&&count>=0);
+    assert.equal(summary.activity.approvedLeave+summary.activity.unknown,summary.currentDrivers);
+    assert.equal(summary.onlineObservationStatus,'not-applicable-discord-only');
+  }else{
+    assert.equal(summary.version,3);
+    assert.ok(Number.isInteger(summary.tenure.known));
+  }
   assert.equal(Object.hasOwn(summary.tenure,'longestServing'),false,'Public summary has private longest-serving list');
   assert.equal(Object.hasOwn(summary.tenure,'newestDrivers'),false,'Public summary has private newest-driver list');
-  assert.doesNotMatch(raw,/"(?:tmpId|username|joinDate|tenureDays|lastOnlineSeenAt)"\s*:/);
+  assert.doesNotMatch(raw,/"(?:tmpId|username|joinDate|tenureDays|lastOnlineSeenAt|discordId|discordUserId|userId|membershipStart|recruiterId|ticketId|originalKingsDate)"\s*:/);\n  assert.doesNotMatch(raw,/"\d{17,20}"/, "Public summary contains a Discord snowflake");
 });
 
 test('authorized Driver Leadership still displays newest member names from private encrypted source',()=>{
