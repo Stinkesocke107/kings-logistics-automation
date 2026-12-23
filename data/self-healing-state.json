@@ -105,15 +105,6 @@
     "driver-updates": {
       "attempts": [
         {
-          "at": "2026-12-22T11:24:46.251Z",
-          "outcome": "recovered",
-          "action": "dispatched",
-          "runId": 51045113679,
-          "issueIds": [
-            "workflow-overdue:driver-updates.yml"
-          ]
-        },
-        {
           "at": "2026-12-22T23:13:40.524Z",
           "outcome": "recovered",
           "action": "dispatched",
