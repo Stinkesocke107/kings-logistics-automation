@@ -15,7 +15,15 @@ test('Discord Driver, Trial and register cohorts reconcile independently from VT
  const result=deep.run('(()=>{const issues=[],checks=[];checkMemberConsensus('+JSON.stringify(data)+',issues,checks);return {issues,checks};})()');
  assert.equal(result.issues.length,0);
  assert.ok(result.checks.some(c=>c.check==='integrity-discord-driver-count-consensus'&&c.ok));
+ const stats=require('../kings-staff-statistics-source');
+ const staff={version:1,authority:'discord',mode:'live',positionSchema:'discord-staff-positions-v2',
+  updatedAt,currentStaff:5,staffWithConcretePosition:4,staffWithKnownDepartment:3,
+  truckersmpCrossCheckMode:'not-applicable-discord-only',truckersmpCurrentStaff:null,crossConfirmedStaff:null,
+  sourceMismatches:null,crossCheckSources:null,
+  discordStatistics:stats.projectStaffStatistics(stats.recordStaffStatistics(null,{at:updatedAt,previousStaff:5,currentStaff:5,
+    counts:{joined:0,left:0,promotions:0,positionChanges:0,reviewRequired:0}}))};
  const monitor=sandbox('system-monitoring.js',{files:{
+  'data/staff-discord-updates-summary.json':JSON.stringify(staff),
   'data/driver-management-summary.json':JSON.stringify(driver),'data/driver-updates-summary.json':JSON.stringify(updates),
   'data/driver-loyalty-roles-summary.json':JSON.stringify(loyalty),'data/live-tracker-snapshot.json':'{"members":110}'
  }});
