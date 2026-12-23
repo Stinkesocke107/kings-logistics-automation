@@ -12,25 +12,11 @@ const {LOOKBACK,planReturnStarts,formatReturnRecord,isOwnedReturnMessage}=requir
 
 const ID=/^[1-9]\d{16,19}$/;
 const GUILD='/guilds/'+GUILD_ID,CHANNEL='/channels/'+REGISTER_CHANNEL_ID,ROUTE=CHANNEL+'/messages';
-function returnRequest({token,mode='preview',transport=fetch}){
-  if(!token||!['preview','live'].includes(mode))throw Error('Private Loyalty return credentials or mode unavailable.');
-  return async(path,method='GET',body)=>{
-    const oneMessage=path.startsWith(ROUTE+'/')&&ID.test(path.slice(ROUTE.length+1));
-    const read=path==='/users/@me'||path===GUILD||path===GUILD+'/roles'||path===GUILD+'/channels'||
-      path.startsWith(GUILD+'/members?')||path.startsWith(GUILD+'/audit-logs?')||
-      path===CHANNEL||path.startsWith(ROUTE+'?')||oneMessage;
-    if(!(method==='GET'&&read)&&!(method==='POST'&&mode==='live'&&path===ROUTE))
-      throw Error('Loyalty return request outside authorized scope.');
-    const reply=await transport('https://discord.com/api/v10'+path,{method,headers:{
-      Authorization:'Bot '+token,'Content-Type':'application/json','User-Agent':'Kings Private Loyalty Return/1.0'},
-      body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000),redirect:'error'});
-    if(!reply?.ok)throw Error('Private Loyalty return source HTTP '+Number(reply?.status||0)+'.');
-    try{return await reply.json();}catch{throw Error('Private Loyalty return response invalid.');}
-  };
-}
+const {returnRequest}=require('./driver-private-register-request');
+const {readVerifiedMembershipHistory}=require('./driver-membership-checkpoint-sync');
 
 async function readReturnSnapshot({token,channelId=process.env.KINGS_HR_DECISIONS_CHANNEL_ID,
-  transport=fetch,now=new Date(),initial=null}={}){
+  secret=process.env.DRIVER_STATE_KEY,transport=fetch,now=new Date(),initial=null}={}){
   if(!channelId)throw Error('Private HR return source not configured; no Loyalty plan.');
   const get=returnRequest({token,transport});
   let bot=initial?.bot,roles=initial?.roles,members=initial?.members;
@@ -51,17 +37,23 @@ async function readReturnSnapshot({token,channelId=process.env.KINGS_HR_DECISION
   if(!(decisions instanceof Map))throw Error('Verified HR return projection unavailable.');
   const {driverRole}=resolveDriverMembershipRoles(roles);
   const audit=await fetchRoleAuditWindow(get,GUILD_ID,{since:new Date(now.getTime()-LOOKBACK),maxPages:100});
-  const plan=planReturnStarts({members,roleId:driverRole.id,register,decisions,audit,now});
+  // A verified, freshly projected checkpoint is mandatory (even if no return
+  // is currently due). No role plan or return-record write on missing history,
+  // failed authentication, changed original dates or an incomplete overlap.
+  const history=await readVerifiedMembershipHistory({get,botId:bot.id,secret,transport,
+    roleId:driverRole.id,records:register.records,members,audit,now});
+  const plan=planReturnStarts({members,roleId:driverRole.id,register,decisions,audit,now,membershipHistory:history});
+
   return {bot,roles,members,register,plan};
 }
 
 async function runReturnReconciliation({token=process.env.DISCORD_BOT_TOKEN,
-  channelId=process.env.KINGS_HR_DECISIONS_CHANNEL_ID,mode='preview',authorization,
+  channelId=process.env.KINGS_HR_DECISIONS_CHANNEL_ID,secret=process.env.DRIVER_STATE_KEY,mode='preview',authorization,
   transport=fetch,clock=()=>new Date()}={}){
   if(!['preview','live'].includes(mode)||(mode==='live'&&authorization!=='confirmed'))
     throw Error('Private Loyalty return persistence not authorized.');
   const request=returnRequest({token,mode,transport});
-  const snapshot=()=>readReturnSnapshot({token,channelId,transport,now:clock()});
+  const snapshot=()=>readReturnSnapshot({token,channelId,secret,transport,now:clock()});
   const first=await snapshot(),candidates=first.plan.create;
   let created=0,existing=0;
   if(mode==='live')for(const entry of candidates.slice(0,5)){
@@ -99,7 +91,7 @@ async function runReturnReconciliation({token=process.env.DISCORD_BOT_TOKEN,
       throw Error('Persisted Loyalty return not verified in current sources.');
     created++;
   }
-  return {mode,verifiedStarts:first.plan.ready.size,awaitingReview:first.plan.pending.size,
+  return {mode,membershipHistoryVerified:first.plan.membershipHistoryVerified,historyReview:first.plan.historyHeld.size,verifiedStarts:first.plan.ready.size,awaitingReview:first.plan.pending.size,
     eligible:candidates.length,created,existing,deferred:mode==='live'?Math.max(0,candidates.length-5):candidates.length};
 }
 if(require.main===module)runReturnReconciliation({mode:process.env.KINGS_AUTO_REGISTER_MODE||'preview',

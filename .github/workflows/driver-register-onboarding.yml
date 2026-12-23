@@ -31,6 +31,7 @@ on:
       - 'driver-loyalty-register.js'
       - 'driver-loyalty-return-evidence.js'
       - 'driver-loyalty-return-sync.js'
+      - 'driver-private-register-request.js'
       - 'driver-register-completeness.js'
       - 'driver-discord-role-evidence.js'
       - 'driver-discord-register-plan.js'
@@ -87,6 +88,7 @@ jobs:
           node --check driver-loyalty-register.js
           node --check driver-loyalty-return-evidence.js
           node --check driver-loyalty-return-sync.js
+          node --check driver-private-register-request.js
           node --check driver-welcome-register-review.js
           node --check driver-tmp-vtc-register-review.js
           node --check driver-registration-overview.js
@@ -110,6 +112,16 @@ jobs:
           KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
           KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
         run: node driver-discord-auto-register.js
+      # Explicit initialization only; the two-hour writer may update but never
+      # silently recreate a missing checkpoint. Push and default manual preview.
+      - name: Verify encrypted private membership history
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          KINGS_MEMBERSHIP_HISTORY_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) && 'initialize' || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') && 'update' || 'preview' }}
+          KINGS_MEMBERSHIP_HISTORY_AUTHORIZATION: ${{ ((github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *')) && 'confirmed' || '' }}
+        run: node driver-membership-checkpoint-sync.js
+
       - name: Refresh private pending registrations for active Kings Drivers
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -135,21 +147,12 @@ jobs:
       # dispatch is a read-only preview; never change roles in this job.
       - name: Reconcile confirmed return dates into existing private register
         env:
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
           KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
           KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
         run: node driver-loyalty-return-sync.js
-
-      # Explicit initialization only; the two-hour writer may update but never
-      # silently recreate a missing checkpoint. Push and default manual preview.
-      - name: Verify encrypted private membership history
-        env:
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          KINGS_MEMBERSHIP_HISTORY_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) && 'initialize' || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') && 'update' || 'preview' }}
-          KINGS_MEMBERSHIP_HISTORY_AUTHORIZATION: ${{ ((github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *')) && 'confirmed' || '' }}
-        run: node driver-membership-checkpoint-sync.js
 
       - name: Weekly full VTC verification for the same private overview
         if: github.event_name == 'schedule' && github.event.schedule == '47 8 * * 0'

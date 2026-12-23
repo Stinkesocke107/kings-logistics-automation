@@ -357,7 +357,7 @@ async function main() {
     includeLoyaltyReturns:true,includeMessageCount:true
   });
   if(!register.enabled)throw Error('Loyalty plan blocked: the private original Kings joining-date register is unavailable.');
-  // Both protected sources and live role evidence must pass before any plan.
+  // Both protected register/HR sources and continuous membership proof must pass before any plan.
   const snapshot=await readReturnSnapshot({token:DISCORD_BOT_TOKEN,initial:{bot,roles,members,register}}).catch(()=>{throw Error('Verified private Loyalty return sources unavailable; no role plan.');});
   const fullPlan = planDiscordLoyalty(members, managed, new Date(), register, {
     recordBlockedPreview: SYNC_MODE === 'dry-run', collectAuthorizedBatch: BATCH_REQUESTED,returnPlan:snapshot.plan
@@ -391,6 +391,8 @@ async function main() {
     '; platform IDs registered for ' + (identityCoverage.platformLinksPresent ?? 'unavailable') + ' active Driver(s).');
   console.log('Role changes: add ' + plan.stats.roleAdditions +
     ', remove ' + plan.stats.roleRemovals);
+  console.log('Verified private membership history: '+(snapshot.plan.membershipHistoryVerified?'yes':'no')+
+    '; history-dependent review cases: '+snapshot.plan.historyHeld.size);
   console.log('Verified current return starts: '+plan.stats.verifiedReturnStarts+
     '; active return cases held for source review: '+plan.stats.returnStartReview);
   console.log('Non-Driver cleanup candidates: ' + plan.stats.nonDriverCleanupCandidates);

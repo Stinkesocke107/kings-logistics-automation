@@ -117,9 +117,9 @@ The existing fixed private Driver Registration & Verification overview now reuse
 
 The CEO approved the existing protected `driver-loyalty-records` channel for separately recording confirmed return Loyalty start dates. Original identity records retain their original format/date and are never edited or deleted by this integration. The existing two-hour onboarding workflow is the only writer of `KINGS_LOYALTY_RETURN_V1` records; pushes and default dispatches preview only. A record contains the Discord ID, UTC Loyalty start date, and technical Discord role-grant audit event ID. No HR ticket, approval author, recruitment details, private HR text, or member-level data are copied to GitHub or another channel.
 
-A return needs a currently authorized, unedited approved V2 HR return completion in the verified HR Leadership source; an original Kings date before the new start; the current Kings Driver role; a settled latest role grant on the confirmed UTC date, with chronology consistent with the member's current server membership and HR confirmation; and no contradictory decision or role evidence. The authenticated Kings Systems Bot may append at most five fully verified new return records per authorized register run. Exact stored-message and register readback are mandatory; repeats are idempotent and do not edit prior records. A later confirmed return may append a newer proven grant. An unconfirmed, conflicting, stale, revoked or not yet persisted start preserves existing roles pending human/source review. A freshly verified saved start remains usable beyond the 44-day audit window when the same HR confirmation remains valid, current server membership is consistent, and the complete current window shows no contradictory role event. A grant without HR completion is never a reset.
+A return needs a currently authorized, unedited approved V2 HR return completion in the verified HR Leadership source; an original Kings date before the new start; the current Kings Driver role; a settled latest role grant on the confirmed UTC date, with chronology consistent with the member's current server membership and HR confirmation; and no contradictory decision or role evidence. The authenticated Kings Systems Bot may append at most five fully verified new return records per authorized register run. Exact stored-message and register readback are mandatory; repeats are idempotent and do not edit prior records. A later confirmed return may append a newer proven grant. An unconfirmed, conflicting, stale, revoked or not yet persisted start preserves existing roles pending human/source review. A saved start remains usable beyond the 44-day audit window only when the same HR confirmation remains valid, current server membership is consistent, and the authenticated continuous membership checkpoint retains the exact latest matching grant with no later contrary audit or roster evidence. Merely having no recent contradictory role event is not enough. A grant without HR completion is never a reset.
 
-The existing Loyalty workflow independently rechecks both protected sources; its scheduled/push runs remain role-read-only previews. A return-based tier mutation requires the existing separately reviewed bounded manual live batch, with separate removal confirmation and pre-write/readback gates. The private fixed review displays aggregate return/hold counts and actual proposed cosmetic role changes only. A source outage blocks a new Loyalty plan. The protected register is not a full continuous membership-history checkpoint: historic exits/re-entries that predate verified evidence, or interruptions missing from retained audit history, cannot be reconstructed automatically. No invented dates, automatic admission/exit/award decisions, new Discord channels or workflows.
+The existing Loyalty workflow independently rechecks both protected sources; its scheduled/push runs remain role-read-only previews. A return-based tier mutation requires the existing separately reviewed bounded manual live batch, with separate removal confirmation and pre-write/readback gates. The private fixed review displays aggregate return/hold counts and actual proposed cosmetic role changes only. A source outage blocks a new Loyalty plan. Historic exits/re-entries that predate verified evidence, or interruptions missing from both audit history and roster observations, cannot be reconstructed automatically. No invented dates, automatic admission/exit/award decisions, new Discord channels or workflows.
 
 
 ### Durable encrypted Driver membership checkpoint
@@ -151,7 +151,30 @@ reinitialization. The checkpoint is a single private Discord copy, not an
 independent backup. A short departure/rejoin between observations without
 retained audit events may still go undetected.
 
-This persistence stage does not yet alter the Loyalty return planner; a follow-up
-must require continuous checkpoint evidence before treating aged return grants
-as current. Do not mark the entire Driver/Loyalty lifecycle complete solely from
-the checkpoint preview or initialization.
+### Continuous history is required by the existing Loyalty return planner
+
+After the first successful initialization, the existing onboarding writer and
+the existing Loyalty preview/live preflight independently read the unique
+authenticated checkpoint and project the complete current audit overlap in
+memory; the reader never writes the checkpoint. Missing/duplicate/corrupt or
+stale history, changed identity or source conflict blocks the plan (and all
+role writes). The scheduled checkpoint writer runs before the HR decision and
+return reconciliation steps so unrelated HR outages do not interrupt collection.
+
+A role grant after an original date, observed inactive membership after prior
+active membership, or a changed observed Discord server join may flag a case
+for review. A historical observation does not establish an exact exit or
+readmission date. Only the matching latest proven grant, current role and
+guild membership, original register, approved HR return decision, and no
+subsequent contrary absence/role evidence can qualify a confirmed start.
+A new return record still requires current retained audit evidence, whereas a
+saved start after audit retention also requires its exact grant in the
+continuously verified history. Unverified cases keep existing Loyalty roles;
+normal uninterrupted original dates keep their existing calculation.
+All live cosmetic role writes retain separate manual/bounded approval and
+per-write checks. No extra message or role automation is created.
+
+An initialized checkpoint and successful production previews establish
+technical readiness, not proof of a first actual newly approved return or
+a future historical interruption. Those genuine cases remain to be accepted.
+
