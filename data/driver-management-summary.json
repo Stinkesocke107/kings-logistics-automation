@@ -1,40 +1,20 @@
 {
-  "version": 3,
+  "version": 4,
+  "source": "discord-kings-driver-role",
   "mode": "advisory-only",
-  "updatedAt": "2026-12-23T10:38:51.474Z",
-  "currentDrivers": 110,
+  "updatedAt": "2026-12-23T11:40:21.235Z",
+  "currentDrivers": 71,
+  "trialOnly": 1,
+  "registeredKingsDates": 71,
+  "unregisteredDrivers": 0,
+  "activeLoa": 0,
+  "scheduledLoa": 0,
   "onlineNow": null,
-  "onlineObservationStatus": "unavailable",
-  "joinedLast7Days": 1,
-  "joinedLast30Days": 1,
-  "leftLast7Days": 0,
-  "leftLast30Days": 3,
+  "onlineObservationStatus": "not-applicable-discord-only",
   "activity": {
-    "grace": 1,
-    "active": 4,
     "approvedLeave": 0,
-    "info7Days": 4,
-    "attention14Days": 0,
-    "hrReview30Days": 101,
-    "unknown": 0
+    "unknown": 71
   },
-  "tenure": {
-    "known": 110,
-    "under1Month": 1,
-    "oneToThreeMonths": 10,
-    "threeToSixMonths": 26,
-    "sixToTwelveMonths": 38,
-    "oneToTwoYears": 27,
-    "twoToThreeYears": 7,
-    "threeYearsPlus": 1,
-    "unknown": 0
-  },
-  "rules": {
-    "infoDays": 7,
-    "attentionDays": 14,
-    "hrReviewDays": 30,
-    "newDriverGraceDays": 14,
-    "approvedLeavePausesInactivity": true
-  },
-  "note": "Advisory only. Approved leave pauses inactivity counting. The automation never kicks, bans, removes, disciplines, or changes roles for Drivers. Human Leadership/HR always decides any action."
+  "tenure": {},
+  "note": "Discord membership and confirmed leave only; no activity or external platform checks, no personnel actions."
 }
