@@ -39,7 +39,7 @@ test('unified actual Member Updates audit binds present bot, fixed channel, one 
  assert.equal(checkMemberPost({...msg,channel_id:channel},bot),'member-post-publisher-or-location-mismatch');
  assert.equal(checkMemberPost({...msg,mentions:[{id:bot}]},bot),'member-post-broad-mention-detected');
  assert.equal(inspectMemberWindow([{...msg,author:{id:user,bot:true}}],bot).status,'UNVERIFIED');
- const example={...msg,content:'**TEST ONLY — no member roles have changed.** <@'+bot+'>',mentions:[{id:bot}],
+ const example={...msg,content:'**TEST ONLY — no member roles have changed.**',mentions:[],
    embeds:[{...msg.embeds[0],title:'TEST — Staff Promotion',description:'This is an automated delivery test. The bot is used as an example; this is not a real promotion.',footer:{text:'Kings Logistics • TEST • Ref '+'b'.repeat(32)}}]};
  assert.equal(checkMemberPost(example,bot),null);
  assert.equal(inspectMemberWindow([example],bot).status,'TEST_ONLY');
