@@ -10,12 +10,13 @@ const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {currentDrivers}=require('./driver-welcome-register-review');
 
 async function publishAutomaticRegisterPlan({
- request,plan,firstMembershipIds,mode='preview',authorization,now=new Date()
+ request,plan,firstMembershipIds,mode='preview',authorization,now=new Date(),beforeCreate=null
 }={}) {
   if(typeof request!=='function'||!['preview','live'].includes(mode)||
       !(firstMembershipIds instanceof Set)||!Array.isArray(plan?.create)||
       plan.create.some(entry=>!firstMembershipIds.has(entry?.userId)))
     throw Error('Verified first-membership plan required.');
+  if(beforeCreate!==null&&typeof beforeCreate!=='function')throw Error('Invalid private register pre-write check.');
   const contents=prepareRegisterMessages(plan,new Map(),now);
   if(mode==='preview')return {planned:contents.length,created:0,existing:0};
   if(authorization!=='confirmed')throw Error('Automatic register writing is not enabled.');
@@ -49,6 +50,7 @@ async function publishAutomaticRegisterPlan({
       throw Error('Private automatic register capacity exhausted; no write.');
     const active=currentDrivers(roles,members).some(d=>d.discordId===entry.userId&&d.role==='Driver');
     if(!active)throw Error('Planned driver is no longer active; no write.');
+    if(beforeCreate)await beforeCreate(entry);
     const member=await get('/guilds/'+GUILD_ID+'/members/'+entry.userId);
     if(member?.user?.id!==entry.userId||!currentDrivers(roles,[member]).some(d=>d.role==='Driver'))
       throw Error('Planned driver role no longer verified; no write.');

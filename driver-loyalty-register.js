@@ -4,6 +4,7 @@
 const { parseDriverIdentityRecord, parseDriverIdentityRecords, formatAutomaticRecord, createPlatformIndex, addIdentityToIndex } = require('./driver-identity-register');
 const {assertReadOnlyTextRole}=require('./private-text-reader-permissions');
 const {GUILD_ID,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
+const {parseReturnRecord,isOwnedReturnMessage}=require('./driver-loyalty-return-evidence');
 const VIEW_CHANNEL = 1n << 10n;
 // Channel readers only; never use this allowlist in authorizedManager.
 const REGISTER_READERS=new Set(['head of hr','hr manager']);
@@ -163,6 +164,7 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
   assertPrivateChannel(channel, guildId, roles, members, guild.owner_id, botId);
 
   const records = new Map();
+  const loyaltyReturns=new Map(),returnGrants=new Set();
   // Memory-only identity lookup for later Live Tracker and Driver integrations.
   const identities = new Map();
   // Optional in-memory source locators, for the CEO's private comparison only.
@@ -176,6 +178,16 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
     const nextBefore = validateRegisterPage(batch, before);
     scannedMessages+=batch.length;
     for (const message of batch) {
+      const returned=parseReturnRecord(message.content);
+      if(returned){
+        if(!isOwnedReturnMessage(message,{botId,guildId:String(guildId),channelId:String(channel.id)})||
+          returnGrants.has(returned.grantId))
+          throw Error('Private Loyalty return record owner or unique grant unverified.');
+        returnGrants.add(returned.grantId);
+        const old=loyaltyReturns.get(returned.userId);
+        if(!old||BigInt(returned.grantId)>BigInt(old.grantId))loyaltyReturns.set(returned.userId,returned);
+        continue;
+      }
       const parsedRecords = parseDriverIdentityRecords(message.content);
       if (!parsedRecords.length) continue;
       if (!authorizedRegisterMessage(message, members, roles, guild.owner_id,
@@ -193,9 +205,14 @@ async function loadRegister(discord, guildId, roles, members, botId, options = {
         if(recordLocations)recordLocations.set(parsed.userId,{messageId:message.id,recordsInMessage:parsedRecords.length});
       }
     }
-    if (batch.length < 100) return { enabled: true, records, identities, platformIndex, channelId: String(channel.id),
+    if (batch.length < 100) {
+      for(const [id,row] of loyaltyReturns)if(!records.has(id)||records.get(id).toISOString().slice(0,10)>=row.date)
+        throw Error('Loyalty return lacks an earlier original Kings identity.');
+      return { enabled: true, records, identities, platformIndex, channelId: String(channel.id),
+      ...(options.includeLoyaltyReturns?{loyaltyReturns}:{}),
       ...(automaticRecords?{automaticRecords}:{}), ...(options.includeMessageCount?{scannedMessages}:{}),
       ...(recordLocations?{recordLocations}:{}) };
+    }
     before = nextBefore;
     if (!before) throw new Error('Incomplete private Loyalty record history.');
   }

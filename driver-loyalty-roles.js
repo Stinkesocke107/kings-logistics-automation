@@ -8,6 +8,7 @@ const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const { activeDriverSourceCoverage } = require('./kings-data-sources');
 const { resolveDriverMembershipRoles } = require('./driver-welcome-register-review');
 const { publishPrivateLoyaltyReview } = require('./driver-loyalty-review');
+const { readReturnSnapshot }=require('./driver-loyalty-return-sync');
 
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -107,6 +108,9 @@ function planDiscordLoyalty(members, managed, now = new Date(), register = {enab
     throw new Error('Loyalty plan blocked: the private original Kings joining-date register is unavailable.');
   }
   if (!Array.isArray(members) || !members.length) throw new Error('Discord member roster is missing or empty.');
+  const returnPlan=options.returnPlan;
+  if(returnPlan&&(!(returnPlan.ready instanceof Map)||!(returnPlan.pending instanceof Set)))
+    throw Error('Verified Loyalty return plan invalid.');
   const ids = new Set();
   const managedIds = new Set(managed.ids);
   const driverId = String(managed.driver.id);
@@ -115,7 +119,8 @@ function planDiscordLoyalty(members, managed, now = new Date(), register = {enab
     guildMembers: members.length, currentDrivers: 0, eligibleForLoyaltyTier: 0,
     missingJoinDate: 0, excludedNonDrivers: 0, nonDriverCleanupCandidates: 0,
     roleAdditions: 0, roleRemovals: 0, alreadyCorrect: 0,
-    registeredKingsDates: 0, unregisteredDrivers: 0
+    registeredKingsDates: 0, unregisteredDrivers: 0,
+    verifiedReturnStarts:0,returnStartReview:0
   };
   for (const member of members) {
     if (!member?.user?.id || !Array.isArray(member.roles)) {
@@ -146,8 +151,13 @@ function planDiscordLoyalty(members, managed, now = new Date(), register = {enab
         stats.unregisteredDrivers++;
         continue;
       }
-      const joinedAt = register.records.get(id);
       stats.registeredKingsDates++;
+      // A pending or conflicting readmission retains existing cosmetic roles.
+      // Original date remains the identity authority, not the current tenure.
+      if(returnPlan?.pending.has(id)){stats.returnStartReview++;continue;}
+      const returnStart=returnPlan?.ready.get(id);
+      if(returnStart)stats.verifiedReturnStarts++;
+      const joinedAt = returnStart||register.records.get(id);
       if (!joinedAt) {
         stats.missingJoinDate++;
         continue; // Never remove awards because Discord omitted a join date.
@@ -166,7 +176,8 @@ function planDiscordLoyalty(members, managed, now = new Date(), register = {enab
     stats.roleRemovals += remove.length;
     if (!add.length && !remove.length) stats.alreadyCorrect++;
     else changes.push({
-      member, userId: id, tier: tier?.id || null, isDriver, add, remove
+      member, userId: id, tier: tier?.id || null, isDriver, add, remove,
+      ...(isDriver&&returnPlan?.ready.has(id)?{returnBased:true}:{})
     });
   }
   if (!stats.currentDrivers) throw new Error('Zero Kings Driver members found; refusing role changes.');
@@ -230,6 +241,8 @@ function ensureLiveMutationAuthorized(plan, register, mode = SYNC_MODE,
   if (!register?.enabled || !(register.records instanceof Map)) {
     throw new Error('Live Loyalty sync blocked: the private original Kings joining-date register is unavailable.');
   }
+  if(plan?.changes?.some(c=>c.returnBased)&&!BATCH_REQUESTED&&!BATCH_PREFLIGHT)
+    throw Error('Return-based Loyalty changes require a separately reviewed bounded batch.');
   if (!Number.isInteger(plan?.stats?.roleRemovals) || plan.stats.roleRemovals < 0) {
     throw new Error('Live Loyalty sync blocked: invalid role-removal count.');
   }
@@ -340,10 +353,14 @@ async function main() {
   const managed = resolveManagedRoles(roles);
   const register = await loadRegister(discord, DISCORD_GUILD_ID, roles, members, bot.id, {
     channelId: process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_ID,
-    channelName: process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_NAME
+    channelName: process.env.DRIVER_LOYALTY_REGISTER_CHANNEL_NAME,
+    includeLoyaltyReturns:true,includeMessageCount:true
   });
+  if(!register.enabled)throw Error('Loyalty plan blocked: the private original Kings joining-date register is unavailable.');
+  // Both protected sources and live role evidence must pass before any plan.
+  const snapshot=await readReturnSnapshot({token:DISCORD_BOT_TOKEN,initial:{bot,roles,members,register}}).catch(()=>{throw Error('Verified private Loyalty return sources unavailable; no role plan.');});
   const fullPlan = planDiscordLoyalty(members, managed, new Date(), register, {
-    recordBlockedPreview: SYNC_MODE === 'dry-run', collectAuthorizedBatch: BATCH_REQUESTED
+    recordBlockedPreview: SYNC_MODE === 'dry-run', collectAuthorizedBatch: BATCH_REQUESTED,returnPlan:snapshot.plan
   });
   if ((BATCH_REQUESTED || BATCH_PREFLIGHT) && process.env.DRIVER_LOYALTY_ROLE_REMOVALS_CONFIRMATION !== 'confirmed')
     throw new Error('Bounded batch requires separate removal confirmation.');
@@ -374,11 +391,33 @@ async function main() {
     '; platform IDs registered for ' + (identityCoverage.platformLinksPresent ?? 'unavailable') + ' active Driver(s).');
   console.log('Role changes: add ' + plan.stats.roleAdditions +
     ', remove ' + plan.stats.roleRemovals);
+  console.log('Verified current return starts: '+plan.stats.verifiedReturnStarts+
+    '; active return cases held for source review: '+plan.stats.returnStartReview);
   console.log('Non-Driver cleanup candidates: ' + plan.stats.nonDriverCleanupCandidates);
   console.log('Members missing joined_at: ' + plan.stats.missingJoinDate);
 
   if (SYNC_MODE === 'live') {
-    for (const change of plan.changes) await applyVerifiedRolePlan(change, managed);
+    // Reconcile current private proof once more for every affected active
+    // Driver, even if the original plan used the historical date.
+    if(plan.changes.some(c=>c.isDriver)){
+      const fresh=await readReturnSnapshot({token:DISCORD_BOT_TOKEN}).catch(()=>{throw Error('Verified private Loyalty return sources unavailable; no role write.');});
+      for(const change of plan.changes.filter(c=>c.isDriver)){
+        const id=change.userId;
+        if(fresh.plan.pending.has(id)||fresh.plan.ready.get(id)?.getTime()!==snapshot.plan.ready.get(id)?.getTime()||
+           fresh.register.records.get(id)?.getTime()!==register.records.get(id)?.getTime())
+          throw Error('Loyalty source changed since role plan; fresh review required.');
+      }
+    }
+    for (const change of plan.changes){
+      if(change.returnBased){
+        const fresh=await readReturnSnapshot({token:DISCORD_BOT_TOKEN}).catch(()=>{throw Error('Verified private Loyalty return sources unavailable; no role write.');});
+        const expected=snapshot.plan.ready.get(change.userId);
+        if(!expected||fresh.plan.ready.get(change.userId)?.getTime()!==expected.getTime()||
+           fresh.plan.pending.has(change.userId))
+          throw Error('Verified Loyalty return changed since plan; fresh review required.');
+      }
+      await applyVerifiedRolePlan(change, managed);
+    }
   } else {
     console.log('DRY RUN — No Discord roles changed.');
   }
