@@ -45,7 +45,7 @@ const FIRST_REVIEWS=Object.freeze([
     workflow:'driver-weekly-summary.yml',
     testFile:'tests/report-publication-journal-guard.test.cjs',
     verified:'Isolated weekly publication journal rejects corrupt history, duplicate weeks and unintended empty-state reset',
-    pending:'Verify one authentic complete Driver week, original LOA/membership records and actual protected Discord delivery'
+    pending:'Verify genuine Discord Driver membership changes and original register records in the existing protected Leadership dashboard; separate legacy reports retired'
   },
   {
     id:'EVENT_OPERATIONS_MANUAL_REVIEW',name:'Event Operations Manual Review',

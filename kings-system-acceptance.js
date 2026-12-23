@@ -222,23 +222,22 @@ const namedOperationalSystems=Object.freeze([
       'Full cross-system source-to-state-to-Discord evidence and operator recovery remain pending',
       'No CEO final acceptance is recorded'
     ]},
-  {id:'DRIVER_MANAGEMENT',name:'Driver Management — internal roster and LOA',
+  {id:'DRIVER_MANAGEMENT',name:'Driver Management — Discord membership and original register',
     workflow:'driver-management.yml',
     gates:fullGateList(),
     capabilities:Object.freeze([
-      item('live_management_poll','Current Driver Management workflow completed after state safety update',VERIFIED,
-        [EVIDENCE_ROOT+'actions/runs/45902760777']),
+      item('live_management_poll','Post-migration Discord role roster refreshed with original register 71/71 and no platform queries or role writes',VERIFIED,
+        [EVIDENCE_ROOT+'actions/runs/51328356704']),
       item('protected_conflict_detection','Real isolated Git race fails the workflow instead of hiding a lost Driver state commit',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45902677492']),
-      item('loa_private_cursor_pagination','Driver LOA command cursor handles real-structure multi-page history and rejects truncated batches offline',VERIFIED,
-        [EVIDENCE_ROOT+'actions/runs/45903917911',
-         EVIDENCE_ROOT+'actions/runs/45904002762']),
-      item('real_driver_loa_lifecycle','An authorized real leave-of-absence request and return update protected state correctly'),
+      // CEO retired the LOA feature on 23 December 2026. Historical
+      // command tests remain in Git evidence, not in active acceptance.
+      item('real_driver_membership_change','A genuine Discord Driver role change reconciles with the protected original register and existing dashboards'),
       item('driver_discord_handover','Real Driver change reaches the approved private management view and team'),
       item('recovery_without_personnel_changes','Recovery and operational ownership are signed off without automatic disciplinary action')
     ]),
     blockers:[
-      'Actual LOA command lifecycle and source-to-private-management publication not yet verified end to end',
+      'Genuine new Discord membership change and source-to-private-management publication not yet verified end to end; no leave workflow required',
       'A same-file Git conflict is detected but a human-safe replay/reconciliation procedure still needs operational review',
       'No Driver Team handover or CEO final acceptance is recorded'
     ]},

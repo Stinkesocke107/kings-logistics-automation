@@ -421,6 +421,10 @@ async function createWeeklySummary() {
     null
   );
   if (!driverState) throw new Error('Driver Management state is missing.');
+  if(driverState.source==='discord-kings-driver-role'){
+    console.log('Legacy VTC/leave report retired for Discord-only membership. Use the existing fixed HR dashboard and GalaxyBot tickets.');
+    return;
+  }
 
   const hrProbationState = loadEncrypted(
     HR_PROBATION_FILE,

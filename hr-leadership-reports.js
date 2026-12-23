@@ -569,6 +569,10 @@ async function runMonthly(driverState, hrState, loaState, reportState) {
 async function main() {
   const driverState = loadEncrypted(DRIVER_FILE, 'kings-driver-management-v1', null);
   if (!driverState) throw new Error('Driver Management state is missing.');
+  if(driverState.source==='discord-kings-driver-role'){
+    console.log('Legacy VTC/leave report retired for Discord-only membership. Use the existing fixed HR dashboard and GalaxyBot tickets.');
+    return;
+  }
 
   const hrState = loadEncrypted(HR_PROBATION_FILE, 'kings-hr-probation-v1', { reviews: [] });
   const loaState = loadEncrypted(LOA_FILE, 'kings-driver-loa-v1', { leaves: [] });

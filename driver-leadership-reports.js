@@ -584,6 +584,10 @@ async function runMonthly(managementState, loaState, reportState) {
 
 async function main() {
   const managementState = readManagementState();
+  if(managementState?.source==='discord-kings-driver-role'){
+    console.log('Legacy VTC/leave report retired for Discord-only membership. Use the existing fixed Leadership dashboard.');
+    return;
+  }
   const loaState = readLoaState();
   const reportState = readReportState();
 
