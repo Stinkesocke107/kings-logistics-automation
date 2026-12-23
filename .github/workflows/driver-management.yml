@@ -2,12 +2,20 @@ name: Kings Driver Management
 
 on:
   workflow_dispatch:
+    inputs:
+      preview_discord_migration:
+        description: 'Read-only Discord migration readiness; no LOA or state writes'
+        type: boolean
+        required: false
+        default: false
   push:
     branches: [main]
     paths:
       - '.github/workflows/driver-management.yml'
       - 'driver-loa.js'
       - 'driver-management.js'
+      - 'driver-management-discord-migration.js'
+      - 'tests/driver-management-discord-migration.test.cjs'
       - 'driver-leadership-rate-limit.js'
   schedule:
     # Driver data and LOA commands remain hourly.
@@ -24,8 +32,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  discord-migration-preview:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true))
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Read-only migration readiness from existing Discord sources and encrypted history
+        env:
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: node driver-management-discord-migration.js
+
+  # Existing writer retained until readiness is verified and the Discord-only
+  # migration can be applied atomically without losing approved leaves.
   driver-management:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
