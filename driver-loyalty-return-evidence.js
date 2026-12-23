@@ -40,7 +40,7 @@ function isOwnedReturnMessage(message,{botId,guildId,channelId}={},now=new Date(
 // Return dates must be corroborated by the *current* Driver grant. A
 // previously saved record may survive audit retention, but not a changed
 // membership, conflicting newer decision, or missing in-window grant.
-function planReturnStarts({members,roleId,register,decisions,audit,now=new Date()}){
+function planReturnStarts({members,roleId,register,decisions,audit,now=new Date(),membershipHistory=null}){
   if(!Array.isArray(members)||!ID.test(roleId)||!register?.enabled||
     !(register.records instanceof Map)||!(register.loyaltyReturns instanceof Map)||
     !(decisions instanceof Map)||!validDate(now)||audit?.complete!==true||
@@ -50,7 +50,14 @@ function planReturnStarts({members,roleId,register,decisions,audit,now=new Date(
   if(audit.entries.some(e=>!ID.test(e?.id)||atOf(e.id).getTime()<since))
     throw Error('Invalid Loyalty return audit window.');
   const {history}=applyMembershipBatch({history:new Map(),cursor:null},{...audit,roleId,now});
-  const ready=new Map(),pending=new Set(),create=[],active=new Set();
+  const verifiedHistory=membershipHistory!==null;
+  if(verifiedHistory&&(membershipHistory.version!==1||membershipHistory.roleId!==roleId||
+    membershipHistory.observedAt!==now.toISOString()||!Array.isArray(membershipHistory.rows)))
+    throw Error('Verified membership checkpoint projection required.');
+  const historyRows=new Map((membershipHistory?.rows||[]).map(r=>[r.id,r]));
+  if(verifiedHistory&&historyRows.size!==membershipHistory.rows.length)
+    throw Error('Duplicate membership checkpoint identity.');
+  const ready=new Map(),pending=new Set(),create=[],active=new Set(),historyHeld=new Set();
   for(const member of members){
     const id=member?.user?.id;
     if(!ID.test(id)||!Array.isArray(member.roles))throw Error('Incomplete Loyalty roster.');
@@ -60,14 +67,33 @@ function planReturnStarts({members,roleId,register,decisions,audit,now=new Date(
     const original=register.records.get(id);
     if(!validDate(original))continue; // original identity still required
     const saved=register.loyaltyReturns.get(id),decision=decisions.get(id);
-    const events=history.get(id)?.events||[],last=events.at(-1),prev=events.at(-2);
+    const row=historyRows.get(id);
+    if(verifiedHistory&&(!row||row.original!==original.toISOString()||
+      !Array.isArray(row.events)||!Array.isArray(row.observations)||!row.observations.length||
+      row.observations.at(-1).status!=='active'||
+      Date.parse(row.observations.at(-1).joinedAt)!==Date.parse(member.joined_at)))
+      throw Error('Current Driver and verified membership checkpoint differ.');
+    const recentEvents=history.get(id)?.events||[],recentLast=recentEvents.at(-1),recentPrev=recentEvents.at(-2);
+    // The full validated history retains post-policy events outside Discord's
+    // audit retention. A historical departure or earlier guild membership is
+    // a review signal only; it is never an invented/reset joining date.
+    const events=row?.events||recentEvents,last=events.at(-1),prev=events.at(-2);
+    let previouslyActive=false,previousJoined=null,interruption=false;
+    for(const obs of row?.observations||[]){
+      if(obs.status!=='active'){
+        if(previouslyActive||dayOf(original)<dayOf(new Date(obs.at)))interruption=true;
+      }else{
+        if(previousJoined&&previousJoined!==obs.joinedAt)interruption=true;
+        previouslyActive=true;previousJoined=obs.joinedAt;
+      }
+    }
     // A recent role transition after an earlier registered date is a review
     // signal only, never a reset. Discord server departure need not log a
     // role removal. Hold conflicting or unexplained current-role evidence.
     const likely=last&&Date.parse(last.at)>=POLICY_START&&
       (last.active===false||prev?.active===false||dayOf(original)<dayOf(new Date(last.at)));
-    if(!saved&&!decision?.hasReturn&&!likely)continue;
-    const hold=()=>pending.add(id);
+    if(!saved&&!decision?.hasReturn&&!likely&&!interruption)continue;
+    const hold=()=>{pending.add(id);if(verifiedHistory&&(interruption||(likely&&!recentLast)))historyHeld.add(id);};
     if(!decision||decision.conflict||decision.admission!=='return'||decision.decision!=='approved'||!decision.membershipStart){
       hold();continue;
     }
@@ -77,26 +103,34 @@ function planReturnStarts({members,roleId,register,decisions,audit,now=new Date(
     }
     const matches=grant=>{
       const at=atOf(grant);
-      return at.getTime()>=POLICY_START&&dayOf(original)<dayOf(at)&&
+      // A matching creation/return must be the latest exact verified grant.
+      // An inactive observation at/after that grant invalidates continuity
+      // (even if the later regrant is outside the retained audit window).
+      const historyMatches=!verifiedHistory||(last?.active===true&&last.id===grant&&
+        !(prev?.active===true&&Date.parse(prev.at)>=joined)&&
+        !row.observations.some(o=>o.status!=='active'&&Date.parse(o.at)>=at.getTime()));
+      return historyMatches&&at.getTime()>=POLICY_START&&dayOf(original)<dayOf(at)&&
         dayOf(at)===decision.membershipStart&&joined<=at.getTime()&&
         at.getTime()<=checked&&at.getTime()<=now.getTime()-SETTLE;
     };
     if(saved&&matches(saved.grantId)){
       const at=atOf(saved.grantId).getTime();
-      if((last?.active===true&&last.id===saved.grantId&&prev?.active!==true)||
-         (!last&&at<since)){
+      if((recentLast?.active===true&&recentLast.id===saved.grantId&&recentPrev?.active!==true)||
+         (verifiedHistory&&!recentLast&&at<since&&last?.active===true&&last.id===saved.grantId)){
         ready.set(id,new Date(saved.date+'T00:00:00.000Z'));continue;
       }
     }
-    if(last?.active!==true||prev?.active===true||!matches(last.id)||
-       (saved&&BigInt(last.id)<=BigInt(saved.grantId))){
+    // Never create a new return record from history alone: current audit
+    // proof, settlement and the validated continuous checkpoint are required.
+    if(recentLast?.active!==true||recentPrev?.active===true||!matches(recentLast.id)||
+       (saved&&BigInt(recentLast.id)<=BigInt(saved.grantId))){
       hold();continue;
     }
     // A stored newer/current grant is required before the role plan uses
     // this date. Preview never writes or shows an unpersisted role delta.
-    create.push(Object.freeze({userId:id,grantId:last.id,date:dayOf(atOf(last.id))}));
+    create.push(Object.freeze({userId:id,grantId:recentLast.id,date:dayOf(atOf(recentLast.id))}));
     hold();
   }
-  return {ready,pending,create};
+  return {ready,pending,create,historyHeld,membershipHistoryVerified:verifiedHistory};
 }
 module.exports={HEADER,LOOKBACK,formatReturnRecord,parseReturnRecord,isOwnedReturnMessage,planReturnStarts};

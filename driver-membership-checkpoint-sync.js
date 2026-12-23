@@ -3,7 +3,7 @@ const crypto=require('node:crypto');
 const {GUILD_ID,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {loadRegister,MAX_MESSAGES,validateRegisterPage}=require('./driver-loyalty-register');
 const {verifyReviewDestination}=require('./driver-loyalty-review');
-const {returnRequest}=require('./driver-loyalty-return-sync');
+const {returnRequest}=require('./driver-private-register-request');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {resolveDriverMembershipRoles}=require('./driver-welcome-register-review');
 const {fetchRoleAuditWindow}=require('./driver-discord-role-evidence');
@@ -71,6 +71,17 @@ async function download(message,transport){
   }
   if(size!==a.size)throw Error('Private checkpoint attachment size differs.');
   return Buffer.concat(chunks);
+}
+// Only a previously authenticated, unique checkpoint may authorize a live
+// tenure plan. Project the complete current overlap in memory, without editing
+// the checkpoint, so recent role changes are considered even between writes.
+// The calling return reader has already verified the private channel/roster.
+async function readVerifiedMembershipHistory({get,botId,secret,transport=fetch,roleId,records,members,audit,now}){
+  keyOf(secret);
+  const {message}=await findCheckpoint(get,botId);
+  if(!message)throw Error('Verified private membership history unavailable.');
+  const prior=validateCheckpoint(decrypt(await download(message,transport),secret),roleId,now);
+  return advanceCheckpoint({prior,records,members,audit,roleId,now});
 }
 async function permissionScope(get){
   const [bot,roles,members,channel,guild]=await Promise.all([
@@ -164,4 +175,4 @@ if(require.main===module){
     process.exitCode=1;
   });
 }
-module.exports={encrypt,decrypt,findCheckpoint,download,runMembershipCheckpoint,safeFailure,MARKER,FILE};
+module.exports={encrypt,decrypt,findCheckpoint,download,runMembershipCheckpoint,readVerifiedMembershipHistory,safeFailure,MARKER,FILE};

@@ -41,6 +41,10 @@ on:
       - 'driver-loyalty-register.js'
       - 'driver-loyalty-return-evidence.js'
       - 'driver-loyalty-return-sync.js'
+      - 'driver-private-register-request.js'
+      - 'driver-membership-history.js'
+      - 'driver-membership-checkpoint.js'
+      - 'driver-membership-checkpoint-sync.js'
       - 'hr-driver-decision-audit.js'
       - 'hr-driver-decision-source.js'
       - 'driver-identity-register.js'
@@ -99,11 +103,15 @@ jobs:
           node --check driver-loyalty-register.js
           node --check driver-loyalty-return-evidence.js
           node --check driver-loyalty-return-sync.js
+          node --check driver-private-register-request.js
+          node --check driver-membership-checkpoint.js
+          node --check driver-membership-checkpoint-sync.js
           node --check driver-identity-register.js
 
       - name: Preflight full Kings Driver Loyalty sync (no role writes)
         if: steps.loyalty_mode.outputs.mode == 'live'
         env:
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}

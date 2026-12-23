@@ -8,6 +8,9 @@ const {runReturnReconciliation,returnRequest}=require('../driver-loyalty-return-
 const {returnDecisionProjection}=require('../hr-driver-decision-source');
 const {loadRegister}=require('../driver-loyalty-register');
 const {sandbox}=require('./sandbox.cjs');
+const {advanceCheckpoint}=require('../driver-membership-checkpoint');
+const {encrypt,MARKER,FILE}=require('../driver-membership-checkpoint-sync');
+const secret='test-only-private-checkpoint-key-1234567890';
 const HR='1383508442857340969',DR='1204836048845410405';
 const OWNER='999000000000000001',MGR='999000000000000002',BOT='999000000000000003';
 const A='123456789012345678',B='123456789012345679';
@@ -23,10 +26,10 @@ const bot={id:BOT,bot:true};
 const member={user:{id:A,bot:false},roles:[DR],joined_at:'2020-01-01T00:00:00Z'};
 const approved={hasReturn:true,conflict:false,admission:'return',decision:'approved',membershipStart:'2026-12-22',recordedAt:'2026-12-22T12:10:00Z'};
 const row={userId:A,date:'2026-12-22',grantId:grant};
-function pure({saved=false,decision=approved,events=[event(remove,false),event(grant,true)],at=now,who=member}={}){
+function pure({saved=false,decision=approved,events=[event(remove,false),event(grant,true)],at=now,who=member,membershipHistory=null}={}){
   return planReturnStarts({members:[who],roleId:DR,register:{enabled:true,records:new Map([[A,original]]),
     loyaltyReturns:new Map(saved?[[A,row]]:[])},decisions:new Map(decision?[[A,decision]]:[]),
-    audit:{complete:true,entries:events},now:at});
+    audit:{complete:true,entries:events},now:at,membershipHistory});
 }
 
 test('return record is separate, canonical, bot-owned, unedited and contains no HR details',()=>{
@@ -69,13 +72,41 @@ test('unverified, revoked, ambiguous, stale or newer unmatched grants preserve e
   assert.equal(grantOnly.create.length,0);assert.equal(grantOnly.ready.size,0);
 });
 
-test('durable confirmed date survives audit retention but not revocation or newer guild membership',()=>{
-  const at=new Date('2027-03-01T01:00:00Z');
-  const p=pure({saved:true,at,events:[]});
+function checkpoint({at=now,events=[event(remove,false),event(grant,true)],who=member,prior=null}={}){
+  return advanceCheckpoint({prior,records:new Map([[A,original]]),members:who?[who]:[],
+    audit:{complete:true,entries:events},roleId:DR,now:at});
+}
+test('confirmed date survives audit retention only with continuous authenticated history, not newer membership or revocation',()=>{
+  const base=checkpoint(),mid=checkpoint({at:new Date('2027-01-30T01:00:00Z'),prior:base});
+  const at=new Date('2027-03-01T01:00:00Z'),membershipHistory=checkpoint({at,events:[],prior:mid});
+  const p=pure({saved:true,at,events:[],membershipHistory});
   assert.equal(p.ready.get(A).toISOString(),'2026-12-22T00:00:00.000Z');
-  assert.ok(pure({saved:true,at,events:[],decision:null}).pending.has(A));
-  assert.ok(pure({saved:true,at,events:[],who:{...member,joined_at:'2027-02-01T00:00:00Z'}}).pending.has(A));
-  assert.ok(pure({at,events:[]}).pending.has(A));
+  assert.equal(p.membershipHistoryVerified,true);
+  assert.ok(pure({saved:true,at,events:[]}).pending.has(A),'absence of recent audit is not continuity');
+  assert.ok(pure({saved:true,at,events:[],decision:null,membershipHistory}).pending.has(A));
+  const newer={...member,joined_at:'2027-02-01T00:00:00Z'};
+  const newHistory=checkpoint({at,events:[],prior:mid,who:newer});
+  assert.ok(pure({saved:true,at,events:[],who:newer,membershipHistory:newHistory}).pending.has(A));
+  assert.ok(pure({at,events:[],membershipHistory}).pending.has(A));
+});
+test('observed later interruption or newer role grant holds historical clock without inventing a return date',()=>{
+  const base=checkpoint(),absent=checkpoint({at:new Date('2026-12-24T01:00:00Z'),who:null,prior:base});
+  const active=checkpoint({at:new Date('2027-01-30T01:00:00Z'),prior:absent});
+  const at=new Date('2027-03-01T01:00:00Z'),membershipHistory=checkpoint({at,events:[],prior:active});
+  for(const plan of [pure({saved:true,at,events:[],membershipHistory}),
+    pure({decision:null,at,events:[],membershipHistory})]){
+    assert.ok(plan.pending.has(A));assert.ok(plan.historyHeld.has(A));assert.equal(plan.ready.size,0);assert.equal(plan.create.length,0);
+  }
+  const freshGrant=event(snow('2026-12-24T12:00:00Z'),true);
+  const next=checkpoint({at:new Date('2026-12-25T01:00:00Z'),events:[event(remove,false),event(grant,true),freshGrant],prior:absent});
+  assert.ok(pure({saved:true,at:new Date(next.observedAt),events:[event(remove,false),event(grant,true),freshGrant],membershipHistory:next}).pending.has(A));
+});
+test('uninterrupted original dates do not receive a false return hold; new grants still need current audit and HR',()=>{
+  const history=checkpoint({events:[]});
+  const p=pure({decision:null,events:[],membershipHistory:history});
+  assert.equal(p.pending.size,0);assert.equal(p.ready.size,0);assert.equal(p.create.length,0);
+  const candidate=pure({membershipHistory:checkpoint()});assert.deepEqual(candidate.create,[row]);
+  assert.throws(()=>pure({membershipHistory:{...checkpoint(),observedAt:'2026-12-01T00:00:00.000Z'}}),/projection required/);
 });
 
 test('minimal HR projection excludes recruiter, ticket, signer and detects cross-identity ticket conflicts',()=>{
@@ -87,7 +118,7 @@ test('minimal HR projection excludes recruiter, ticket, signer and detects cross
   assert.doesNotMatch(JSON.stringify([...p.values()]),/ticket|recruiter|approvedBy|999999999999999999/);
 });
 
-function server({denied=false,wrongDate=false,readback=false,history=[],noDecision=false,dropBeforePost=false}={}){
+function server({denied=false,wrongDate=false,readback=false,history=[],noDecision=false,dropBeforePost=false,missingCheckpoint=false,corruptCheckpoint=false,staleCheckpoint=false}={}){
   const roles=[
     {id:G,name:'@everyone',permissions:'0'},
     {id:M,name:'HR Manager',permissions:'0'},
@@ -108,13 +139,19 @@ function server({denied=false,wrongDate=false,readback=false,history=[],noDecisi
   const reg=channel(C),hr=channel(HR);
   if(denied)hr.permission_overwrites=[];
   const old={id:snow('2026-01-01T00:00:00Z'),author:{id:OWNER,bot:false},content:'discord_id: '+A+'\nkings_join_date: 2.2.2021'};
-  const messages=[old,...history],calls=[];let rosterReads=0;
+  const checkpointId=snow('2026-12-23T00:00:00Z'),aid='170000000000000008';
+  const base=staleCheckpoint?checkpoint({at:new Date('2026-10-01'),events:[]}):checkpoint({at:new Date('2026-12-23T00:00:00Z')});
+  const bytes=encrypt(base,secret);if(corruptCheckpoint)bytes[15]^=1;
+  const checkpointMessage={id:checkpointId,author:bot,channel_id:C,type:0,embeds:[],content:MARKER,
+    attachments:[{id:aid,filename:FILE,size:bytes.length,url:'https://cdn.discordapp.com/attachments/'+C+'/'+aid+'/'+FILE+'?ex=1'}]};
+  const messages=[old,...history,...(missingCheckpoint?[]:[checkpointMessage])],calls=[];let rosterReads=0;
   const d={id:decisionId,author:{id:MGR,bot:false},timestamp:approved.recordedAt,edited_timestamp:null,webhook_id:null,
     content:'KINGS_HR_DRIVER_DECISION_V2\ndiscord_id: '+A+'\ndecision: approved\nadmission: return\nticket_id: 1777777777777777771\nrecruiter_id: -\nmembership_start: '+(wrongDate?'2026-12-21':'2026-12-22')};
   const transport=async(url,opt)=>{
-    const u=new URL(url),p=u.pathname.replace('/api/v10',''),method=opt.method;
+    const u=new URL(url),p=u.pathname.replace('/api/v10',''),method=opt.method||'GET';
     calls.push({p,method,body:opt.body});
     let value;
+    if(u.hostname==='cdn.discordapp.com'){assert.equal(opt.headers,undefined);return new Response(bytes);}
     if(method==='POST'){
       assert.equal(p,'/channels/'+C+'/messages');
       const body=JSON.parse(opt.body);assert.deepEqual(body.allowed_mentions,{parse:[]});
@@ -144,9 +181,9 @@ function server({denied=false,wrongDate=false,readback=false,history=[],noDecisi
 }
 
 test('existing onboarding preview is read-only and durable live write is idempotent and exact',async()=>{
-  const fake=server(),args={token:'test-only',channelId:HR,transport:fake.transport,clock:()=>now};
+  const fake=server(),args={token:'test-only',secret,channelId:HR,transport:fake.transport,clock:()=>now};
   const preview=await runReturnReconciliation(args);
-  assert.equal(preview.eligible,1);assert.equal(preview.created,0);
+  assert.equal(preview.eligible,1);assert.equal(preview.created,0);assert.equal(preview.membershipHistoryVerified,true);
   assert.ok(fake.calls.every(x=>x.method==='GET'));
   await assert.rejects(runReturnReconciliation({...args,mode:'live'}),/not authorized/);
   const result=await runReturnReconciliation({...args,mode:'live',authorization:'confirmed'});
@@ -165,13 +202,17 @@ test('existing onboarding preview is read-only and durable live write is idempot
 });
 
 test('blocked HR, unmatched proof and bad exact readback fail safely with no role or ticket requests',async()=>{
-  const input={token:'test-only',channelId:HR,clock:()=>now,mode:'live',authorization:'confirmed'};
+  const input={token:'test-only',secret,channelId:HR,clock:()=>now,mode:'live',authorization:'confirmed'};
   const denied=server({denied:true});
   await assert.rejects(runReturnReconciliation({...input,transport:denied.transport}));
   assert.ok(denied.calls.every(c=>c.method==='GET'));
   for(const fake of [server({wrongDate:true}),server({noDecision:true})]){
     const summary=await runReturnReconciliation({...input,transport:fake.transport});
     assert.equal(summary.created,0);assert.ok(fake.calls.every(c=>c.method==='GET'));
+  }
+  for(const fake of [server({missingCheckpoint:true}),server({corruptCheckpoint:true}),server({staleCheckpoint:true})]){
+    await assert.rejects(runReturnReconciliation({...input,transport:fake.transport}));
+    assert.ok(fake.calls.every(c=>c.method==='GET'));
   }
   const mismatch=server({readback:true});
   await assert.rejects(runReturnReconciliation({...input,transport:mismatch.transport}),/readback/);
@@ -202,6 +243,12 @@ test('existing workflows reuse scheduled register writer and role-read-only prev
   assert.match(onboarding,/KINGS_AUTO_REGISTER_MODE:.*schedule.*sync_driver_register/);
   assert.equal((loyalty.match(/KINGS_HR_DECISIONS_CHANNEL_ID:/g)||[]).length,2);
   assert.doesNotMatch(loyalty,/node driver-loyalty-return-sync\.js/);
+  assert.equal((loyalty.match(/DRIVER_STATE_KEY:/g)||[]).length,2);
+  assert.ok(onboarding.indexOf('Verify encrypted private membership history')<onboarding.indexOf('Reconcile confirmed return dates'));
+  assert.match(onboarding,/id: membership_history\s+continue-on-error: true/);
+  assert.match(onboarding,/Reconcile confirmed return dates into existing private register\s+if: steps.membership_history.outcome == 'success'/);
+  assert.match(onboarding,/always\(\) && steps.membership_history.outcome == 'failure'/);
+
 });
 
 test('register rejects duplicate grants and forged return records rather than overwriting original dates',async()=>{
@@ -227,7 +274,7 @@ test('a known HR return can never be misregistered as a new original identity',(
 
 test('late role removal before persistence prevents the only permitted POST',async()=>{
   const fake=server({dropBeforePost:true});
-  await assert.rejects(runReturnReconciliation({token:'test-only',channelId:HR,transport:fake.transport,
+  await assert.rejects(runReturnReconciliation({token:'test-only',secret,channelId:HR,transport:fake.transport,
     clock:()=>now,mode:'live',authorization:'confirmed'}),/Current Driver membership changed/);
   assert.ok(fake.calls.every(c=>c.method==='GET'));
 });
