@@ -127,3 +127,31 @@ test('active Driver, HR and Management cards must not reintroduce retired leave 
   assert.equal(verifyEmbed(message,def,botId,ids[def.key]),'retired-driver-content-present');
  }
 });
+
+
+test('canonical Staff overview requires compact Staff sections, and rejects retired VTC metrics',()=>{
+ const def=CONTRACTS.find(x=>x.key==='staff'),message=msg(def);
+ assert.equal(verifyEmbed(message,def,botId,ids.staff),null);
+ message.embeds[0].fields.push({name:'VTC Staff Classification',value:'**15**'});
+ assert.equal(verifyEmbed(message,def,botId,ids.staff),'retired-staff-content-present');
+ message.embeds[0].fields.pop();
+ message.embeds[0].fields=message.embeds[0].fields.filter(f=>!f.name.includes('Staff statistics (UTC)'));
+ assert.equal(verifyEmbed(message,def,botId,ids.staff),'dashboard-required-fields-missing');
+});
+test('canonical Staff pointer overrides old stored Staff dashboard and missing pointer is unverified',()=>{
+ const os=require('node:os'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'kings-staff-audit-'));
+ try{
+   fs.writeFileSync(path.join(dir,'leadership-dashboard-state.json'),JSON.stringify({messageIds:ids}));
+   assert.equal(stateIds(dir).staff,null);
+   const canonical='1999999999999999999';
+   fs.writeFileSync(path.join(dir,'staff-leadership-live-overview.json'),JSON.stringify({version:1,channelId:CONTRACTS.find(d=>d.key==='staff').channel,messageId:canonical}));
+   assert.equal(stateIds(dir).staff,canonical);
+   assert.equal(stateIds(dir).driver,ids.driver);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('the regular consolidated dashboard no longer invokes a Staff writer',()=>{
+ const code=fs.readFileSync(path.join(__dirname,'../leadership-dashboard.js'),'utf8');
+ const main=code.slice(code.indexOf('async function main()'));
+ assert.match(main,/for \(const key of \['driver','hr','event','management'\]\)/);
+ assert.doesNotMatch(main,/staff: buildStaff\(data\)/);
+});

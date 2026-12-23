@@ -40,6 +40,7 @@ function setup(fetcher=async(url)=>response(url),options={}){
     updatedAt:new Date().toISOString(),currentDrivers:74,registeredKingsDates:74,unregisteredDrivers:0,
     identitySourceCoverage:{status:'complete',activeDrivers:74,registered:74,missing:0,platformLinksPresent:74,authority:'management-approved-private-discord'}
   }),
+  'data/staff-leadership-live-overview.json':JSON.stringify({version:1,channelId:'1551675877178474526',messageId:id}),
   'data/leadership-dashboard-state.json':JSON.stringify({messageIds:{
     driver:id,hr:id,staff:id,event:id,management:id
   }}),
@@ -75,7 +76,7 @@ test('missing stored fixed message ID and no token fail closed without Discord w
   files:{'data/live-tracker-snapshot.json':'{}',
          'data/statistics.json':'{}',
          'data/central-overview.json':'{}',
-         'data/leadership-dashboard-state.json':'{}'},
+         'data/leadership-dashboard-state.json':'{}','data/staff-leadership-live-overview.json':'{}'},
   env:{DISCORD_WEBHOOK_URL:'',STATS_DISCORD_WEBHOOK_URL:'',CENTRAL_OVERVIEW_WEBHOOK_URL:''}
  });
  await assert.rejects(s.run('main()'),/could not be independently verified/);
@@ -207,4 +208,14 @@ test('bot identity HTTP failure fails closed even when all embeds are readable',
  await assert.rejects(s.run('main()'),/could not be independently verified/);
  assert.equal(s.calls.length,9);
  assert.ok(s.calls.every(x=>x.options.method==='GET'));
+});
+
+
+test('Staff fixed target uses only the canonical live pointer, never the older Staff dashboard',()=>{
+ const s=setup();
+ const canonical='1999999999999999999';
+ s.files.set('data/staff-leadership-live-overview.json',JSON.stringify({version:1,channelId:'1551675877178474526',messageId:canonical}));
+ assert.equal(s.run('targets().find(t=>t.key==="staff").expectedMessageId'),canonical);
+ s.files.set('data/staff-leadership-live-overview.json','{}');
+ assert.equal(s.run('targets().find(t=>t.key==="staff").expectedMessageId'),null);
 });

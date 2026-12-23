@@ -18,10 +18,13 @@ const CONTRACTS=Object.freeze([
   fields:['Discord Driver & HR Overview','Kings Driver Registration — HR Review','Confirmed Recruiting — HR Only'],
   retiredDriver:true,
   footer:'Kings Logistics • HR Leadership • Information only'},
- {key:'staff',channel:'1551675877178474526',title:'Kings Staff Leadership Dashboard',
-  description:['TruckersMP VTC classifications','Discord Staff-role membership is a different count'],
-  fields:['VTC Staff Classification','Last Completed Week','Last Completed Month'],
-  footer:'Kings Logistics • Staff Leadership • Advisory only'},
+ {key:'staff',channel:'1551675877178474526',title:'Kings Staff Leadership — Live Role Overview',
+  description:['Current Discord Staff hierarchy roles only','does NOT prove an HR-approved Staff appointment'],
+  fields:['Total unique Staff hierarchy members','Staff hierarchy','Position / department coverage','Department assignments (hierarchy Staff)',
+    '14-day Staff Trial','Staff statistics (UTC)','Staff review priorities','Role and department access review',
+    'Department responsibility routing','Staff awards — manual monthly review','Staff appointment / HR authorization'],
+  retiredStaff:true,
+  footer:'Kings Logistics • Verified Discord role snapshot • Advisory only'},
  {key:'event',channel:'1551675735633297418',title:'Kings Event Leadership Dashboard',
   description:['Verified convoy attendance/history remains a separate statistics dataset'],
   fields:['Live Overview','Last Completed Week','Last Completed Month'],
@@ -37,7 +40,14 @@ function validId(value){return ID.test(String(value||''));}
 function stateIds(dir=path.join(__dirname,'data')){
  try{
   const doc=JSON.parse(fs.readFileSync(path.join(dir,'leadership-dashboard-state.json'),'utf8'));
-  return doc?.messageIds && typeof doc.messageIds==='object' ? doc.messageIds : null;
+  if(!doc?.messageIds||typeof doc.messageIds!=='object')return null;
+  let staff=null;
+  try{
+   const canonical=JSON.parse(fs.readFileSync(path.join(dir,'staff-leadership-live-overview.json'),'utf8'));
+   if(canonical?.version===1&&canonical.channelId===CONTRACTS.find(d=>d.key==='staff').channel&&validId(canonical.messageId))
+    staff=canonical.messageId;
+  }catch{}
+  return {...doc.messageIds,staff};
  }catch{return null;}
 }
 function verifyEmbed(message,def,botId,messageId){
@@ -55,6 +65,8 @@ function verifyEmbed(message,def,botId,messageId){
  if(def.retiredDriver&&(/\bLOA\b/i.test(String(embed.description||''))||
     fields.some(f=>/\bLOA\b|VTC Drivers \*\*|Online \*\*/i.test(String(f.name||'')+' '+String(f.value||'')))))
     return 'retired-driver-content-present';
+ if(def.retiredStaff&&(/TruckersMP|VTC Staff Classification/i.test(String(embed.description||''))||
+    fields.some(f=>/TruckersMP|VTC Staff Classification/i.test(String(f.name||'')+' '+String(f.value||'')))))return 'retired-staff-content-present';
  if(!def.fields.every(piece=>fields.some(f=>String(f?.name||'').includes(piece)&&
     typeof f?.value==='string'&&f.value.trim().length)))
     return 'dashboard-required-fields-missing';
