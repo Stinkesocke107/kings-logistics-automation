@@ -67,8 +67,10 @@ test('related API state is committed together; unrelated tracked dirt blocks saf
 
 
 const PROTECTED_STATE_WORKFLOWS = [
-  { workflow:'driver-management', step:'Save Driver Management Data and API Health Together',
-    file:'data/driver-management.json' },
+  { workflow:'driver-management', step:'Persist protected Driver Management and LOA before any command receipt',
+    file:'data/driver-management.json', required:['data/driver-management.json','data/driver-management-summary.json','data/driver-loa.json'] },
+  { workflow:'driver-management', step:'Persist verified LOA receipt acknowledgments',
+    file:'data/driver-loa.json', required:['data/driver-loa.json'] },
   { workflow:'staff-management', step:'Save Staff Management Data and API Health Together',
     file:'data/staff-management.json' }
 ];
@@ -89,7 +91,7 @@ function workflowSaveScript(workflow,step) {
 }
 
 test('Driver and Staff encrypted-state writes fail closed on real Git race instead of reporting green', t=>{
-  for(const {workflow,step,file} of PROTECTED_STATE_WORKFLOWS){
+  for(const {workflow,step,file,required} of PROTECTED_STATE_WORKFLOWS){
     const {a,b}=fixture(t);
     const script=workflowSaveScript(workflow,step);
     assert.match(script,/bash scripts\/git-safe-push\.sh main/);
@@ -98,6 +100,13 @@ test('Driver and Staff encrypted-state writes fail closed on real Git race inste
     fs.mkdirSync(path.dirname(path.join(b,file)),{recursive:true});
     fs.mkdirSync(path.join(b,'scripts'),{recursive:true});
     fs.copyFileSync(helper,path.join(b,'scripts/git-safe-push.sh'));
+    // Seed all files required by the actual atomic Driver save step, as in
+    // main. The stale runner still conflicts on the selected encrypted path.
+    if(required){
+      for(const name of required){fs.mkdirSync(path.dirname(path.join(a,name)),{recursive:true});fs.writeFileSync(path.join(a,name),name.endsWith('driver-management-summary.json')?'{"tenure":{}}\n':'{"snapshot":"base"}\n');}
+      command(a,'git',['add',...required]);command(a,'git',['commit','-m','seed protected files']);command(a,'bash',[helper,'main']);
+      command(b,'git',['pull','--ff-only','origin','main']);
+    }
 
     // A genuinely newer encrypted-state placeholder is committed remotely.
     // The stale runner B then attempts to save the SAME path from an old
@@ -117,8 +126,12 @@ test('Driver and Staff encrypted-state writes fail closed on real Git race inste
 });
 
 test('Driver and Staff save steps exit successfully when protected data is already up to date',t=>{
-  for(const {workflow,step} of PROTECTED_STATE_WORKFLOWS){
+  for(const {workflow,step,required} of PROTECTED_STATE_WORKFLOWS){
     const {b}=fixture(t);
+    if(required){
+      for(const name of required){fs.mkdirSync(path.dirname(path.join(b,name)),{recursive:true});fs.writeFileSync(path.join(b,name),'{}\n');}
+      command(b,'git',['add',...required]);command(b,'git',['commit','-m','seed protected files']);command(b,'git',['push','origin','main']);
+    }
     const script=workflowSaveScript(workflow,step);
     // No durable data changed: the existing no-change fast path is still safe.
     command(b,'bash',['-e','-o','pipefail','-c',script]);

@@ -125,6 +125,9 @@ function project(management,loa,scope,now){
     unregisteredDrivers:active.size-registered,activeLoa:activeLeaves.length,scheduledLoa:scheduled.length,
     onlineNow:null,onlineObservationStatus:'not-applicable-discord-only',
     activity:{approvedLeave:activeDriverLeaves,unknown:active.size-activeDriverLeaves},
+    // Compatibility with the existing aggregate-only public persistence guard.
+    // Tenure is owned by the private Loyalty source; no duplicate calculation.
+    tenure:{},
     note:'Discord membership and confirmed leave only; no activity or external platform checks, no personnel actions.'};
 }
 function read(name){return JSON.parse(fs.readFileSync(path.join(__dirname,STORE,name),'utf8'));}
