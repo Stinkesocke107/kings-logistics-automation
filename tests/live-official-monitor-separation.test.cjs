@@ -13,7 +13,7 @@ const proof={
   version:1,mode:'fallback-delivered',source:'official-vtc-and-servers',
   checkedAt:observed,allDisplaysVerified:true,
   displaysVerified:['Live Tracker','Advanced Statistics','Central Overview'],
-  livePlayerCountsAvailable:false,sourceSnapshotAt:'2026-11-18T16:00:21.037Z'
+  livePlayerCountsAvailable:false,currentSourceAt:observed,sourceSnapshotAt:'2026-11-18T16:00:21.037Z'
 };
 const files=(data=official)=>({
   'data/live-tracker-official.json':JSON.stringify(data)
@@ -41,6 +41,8 @@ test('official-mode Tracker monitoring rejects stale, forged or incomplete recor
     [official,{...proof,mode:'fallback-incomplete'}],
     [official,{...proof,livePlayerCountsAvailable:true}],
     [official,{...proof,source:'status-only'}],
+    [official,{...proof,currentSourceAt:new Date(Date.parse(observed)-1000).toISOString()}],
+    [official,{...proof,currentSourceAt:undefined}],
     [official,{...proof,checkedAt:'2026-01-01T00:00:00Z'}]
   ];
   for(const [snapshot,delivery] of alterations){

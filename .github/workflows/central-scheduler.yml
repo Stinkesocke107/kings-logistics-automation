@@ -204,6 +204,27 @@ jobs:
               echo "${workflow}: active run appeared during recovery decision; no duplicate dispatch."
               return 0
             fi
+            if [ "$workflow" = "live-tracker.yml" ] && [ "$max_success_age_seconds" -gt 0 ]; then
+              # A competing watchdog may have completed the common refresh
+              # between the first and second read. Do not start it again.
+              latest_success="$(latest_successful_run "$snapshot")"
+              latest_completed="$(latest_completed_run "$snapshot")"
+              now="$(date -u +%s)"
+              if [ -n "$latest_success" ]; then
+                latest_epoch="$(date -u -d "$latest_success" +%s)"
+                if [ $(( now - latest_epoch )) -lt "$max_success_age_seconds" ]; then
+                  echo "${workflow}: a fresh success appeared during recovery decision; no duplicate dispatch."
+                  return 0
+                fi
+              fi
+              if [ -n "$latest_completed" ]; then
+                completed_epoch="$(date -u -d "$latest_completed" +%s)"
+                if [ $(( now - completed_epoch )) -lt "$cooldown_seconds" ]; then
+                  echo "${workflow}: a recent completion appeared during recovery decision; no duplicate dispatch."
+                  return 0
+                fi
+              fi
+            fi
             echo "${workflow}: overdue with no recent active run; dispatching one safe recovery."
             if [ "$workflow" = "convoy-checker.yml" ]; then
               gh api --method POST \
@@ -255,7 +276,7 @@ jobs:
             dispatch_if_due news-production-verification.yml 0
           else
             # Native cadence is normally faster than these recovery thresholds.
-            dispatch_if_due live-tracker.yml 540
+            dispatch_if_due live-tracker.yml 300
             dispatch_if_due milestones.yml 540
             dispatch_if_due convoy-checker.yml 900 live
             dispatch_if_due driver-management.yml 4500
@@ -324,6 +345,7 @@ jobs:
             echo "- Long-running 5-hour scheduler: **removed**"
             echo "- Scheduler queue starvation protection: **no self-concurrency replacement**"
             echo "- Active-run protection: **queued / pending / in-progress runs block recovery; stuck runs require operator review**"
+            echo "- Live Systems recovery threshold: **5 minutes**; native five-minute refresh remains the primary path."
             echo "- Convoy recovery threshold: **15 minutes**; HR recovery threshold: **20 minutes**"
             echo "- Driver recovery threshold: **75 minutes**"
             echo "- Staff recovery threshold: **20 minutes**"

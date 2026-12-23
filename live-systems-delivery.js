@@ -27,7 +27,11 @@ function save(proof){
 }
 function recordFallbackDelivery({official=null,displayResults=[],problems=0,hasRecentRoster=false,observedMapDisplay=null}={}){
   const verified=DISPLAYS.filter(label=>displayResults.some(item=>item?.label===label && item.ok===true));
-  const complete=problems===0&&verified.length===DISPLAYS.length;
+  // The map-independent generation must be bound to the exact official
+  // observation passed to all three Discord publishers. Never confuse the
+  // retained historical map timestamp with the fresh shared generation.
+  const currentSourceAt=official&&validTimestamp(official.observedAt)?official.observedAt:null;
+  const complete=problems===0&&verified.length===DISPLAYS.length&&(!official||currentSourceAt!==null);
   const hasGlobalTotals=official&&Number.isSafeInteger(official.totalAllPlayers)&&
     Number.isSafeInteger(official.ets2AllPlayers)&&Number.isSafeInteger(official.atsAllPlayers);
   const source=official?(hasGlobalTotals?'official-vtc-and-servers':'official-vtc-only'):
@@ -40,6 +44,7 @@ function recordFallbackDelivery({official=null,displayResults=[],problems=0,hasR
     allDisplaysVerified:complete,
     displaysVerified:verified,
     sourceSnapshotAt:typeof last?.updatedAt==='string'?last.updatedAt:null,
+    currentSourceAt,
     livePlayerCountsAvailable:false,
     mapCoverage:readCoverage()
   };
@@ -70,6 +75,7 @@ function recordVerifiedLive(){
     allDisplaysVerified:true,
     displaysVerified:[...DISPLAYS],
     sourceSnapshotAt:snapshot.updatedAt,
+    currentSourceAt:snapshot.updatedAt,
     livePlayerCountsAvailable:true
   };
   save(proof);

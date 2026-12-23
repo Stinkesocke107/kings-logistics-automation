@@ -20,6 +20,7 @@ test('recovery allowlist contains only scheduler and safe technical workflows', 
     SAFE_WORKFLOWS.find((item) => item.file === 'central-scheduler.yml').inputs,
     { force_all: 'false' }
   );
+  assert.equal(SAFE_WORKFLOWS.find(item=>item.file==='live-tracker.yml').recoverAfterMinutes,5);
   assert.equal(SAFE_WORKFLOWS.some((item) => item.file.includes('convoy')), false);
   assert.equal(SAFE_WORKFLOWS.some((item) => /staff|hr|management|probation/i.test(item.file)), false);
 });

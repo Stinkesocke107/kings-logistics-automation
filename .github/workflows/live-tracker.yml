@@ -121,13 +121,17 @@ jobs:
           echo "The verified player-map scan was not available. The existing three Discord displays use official Kings VTC and public TMP server aggregates; Kings online counts remain unavailable, never zero. The system will automatically retry map recovery on the next scheduled refresh." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Update Kings Advanced Statistics
+        id: live_statistics
+        continue-on-error: true
         if: ${{ steps.live_tracker.outcome == 'success' }}
         env:
           STATS_DISCORD_WEBHOOK_URL: ${{ secrets.STATS_DISCORD_WEBHOOK_URL }}
         run: node statistics.js
 
       - name: Verify Tracker and Statistics use the same source generation
-        if: ${{ steps.live_tracker.outcome == 'success' }}
+        id: live_source
+        continue-on-error: true
+        if: ${{ steps.live_tracker.outcome == 'success' && steps.live_statistics.outcome == 'success' }}
         run: |
           node - <<'NODE'
           const fs = require('node:fs');
@@ -140,7 +144,9 @@ jobs:
           NODE
 
       - name: Update Kings Central Overview
-        if: ${{ steps.live_tracker.outcome == 'success' }}
+        id: live_overview
+        continue-on-error: true
+        if: ${{ steps.live_tracker.outcome == 'success' && steps.live_source.outcome == 'success' }}
         env:
           CENTRAL_OVERVIEW_WEBHOOK_URL: ${{ secrets.CENTRAL_OVERVIEW_WEBHOOK_URL }}
         run: node central-overview.js
@@ -148,8 +154,27 @@ jobs:
       # Record full-live success only after Tracker, Statistics and the
       # Central Overview successfully published the same verified generation.
       - name: Record full Live Systems delivery evidence
-        if: ${{ steps.live_tracker.outcome == 'success' }}
+        id: live_delivery
+        continue-on-error: true
+        if: ${{ steps.live_tracker.outcome == 'success' && steps.live_overview.outcome == 'success' }}
         run: node -e "require('./live-systems-delivery').recordVerifiedLive()"
+
+      # A successful map scan alone is not a successful common refresh. If a
+      # later display or shared-generation proof fails, reconcile ALL three
+      # existing displays with one independently verified official sample.
+      # Never run both fallback branches in one cycle; fail if reconciliation
+      # cannot verify every existing message. No new messages are created.
+      - name: Reconcile all Live Systems displays after partial map delivery
+        if: ${{ steps.live_tracker.outcome == 'success' && (steps.live_statistics.outcome != 'success' || steps.live_source.outcome != 'success' || steps.live_overview.outcome != 'success' || steps.live_delivery.outcome != 'success') }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          STATS_DISCORD_WEBHOOK_URL: ${{ secrets.STATS_DISCORD_WEBHOOK_URL }}
+          CENTRAL_OVERVIEW_WEBHOOK_URL: ${{ secrets.CENTRAL_OVERVIEW_WEBHOOK_URL }}
+          TRUCKERSMP_OFFICIAL_FEED_ENABLED: 'true'
+          KINGS_LIVE_RECONCILIATION_REASON: 'partial-publication'
+        run: |
+          node live-outage-notice.js
+          echo "All existing Live Systems panels reconciled using one official generation after an incomplete map publication. Full map delivery is not certified." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save Kings Live System Data and API Health Together
         if: always()
