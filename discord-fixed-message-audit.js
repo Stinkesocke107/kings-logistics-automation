@@ -210,9 +210,7 @@ async function main(transport=fetch) {
   }
   return result;
 }
-if(require.main===module)main().catch(error=>{
+main().catch(error=>{
   console.error('Kings fixed Discord delivery audit:',error.message);
   process.exitCode=1;
 });
-
-module.exports={driverEmbeddedDataMatches};
