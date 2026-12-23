@@ -172,3 +172,20 @@ test('V2 human completion separates confirmed membership start and actual recrui
  const conflict=verifiedRecruitingPeriod(duplicated,new Date('2026-12-22T00:00:00Z'));
  assert.equal(conflict.firstAdmissions,0);assert.equal(conflict.conflictingFirstIdentities,1);
 });
+
+
+test('current UTC recruiting period never counts returns as recruiter admissions or future dates',()=>{
+  const recruiter='1777777777777777777';
+  const base={decision:'approved',admission:'first',recruiterId:recruiter,discordId:A,ticketId:'1777777777777777770'};
+  const evidence={events:[
+    {...base,membershipStart:'2026-12-01'},
+    {...base,discordId:B,ticketId:'1777777777777777771',admission:'return',membershipStart:'2026-12-02'},
+    {...base,discordId:'1777777777777777772',ticketId:'1777777777777777773',membershipStart:'2026-12-28'}
+  ]};
+  const now=new Date('2026-12-22T00:00:00Z');
+  const stats=verifiedRecruitingPeriod(evidence,now,'current');
+  assert.equal(stats.period,'2026-12');assert.equal(stats.firstAdmissions,1);
+  assert.equal(stats.returns,1);assert.equal(stats.byRecruiter.get(recruiter),1);
+  assert.equal(verifiedRecruitingPeriod(evidence,now).firstAdmissions,0);
+  assert.throws(()=>verifiedRecruitingPeriod(evidence,now,'annual'),/Invalid HR recruiting period/);
+});

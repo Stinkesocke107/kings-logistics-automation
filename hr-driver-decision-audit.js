@@ -25,11 +25,14 @@ async function auditHrDecisions({
   token=process.env.DISCORD_BOT_TOKEN,
   channelId=process.env.KINGS_HR_DECISIONS_CHANNEL_ID,
   transport=fetch,
-  privateCaseSink=null
+  privateCaseSink=null,
+  privateRecruitingSink=null
 }={}) {
   if(privateCaseSink!==null && typeof privateCaseSink!=='function') {
     throw new Error('Private HR case renderer must be an authorized in-memory callback.');
   }
+  if(privateRecruitingSink!==null && typeof privateRecruitingSink!=='function')
+    throw Error('Private recruiting renderer must be an in-memory callback.');
   if(!channelId) {
     // A missing decision channel is not evidence of HR approval. No network,
     // no name, ID, date or member record is read or written in this case.
@@ -100,7 +103,8 @@ async function auditHrDecisions({
     if(batch.length<100) {
       const evidence=verifyHrDecisionMessages(events,memberships,roles,guild.owner_id,new Date(),approvedRoleIds);
       const aggregate=auditCurrentHrDecisions(drivers,privateIdentityRegister,evidence);
-      const period=verifiedRecruitingPeriod(evidence);
+      const checkedAt=new Date();
+      const period=verifiedRecruitingPeriod(evidence,checkedAt);
       const recruitment={period:period.period,firstAdmissions:period.firstAdmissions,returns:period.returns,
         conflictingFirstIdentities:period.conflictingFirstIdentities,conflictingTickets:period.conflictingTickets,
         unattributedFirst:period.unattributedFirst,authority:period.authority};
@@ -114,6 +118,10 @@ async function auditHrDecisions({
         token,transport,sourceChannelId:channelId,guildId:GUILD,
         roles,members:memberships,ownerId:guild.owner_id,botId:bot.id
       });
+      if(privateRecruitingSink)await privateRecruitingSink(Object.freeze({
+        sourceChannelId:channelId,botId:bot.id,checkedAt:checkedAt.toISOString(),
+        current:verifiedRecruitingPeriod(evidence,checkedAt,'current'),closed:period
+      }));
       return Object.freeze({
         ...aggregate,recruitment,
         privateCaseReviewCount:privateView.cases.filter(x=>x.needsHumanReview).length,
@@ -176,3 +184,4 @@ if(require.main===module)main().catch(()=>{
   process.exitCode=1;
 });
 module.exports={auditHrDecisions,main};
+

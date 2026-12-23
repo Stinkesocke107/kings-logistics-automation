@@ -215,3 +215,24 @@ test('approved HR source permits only the verified Galaxy administrator, never o
  assert.throws(()=>verifyHrLeadershipDecisionAccess({...input,roles:[...input.roles,
    {id:'1800000000000000003',name:'HR Manager',permissions:'0'}]}),/ambiguous/);
 });
+
+
+test('recruiter map stays exclusively in verified private callback and no callback on blocked access',async()=>{
+  const mock=mockServer({decisions:[]});
+  let projection;
+  const result=await auditHrDecisions({token:'fake',channelId:DECISIONS,transport:mock.transport,
+    privateRecruitingSink:async data=>{projection=data;}});
+  assert.equal(projection.sourceChannelId,DECISIONS);
+  assert.equal(projection.botId,BOT);
+  assert.equal(projection.current.firstAdmissions,0);
+  assert.ok(projection.current.byRecruiter instanceof Map);
+  assert.ok(projection.closed.byRecruiter instanceof Map);
+  assert.doesNotMatch(JSON.stringify(result),/byRecruiter|sourceChannelId|botId/);
+  let sinks=0;
+  const blocked=mockServer({hrChannel:{...channel(DECISIONS),permission_overwrites:[]}});
+  await assert.rejects(auditHrDecisions({token:'fake',channelId:DECISIONS,transport:blocked.transport,
+    privateRecruitingSink:async()=>{sinks++;}}));
+  await auditHrDecisions({token:'fake',channelId:'',transport:mock.transport,
+    privateRecruitingSink:async()=>{sinks++;}});
+  assert.equal(sinks,0);
+});

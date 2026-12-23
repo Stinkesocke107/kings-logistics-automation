@@ -103,3 +103,47 @@ test('fixed HR and Driver views use the same verified aggregate and mark legacy 
     assert.doesNotMatch(JSON.stringify(stale),/Needs HR registration review \*\*0\*\*/);
   }
 });
+
+
+test('private recruiting field separates current and closed UTC periods, limits rows and never grants awards',()=>{
+  const sb=sandbox('leadership-dashboard.js');
+  const data=JSON.stringify(state(source()));
+  const embed=sb.run(`buildHr(${data},${Date.parse(AT)},{
+    current:{period:'2026-11',firstAdmissions:8,returns:2,authority:'confirmed-records-only',
+      byRecruiter:new Map(Array.from({length:8},(_,i)=>[String(123456789012345670n+BigInt(i)),1]))},
+    closed:{period:'2026-10',firstAdmissions:0,returns:4,authority:'confirmed-records-only',
+      byRecruiter:new Map(),conflictingTickets:1,conflictingFirstIdentities:2}
+  })`);
+  const field=embed.fields.find(f=>f.name.includes('Confirmed Recruiting'));
+  assert.match(field.value,/2026-11 UTC.*First admissions \*\*8\*\*.*Returns \(separate\) \*\*2\*\*/);
+  assert.match(field.value,/2026-10 UTC.*First admissions \*\*0\*\*.*Returns \(separate\) \*\*4\*\*/);
+  assert.match(field.value,/<@123456789012345670>/);
+  assert.match(field.value,/\+2 other recruiters/);
+  assert.match(field.value,/no automatic award/);
+  assert.ok(field.value.length<=1024);
+  assert.doesNotMatch(JSON.stringify(sb.run('buildHr('+data+')')),/123456789012345670/);
+  assert.doesNotMatch(JSON.stringify(sb.run('buildDriver('+data+')')),/123456789012345670/);
+});
+
+test('private publishing blocks missing, mismatched and unverified source or bot and only invokes one verified delivery',async()=>{
+  const sb=sandbox('leadership-dashboard.js');
+  const result=await sb.run(`(async()=>{
+    let audits=0,writes=0;
+    const c=CHANNELS.hr,bot='123456789012345678';
+    const options={botId:bot,log:()=>{},publish:async()=>{writes++;}};
+    const audit=async({channelId,privateRecruitingSink})=>{
+      audits++;await privateRecruitingSink({sourceChannelId:channelId,botId:bot});
+      return {status:'partial-evidence'};
+    };
+    const results=[];
+    results.push(await publishPrivateHr({...options,channelId:'',audit}));
+    results.push(await publishPrivateHr({...options,channelId:'123456789012345679',audit}));
+    results.push(await publishPrivateHr({...options,channelId:c,audit:async()=>{throw Error('denied');}}));
+    results.push(await publishPrivateHr({...options,channelId:c,audit:async({privateRecruitingSink})=>{
+      await privateRecruitingSink({sourceChannelId:c,botId:'123456789012345679'});
+    }}));
+    results.push(await publishPrivateHr({...options,channelId:c,audit}));
+    return {results,audits,writes};
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),{results:[false,false,false,false,true],audits:1,writes:1});
+});

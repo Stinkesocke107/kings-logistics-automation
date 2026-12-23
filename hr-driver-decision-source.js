@@ -165,10 +165,11 @@ function verifyHrDecisionMessages(messages, members, roles, ownerId, now=new Dat
 // admissions; separate return counts never contribute to candidate totals.
 // This is an evidence review, not an award decision. Individual attribution
 // stays in memory and must never be serialized into public Actions output.
-function verifiedRecruitingPeriod(evidence, now=new Date()){
+function verifiedRecruitingPeriod(evidence, now=new Date(), window='closed'){
   if(!Array.isArray(evidence?.events)||!(now instanceof Date)||!Number.isFinite(now.getTime()))
     throw Error('Verified HR recruiting evidence required.');
-  const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
+  if(!['closed','current'].includes(window))throw Error('Invalid HR recruiting period.');
+  const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+(window==='current'?1:0),1));
   const start=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-1,1));
   const from=start.toISOString().slice(0,10),to=end.toISOString().slice(0,10);
   const tickets=new Map(),conflicts=new Set();
@@ -183,7 +184,7 @@ function verifiedRecruitingPeriod(evidence, now=new Date()){
       const list=firstByMember.get(event.discordId)||[];list.push(event);firstByMember.set(event.discordId,list);
     }
   }
-  const inPeriod=e=>e.membershipStart&&e.membershipStart>=from&&e.membershipStart<to;
+  const inPeriod=e=>e.membershipStart&&e.membershipStart>=from&&e.membershipStart<to&&e.membershipStart<=now.toISOString().slice(0,10);
   const byRecruiter=new Map();
   let firstAdmissions=0,returns=0,conflictingFirstIdentities=0,unattributedFirst=0;
   for(const list of firstByMember.values()){
@@ -238,3 +239,4 @@ module.exports={
   assertPrivateHrDecisionChannel,parseHrDecisionRecord,
   verifyHrDecisionMessages,verifiedRecruitingPeriod,auditCurrentHrDecisions
 };
+
