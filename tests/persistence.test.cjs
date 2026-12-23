@@ -69,8 +69,8 @@ test('related API state is committed together; unrelated tracked dirt blocks saf
 const PROTECTED_STATE_WORKFLOWS = [
   { workflow:'driver-management', step:'Persist protected Driver membership and aggregate summary',
     file:'data/driver-management.json', required:['data/driver-management.json','data/driver-management-summary.json'] },
-  { workflow:'staff-management', step:'Save Staff Management Data and API Health Together',
-    file:'data/staff-management.json' }
+  { workflow:'staff-management', step:'Save Discord Staff and Trial State',
+    file:'data/staff-discord-updates.json' }
 ];
 
 function workflowSaveScript(workflow,step) {
