@@ -130,5 +130,13 @@
       "firstAlertedAt": "2026-12-23T17:13:07.344Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-23T17:14:32.046Z",
+      "lastSeenAt": "2026-12-23T17:14:32.046Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
+    }
+  }
 }
