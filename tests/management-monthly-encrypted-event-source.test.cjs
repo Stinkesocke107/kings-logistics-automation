@@ -76,3 +76,25 @@ test('Management Monthly uses protected source, existing AES secret and explicit
   assert.match(workflow,/EVENT_LEADERSHIP_STATE_KEY:\s*\$\{\{\s*secrets\.DRIVER_STATE_KEY\s*\}\}/);
   assert.match(workflow,/node --test tests\/management-monthly-encrypted-event-source\.test\.cjs/);
 });
+
+test('Management monthly Staff period is explicitly unavailable rather than an archived count or invented zero',()=>{
+ const saved=process.env.DISCORD_BOT_TOKEN;
+ process.env.DISCORD_BOT_TOKEN='synthetic-test-only';
+ let buildEmbed;
+ try{({buildEmbed}=require('../management-monthly-report'));}finally{
+  if(saved===undefined)delete process.env.DISCORD_BOT_TOKEN;else process.env.DISCORD_BOT_TOKEN=saved;
+ }
+ const embed=buildEmbed({label:'Synthetic month'},
+  {driver:{},hr:{},event:{},staff:{source:'discord-staff-role-observations',period:null,completeCoverage:false}},{staff:999});
+ const staff=embed.fields.find(x=>x.name.includes('Discord Staff — Role Observations'));
+ assert.match(staff.value,/Unavailable/);
+ assert.doesNotMatch(staff.value,/\*\*0\*\*|999/);
+ assert.match(embed.fields.find(x=>x.name.includes('Compared')).value,/Staff comparison unavailable/);
+ assert.match(embed.description,/incomplete or unverified/);
+ const source=fs.readFileSync(path.join(root,'management-monthly-report.js'),'utf8');
+ assert.doesNotMatch(source,/staff-leadership-report-state\.json/);
+ assert.match(source,/if\(result\.action==='suppressed'\)/);
+ const weekly=fs.readFileSync(path.join(root,'management-weekly-overview-v3.js'),'utf8');
+ assert.doesNotMatch(weekly,/staff-management-summary\.json|staffJoined30d:/);
+ assert.match(weekly,/week\?\.start===period\.start\.toISOString\(\)/);
+});

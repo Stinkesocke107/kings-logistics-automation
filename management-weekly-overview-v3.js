@@ -1,5 +1,6 @@
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
+const {activeDiscordStaffSummary,renderStaffPeriod}=require('./kings-staff-statistics-source');
 const {loadPublicationState} = require('./report-publication-journal-guard');
 const path = require('path');
 const crypto = require('crypto');
@@ -18,7 +19,7 @@ const DATA = path.join(__dirname, 'data');
 const STATISTICS_FILE = path.join(DATA, 'statistics.json');
 const DRIVER_HISTORY_FILE = path.join(DATA, 'driver-history.json');
 const DRIVER_SUMMARY_FILE = path.join(DATA, 'driver-management-summary.json');
-const STAFF_SUMMARY_FILE = path.join(DATA, 'staff-management-summary.json');
+const STAFF_SUMMARY_FILE = path.join(DATA, 'staff-discord-updates-summary.json');
 const PROBATION_FILE = path.join(DATA, 'probation-state.json');
 const HR_FILE = path.join(DATA, 'hr-probation.json');
 const STATE_FILE = path.join(DATA, 'management-weekly-overview-state.json');
@@ -226,14 +227,13 @@ async function getEventStatus() {
   }
   return counts;
 }
-function staffField(staff) {
-  const changes = staff?.changesLast30Days || {};
-  return [
-    `Current Staff: **${number(staff?.currentStaff)}** • Tracked Records: **${number(staff?.trackedStaffRecords)}**`,
-    `30d Joined Staff: **${number(changes.joinedStaff)}** • Role Changes: **${number(changes.roleChanges)}** • Left Staff: **${number(changes.leftStaff)}**`,
-    `Staff data updated: **${staff?.updatedAt ? new Date(staff.updatedAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'unknown'}**`
-  ].join('\n');
+function staffField(staff,period){
+  const active=activeDiscordStaffSummary(staff);
+  const week=active?.statistics?.periods.week;
+  const matching=week?.start===period.start.toISOString()&&week?.endExclusive===period.end.toISOString()?week:null;
+  return (active?'Current Discord hierarchy Staff **'+active.count+'** · observed '+active.observedAt:'Current Discord Staff unavailable.')+'\n'+renderStaffPeriod(matching);
 }
+
 function buildEmbed(period, periodStats, movement, probationTriggered, driver, hr, events, staff) {
   const activity = driver?.activity || {};
   const reviews = Array.isArray(hr?.reviews) ? hr.reviews : [];
@@ -259,7 +259,7 @@ function buildEmbed(period, periodStats, movement, probationTriggered, driver, h
       },
       {
         name: '🛡️ Staff Management',
-        value: staffField(staff),
+        value: staffField(staff,period),
         inline: false
       },
       {
@@ -301,9 +301,6 @@ async function createOverview() {
   const probationTriggered = getProbationTriggered(period);
   const driver = readJson(DRIVER_SUMMARY_FILE, {});
   const staff = readJson(STAFF_SUMMARY_FILE, null);
-  if (!staff || !Number.isFinite(Number(staff.currentStaff))) {
-    throw new Error('Staff Management summary is missing or invalid.');
-  }
   const hr = loadHrState();
   const channel = await resolveManagementChannel();
   const events = await getEventStatus();
@@ -346,10 +343,8 @@ async function createOverview() {
     currentExtendedProbationReviews: (hr.reviews || []).filter((r) => r.status === 'extended').length,
     currentAttention14Days: number(driver.activity?.attention14Days),
     currentHrReview30Days: number(driver.activity?.hrReview30Days),
-    currentStaff: number(staff.currentStaff),
-    staffJoined30d: number(staff.changesLast30Days?.joinedStaff),
-    staffRoleChanges30d: number(staff.changesLast30Days?.roleChanges),
-    staffLeft30d: number(staff.changesLast30Days?.leftStaff),
+    currentStaff: activeDiscordStaffSummary(staff)?.count??null,
+    staffSource: 'discord-staff-role-observations',
     activeEventThreads: events.active,
     scheduledEvents: events.scheduled,
     weeklyPeak: periodStats.weeklyPeak

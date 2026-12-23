@@ -21,7 +21,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 
 ## Grundregeln
 
-- **46 erfasst**, davon **28 automatisch eingeplant** und **18 ohne eigenen Dauer-Zeitplan** (manuell/bei Änderungen). Kein derzeitiger Workflow bleibt außerhalb des Verzeichnisses.
+- **46 erfasst**, davon **27 automatisch eingeplant** und **19 ohne eigenen Dauer-Zeitplan** (manuell/bei Änderungen). Kein derzeitiger Workflow bleibt außerhalb des Verzeichnisses.
 - Einziger gemeinsamer **technischer Wiederanlauf-Takt: etwa alle 5 Minuten**, zusätzlich durch vorhandene `workflow_run`-Signale. Der Scheduler startet nur überfällige, ausdrücklich freigegebene Produzenten. Er führt nicht alle 46 Systeme blind alle fünf Minuten aus. Für den Driver Probation Tracker gibt es jetzt ausschließlich einen prüfbaren Wiederanlauf nach mindestens drei Stunden ohne Erfolg, mit einer Stunde Sperrfrist; das Skript darf nur HR-Hinweismeldungen verschicken und weder Mitglieder noch Rollen ändern.
 - **Live Tracker → Statistics → Central Overview** arbeiten innerhalb **einer** Pipeline mit demselben nachgewiesenen Snapshot-Zeitstempel. Convoy Center arbeitet innerhalb seiner eigenen Pipeline. News, Convoys, Fahrerrollen und Berichte haben unabhängige Ausgangsdaten und können nicht sinnvoll als ein einziger Live-Datenbankstand gelten.
 - Für **jede automatisch geplante** Pipeline prüft `system-monitoring.js` auf reale Produktionsläufe und auf das letzte erfolgreiche Ergebnis. Die dort hinterlegte **Frischefrist ist ein Alarmgrenzwert**, nicht die beabsichtigte Ausführungsfrequenz. Häufigkeiten stehen direkt im jeweiligen Workflow-`schedule`.
@@ -116,7 +116,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 | `management-monthly-report.yml` | Automatisch | 55000 Min. (Warnung) |
 | `management-weekly-overview.yml` | Automatisch | 12000 Min. (Warnung) |
 | `monthly-report.yml` | Automatisch | 50400 Min. (Warnung) |
-| `staff-leadership-reports.yml` | Automatisch | 2400 Min. (Warnung) |
+| `staff-leadership-reports.yml` | Nur manuell | Archiv-/Journalprüfung, keine Veröffentlichung |
 
 ### Security
 

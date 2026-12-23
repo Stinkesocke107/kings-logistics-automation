@@ -1,6 +1,7 @@
 require('./kings-branding').installDiscordBranding();
 
 const fs = require('fs');
+const {activeDiscordStaffSummary,renderStaffPeriod}=require('./kings-staff-statistics-source');
 const {loadPublicationKeyState} = require('./report-publication-journal-guard');
 const {readProtectedEventMonthlyReport} = require('./management-monthly-event-source');
 const path = require('path');
@@ -14,7 +15,7 @@ const PREVIEW = /^(?:1|true|yes|on)$/i.test(process.env.MANAGEMENT_MONTHLY_PREVI
 
 const DRIVER_REPORTS = path.join(__dirname, 'data', 'driver-leadership-report-state.json');
 const HR_REPORTS = path.join(__dirname, 'data', 'hr-leadership-report-state.json');
-const STAFF_REPORTS = path.join(__dirname, 'data', 'staff-leadership-report-state.json');
+const STAFF_SUMMARY = path.join(__dirname, 'data', 'staff-discord-updates-summary.json');
 const EVENT_REPORTS = path.join(__dirname, 'data', 'event-leadership-report-state.json');
 const STATE_FILE = path.join(__dirname, 'data', 'management-monthly-overview-state.json');
 
@@ -97,6 +98,7 @@ function days(value) {
 
 function buildEmbed(period, reports, previous = null) {
   const { driver, hr, staff, event } = reports;
+  const discordStaff=staff?.source==='discord-staff-role-observations';
   const coverageOk = [driver, hr, staff]
     .every((item) => item.completeCoverage === true);
 
@@ -104,7 +106,7 @@ function buildEmbed(period, reports, previous = null) {
     number(hr.extendedProbation) + number(hr.hrReviews) + number(event.needsInfo) + number(event.ready);
 
   const comparison = previous
-    ? `Drivers **${signed(number(driver.endDrivers) - number(previous.drivers))}** • Staff **${signed(number(staff.endStaff) - number(previous.staff))}** • Open Reviews **${signed(number(driver.openReviews) - number(previous.openReviews))}** • Event Issues **${signed(number(event.needsInfo) + number(event.ready) - number(previous.eventIssues))}**`
+    ? `Drivers **${signed(number(driver.endDrivers) - number(previous.drivers))}** • ${discordStaff?'Staff comparison unavailable (separate source)':('Staff **'+signed(number(staff.endStaff) - number(previous.staff))+'**')} • Open Reviews **${signed(number(driver.openReviews) - number(previous.openReviews))}** • Event Issues **${signed(number(event.needsInfo) + number(event.ready) - number(previous.eventIssues))}**`
     : 'First consolidated monthly report — comparison starts next month.';
 
   return {
@@ -133,8 +135,8 @@ function buildEmbed(period, reports, previous = null) {
         inline: false
       },
       {
-        name: '🛡️ Staff',
-        value:
+        name: discordStaff?'🛡️ Discord Staff — Role Observations':'🛡️ Staff',
+        value: discordStaff?renderStaffPeriod(staff.period):
           `Start **${number(staff.startStaff)}** • End **${number(staff.endStaff)}** • Net **${signed(number(staff.netGrowth))}**\n` +
           `Joined **${number(staff.joined)}** • Left **${number(staff.left)}** • Role Changes **${number(staff.roleChanges)}**`,
         inline: false
@@ -218,10 +220,13 @@ async function main() {
   const period = previousCompletedMonth();
   const state = loadState();
 
+  const active=activeDiscordStaffSummary(readJson(STAFF_SUMMARY,null));
+  const month=active?.statistics?.periods.month;
+  const observed=month?.start===period.start.toISOString()&&month?.endExclusive===period.end.toISOString()?month:null;
   const reports = {
     driver: monthlyReport(DRIVER_REPORTS, period.key),
     hr: monthlyReport(HR_REPORTS, period.key),
-    staff: monthlyReport(STAFF_REPORTS, period.key),
+    staff: {source:'discord-staff-role-observations',period:observed,completeCoverage:false},
     event: readProtectedEventMonthlyReport(EVENT_REPORTS,period.key,
       process.env.EVENT_LEADERSHIP_STATE_KEY || process.env.DRIVER_STATE_KEY)
   };
@@ -251,17 +256,23 @@ async function main() {
     messageId: state.messageId,
     createWithoutDiscovery: true
   });
+  if(result.action==='suppressed'){
+    console.log('Legacy Management Monthly publication suppressed; no publication state recorded.');
+    return;
+  }
+  if(!result.messageId)throw Error('Management Monthly message ID missing; no publication recorded.');
   state.messageId = result.messageId || state.messageId;
 
   const record = {
     key: period.key,
     publishedAt: nowISO(),
     drivers: number(reports.driver.endDrivers),
-    staff: number(reports.staff.endStaff),
+    staff: observed?.endStaff??null,
+    staffSource: 'discord-staff-role-observations',
     openReviews: number(reports.driver.openReviews),
     eventIssues: number(reports.event.needsInfo) + number(reports.event.ready),
     driverNetGrowth: number(reports.driver.netGrowth),
-    staffNetGrowth: number(reports.staff.netGrowth),
+    staffNetGrowth: observed?.counts?observed.counts.joined-observed.counts.left:null,
     eventCompleted: number(reports.event.completed)
   };
 

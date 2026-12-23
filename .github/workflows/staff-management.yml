@@ -6,7 +6,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'staff-management.js'
       - 'staff-discord-updates.js'
       - 'kings-staff-statistics-source.js'
       - 'staff-trial-review.js'
@@ -28,8 +27,6 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      KINGS_API_HEALTH_NAMESPACE: 'staff-management'
 
     steps:
       - name: Checkout repository
@@ -59,21 +56,10 @@ jobs:
 
       - name: Verify Staff automation syntax
         run: |
-          node --check staff-management.js
           node --check staff-discord-updates.js
           node --check kings-staff-statistics-source.js
           node --check staff-trial-review.js
 
-      - name: Update Staff Management
-        env:
-          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_GUILD_ID: '1114967437788577792'
-          STAFF_LEADERSHIP_CHANNEL_NAME: 'staff-leadership'
-          STAFF_LEADERSHIP_OVERVIEW_MODE: 'suppress'
-        run: node staff-management.js
-
-      # Current Discord role history must not depend on the legacy VTC producer.
       - name: Sync Staff statistics and role history
         if: always() && !cancelled()
         id: public_staff_updates
@@ -106,18 +92,18 @@ jobs:
         if: always() && steps.staff_trial_review.outcome == 'failure'
         run: echo "::warning::Staff Trial review blocked or incomplete; no personnel decision or role write was attempted."
 
-      - name: Save Staff Management Data and API Health Together
+      - name: Save Discord Staff and Trial State
         if: always()
         run: |
           git config user.name "Kings Logistics Automation"
           git config user.email "actions@users.noreply.github.com"
-          for file in data/staff-management.json data/staff-management-summary.json data/staff-discord-updates.json data/staff-discord-updates-summary.json data/staff-trial-review.json data/staff-trial-review-summary.json data/api-health; do
+          for file in data/staff-discord-updates.json data/staff-discord-updates-summary.json data/staff-trial-review.json data/staff-trial-review-summary.json; do
             if [ -n "$(git status --porcelain -- "$file")" ]; then
               git add -A -- "$file"
             fi
           done
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Update Kings system and API state"
+          git commit -m "Update Kings Discord Staff and Trial state"
           # A protected HR/Staff/Driver state change is only successful after
           # its commit reaches remote main. A same-file race must NOT reset
           # the local encrypted state and falsely report workflow success.
@@ -125,3 +111,10 @@ jobs:
           # without overwriting either side on a genuine conflict.
           bash scripts/git-safe-push.sh main
 
+      - name: Require actual Discord Staff observation success
+        if: always() && !cancelled()
+        run: |
+          if [ "${{ steps.public_staff_updates.outcome }}" != "success" ] || [ "${{ steps.staff_trial_review.outcome }}" != "success" ]; then
+            echo "::error::Discord Staff observations or Staff Trial review did not complete."
+            exit 1
+          fi

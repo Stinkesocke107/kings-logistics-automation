@@ -315,11 +315,9 @@ const WORKFLOW_REGISTRY = Object.freeze(
     },
     {
       "file": "staff-leadership-reports.yml",
-      "label": "Staff Leadership Reports",
-      "mode": "scheduled",
-      "area": "Reports",
-      "maxAgeMinutes": 2400,
-      "severity": "warning"
+      "label": "Staff Leadership Archive Verification",
+      "mode": "manual",
+      "area": "Reports"
     },
     {
       "file": "staff-management.yml",

@@ -264,7 +264,7 @@ const namedOperationalSystems=Object.freeze([
       'Ticket-based HR decision provenance and genuine informational notice delivery remain to be verified independently',
       'HR operator recovery procedure and CEO signoff remain open'
     ]},
-  {id:'STAFF_MANAGEMENT',name:'Staff Management — VTC hierarchy and public Staff updates',
+  {id:'STAFF_MANAGEMENT',name:'Staff Management — Discord hierarchy observations and unified Member Updates',
     workflow:'staff-management.yml',
     gates:fullGateList(),
     capabilities:Object.freeze([
@@ -277,7 +277,7 @@ const namedOperationalSystems=Object.freeze([
       item('public_staff_journal_fail_closed','Corrupted encrypted public Staff announcement dedupe history cannot silently create a new baseline; actual Staff producer still ran after deployment',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45904297317',
          EVIDENCE_ROOT+'actions/runs/45904393705']),
-      item('real_staff_lifecycle','Real joining, promotion and departure are reconciled with approved VTC and Discord evidence'),
+      item('real_staff_lifecycle','Real joining, promotion and departure are reconciled with Discord role observations and human-authorized decisions'),
       item('public_staff_delivery','Real approved Staff announcement is independently confirmed in the correct Discord channel'),
       item('staff_operator_handover','Staff team signs off role hierarchy, message safety and manual recovery')
     ]),

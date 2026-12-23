@@ -406,3 +406,18 @@ test('verified players can resolve city after complete coverage without leaking 
   assert.equal(Object.hasOwn(players[0],'X'),false);
   assert.equal(Object.hasOwn(players[0],'Y'),false);
 });
+
+test('frozen Staff TruckersMP API health is archival, all other service failures stay visible',()=>{
+ const state=JSON.stringify({service:'archived',status:'down'});
+ const s=sandbox('system-monitoring.js',{files:{
+  'data/api-health/staff-management--truckersmp-vtc-members.json':state,
+  'data/api-health/staff-management--truckersmp-vtc-roles.json':state,
+  'data/api-health/active-service.json':JSON.stringify({service:'active',status:'down'})
+ }});
+ // Sandbox fakeFs models files only, so explicitly supply directory existence.
+ s.run("fs.existsSync=(p)=>true");
+ const checked=s.run("(()=>{const issues=[];const report=checkApiHealth(issues);return {issues,report}})()");
+ assert.equal(checked.report.services.length,1);
+ assert.equal(checked.report.down,1);
+ assert.equal(checked.issues[0].id,'api-health:active');
+});
