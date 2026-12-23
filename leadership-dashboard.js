@@ -781,13 +781,15 @@ async function main() {
   const dashboards = {
     driver: buildDriver(data),
     hr: buildHr(data),
-    staff: buildStaff(data),
     event: buildEvent(data)
   };
-  dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, dashboards.staff, dashboards.event);
+  dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, null, dashboards.event);
+  // The separately verified fixed Staff Live Role Overview now owns all Staff
+  // projection delivery. Preserve the old pointer solely for historical review.
+  console.log('Staff dashboard publication owned by Staff Leadership Live Overview; legacy Staff message not updated.');
 
   let eventPublished=false,privateReviewPublished=false,hrPublished=false;
-  for (const key of ['driver','hr','staff','event','management']) {
+  for (const key of ['driver','hr','event','management']) {
     if(key==='hr'){
       hrPublished=await publishPrivateHr({channelId:process.env.KINGS_HR_DECISIONS_CHANNEL_ID,botId:self.id,
         publish:projection=>syncFixedLeadershipDashboard(state,self.id,buildHr(data,Date.now(),projection),'hr')});
@@ -813,7 +815,7 @@ async function main() {
       }));
       continue;
     }
-    if(key==='staff'||key==='management'){
+    if(key==='management'){
       await syncFixedLeadershipDashboard(state,self.id,dashboards[key],key);
       console.log(key+': updated existing owned message; exact Discord embed readback verified; no replacement or cleanup.');
       continue;
