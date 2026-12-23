@@ -6,16 +6,20 @@ const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {staffReviewWorklist,renderStaffWorklist,renderResponsibilityRouting}=require('./kings-staff-responsibility-source');
 const {reviewStaffAccess,renderStaffAccessReview,unavailable}=require('./kings-staff-access-review');
 const {confirmedChannelTarget,normalizeChannelName,resolveChannelReference}=require('./kings-discord-channel-source');
+const {trustedStaffStatistics}=require('./kings-staff-statistics-source');
+const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
+const {previousClosedUtcMonth}=require('./kings-non-event-contracts');
+const {lengthOf,MAX_EMBED}=require('./kings-leadership-embed-budget');
 const API = 'https://discord.com/api/v10';
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const NAME = process.env.STAFF_LEADERSHIP_CHANNEL_NAME || 'staff-leadership';
 const STATE = path.join(__dirname, 'data', 'staff-leadership-live-overview.json');
-const STAFF_UPDATE_SUMMARY=path.join(__dirname,'data','staff-discord-updates-summary.json');
-function readStaffChangeSummary(){
-  // Read only the existing aggregate; never decrypt or publish personnel records.
-  try{return JSON.parse(fs.readFileSync(STAFF_UPDATE_SUMMARY,'utf8'));}catch{return null;}
+function readAggregate(file){
+  // Read only the existing aggregates; never decrypt or publish personnel records.
+  try{return JSON.parse(fs.readFileSync(path.join(__dirname,'data',file),'utf8'));}catch{return null;}
 }
+function readStaffChangeSummary(){return readAggregate('staff-discord-updates-summary.json');}
 const MARKER = 'Kings Staff Leadership — Live Role Overview';
 async function discord(route, method='GET', body) {
   if (!TOKEN) throw Error('DISCORD_BOT_TOKEN is missing');
@@ -43,38 +47,91 @@ async function channel(channels) {
   if(resolved.status!=='resolved')throw Error('Confirmed Staff leadership channel unverified: '+resolved.reason);
   return resolved.channel;
 }
-function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot(members,roles), review=staffReviewWorklist(organization,null),accessReview=unavailable()) {
+// A single compact presentation of the existing read-only Staff sources.
+// Missing or differently timed observations must stay explicitly unverified.
+function compactPeriod(label,period){
+  if(!period||period.status==='unavailable')return '**'+label+':** unavailable';
+  const c=period.counts;
+  return '**'+label+':** '+(period.status==='partial-observations'?'Partial':'Observed')+
+    ' ('+period.observedDays+'d) · +'+c.joined+' / −'+c.left+
+    ' · ↑'+c.promotions+' · moves '+c.positionChanges+' · review '+c.reviewRequired;
+}
+function renderStaffStatistics(summary,organization,nowMs){
+  const stats=trustedStaffStatistics(summary,nowMs);
+  if(!stats)return 'Unavailable — no fresh verified Discord role observations.';
+  const freshness=stats.currentStaff===organization.hierarchyStaff?'':'\nCurrent roster differs; awaiting the next verified sync.';
+  return ['Observed joins / exits · promotions · position changes · review',
+    compactPeriod('Today',stats.periods.today),
+    compactPeriod('Last week',stats.periods.week),
+    compactPeriod('Last month',stats.periods.month),
+    'Source: <t:'+Math.floor(Date.parse(stats.lastObservedAt)/1000)+':R> UTC.'].join('\n')+freshness;
+}
+function renderStaffTrial(trial,organization,nowMs){
+  const role=organization.supplemental.find(r=>r.label==='Trial Staff');
+  const at=Date.parse(trial?.updatedAt||'');
+  const keys=['inProgress','settling','due','unverified','conflict'];
+  const count=n=>Number.isSafeInteger(n)&&n>=0;
+  if(role?.status!=='verified'||trial?.version!==1||trial.mode!=='live'||
+    trial.source!=='discord-staff-trial-role'||trial.roleStatus!=='verified'||
+    !Number.isFinite(at)||at>nowMs||nowMs-at>45*60000||!count(trial.trialMembers)||
+    role.count!==trial.trialMembers||keys.some(k=>!count(trial[k]))||
+    keys.reduce((n,k)=>n+trial[k],0)!==trial.trialMembers||
+    !count(trial.pending)||trial.pending>trial.trialMembers)
+    return 'Unavailable — fresh matching Trial Staff evidence not verified.';
+  const gate=trial.deliveryGate==='verified'?'HR delivery gate verified':'HR delivery requires review';
+  return '**'+trial.trialMembers+'** Trial Staff · **'+trial.inProgress+'** in progress · **'+trial.due+'** due\n'+
+    'Settling '+trial.settling+' · unverified '+trial.unverified+' · conflicts '+trial.conflict+
+    ' · pending notices '+trial.pending+'\n'+gate+' · <t:'+Math.floor(at/1000)+':R>.';
+}
+function renderStaffAward(catalog,nowMs){
+  if(!catalog)return 'Unavailable — award catalog not verified.';
+  try{
+    const review=monthlyAwardsReview(previousClosedUtcMonth(new Date(nowMs)),catalog);
+    const staff=review.awards.find(row=>row.id==='staff-of-the-month');
+    if(staff?.includesLeadership!==true)throw Error('Staff award scope unverified');
+    return '**'+staff.name+'** · '+review.month+' UTC\nAll Leadership levels included. Human nomination, evidence review and CEO approval only.';
+  }catch{return 'Unavailable — award catalog not verified.';}
+}
+function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot(members,roles), review=staffReviewWorklist(organization,null),accessReview=unavailable(),sources={}) {
   const snapshot=currentStaffRoleSnapshot(members,roles);
-  const fields=snapshot.roleCounts.map(r=>({
-    name:r.label,value:'**'+r.count+'** members',inline:true
-  }));
-  return {title:'👔 '+MARKER,
-    description:'Current Discord Staff hierarchy roles only. A role does NOT prove an HR-approved Staff appointment. The hierarchy total counts each person once. Department and supplementary role counts are observations and can overlap. TruckersMP VTC Staff classification is separate.',
+  const nowMs=Date.parse(snapshot.observedAt);
+  const field=(name,value,inline=false)=>({name,value,inline});
+  const counts=rows=>rows.map(r=>r.label+' **'+r.count+'**').join(' · ');
+  const supplemental=organization.supplemental.map(r=>r.label+' '+(r.status==='verified'?'**'+r.count+'** (overlap '+r.hierarchyOverlap+')':'**'+r.status+'**')).join('\n');
+  const embed={title:'👔 '+MARKER,
+    description:'Current Discord Staff hierarchy roles only. A role does NOT prove an HR-approved Staff appointment. Role and department counts can overlap.',
     color:0x182DFF,
     fields:[
-      {name:'Total unique Staff hierarchy members',value:'**'+snapshot.uniqueStaffRoleHolders+'**',inline:false},
-      ...fields,
-      ...(snapshot.hierarchyIdentityAdvisories.length?[{name:'Hierarchy identity review',value:snapshot.hierarchyIdentityAdvisories.map(row=>row.label+': '+row.additionalSameNameRoles+' additional same-name role(s), '+row.additionalRoleHolders+' human holder(s). Only confirmed IDs count.').join('\n'),inline:false}]:[]),
-      ...organization.supplemental.map(row=>({name:row.label,value:row.status==='verified'?'**'+row.count+'** members (hierarchy overlap '+row.hierarchyOverlap+')':'Not verified — '+row.status+' role',inline:true})),
-      {name:'Department assignments (hierarchy Staff)',value:organization.departmentCounts.map(row=>row.label+': **'+row.count+'**').join('\n'),inline:false},
-      {name:'Position / department coverage',value:'Concrete position: **'+organization.staffWithConcretePosition+'/'+organization.hierarchyStaff+'**\nRecognized department: **'+organization.staffWithKnownDepartment+'/'+organization.hierarchyStaff+'**\nUnknown positions or departments remain unassigned for review.',inline:false},
-      {name:'Staff review priorities',value:renderStaffWorklist(review),inline:false},
-      {name:'Department responsibility routing',value:renderResponsibilityRouting(),inline:false},
-      {name:'Role and department access review',value:renderStaffAccessReview(accessReview),inline:false},
-      {name:'Staff appointment / HR authorization',value:'**Not verified** — no authorized HR Staff appointment register connected.',inline:false}
+      field('Total unique Staff hierarchy members','**'+snapshot.uniqueStaffRoleHolders+'**',true),
+      field('Position / department coverage','Positions **'+organization.staffWithConcretePosition+'/'+organization.hierarchyStaff+'** · Departments **'+organization.staffWithKnownDepartment+'/'+organization.hierarchyStaff+'**',true),
+      field('Staff hierarchy',counts(snapshot.roleCounts)),
+      ...(snapshot.hierarchyIdentityAdvisories.length?[field('Hierarchy identity review',snapshot.hierarchyIdentityAdvisories.map(row=>row.label+': '+row.additionalSameNameRoles+' additional same-name role(s), '+row.additionalRoleHolders+' human holder(s). Only confirmed IDs count.').join('\n'))]:[]),
+      field('Department assignments (hierarchy Staff)',counts(organization.departmentCounts)),
+      field('Additional Staff roles',supplemental),
+      field('14-day Staff Trial',renderStaffTrial(sources.trial,organization,nowMs)),
+      field('Staff statistics (UTC)',renderStaffStatistics(sources.statistics,organization,nowMs)),
+      field('Staff review priorities',renderStaffWorklist(review)),
+      field('Role and department access review',renderStaffAccessReview(accessReview)),
+      field('Department responsibility routing',renderResponsibilityRouting()),
+      field('Staff awards — manual monthly review',renderStaffAward(sources.awards,nowMs)),
+      field('Staff appointment / HR authorization','**Not verified** by the bot; CEO/HR personnel decisions remain manual. No additional Staff register.')
     ],
     footer:{text:'Kings Logistics • Verified Discord role snapshot • Advisory only'},
     timestamp:snapshot.observedAt
   };
+  if(lengthOf(embed)>MAX_EMBED)throw Error('Staff overview exceeds Discord embed budget; no partial publication.');
+  return embed;
 }
 async function main() {
   const [members,roles,channels,bot,guild]=await Promise.all([allMembers(),discord('/guilds/'+GUILD+'/roles'),discord('/guilds/'+GUILD+'/channels'),discord('/users/@me'),discord('/guilds/'+GUILD).catch(()=>null)]);
   const target=await channel(channels);
   if (!bot?.id) throw Error('Cannot verify Kings Bot identity; refusing dashboard write');
   const organization=currentStaffOrganizationSnapshot(members,roles);
-  const review=staffReviewWorklist(organization,readStaffChangeSummary());
+  const statistics=readStaffChangeSummary();
+  const review=staffReviewWorklist(organization,statistics);
   const accessReview=reviewStaffAccess({guild,guildId:GUILD,members,roles,channels,botId:bot.id});
-  const embed=makeEmbed(members,roles,organization,review,accessReview);
+  const embed=makeEmbed(members,roles,organization,review,accessReview,{statistics,
+    trial:readAggregate('staff-trial-review-summary.json'),awards:readAggregate('awards-catalog.json')});
   let stored=null;
   if(fs.existsSync(STATE)) {
     try {stored=JSON.parse(fs.readFileSync(STATE,'utf8'));}
