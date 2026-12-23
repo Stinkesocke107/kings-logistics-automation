@@ -220,7 +220,52 @@ function historicalVtcPeriod(record, value) {
     : 'No historical VTC report available; current period is unverified.';
 }
 
+// Discord-only source is a versioned, freshness-checked projection from the
+// existing encrypted Driver Management and LOA stores. Never translate old
+// VTC activity metrics into Discord membership observations.
+function hasDiscordDriverSource(data){
+  return data.driver?.source==='discord-kings-driver-role'||data.driverSummary?.source==='discord-kings-driver-role';
+}
+function discordManagementView(data,now){
+  const state=data.driver,s=data.driverSummary,l=data.loa,at=Date.parse(s?.updatedAt||'');
+  if(state?.source!=='discord-kings-driver-role'||state.version!==4||s?.source!==state.source||s.version!==4||
+    l?.source!==state.source||l.version!==2||!Array.isArray(state.drivers)||!Array.isArray(l.leaves)||
+    state.updatedAt!==s.updatedAt||!Number.isFinite(at)||at>now||now-at>3*60*60*1000||
+    !Number.isSafeInteger(s.currentDrivers)||s.currentDrivers<1||
+    state.drivers.length!==s.currentDrivers||!state.drivers.every(d=>d.current===true&&typeof d.discordId==='string'&&/^[1-9]\d{16,19}$/.test(d.discordId))||
+    new Set(state.drivers.map(d=>d.discordId)).size!==s.currentDrivers||
+    ![s.trialOnly,s.registeredKingsDates,s.unregisteredDrivers,s.activeLoa,s.scheduledLoa].every(n=>Number.isSafeInteger(n)&&n>=0)||
+    s.registeredKingsDates+s.unregisteredDrivers!==s.currentDrivers||
+    state.drivers.filter(d=>typeof d.joinDate==='string'&&Number.isFinite(Date.parse(d.joinDate))).length!==s.registeredKingsDates)return null;
+  return {drivers:s.currentDrivers,trials:s.trialOnly,registered:s.registeredKingsDates,missing:s.unregisteredDrivers,
+    active:l.leaves.filter(x=>leaveStatus(x,now)==='active').length,scheduled:l.leaves.filter(x=>leaveStatus(x,now)==='scheduled').length,at};
+}
+function discordManagementOverview(data,now){
+  const v=discordManagementView(data,now);
+  return v?'Discord Kings Drivers **'+v.drivers+'** • Trials **'+v.trials+'** • Original records **'+v.registered+'/'+v.drivers+'**\nApproved LOA **'+v.active+'** • Scheduled **'+v.scheduled+'** • Source <t:'+Math.floor(v.at/1000)+':R>.':
+    'Unavailable — Discord Driver Management source not fresh and verified.';
+}
+function buildDiscordDriver(data,now){
+  return {title:'🚛 Kings Driver Leadership Dashboard',
+    description:'Discord membership and approved leave only. No platform or inactivity monitoring.',
+    color:KINGS_BLUE,fields:[
+      field('🔵 Current Drivers',discordManagementOverview(data,now)),
+      field('🎯 Register Review',driverRegisterOverview(assessHrDriverRegistration(data.driverLoyaltySummary,now))),
+      field('📋 Approved Leave','Use !loa list or !loa help in the authorized private Driver Leadership channel. Driver IDs are Discord IDs.')
+    ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'},timestamp:nowISO()};
+}
+function buildDiscordHr(data,now,recruiting){
+  return {title:'👥 Kings HR Leadership Dashboard',
+    description:'Discord-only membership. GalaxyBot HR tickets and authorized human decisions; no reply, reaction or command is required here.',
+    color:KINGS_BLUE,fields:[
+      field('🔵 Discord Driver & HR Overview',discordManagementOverview(data,now)),
+      field('🗂️ Kings Driver Registration — HR Review',driverRegisterOverview(assessHrDriverRegistration(data.driverLoyaltySummary,now))+
+        ' Original Kings dates and rejoin decisions require human Management confirmation.'),
+      field('📋 Confirmed Recruiting — HR Only',renderPrivateRecruiting(recruiting))
+    ],footer:{text:'Kings Logistics • HR Leadership • Information only'},timestamp:nowISO()};
+}
 function buildDriver(data, now = Date.now()) {
+  if(hasDiscordDriverSource(data))return buildDiscordDriver(data,now);
   const start = now - DAY_MS;
   const drivers = data.driver.drivers || [];
   const current = drivers.filter((d) => d.current);
@@ -303,6 +348,7 @@ function renderPrivateRecruiting(recruiting){
 }
 
 function buildHr(data, now = Date.now(), recruiting=null) {
+  if(hasDiscordDriverSource(data))return buildDiscordHr(data,now,recruiting);
   const start = now - DAY_MS;
   const drivers = (data.driver.drivers || []).filter((d) => d.current);
   const leaves = data.loa.leaves || [];
@@ -416,19 +462,21 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const eventReady=eventSource?.readyForApproval||0;
   // Probation ticket outcomes are not available to the dashboard. Do not
   // count historical channel-command reviews as outstanding HR actions.
-  const attention = (ds.activity?.attention14Days || 0) + (ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
+  const discordOnly=hasDiscordDriverSource(data);
+  const discordDriver=discordOnly?discordManagementView(data,now):null;
+  const attention = (discordOnly?0:ds.activity?.attention14Days || 0) + (discordOnly?0:ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
     title: '👑 Kings Management Leadership Dashboard',
-    description: `One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
+    description: discordOnly?'One fixed Management dashboard. Driver membership and approved leave use Discord only; Staff and Event sources remain separately labelled.':`One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
     color: KINGS_BLUE,
     fields: [
       field('🎯 Management — Next Review',
-        'Driver attention **'+(ds.activity?.attention14Days ?? 'Unavailable')+
+        discordOnly?'Driver registration review: '+(discordDriver?discordDriver.missing:'Unavailable')+' • Event action flags: '+(eventSource?eventReady+eventNeeds:'Unavailable')+'. Human decisions only.': 'Driver attention **'+(ds.activity?.attention14Days ?? 'Unavailable')+
         '** • HR activity review **'+(ds.activity?.hrReview30Days ?? 'Unavailable')+'** • Event action flags **'+
         (eventSource ? eventReady+eventNeeds : 'Unavailable')+'**. '+
         'Event counts require source reconciliation; no automatic personnel decisions or Event approvals.'),
-      field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
-      field('👥 HR — Live', `Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
+      discordOnly?field('🚛 Discord Drivers — Live',discordManagementOverview(data,now)):field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
+      field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only • Active LOA **'+(discordDriver?discordDriver.active:'Unavailable')+'**':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
       field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'**':'Unavailable — Discord role source not fresh and verified.'),
       field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
       field('🧾 Event History — Evidence Gaps', eventSource

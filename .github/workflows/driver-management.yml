@@ -14,6 +14,7 @@ on:
       - '.github/workflows/driver-management.yml'
       - 'driver-loa.js'
       - 'driver-management.js'
+      - 'driver-management-discord.js'
       - 'driver-management-discord-migration.js'
       - 'tests/driver-management-discord-migration.test.cjs'
       - 'driver-leadership-rate-limit.js'
@@ -32,86 +33,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  discord-migration-preview:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true))
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: main
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-      - name: Read-only migration readiness from existing Discord sources and encrypted history
-        env:
-          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-        run: node driver-management-discord-migration.js
-
-  # Existing writer retained until readiness is verified and the Discord-only
-  # migration can be applied atomically without losing approved leaves.
   driver-management:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true)
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      KINGS_API_HEALTH_NAMESPACE: 'driver-management'
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Checkout current Kings main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          # Resolve the CURRENT main head when the queued producer starts.
-          # GitHub event SHA may be stale after an earlier completed run,
-          # otherwise protected state can conflict with itself on rebase.
           ref: main
           fetch-depth: 0
-
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
-
-      - name: Update Driver Management
+      - name: Maintain Discord Driver Management and approved leave
+        id: management
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_GUILD_ID: '1114967437788577792'
-          DRIVER_LEADERSHIP_CHANNEL_NAME: '🚛｜driver-leadership'
-          DRIVER_LEADERSHIP_WRITE_MODE: 'suppress'
-        run: |
-          node --check driver-leadership-rate-limit.js
-          node -r ./driver-leadership-rate-limit.js driver-management.js
-
-      - name: Sync Driver LOA Operations
-        env:
-          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_GUILD_ID: '1114967437788577792'
-          DRIVER_LEADERSHIP_CHANNEL_NAME: '🚛｜driver-leadership'
-          DRIVER_LEADERSHIP_WRITE_MODE: 'suppress'
-          DRIVER_LEADERSHIP_OVERVIEW_MODE: 'suppress'
-          DRIVER_LOA_COMMANDS_MODE: 'process'
-        run: node -r ./driver-leadership-rate-limit.js driver-loa.js
-
-      - name: Save Driver Management Data and API Health Together
-        if: always()
+          KINGS_DISCORD_MANAGEMENT_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true) && 'preview' || github.event_name == 'push' && 'initialize' || 'apply' }}
+        run: node driver-management-discord.js
+      - name: Persist protected Driver Management and LOA before any command receipt
+        if: success() && !(github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true)
         run: |
           git config user.name "Kings Logistics Automation"
           git config user.email "actions@users.noreply.github.com"
-          for file in data/driver-management.json data/driver-management-summary.json data/driver-loa.json data/driver-leadership-rate-limit.json data/api-health; do
-            if [ -n "$(git status --porcelain -- "$file")" ]; then
-              git add -A -- "$file"
-            fi
-          done
+          git add -- data/driver-management.json data/driver-management-summary.json data/driver-loa.json
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Update Kings system and API state"
-          # A protected HR/Staff/Driver state change is only successful after
-          # its commit reaches remote main. A same-file race must NOT reset
-          # the local encrypted state and falsely report workflow success.
-          # git-safe-push already retries harmless races and fails closed
-          # without overwriting either side on a genuine conflict.
+          git commit -m "Update Discord Driver Management and approved leave"
+          bash scripts/git-safe-push.sh main
+      - name: Deliver and verify only persisted private LOA command receipts
+        if: success() && github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true)
+        env:
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_DISCORD_MANAGEMENT_MODE: deliver
+        run: node driver-management-discord.js
+      - name: Persist verified LOA receipt acknowledgments
+        if: success() && github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.preview_discord_migration == true)
+        run: |
+          git add -- data/driver-loa.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Persist verified Discord LOA receipts"
           bash scripts/git-safe-push.sh main

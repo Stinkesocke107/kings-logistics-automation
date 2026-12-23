@@ -83,29 +83,31 @@ function commandScope({channel,roles,members,bot,ownerId}){
     !exactId(bot?.id)||bot.bot!==true)failure('leadership-scope-invalid');
   assertPrivateLeadershipChannel(channel,roles,GUILD_ID,bot.id);
   const roleMap=new Map(roles.map(r=>[r.id,r]));
-  let botReady=false,authors=0;
+  let botReady=false;const authorizedIds=[];
   for(const member of members){
     const id=member.user.id,base=basePermissions(GUILD_ID,member.roles,roles);
     const effective=effectiveChannelPermissions(channel,GUILD_ID,id,member.roles,base);
     if(id===bot.id){botReady=member.user.bot===true&&
       (Boolean(base&ADMIN)||(effective&(VIEW|SEND|HISTORY))===(VIEW|SEND|HISTORY));continue;}
-    if(id===ownerId&&member.user.bot!==true){authors++;continue;}
+    if(id===ownerId&&member.user.bot!==true){authorizedIds.push(id);continue;}
     if(id===GALAXY&&member.user.bot===true)continue;
     if(base&ADMIN)failure('leadership-admin-unapproved');
     if(!(effective&VIEW))continue;
     const approved=member.user.bot!==true&&member.roles.some(r=>AUTHORIZED.has(normalize(roleMap.get(r)?.name)));
     if(!approved)failure('leadership-viewer-unapproved');
-    if((effective&(VIEW|SEND|HISTORY))===(VIEW|SEND|HISTORY))authors++;
+    if((effective&(VIEW|SEND|HISTORY))===(VIEW|SEND|HISTORY))authorizedIds.push(id);
   }
-  if(!botReady||authors<1)failure('leadership-command-permissions-unverified');
-  return {botReady,authorizedHumanWriters:authors};
+  if(!botReady||authorizedIds.length<1)failure('leadership-command-permissions-unverified');
+  return {botReady,authorizedHumanWriters:authorizedIds.length,authorizedIds};
 }
 function request(token,transport){
   if(!token)failure('discord-token-unavailable');
   const guild='/guilds/'+GUILD_ID,reg='/channels/'+REGISTER_CHANNEL_ID;
   return async route=>{
     if(!['/users/@me',guild,guild+'/roles',guild+'/channels',reg,'/channels/'+LEADERSHIP].includes(route)&&
-      !route.startsWith(guild+'/members?')&&!route.startsWith(reg+'/messages?'))failure('request-outside-read-scope');
+      !route.startsWith(guild+'/members?')&&!route.startsWith(reg+'/messages?')&&
+      !route.startsWith('/channels/'+LEADERSHIP+'/messages?')&&
+      !(route.startsWith('/channels/'+LEADERSHIP+'/messages/')&&exactId(route.split('/').at(-1))))failure('request-outside-read-scope');
     const reply=await transport('https://discord.com/api/v10'+route,{method:'GET',headers:{
       Authorization:'Bot '+token,'User-Agent':'Kings Discord Management Migration/1.0'},
       redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -113,12 +115,7 @@ function request(token,transport){
     return reply.json();
   };
 }
-async function previewMigration({token,secret,managementContainer,loaContainer,transport=fetch,now=new Date()}){
-  const at=now.getTime();
-  if(!Number.isFinite(at))failure('clock-invalid');
-  const management=decodeState(managementContainer,secret,'kings-driver-management-v1');
-  const loa=decodeState(loaContainer,secret,'kings-driver-loa-v1');
-  if(management?.version!==3||!Array.isArray(management.drivers))failure('legacy-management-state-invalid');
+async function readScope(token,transport=fetch){
   const get=request(token,transport);
   const guild='/guilds/'+GUILD_ID;
   const [bot,server,roles,members,registerChannel,leadership]=await Promise.all([
@@ -132,6 +129,15 @@ async function previewMigration({token,secret,managementContainer,loaContainer,t
   const register=await loadRegister(get,GUILD_ID,roles,members,bot.id,{channelId:REGISTER_CHANNEL_ID});
   if(!register.enabled||register.channelId!==REGISTER_CHANNEL_ID)failure('private-register-unavailable');
   const command=commandScope({channel:leadership,roles,members,bot,ownerId:server.owner_id});
+  return {get,bot,roles,members,current,trials,register,command};
+}
+async function previewMigration({token,secret,managementContainer,loaContainer,transport=fetch,now=new Date()}){
+  const at=now.getTime();
+  if(!Number.isFinite(at))failure('clock-invalid');
+  const management=decodeState(managementContainer,secret,'kings-driver-management-v1');
+  const loa=decodeState(loaContainer,secret,'kings-driver-loa-v1');
+  if(management?.version!==3||!Array.isArray(management.drivers))failure('legacy-management-state-invalid');
+  const {current,trials,register,command}=await readScope(token,transport);
   const leave=planLegacyLeaveMigration(loa,register.identities,at);
   const registered=current.filter(m=>register.records.has(m.user.id)).length;
   return {mode:'read-only-preview',activeDrivers:current.length,trialOnly:trials.length,
@@ -148,4 +154,4 @@ async function main(){
   console.log('Private Discord Driver Management migration preview: '+JSON.stringify(r));
 }
 if(require.main===module)main().catch(()=>{console.error('Discord Driver Management migration preview failed closed; private details withheld.');process.exitCode=1;});
-module.exports={decodeState,statusOfLeave,planLegacyLeaveMigration,commandScope,previewMigration};
+module.exports={decodeState,statusOfLeave,planLegacyLeaveMigration,commandScope,readScope,previewMigration,LEADERSHIP};
