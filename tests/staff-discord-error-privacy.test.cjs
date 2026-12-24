@@ -183,3 +183,29 @@ test('actual Staff dashboard embed satisfies independent publication audit and p
   const duplicateCount={...message,embeds:[{...embed,fields:[...embed.fields,{name:'Total unique Staff members',value:'**1**'}]}]};
   assert.equal(verifyStaff(duplicateCount,state,null,BOT,now),'staff-role-count-mismatch');
 });
+
+test('Staff overview retries only an explicitly rejected 429 request within the bounded delay',async()=>{
+  for(const method of ['GET','PATCH']){
+    let calls=0;
+    const s=sandbox('staff-leadership-live-overview.js',{fetch:async(url,options)=>{
+      calls++;assert.equal(options.method,method);
+      if(calls===1)return new Response('private rate-limit body',{status:429,headers:{'retry-after':'0'}});
+      return new Response(JSON.stringify({id:MESSAGE}));
+    }});
+    s.context.m=method;s.context.route='/channels/'+CHANNEL+'/messages/'+MESSAGE;
+    assert.equal((await s.run('discord(route,m,{embeds:[]})')).id,MESSAGE);
+    assert.equal(calls,2);
+  }
+  let calls=0;
+  const long=sandbox('staff-leadership-live-overview.js',{fetch:async()=>{
+    calls++;return new Response('PRIVATE INFO',{status:429,headers:{'retry-after':'120'}});
+  }});
+  await assert.rejects(long.run("discord('/users/@me')"),/retry delay exceeds bounded recovery/);
+  assert.equal(calls,1);
+  const transport=sandbox('staff-leadership-live-overview.js',{fetch:async()=>{
+    throw Error('private route / user');
+  }});
+  await assert.rejects(transport.run("discord('/users/@me')"),e=>{
+    assert.match(e.message,/transport failed/);assert.doesNotMatch(e.message,/private route/);return true;
+  });
+});

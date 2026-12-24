@@ -148,3 +148,25 @@ test('coordinated personnel publisher touches only fixed Driver, permission-gate
  const blocked=await sb.run('publishPersonnelRefresh({data,state:{},botId:"bot",now,publish,publishHr:hr})');
  assert.equal(blocked.hr,false);assert.deepEqual(calls.map(x=>x.key),['driver','management']);
 });
+
+test('a later Staff poll does not replace the exact fresh source already published by the canonical overview',()=>{
+  const {staffStatisticsObservation,coordinatedStaffProjection}=require('../kings-staff-statistics-source');
+  const organization={source:'live-discord-observed-staff-organization',hierarchyStaff:12,staffWithConcretePosition:9,staffWithKnownDepartment:9};
+  const verified=p=>({...summary(p),staffWithConcretePosition:9,staffWithKnownDepartment:9,
+    truckersmpCrossCheckMode:'not-applicable-discord-only',truckersmpCurrentStaff:null,crossConfirmedStaff:null,sourceMismatches:null,crossCheckSources:null});
+  const old=verified(project(first(),Date.parse(at)));
+  old.discordStatistics.privateIdentity='never copied';
+  old.discordStatistics.periods.today.privateIdentity='never copied';
+  const receipt=staffStatisticsObservation(old,organization,now);
+  assert.doesNotMatch(JSON.stringify(receipt),/privateIdentity|never copied/);
+  const overview={version:1,totalStaff:12,updatedAt:'2026-12-20T04:20:05.000Z',organization,staffStatisticsObservation:receipt};
+  const latest=verified(project(record(first(),{at:next,priorAt:at,previousStaff:12,currentStaff:12,counts:{...z,positionChanges:1}}),now));
+  const result=coordinatedStaffProjection(overview,latest,now);
+  assert.equal(result.matched,true);assert.equal(result.observation.observedAt,at);
+  assert.equal(result.statistics.periods.today.counts.positionChanges,0);
+  assert.equal(latest.discordStatistics.periods.today.counts.positionChanges,1);
+  assert.equal(coordinatedStaffProjection(overview,{...latest,staffWithKnownDepartment:10},now).matched,false);
+  assert.equal(coordinatedStaffProjection(overview,latest,now+46*60000).matched,false);
+  assert.equal(coordinatedStaffProjection({...overview,staffStatisticsObservation:{...receipt,observedAt:next}},latest,now).matched,false);
+  assert.equal(coordinatedStaffProjection({...overview,staffStatisticsObservation:{...receipt,statistics:undefined}},latest,now).matched,false);
+});

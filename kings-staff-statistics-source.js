@@ -138,6 +138,15 @@ function verifiedDiscordStaffCount(overview,summary,nowMs=Date.now()){
 // The canonical Staff dashboard independently observes the guild and binds the
 // statistics generation it actually rendered. Counts alone cannot prove that
 // two independently timed publications used the same observation.
+// Copy only the already verified aggregate fields. A receipt must not
+// serialize arbitrary source metadata or identity details into the public state.
+function receiptStatistics(p){
+  const copy=r=>({start:r.start,endExclusive:r.endExclusive,observedDays:r.observedDays,status:r.status,
+    counts:r.counts?Object.fromEntries(KEYS.map(k=>[k,r.counts[k]])):null,startStaff:r.startStaff,endStaff:r.endStaff,
+    firstObservedAt:r.status==='unavailable'?null:r.firstObservedAt,lastObservedAt:r.status==='unavailable'?null:r.lastObservedAt});
+  return {version:p.version,source:p.source,startedAt:p.startedAt,lastObservedAt:p.lastObservedAt,currentStaff:p.currentStaff,
+    periods:Object.fromEntries(['today','week','month'].map(k=>[k,copy(p.periods[k])]))};
+}
 function staffStatisticsObservation(summary,organization,nowMs=Date.now()){
   const active=activeDiscordStaffSummary(summary,nowMs);
   if(!active?.statistics)return {status:'unavailable',summaryUpdatedAt:null,observedAt:null};
@@ -145,18 +154,33 @@ function staffStatisticsObservation(summary,organization,nowMs=Date.now()){
     organization.hierarchyStaff===summary.currentStaff&&
     organization.staffWithConcretePosition===summary.staffWithConcretePosition&&
     organization.staffWithKnownDepartment===summary.staffWithKnownDepartment;
-  return {status:matched?'matched':'mismatch',summaryUpdatedAt:active.observedAt,observedAt:active.statistics.lastObservedAt};
+  return {status:matched?'matched':'mismatch',summaryUpdatedAt:active.observedAt,observedAt:active.statistics.lastObservedAt,
+    ...(matched?{statistics:receiptStatistics(active.statistics)}:{})};
 }
 function coordinatedStaffProjection(overview,summary,nowMs=Date.now()){
   const active=activeDiscordStaffSummary(summary,nowMs);
   const canonical=verifiedDiscordStaffCount(overview,null,nowMs);
-  const observation=staffStatisticsObservation(summary,overview?.organization,nowMs);
+  const currentObservation=staffStatisticsObservation(summary,overview?.organization,nowMs);
   const published=overview?.staffStatisticsObservation;
-  const matched=!!canonical&&observation.status==='matched'&&published?.status==='matched'&&
-    published.summaryUpdatedAt===observation.summaryUpdatedAt&&published.observedAt===observation.observedAt&&
-    Date.parse(canonical.observedAt)>=Date.parse(observation.summaryUpdatedAt);
+  let statistics=null;
+  if(canonical&&currentObservation.status==='matched'&&published?.status==='matched'&&
+    Number.isFinite(Date.parse(published.summaryUpdatedAt))&&Date.parse(published.summaryUpdatedAt)<=Date.parse(canonical.observedAt)&&
+    Date.parse(published.summaryUpdatedAt)<=Date.parse(currentObservation.summaryUpdatedAt)){
+    // A later poll can commit while the canonical message is being read back.
+    // Use the actually published, still fresh generation, never silently
+    // substitute the later statistics. The latest headcount/coverage must
+    // still independently agree. Older receipts require an exact source match.
+    if(published.statistics){
+      const recorded=trustedStaffStatistics({...summary,updatedAt:published.summaryUpdatedAt,discordStatistics:published.statistics},nowMs);
+      if(recorded&&recorded.lastObservedAt===published.observedAt)
+        statistics=receiptStatistics(recorded);
+    }else if(published.summaryUpdatedAt===currentObservation.summaryUpdatedAt&&published.observedAt===currentObservation.observedAt){
+      statistics=currentObservation.statistics;
+    }
+  }
+  const matched=!!statistics;
   return {matched,current:matched?canonical:verifiedDiscordStaffCount(overview,active?summary:null,nowMs),
-    statistics:matched?active.statistics:null,observation:matched?observation:null};
+    statistics,observation:matched?{status:'matched',summaryUpdatedAt:published.summaryUpdatedAt,observedAt:published.observedAt}:null};
 }
 function renderStaffPeriod(period){
   if(!period||period.status==='unavailable')return 'Unavailable — no verified Discord observation history for this UTC period.';

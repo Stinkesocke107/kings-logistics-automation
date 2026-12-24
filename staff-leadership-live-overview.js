@@ -28,12 +28,34 @@ async function discord(route, method='GET', body) {
   if (!['GET','PATCH'].includes(method)) throw Error('Staff role dashboard method blocked');
   if(method==='PATCH' && !/^\/channels\/\d{17,20}\/messages\/\d{17,20}$/.test(route))
     throw Error('Staff role dashboard write outside fixed message blocked');
-  const response = await fetch(API+route, {method, headers:{Authorization:'Bot '+TOKEN,'Content-Type':'application/json'}, body:body?JSON.stringify(body):undefined, signal:AbortSignal.timeout(20000)});
-  const result = await response.text();
-  if (!response.ok) throw Error('Discord API HTTP '+response.status+' (body and path withheld)');
-  if(!result)return null;
-  try{return JSON.parse(result);}
-  catch{throw Error('Discord API returned invalid JSON (body withheld)');}
+  const options={method,headers:{Authorization:'Bot '+TOKEN,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined};
+  for(let attempt=1;attempt<=3;attempt++){
+    let response,result;
+    try{
+      response=await fetch(API+route,{...options,signal:AbortSignal.timeout(20000)});
+      result=await response.text();
+    }catch{throw Error('Discord request transport failed (body and path withheld)');}
+    // An explicit HTTP 429 proves the request was rejected. In particular,
+    // never replay an ambiguous PATCH failure, and never retry before the
+    // server's requested delay; large waits are left to normal recovery.
+    if(response.status===429&&attempt<3){
+      const raw=response.headers.get('retry-after');
+      let retry=raw===null?NaN:Number(raw);
+      if(!Number.isFinite(retry)){
+        try{retry=Number(JSON.parse(result).retry_after);}catch{}
+      }
+      if(!Number.isFinite(retry)||retry<0)retry=attempt*2;
+      if(retry>30)throw Error('Discord API HTTP 429 (retry delay exceeds bounded recovery; body and path withheld)');
+      console.warn('Staff overview Discord rate limited; bounded retry '+attempt+'/2.');
+      await new Promise(resolve=>setTimeout(resolve,Math.max(100,Math.ceil(retry*1000))));
+      continue;
+    }
+    if(!response.ok)throw Error('Discord API HTTP '+response.status+' (body and path withheld)');
+    if(!result)return null;
+    try{return JSON.parse(result);}
+    catch{throw Error('Discord API returned invalid JSON (body withheld)');}
+  }
+  throw Error('Discord API HTTP 429 (body and path withheld)');
 }
 async function allMembers() {
   return readCompleteGuildMembers(discord,GUILD);
