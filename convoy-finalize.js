@@ -1,7 +1,7 @@
 require('./kings-branding').installDiscordBranding();
-const { brandMessageContent } = require('./kings-branding');
+const { buildConvoyStatusPayload, matchesConvoyStatus } = require('./convoy-status-embed');
 const fs = require('fs');
-const { parseMeetingTime, discordTimestamp } = require('./convoy-time-utils');
+const { parseMeetingTime } = require('./convoy-time-utils');
 const { isArchivedApprovedFuture } = require('./convoy-archived-reminder-policy');
 
 const {threadMessages:readThreadMessages}=require('./event-original-source-pagination');
@@ -12,7 +12,6 @@ const FORUM_ID = process.env.DISCORD_CONVOY_FORUM_ID || '1550619824005062697';
 const REPORT_PATH = 'output/convoy-check-results.json';
 const WRITE_MODE = !/^(?:0|false|no|off)$/i.test(process.env.CONVOY_FINALIZE_WRITE_MODE || 'true');
 const STATUS_MESSAGE_TEXT = 'Kings Convoy Automation';
-const STATUS_MESSAGE_MARKER = '👑 **Kings Convoy Automation**';
 
 if (!TOKEN) {
   console.error('Missing DISCORD_BOT_TOKEN.');
@@ -337,85 +336,27 @@ function deriveStatus(item) {
   return 'Ready for Approval';
 }
 
-function buildStatusMessage(item) {
-  const issues = [
-    ...(item.validation?.missing || []),
-    ...(item.duplicateEventId ? ['duplicateEventId'] : [])
-  ];
-  const parsed = item.validation?.parsed || {};
-  const validationLine = issues.length === 0
-    ? '✅ **Validation:** TruckersMP data loaded and all required Kings information is complete.'
-    : `⚠️ **Missing / Issue:** ${issues.map(friendlyIssueName).join(', ')}`;
-
-  let approvalLine = 'ℹ️ **Approval:** No authorized staff status has been detected yet.';
-  if (item.status === 'Ready for Approval') {
-    approvalLine = '⏳ **Approval:** Waiting for Event Team / CEO approval.';
-  } else if (item.staffStatus?.authorId) {
-    approvalLine = '✅ **Staff status:** Recognized from an authorized Kings role.';
-  }
-
-  const tmpDisplay = Boolean(item.truckersmpSync?.ok && item.truckersmpSync?.authoritative);
-  const advisory=Object.entries(item.fieldReview?.fields||{}).filter(([,v])=>['missing','review','unavailable'].includes(v)).map(([k,v])=>FIELD_NAMES[k]+' ('+v+')');
-  const compact=value=>String(value||'').slice(0,160);
-  const lines=[
-    STATUS_MESSAGE_MARKER,
-    '',
-    `**Status:** \`${item.status}\``,
-    validationLine,
-    approvalLine,
-    item.eventId ? `🔗 **TruckersMP Event ID:** ${item.eventId}` : null,
-    tmpDisplay ? `🌐 **Event Source:** TruckersMP Event #${item.eventId || item.truckersmp?.id} · authoritative` : null,
-    tmpDisplay&&item.truckersmp?.name ? `📌 **Event Name:** ${compact(item.truckersmp.name)}` : null,
-    tmpDisplay&&(item.truckersmp?.hostVtc||item.truckersmp?.organizer) ? `🏢 **Organizer:** ${compact(item.truckersmp.hostVtc||item.truckersmp.organizer)}` : null,
-    advisory.length?`🔎 **Additional field review:** ${advisory.join(', ')} (advisory only)` : null,
-    parsed.eventType ? `📋 **Event Type:** ${compact(parsed.eventType)}` : null,
-    parsed.departureTime ? `🚦 **Departure Time:** ${parsed.departureTime}` : null,
-    parsed.eventDate ? `📅 **Event Date:** ${parsed.eventDate}` : null,
-    parsed.route ? `🛣️ **Route:** ${compact(parsed.route)}` : null,
-    parsed.meetup ? `📍 **Meeting Point:** ${compact(parsed.meetup)}` : null,
-    (item.truckersmp?.game || item.truckersmp?.server)
-      ? `🎮 **Game / Server:** ${compact([item.truckersmp?.game, item.truckersmp?.server].filter(Boolean).join(' · '))}`
-      : null,
-    item.eventUnix ? `🕒 **Meeting Time:** ${discordTimestamp(item.eventUnix, 'F')} · ${discordTimestamp(item.eventUnix, 'R')}` : null,
-    parsed.responsibleStaff ? `👤 **Responsible Staff:** ${compact(parsed.responsibleStaff)}` : null,
-    parsed.kingsSlot ? `🚚 **Kings Slot:** ${compact(parsed.kingsSlot)}` : null,
-    parsed.kingsSlotImage ? `🖼️ **Slot Image:** Uploaded evidence${item.slotEvidenceConflict?' (earlier evidence — review)':''}` : null,
-    '',
-    '🤖 Kings Convoy Center checks are scheduled about every 15 minutes (GitHub may delay). This message changes only when convoy details or status change.'
-  ].filter(Boolean);
-  // Bound oversized free-text fields without dropping the core review labels.
-  for(const max of [120,90,60]){
-    if(lines.join('\n').length<=1900)break;
-    for(let i=0;i<lines.length;i++)if(/^(?:📌|🏢|🛣️|📍|🎮|👤|🚚)/u.test(lines[i])&&lines[i].length>max)lines[i]=lines[i].slice(0,max-1)+'…';
-  }
-  const base=lines.join('\n');
-  const notes=parsed.additionalNotes?`📝 **Additional Notes:** ${compact(parsed.additionalNotes)}`:null;
-  if(notes&&base.length+notes.length+1<1900)lines.splice(lines.length-1,0,notes);
-  return lines.join('\n');
-}
-
 async function syncStatusMessage(item, messages, botId) {
   if (item.archived || item.locked) return { action: 'skipped', reason: item.archived ? 'archived-thread' : 'locked-thread' };
 
   const statusMessages = (messages || [])
-    .filter((message) => message.author?.id === botId && String(message.content || '').includes(STATUS_MESSAGE_TEXT))
+    .filter((message) => message.author?.id === botId && !message.webhook_id && String(message.content || '').includes(STATUS_MESSAGE_TEXT))
     .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 
-  const content = buildStatusMessage(item);
-  const expectedStoredContent = brandMessageContent(content);
+  const payload = buildConvoyStatusPayload(item,{issueName:friendlyIssueName,fieldNames:FIELD_NAMES});
   let canonical = statusMessages[0] || null;
   let action = 'unchanged';
 
   if (!canonical) {
     canonical = await discord(`/channels/${item.threadId}/messages`, {
       method: 'POST',
-      body: { content, allowed_mentions: { parse: [] } }
+      body: payload
     });
     action = 'created';
-  } else if (normalize(canonical.content || '') !== normalize(expectedStoredContent)) {
+  } else if (!matchesConvoyStatus(canonical,payload)) {
     canonical = await discord(`/channels/${item.threadId}/messages/${canonical.id}`, {
       method: 'PATCH',
-      body: { content, allowed_mentions: { parse: [] } }
+      body: payload
     });
     action = 'updated';
   }
@@ -423,7 +364,7 @@ async function syncStatusMessage(item, messages, botId) {
   if(!canonical?.id)throw Error('Convoy status message identity unverified');
   const actual=await discord('/channels/'+item.threadId+'/messages/'+canonical.id);
   if(String(actual?.id)!==String(canonical.id)||actual?.author?.id!==botId||actual?.webhook_id||
-      normalize(actual.content||'')!==normalize(expectedStoredContent))
+      !matchesConvoyStatus(actual,payload))
     throw Error('Convoy status message readback unverified');
   let removedDuplicates = 0;
   for (const duplicate of statusMessages.slice(1)) {

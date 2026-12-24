@@ -2,6 +2,7 @@ require('./kings-branding').installDiscordBranding();
 const { resilientFetchJson } = require('./api-resilience');
 const fs = require('fs');
 const {verifiedUtcInstant}=require('./convoy-time-utils');
+const {eventBannerUrl,eventDlcs}=require('./convoy-status-embed');
 
 const {threadMessages:readThreadMessages}=require('./event-original-source-pagination');
 const {assertSameSource,assertTruckersMpIdentity}=require('./convoy-center-source');
@@ -327,6 +328,8 @@ async function main() {
       item.truckersmp = {
         id: Number(eventId),
         name: cleanText(event.name || event.title),
+        bannerUrl: eventBannerUrl(event.banner),
+        dlcs: eventDlcs(event.dlcs),
         publicEventType: eventType,
         game,
         server,
