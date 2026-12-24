@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-24T02:23:33.966Z",
+  "updatedAt": "2026-12-24T02:29:06.656Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -48,9 +48,15 @@
       },
       {
         "label": "External Staff",
-        "status": "ambiguous",
-        "count": null,
-        "hierarchyOverlap": null
+        "status": "verified",
+        "count": 2,
+        "hierarchyOverlap": 0,
+        "media": 2,
+        "event": 0,
+        "uniqueTeamMembers": 2,
+        "uniqueExternalMembers": 2,
+        "teamWithoutGeneral": 0,
+        "generalWithoutTeam": 0
       },
       {
         "label": "Advisor",
@@ -62,13 +68,13 @@
   },
   "staffStatisticsObservation": {
     "status": "matched",
-    "summaryUpdatedAt": "2026-12-24T02:23:08.398Z",
-    "observedAt": "2026-12-24T02:23:08.396Z",
+    "summaryUpdatedAt": "2026-12-24T02:24:32.804Z",
+    "observedAt": "2026-12-24T02:24:32.804Z",
     "statistics": {
       "version": 1,
       "source": "discord-staff-role-observations",
       "startedAt": "2026-12-20T04:29:56.083Z",
-      "lastObservedAt": "2026-12-24T02:23:08.396Z",
+      "lastObservedAt": "2026-12-24T02:24:32.804Z",
       "currentStaff": 12,
       "periods": {
         "today": {
@@ -86,7 +92,7 @@
           "startStaff": 12,
           "endStaff": 12,
           "firstObservedAt": "2026-12-24T00:12:50.579Z",
-          "lastObservedAt": "2026-12-24T02:23:08.396Z"
+          "lastObservedAt": "2026-12-24T02:24:32.804Z"
         },
         "week": {
           "start": "2026-12-14T00:00:00.000Z",
@@ -126,12 +132,7 @@
     "individualAssignments": false,
     "automaticDecisions": false,
     "coverageReviewPeople": 3,
-    "unclearRoles": [
-      {
-        "label": "External Staff",
-        "status": "ambiguous"
-      }
-    ],
+    "unclearRoles": [],
     "changeJournalStatus": "verified",
     "pendingStaffChangeObservations": 1,
     "items": [
@@ -141,13 +142,6 @@
         "count": 3,
         "status": "review",
         "action": "Verify incomplete position or department assignments using the original approved Staff records."
-      },
-      {
-        "key": "supplemental-external-staff",
-        "area": "Founder & CEO / authorized leadership",
-        "count": null,
-        "status": "review",
-        "action": "Clarify External Staff role identity (ambiguous)."
       },
       {
         "key": "staff-change-journal",
@@ -172,8 +166,8 @@
         "count": 0
       },
       "externalAboveStaff": {
-        "status": "ambiguous",
-        "count": null
+        "status": "verified",
+        "count": 0
       },
       "trialAboveStaff": {
         "status": "verified",
@@ -220,7 +214,7 @@
         "everyoneDenied": true,
         "explicitOtherGrants": 3,
         "unexpectedHumanViewers": 3,
-        "unexpectedBotViewers": 2,
+        "unexpectedBotViewers": 1,
         "eligibleWithoutAccess": 0,
         "adminBypassHuman": 0,
         "botCanView": true
