@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-24T02:00:26.084Z",
+  "updatedAt": "2026-12-24T02:23:09.397Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -62,8 +62,62 @@
   },
   "staffStatisticsObservation": {
     "status": "matched",
-    "summaryUpdatedAt": "2026-12-24T01:59:57.548Z",
-    "observedAt": "2026-12-24T01:59:57.547Z"
+    "summaryUpdatedAt": "2026-12-24T02:00:27.798Z",
+    "observedAt": "2026-12-24T02:00:27.797Z",
+    "statistics": {
+      "version": 1,
+      "source": "discord-staff-role-observations",
+      "startedAt": "2026-12-20T04:29:56.083Z",
+      "lastObservedAt": "2026-12-24T02:00:27.797Z",
+      "currentStaff": 12,
+      "periods": {
+        "today": {
+          "start": "2026-12-24T00:00:00.000Z",
+          "endExclusive": "2026-12-25T00:00:00.000Z",
+          "observedDays": 1,
+          "status": "partial-observations",
+          "counts": {
+            "joined": 0,
+            "left": 0,
+            "promotions": 0,
+            "positionChanges": 0,
+            "reviewRequired": 0
+          },
+          "startStaff": 12,
+          "endStaff": 12,
+          "firstObservedAt": "2026-12-24T00:12:50.579Z",
+          "lastObservedAt": "2026-12-24T02:00:27.797Z"
+        },
+        "week": {
+          "start": "2026-12-14T00:00:00.000Z",
+          "endExclusive": "2026-12-21T00:00:00.000Z",
+          "observedDays": 1,
+          "status": "partial-observations",
+          "counts": {
+            "joined": 0,
+            "left": 0,
+            "promotions": 0,
+            "positionChanges": 0,
+            "reviewRequired": 0
+          },
+          "startStaff": 12,
+          "endStaff": 12,
+          "firstObservedAt": "2026-12-20T04:29:56.083Z",
+          "lastObservedAt": "2026-12-20T23:55:21.050Z"
+        },
+        "month": {
+          "start": "2026-11-01T00:00:00.000Z",
+          "endExclusive": "2026-12-01T00:00:00.000Z",
+          "observedDays": 0,
+          "status": "unavailable",
+          "counts": null,
+          "startStaff": null,
+          "endStaff": null,
+          "firstObservedAt": null,
+          "lastObservedAt": null
+        }
+      }
+    }
   },
   "responsibilityReview": {
     "version": 1,
