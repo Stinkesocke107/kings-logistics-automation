@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {sandbox}=require('./sandbox.cjs');
-const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS}=require('../kings-staff-role-source');
+const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS,EXTERNAL_STAFF_ROLE_IDS}=require('../kings-staff-role-source');
 const id=n=>STAFF_HIERARCHY_ROLE_IDS[HIERARCHY[n-1]]||String(100000000000000000n+BigInt(n));
 const roles=[
   ...['Leadership','Management','Director','Team Lead','Staff','Head Management Access','Advisor','Staff of the Month','HR Recruiter','Media Designer','Support Agent','Kings Driver','Development Access'].map((name,i)=>({id:id(i+1),name,position:30-i}))
@@ -122,4 +122,14 @@ test('unified Discord Staff history skips all TMP and loyalty lookups, preserves
  assert.equal(summary.sourceMismatches,null);
  assert.equal(s.files.get('data/staff-management.json'),'{unreadable');
  assert.ok(s.calls.every(call=>call.options.method==='GET'&&call.url.startsWith('https://discord.com/')));
+});
+
+test('CEO-confirmed external team classification cannot become a false appointment or position-change statistic',()=>{
+ const s=setup(),old=snapshot(s,[5,9]),ext=EXTERNAL_STAFF_ROLE_IDS.media;
+ const existing={...old,staffRoleDetails:[...old.staffRoleDetails,{id:ext,label:'Media Team',department:'Media',kind:'position'}],departments:['Human Resources','Media'],
+   roleIds:[...old.roleIds,ext],roleNames:[...old.roleNames,'Media Team']};
+ const current={...old,roleIds:[...old.roleIds,ext],roleNames:[...old.roleNames,'Media Team']};
+ const corrected=detect(s,existing,current);
+ assert.equal(corrected.changes.length,0);assert.equal(corrected.reviews.length,0);
+ assert.equal(detect(s,old,current).changes.length,0);assert.equal(detect(s,old,current).reviews.length,0);
 });

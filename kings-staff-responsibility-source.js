@@ -36,6 +36,11 @@ function staffReviewWorklist(organization,summary,{nowMs=Date.now()}={}){
   for(const role of unclearRoles)items.push({key:'supplemental-'+role.label.toLowerCase().replaceAll(' ','-'),
     area:'Founder & CEO / authorized leadership',count:null,status:'review',
     action:'Clarify '+role.label+' role identity ('+role.status+').' });
+  const external=organization.supplemental.find(r=>r.label==='External Staff');
+  if(external?.status==='verified'&&int(external.teamWithoutGeneral)&&int(external.generalWithoutTeam)&&
+     external.teamWithoutGeneral+external.generalWithoutTeam>0)
+    items.push({key:'external-team-coverage',area:'Responsible Media / Event leadership',count:external.teamWithoutGeneral+external.generalWithoutTeam,
+      status:'review',action:'Verify external team/general role alignment; no automatic role assignments.'});
   if(!current)items.push({key:'staff-change-source',area:'Authorized Staff leadership / HR',count:null,status:'unavailable',
     action:'Staff change review journal status not verified; consult the existing producer.'});
   else if(summary.pendingManualReviews>0)items.push({key:'staff-change-journal',area:'Authorized Staff leadership / HR',count:summary.pendingManualReviews,

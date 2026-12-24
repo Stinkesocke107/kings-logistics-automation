@@ -4,7 +4,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {currentStaffRoleSnapshot,currentStaffOrganizationSnapshot,HIERARCHY,STAFF_HIERARCHY_ROLE_IDS}=require('../kings-staff-role-source');
+const {currentStaffRoleSnapshot,currentStaffOrganizationSnapshot,HIERARCHY,STAFF_HIERARCHY_ROLE_IDS,EXTERNAL_STAFF_ROLE_IDS,classifyStaffRole}=require('../kings-staff-role-source');
 const {sourceFor,SOURCES}=require('../kings-data-sources');
 
 const A='123456789012345678',B='123456789012345679',C='123456789012345680';
@@ -111,13 +111,15 @@ test('organization snapshot counts six departments and positions without inferri
   {id:'223456789012345692',name:'Media Designer',position:1},
   {id:'223456789012345693',name:'Development Access',position:1},
   {id:'223456789012345694',name:'Trial Staff',position:1},
-  {id:'223456789012345695',name:'External Staff',position:1},
+  {id:EXTERNAL_STAFF_ROLE_IDS.general,name:'External Staff',position:1},
   {id:'223456789012345696',name:'Advisor',position:1},
-  {id:'223456789012345697',name:'Kings Trial',position:1}
+  {id:'223456789012345697',name:'Kings Trial',position:1},
+  {id:EXTERNAL_STAFF_ROLE_IDS.media,name:'External Staff'},
+  {id:EXTERNAL_STAFF_ROLE_IDS.event,name:'External Staff'}
  ];
  const roster=[
   {user:{id:A},roles:[roleIds[0],roleIds[4],extra[0].id,extra[1].id,extra[2].id,extra[6].id]},
-  {user:{id:B},roles:[roleIds[4],extra[3].id,extra[5].id]},
+  {user:{id:B},roles:[roleIds[4],extra[3].id,extra[5].id,EXTERNAL_STAFF_ROLE_IDS.media]},
   {user:{id:C},roles:[extra[4].id,extra[7].id]},
   {user:{id:BOT,bot:true},roles:[roleIds[4],extra[2].id,extra[4].id]}
  ];
@@ -129,6 +131,7 @@ test('organization snapshot counts six departments and positions without inferri
  assert.equal(o.staffNeedingPositionDepartmentReview,1);
  assert.deepEqual(o.departmentCounts.map(r=>[r.label,r.count]),[['Human Resources',1],['Events',0],['Media',1],['Add-On',0],['Development',0],['Driver Operations',0]]);
  assert.deepEqual(o.supplemental.map(r=>[r.label,r.status,r.count,r.hierarchyOverlap]),[['Trial Staff','verified',1,0],['External Staff','verified',1,1],['Advisor','verified',1,1]]);
+ assert.equal(o.supplemental[1].media,1);assert.equal(o.supplemental[1].event,0);assert.equal(o.supplemental[1].teamWithoutGeneral,0);
  for(const privateValue of [A,B,C,BOT,...extra.map(r=>r.id),'HR Recruiter','Support Agent','Media Designer'])
    assert.equal(JSON.stringify(o).includes(privateValue),false);
 });
@@ -155,4 +158,17 @@ test('confirmed hierarchy ID wins even against a more populated and higher same-
   assert.deepEqual(organization.hierarchyIdentityAdvisories,snapshot.hierarchyIdentityAdvisories);
   assert.equal(JSON.stringify(snapshot).includes(duplicate.id),false);
   assert.equal(organization.hierarchyStaff,3);
+});
+
+test('CEO-confirmed external roles never classify as internal positions; same-name unrelated role cannot override identity',()=>{
+ const ids=EXTERNAL_STAFF_ROLE_IDS;
+ const ext=[{id:ids.general,name:'External Staff'},{id:ids.media,name:'Media Team'},{id:ids.event,name:'Event Team'}, {id:'223456789012345698',name:'External Staff'}];
+ assert.equal(classifyStaffRole(ext[1]),null);assert.equal(classifyStaffRole(ext[2]),null);
+ const roster=[{user:{id:A},roles:[ids.general,ids.media,ids.event]},
+   {user:{id:B},roles:[roleIds[4],ids.media]}, {user:{id:C},roles:[ext[3].id]}];
+ const o=currentStaffOrganizationSnapshot(roster,[...roleList(),...ext]);
+ assert.equal(o.hierarchyStaff,1);assert.equal(o.staffWithConcretePosition,0);
+ const external=o.supplemental.find(x=>x.label==='External Staff');
+ assert.deepEqual(external,{label:'External Staff',status:'verified',count:1,hierarchyOverlap:0,media:2,event:1,uniqueTeamMembers:2,uniqueExternalMembers:2,teamWithoutGeneral:1,generalWithoutTeam:0});
+ assert.equal(currentStaffOrganizationSnapshot([{user:{id:C},roles:[]}],[...roleList(),ext[3]]).supplemental[1].status,'missing');
 });

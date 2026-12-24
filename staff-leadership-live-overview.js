@@ -120,7 +120,12 @@ function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot
   nowMs=nowMs??Date.parse(snapshot.observedAt);
   const field=(name,value,inline=false)=>({name,value,inline});
   const counts=rows=>rows.map(r=>r.label+' **'+r.count+'**').join(' · ');
-  const supplemental=organization.supplemental.map(r=>r.label+' '+(r.status==='verified'?'**'+r.count+'** (overlap '+r.hierarchyOverlap+')':'**'+r.status+'**')).join('\n');
+  const supplemental=organization.supplemental.map(r=>{
+    const base=r.label+' '+(r.status==='verified'?'**'+r.count+'** (hierarchy overlap '+r.hierarchyOverlap+')':'**'+r.status+'**');
+    if(r.label!=='External Staff'||r.status!=='verified')return base;
+    return base+' · Media **'+r.media+'** · Event **'+r.event+'** (may overlap)'+
+      (r.teamWithoutGeneral||r.generalWithoutTeam?' · Review team/general role mismatch '+(r.teamWithoutGeneral+r.generalWithoutTeam):'');
+  }).join('\n');
   const embed={title:'👔 '+MARKER,
     description:'Current Discord Staff hierarchy roles only. A role does NOT prove an HR-approved Staff appointment. Role and department counts can overlap.',
     color:0x182DFF,

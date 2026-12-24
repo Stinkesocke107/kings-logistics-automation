@@ -6,7 +6,7 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {resolveDriverMembershipRoles}=require('./driver-welcome-register-review');
-const {resolveStaffHierarchyRoles,staffRoleDetails,departmentsOf,normalizeRole}=require('./kings-staff-role-source');
+const {resolveStaffHierarchyRoles,staffRoleDetails,departmentsOf,normalizeRole,internalStaffRoleDetails}=require('./kings-staff-role-source');
 const {readPublicationWindow}=require('./driver-publication-proof');
 const {basePermissions,effectiveChannelPermissions,PERMISSIONS}=require('./discord-permission-audit');
 const GUILD='1114967437788577792', CHANNEL='1494095653096128604', STAFF_ROLE_ID='1527770553409077359';
@@ -45,7 +45,8 @@ const ids=rows=>sorted(rows.map(r=>r.id));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const sig=r=>JSON.stringify([r.driver,r.staff,r.rank?.id||null,ids(r.details)]);
 function classify(before,after,assigned=new Set()){
-  const b=before||empty(),a=after||empty();
+  const normalize=r=>r?{...r,details:internalStaffRoleDetails(r.details)}:empty();
+  const b=normalize(before),a=normalize(after);
   if(!b.driver&&!a.driver&&!b.staff&&!a.staff)return null;
   const driverGain=!b.driver&&a.driver,staffGain=!b.staff&&a.staff;
   const driverLoss=b.driver&&!a.driver,staffLoss=b.staff&&!a.staff;

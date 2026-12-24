@@ -3,7 +3,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const {resolveStaffHierarchyRoles,classifyStaffRole,cleanRoleDisplay,staffRoleDetails,departmentsOf,positionsOf}=require('./kings-staff-role-source');
+const {resolveStaffHierarchyRoles,classifyStaffRole,cleanRoleDisplay,staffRoleDetails,departmentsOf,positionsOf,externalStaffRoleId,internalStaffRoleDetails}=require('./kings-staff-role-source');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {recordStaffStatistics,validateStatistics,projectStaffStatistics}=require('./kings-staff-statistics-source');
 const POSITION_SCHEMA='discord-staff-positions-v2';
@@ -387,7 +387,7 @@ function displayStaffPosition(member){
   return positions.length?positions.join(' / ')+' ('+member.hierarchyLabel+')':member.hierarchyLabel;
 }
 function comparableRoleDetails(member){
-  return (member?.staffRoleDetails||[]).map(({id,label,department,kind})=>({id,label,department,kind}));
+  return internalStaffRoleDetails(member?.staffRoleDetails).map(({id,label,department,kind})=>({id,label,department,kind}));
 }
 function roleChange(old,current){
   const before=comparableRoleDetails(old),after=comparableRoleDetails(current);
@@ -400,7 +400,7 @@ function roleChange(old,current){
   const signature=rows=>JSON.stringify(rows.map(({label,department,kind})=>({label,department,kind})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))));
   const differentIds=JSON.stringify(before.map(r=>r.id))!==JSON.stringify(after.map(r=>r.id));
   const sameMeaning=signature(before)===signature(after);
-  const newUnknown=[...afterNames].some(([id,name])=>!beforeNames.has(id)&&!involved.has(id)&&
+  const newUnknown=[...afterNames].some(([id,name])=>!beforeNames.has(id)&&!involved.has(id)&&!externalStaffRoleId(id)&&
     /\b(recruiter|support agent|moderator|manager|management|coordinator|planner|designer|developer|director|lead|head|specialist|team)\b/.test(normalize(name))&&
     !/\b(access|award|loyalty|notification|streamer|trial|supporter)\b|of the month/.test(normalize(name))&&
     !['staff','team lead','director','management','leadership'].includes(normalize(name)));
@@ -454,7 +454,12 @@ function detectChanges(previous, currentStaff, currentTmpIds) {
   // null means Discord-only authority; no platform comparison is applicable.
   const crossCheckEnabled=currentTmpIds!==null;
   const previousMembers = new Map(
-    (previous?.members || []).map((member) => [String(member.discordUserId), member])
+    (previous?.members || []).map((member) => {
+      const details=internalStaffRoleDetails(member.staffRoleDetails);
+      const old=details.length===(member.staffRoleDetails||[]).length?member:
+        {...member,staffRoleDetails:details,departments:departmentsOf(details),primaryRole:displayStaffPosition({...member,staffRoleDetails:details})};
+      return [String(member.discordUserId),old];
+    })
   );
   const currentMembers = new Map(
     currentStaff.map((member) => [String(member.discordUserId), member])

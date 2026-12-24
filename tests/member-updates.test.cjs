@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {snapshot,classify,plans,payload,encrypt,decrypt,sync,GUILD,CHANNEL,WAIT,STAFF_ROLE_ID}=require('../member-updates');
 const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
-const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS}=require('../kings-staff-role-source');
+const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS,EXTERNAL_STAFF_ROLE_IDS}=require('../kings-staff-role-source');
 const id=n=>STAFF_HIERARCHY_ROLE_IDS[HIERARCHY[n-1]]||String(100000000000000000n+BigInt(n));
 const STAFF=STAFF_ROLE_ID,LEAD=id(4),HR=id(6),RECRUITER=id(7),EVENTS=id(8),COORD=id(9),TRIAL=id(10),ASSET=id(11),BOT=id(98),A=id(99),B=id(97);
 const names=['Leadership','Management','Director','Team Lead','Staff','Human Resources','Recruiter','Events','Event Coordinator','Kings Trial','Staff Access'];
@@ -169,4 +169,13 @@ test('test mode is explicitly gated and cannot execute real sync or state persis
  assert.match(y,/Sync public Member Updates\n\s*if: env.MEMBER_UPDATES_TEST != 'true'/);
  assert.match(y,/Check Kings Driver Updates\n\s*if: always\(\) && !cancelled\(\) && env.MEMBER_UPDATES_TEST != 'true'/);
  assert.match(y,/Save Driver Data and API Health Together\n\s*if: always\(\) && env.MEMBER_UPDATES_TEST != 'true'/);
+});
+
+test('external team correction never becomes a public Member Update for an existing internal Staff member',()=>{
+ const before=view([STAFF,RECRUITER]).rows.get(A),after={...before,details:before.details.slice()};
+ const ext=EXTERNAL_STAFF_ROLE_IDS.media;
+ before.details=[...before.details,{id:ext,label:'Media Team',department:'Media',kind:'position'}];
+ assert.equal(classify(before,after,new Set([STAFF,RECRUITER,ext])),null);
+ assert.equal(classify(before,after,new Set([STAFF,RECRUITER])),null);
+ assert.equal(classify(before,{...after,rank:{id:LEAD,level:4}},new Set([STAFF,RECRUITER,LEAD])).type,'promotion');
 });

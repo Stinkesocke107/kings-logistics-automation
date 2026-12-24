@@ -18,6 +18,16 @@ const STAFF_HIERARCHY_ROLE_IDS=Object.freeze({
   'Team Lead':'1378657307986235423',
   'Staff':'1527770553409077359'
 });
+// CEO-confirmed 24 December: one shared external label and two team roles.
+// These are supplemental role identities, never internal hierarchy/positions.
+const EXTERNAL_STAFF_ROLE_IDS=Object.freeze({
+  general:'1579891061206024243',
+  media:'1433646272975339551',
+  event:'1568763422580023407'
+});
+const externalIds=new Set(Object.values(EXTERNAL_STAFF_ROLE_IDS));
+const externalStaffRoleId=id=>externalIds.has(String(id));
+function internalStaffRoleDetails(details){return (details||[]).filter(r=>!externalStaffRoleId(r?.id));}
 const ID=/^\d{17,20}$/;
 
 function normalizeRole(value){
@@ -117,6 +127,7 @@ function cleanRoleDisplay(value=''){
   return String(value).replace(/^\s*[|｜│┃]\s*/,'').replace(/\s*[|｜│┃]\s*$/,'').trim();
 }
 function classifyStaffRole(role){
+  if(externalStaffRoleId(role?.id))return null;
   const label=cleanRoleDisplay(role?.name);
   const name=normalizeRole(label);
   if(!name||/[━─═]{2,}/.test(label)||/\b(access|award|loyalty|notification|streamer|trial|supporter)\b|of the month|with kings$/.test(name))return null;
@@ -134,12 +145,32 @@ function staffRoleDetails(allRoles){
   return allRoles.map(classifyStaffRole).filter(Boolean).sort((a,b)=>a.id.localeCompare(b.id));
 }
 function departmentsOf(details){
-  return [...new Set((details||[]).map(role=>role.department))].sort();
+  return [...new Set(internalStaffRoleDetails(details).map(role=>role.department))].sort();
 }
 function positionsOf(details){
-  return (details||[]).filter(role=>role.kind==='position').map(role=>role.label);
+  return internalStaffRoleDetails(details).filter(role=>role.kind==='position').map(role=>role.label);
 }
 
+// Exact CEO-supplied role identity; same-name unrelated roles cannot become
+// authorized external team roles. A missing confirmed role fails closed.
+function externalStaffRoleSnapshot(active,roles,hierarchyIds){
+  const idSet=new Set(roles.map(r=>String(r.id)));
+  const ids=EXTERNAL_STAFF_ROLE_IDS;
+  if(Object.values(ids).some(id=>!idSet.has(id)))
+    return {label:'External Staff',status:'missing',count:null,hierarchyOverlap:null};
+  const held=(m,id)=>m.roles.map(String).includes(id);
+  const general=active.filter(m=>held(m,ids.general));
+  const media=active.filter(m=>held(m,ids.media));
+  const event=active.filter(m=>held(m,ids.event));
+  const team=active.filter(m=>held(m,ids.media)||held(m,ids.event));
+  const teamWithoutGeneral=team.filter(m=>!held(m,ids.general)).length;
+  const generalWithoutTeam=general.filter(m=>!held(m,ids.media)&&!held(m,ids.event)).length;
+  const any=active.filter(m=>Object.values(ids).some(id=>held(m,id)));
+  return {label:'External Staff',status:'verified',count:general.length,
+    hierarchyOverlap:general.filter(m=>m.roles.some(id=>hierarchyIds.has(String(id)))).length,
+    media:media.length,event:event.length,uniqueTeamMembers:team.length,uniqueExternalMembers:any.length,
+    teamWithoutGeneral,generalWithoutTeam};
+}
 function currentStaffOrganizationSnapshot(members,roles){
   const {selected,active,identityAdvisories}=resolveStaffHierarchyRoles(members,roles);
   const selectedIds=new Set(selected.map(r=>r.id));
@@ -159,6 +190,7 @@ function currentStaffOrganizationSnapshot(members,roles){
     for(const label of labels)departments.set(label,departments.get(label)+1);
   }
   const supplemental=['Trial Staff','External Staff','Advisor'].map(label=>{
+    if(label==='External Staff')return externalStaffRoleSnapshot(active,roles,selectedIds);
     const candidates=roles.filter(r=>normalizeRole(r.name)===normalizeRole(label));
     if(candidates.length!==1)return {label,status:candidates.length?'ambiguous':'missing',count:null,hierarchyOverlap:null};
     const holders=active.filter(member=>member.roles.map(String).includes(String(candidates[0].id)));
@@ -173,4 +205,4 @@ function currentStaffOrganizationSnapshot(members,roles){
     departmentCounts:[...departments].map(([label,count])=>({label,count})),supplemental};
 }
 
-module.exports={HIERARCHY,STAFF_HIERARCHY_ROLE_IDS,normalizeRole,resolveStaffHierarchyRoles,currentStaffRoleSnapshot,classifyStaffRole,cleanRoleDisplay,staffRoleDetails,departmentsOf,positionsOf,currentStaffOrganizationSnapshot};
+module.exports={HIERARCHY,STAFF_HIERARCHY_ROLE_IDS,EXTERNAL_STAFF_ROLE_IDS,externalStaffRoleId,internalStaffRoleDetails,externalStaffRoleSnapshot,normalizeRole,resolveStaffHierarchyRoles,currentStaffRoleSnapshot,classifyStaffRole,cleanRoleDisplay,staffRoleDetails,departmentsOf,positionsOf,currentStaffOrganizationSnapshot};
