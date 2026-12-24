@@ -40,3 +40,10 @@ test('skipped callback, non-live Convoy manual run and unknown events never coun
   assert.equal(isOperationalWorkflowRun({ event: 'pull_request' }, 'driver-management.yml'), false);
   assert.equal(isOperationalWorkflowRun(null, 'driver-management.yml'), false);
 });
+
+test('personnel callback success never substitutes for the full consolidated run',()=>{
+  const run={event:'workflow_run',status:'completed',conclusion:'success'};
+  assert.equal(isOperationalWorkflowRun(run,'leadership-dashboard.yml'),false);
+  assert.equal(isOperationalWorkflowRun(run,'staff-leadership-live-overview.yml'),true);
+  assert.equal(isOperationalWorkflowRun({event:'schedule'},'leadership-dashboard.yml'),true);
+});

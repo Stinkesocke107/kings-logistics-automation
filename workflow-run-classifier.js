@@ -15,6 +15,8 @@ function isOperationalWorkflowRun(run, workflowFile) {
   if (workflowFile === 'hr-leadership.yml') return false;
   if (run.event === 'schedule') return true;
   if (run.event === 'workflow_run') {
+    // Personnel-only callbacks cannot prove the full Event/HR dashboard run.
+    if (workflowFile === 'leadership-dashboard.yml') return false;
     // Trigger-guard skips never executed an actual production check.
     return !(run.status === 'completed' && run.conclusion === 'skipped');
   }

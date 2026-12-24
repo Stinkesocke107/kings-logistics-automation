@@ -14,7 +14,7 @@ const {CODES}=require('./event-history-review-agenda');
 const {buildEventEmbed,buildEventPrivateReviewEmbed}=require('./event-leadership-dashboard-embed');
 const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed,renderEventViewRepair}=require('./kings-staff-access-review');
 const {syncPrivateReview}=require('./event-operations-dashboard-delivery');
-const {activeDiscordStaffSummary,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
+const {coordinatedStaffProjection,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
 const {auditHrDecisions}=require('./hr-driver-decision-audit');
 
@@ -462,7 +462,8 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const mm = latest(data.managementMonthly.monthlyReports);
   const ds = data.driverSummary;
   const ss = data.staffSummary;
-  const discordStaff=verifiedDiscordStaffCount(data.staffLiveOverview,activeDiscordStaffSummary(data.staffDiscordSummary,now)?data.staffDiscordSummary:null,now);
+  const staffProjection=coordinatedStaffProjection(data.staffLiveOverview,data.staffDiscordSummary,now);
+  const discordStaff=staffProjection.current;
   const eventSource=trustedEventObservation(data.eventReports?.eventSourceObservation,now);
   const invitationSource=trustedInvitationObservation(data.eventReports?.invitationSourceObservation,now);
   const operations=observeOperations({
@@ -484,7 +485,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   // count historical channel-command reviews as outstanding HR actions.
   const discordOnly=hasDiscordDriverSource(data);
   const discordDriver=discordOnly?discordManagementView(data,now):null;
-  const staffStats=activeDiscordStaffSummary(data.staffDiscordSummary,now)?.statistics;
+  const staffStats=staffProjection.statistics;
   const attention = (discordOnly?0:ds.activity?.attention14Days || 0) + (discordOnly?0:ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
     title: '👑 Kings Management Leadership Dashboard',
@@ -498,7 +499,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
         'Event counts require source reconciliation; no automatic personnel decisions or Event approvals.'),
       discordOnly?field('🚛 Discord Drivers — Live',discordManagementOverview(data,now)):field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
       field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
-      field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'**':'Unavailable — Discord role source not fresh and verified.'),
+      field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'** · '+(staffProjection.matched?'Statistics source <t:'+Math.floor(Date.parse(staffProjection.observation.observedAt)/1000)+':R>.':'separate verified snapshot <t:'+Math.floor(Date.parse(discordStaff.observedAt)/1000)+':R>; matching refresh pending.'):'Unavailable — Discord role source not fresh and verified.'),
       discordOnly?field('🛡️ Discord Staff — Observed Changes (UTC Today)',renderStaffPeriod(staffStats?.periods.today)):field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
       field('🧾 Event History — Evidence Gaps', eventSource
         ? `Historical outcomes unclear **${eventSource.historyPastCenterOutcomeUnresolved}** · frozen Legacy claims needing original records **${eventSource.historyLegacyEvidencePending}** · future Legacy dated holds to review **${eventSource.historyFutureLegacyHoldReview}**. Priority month: ${historyAgendaSummary}. No original Staff decisions independently verified.`
@@ -697,15 +698,15 @@ async function syncEventGuide(state,botId){
   return action;
 }
 
-// HR, Staff, Event and Management each own one existing message. Never create a replacement
+// Driver, HR, Staff, Event and Management each own one existing message. Never create a replacement
 // or delete messages when the saved message identity cannot be verified.
 async function syncFixedLeadershipDashboard(state,botId,embed,key){
-  if(key!=='staff'&&key!=='management'&&key!=='event'&&key!=='hr')throw Error('Fixed Leadership scope unverified');
+  if(!['driver','staff','management','event','hr'].includes(key))throw Error('Fixed Leadership scope unverified');
   const id=state.messageIds[key],channel=CHANNELS[key];
   if(!/^\d{17,22}$/.test(String(id||'')))throw Error('Fixed Leadership dashboard pointer unavailable');
   const route='/channels/'+channel+'/messages/'+id;
   const owned=m=>String(m?.id)===String(id)&&String(m.channel_id)===String(channel)&&
-    String(m.author?.id)===String(botId)&&m.embeds?.length===1&&m.embeds[0].title===embed.title;
+    String(m.author?.id)===String(botId)&&!m.webhook_id&&m.embeds?.length===1&&m.embeds[0].title===embed.title;
   if(!owned(await discord(route)))throw Error('Fixed Leadership dashboard identity unverified');
   await discord(route,{method:'PATCH',body:{embeds:[embed],allowed_mentions:{parse:[]}}});
   const actual=await discord(route);
@@ -772,13 +773,49 @@ async function publishPrivateHr({channelId,botId,audit=auditHrDecisions,publish,
   }
 }
 
+// Only the trusted Staff overview completion can select the personnel refresh.
+// Existing fixed Driver/HR/Management messages are edited; Event messages, the
+// old Staff pointer, and all historical messages are left untouched.
+async function publishPersonnelRefresh({data,state,botId,now=Date.now(),publish=syncFixedLeadershipDashboard,
+  publishHr=publishPrivateHr,log=console.log}){
+  const projection=coordinatedStaffProjection(data.staffLiveOverview,data.staffDiscordSummary,now);
+  const results={driver:false,hr:false,management:false,staffCoordinated:projection.matched,driverSource:!!discordManagementView(data,now)};
+  try{
+    await publish(state,botId,buildDriver(data,now),'driver');
+    results.driver=true;
+  }catch{log('PERSONNEL_DRIVER_READBACK_UNVERIFIED');}
+  try{
+    results.hr=await publishHr({channelId:process.env.KINGS_HR_DECISIONS_CHANNEL_ID,botId,
+      publish:recruiting=>publish(state,botId,buildHr(data,now,recruiting),'hr')})===true;
+  }catch{log('PERSONNEL_HR_READBACK_UNVERIFIED');}
+  try{
+    await publish(state,botId,buildManagement(data,null,null,null,null,now),'management');
+    results.management=true;
+  }catch{log('PERSONNEL_MANAGEMENT_READBACK_UNVERIFIED');}
+  log('Personnel refresh: Driver='+results.driver+' HR='+results.hr+' Management='+results.management+' StaffGeneration='+results.staffCoordinated+' DriverSource='+results.driverSource);
+  return results;
+}
+function requireFreshStaffOverviewRun(data,startedAt,now=Date.now()){
+  const start=Date.parse(startedAt||''),overviewAt=Date.parse(data.staffLiveOverview?.updatedAt||'');
+  if(!Number.isFinite(start)||start>now||!Number.isFinite(overviewAt)||overviewAt<start||overviewAt>now||now-overviewAt>45*60000)
+    throw Error('Trusted upstream Staff overview execution was not confirmed in persisted state.');
+}
+
 async function main() {
+  const scope=process.env.KINGS_LEADERSHIP_REFRESH_SCOPE||'full';
+  if(!['full','personnel'].includes(scope))throw Error('Leadership refresh scope invalid');
   const data = loadAll();
   if(!hasDiscordDriverSource(data))throw Error('Discord Driver membership source not established; legacy personnel views remain retired.');
+  if(scope==='personnel')requireFreshStaffOverviewRun(data,process.env.KINGS_STAFF_OVERVIEW_RUN_STARTED_AT);
   const state = dashboardState();
   const originalIds = JSON.stringify([state.messageIds,state.eventGuideMessageId,state.eventOperationsPointer]);
   const self = await discord('/users/@me');
   if (!self?.id) throw new Error('Cannot verify Kings Bot identity; refusing cleanup.');
+  if(scope==='personnel'){
+    const results=await publishPersonnelRefresh({data,state,botId:self.id});
+    if(!Object.values(results).every(Boolean))throw Error('Personnel refresh incomplete; no coordinated success claimed.');
+    return;
+  }
 
   const dashboards = {
     driver: buildDriver(data),
@@ -817,23 +854,10 @@ async function main() {
       }));
       continue;
     }
-    if(key==='management'){
-      await syncFixedLeadershipDashboard(state,self.id,dashboards[key],key);
-      console.log(key+': updated existing owned message; exact Discord embed readback verified; no replacement or cleanup.');
-      continue;
-    }
-    const result = await syncEmbedMessage({
-      token: DISCORD_BOT_TOKEN,
-      channelId: CHANNELS[key],
-      marker: dashboards[key].title,
-      embed: dashboards[key],
-      userAgent: 'Kings Consolidated Leadership Dashboard/1.0',
-      messageId: state.messageIds[key],
-      createWithoutDiscovery: true
-    });
-    state.messageIds[key] = result.messageId || state.messageIds[key];
-    const removed = await cleanupOld(key, state.messageIds[key], self.id);
-    console.log(`${key}: ${result.action}; kept ${state.messageIds[key]}; removed ${removed} old dashboard messages.`);
+    // Driver and Management use the same fixed-message delivery in full
+    // and personnel-only runs. Never recreate or sweep historical messages.
+    await syncFixedLeadershipDashboard(state,self.id,dashboards[key],key);
+    console.log(key+': updated existing owned message; exact Discord embed readback verified; no replacement or cleanup.');
   }
 
   // Persist stable message IDs only when they change. Updating a heartbeat on

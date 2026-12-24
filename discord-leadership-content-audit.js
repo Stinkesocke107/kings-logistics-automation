@@ -91,8 +91,26 @@ async function json(route,transport=fetch){
 }
 function contractsForScope(scope='all'){
  if(scope==='all')return CONTRACTS;
- if(scope==='non-event')return CONTRACTS.filter(def=>def.key!=='event');
+ if(scope==='non-event'||scope==='coordinated-personnel')return CONTRACTS.filter(def=>def.key!=='event');
  throw Error('dashboard-audit-scope-invalid');
+}
+// Only compare aggregate fields in memory. An unavailable source is not
+// evidence of agreement, even when all three cards say "Unavailable".
+function verifyCoordinatedPersonnel(embeds,now=Date.now()){
+ const field=(key,name)=>embeds[key]?.fields?.find(f=>String(f.name).includes(name))?.value||'';
+ const driver=field('driver','Current Drivers');
+ const hr=field('hr','Discord Driver & HR Overview');
+ const management=field('management','Discord Drivers — Live');
+ const match=driver.match(/^Discord Kings Drivers \*\*(\d+)\*\* • Trials \*\*(\d+)\*\* • Original records \*\*(\d+)\/(\d+)\*\*\nSource <t:(\d+):R>\.$/);
+ const fresh=(t,age)=>Number.isSafeInteger(Number(t))&&Number(t)*1000<=now&&now-Number(t)*1000<=age;
+ if(!match||driver!==hr||driver!==management||match[1]!==match[4]||Number(match[3])>Number(match[1])||!fresh(match[5],3*60*60*1000))
+   return 'driver-live-source-not-coordinated';
+ const staff=field('staff','Total unique Staff hierarchy members').match(/^\*\*(\d+)\*\*$/);
+ const staffTime=field('staff','Staff statistics (UTC)').match(/Source: <t:(\d+):R> UTC\.$/);
+ const mgmt=field('management','Discord Staff — Current Roles').match(/^Discord hierarchy Staff \*\*(\d+)\*\* · Statistics source <t:(\d+):R>\.$/);
+ if(!staff||!staffTime||!mgmt||staff[1]!==mgmt[1]||staffTime[1]!==mgmt[2]||!fresh(staffTime[1],45*60000))
+   return 'staff-statistics-generation-not-coordinated';
+ return null;
 }
 async function audit(transport=fetch,ids=stateIds(),scope='all'){
  const contracts=contractsForScope(scope);
@@ -101,17 +119,26 @@ async function audit(transport=fetch,ids=stateIds(),scope='all'){
  let botId;
  try{botId=(await json('/users/@me',transport)).id;}catch{throw Error('bot-identity-unverified');}
  if(!validId(botId))throw Error('bot-identity-unverified');
- const results=[];
+ const results=[],embeds={};
  for(const def of contracts){
   let reason;
   const msgId=ids[def.key];
   if(!validId(msgId))reason='stored-id-unavailable';
   else {
-   try{reason=verifyEmbed(await json('/channels/'+def.channel+'/messages/'+msgId,transport),def,botId,msgId);}
+   try{
+    const message=await json('/channels/'+def.channel+'/messages/'+msgId,transport);
+    reason=verifyEmbed(message,def,botId,msgId);
+    if(!reason&&scope==='coordinated-personnel')embeds[def.key]=message.embeds.find(e=>String(e.title).includes(def.title));
+   }
    catch{reason='discord-message-unreadable';}
   }
   results.push(Object.freeze({key:def.key,status:reason?'UNVERIFIED':'VERIFIED',
    reason:reason||'current-dashboard-content-contract-matches'}));
+ }
+ if(scope==='coordinated-personnel'&&results.every(row=>row.status==='VERIFIED')){
+  const reason=verifyCoordinatedPersonnel(embeds);
+  if(reason)results[results.findIndex(row=>row.key==='management')]=Object.freeze({key:'management',status:'UNVERIFIED',reason});
+  else results[results.findIndex(row=>row.key==='management')]=Object.freeze({key:'management',status:'VERIFIED',reason:'coordinated-personnel-generations-match'});
  }
  return results;
 }
@@ -128,4 +155,4 @@ if(require.main===module)main().catch(()=>{
  console.error('Kings Leadership content read-only audit incomplete (no Discord write attempted)');
  process.exitCode=1;
 });
-module.exports={CONTRACTS,validId,stateIds,verifyEmbed,audit,contractsForScope};
+module.exports={CONTRACTS,validId,stateIds,verifyEmbed,audit,contractsForScope,verifyCoordinatedPersonnel};

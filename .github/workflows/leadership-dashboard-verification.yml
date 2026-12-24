@@ -219,5 +219,5 @@ jobs:
       - name: Verify current stored non-Event Leadership dashboards after publication (GET only)
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          KINGS_LEADERSHIP_AUDIT_SCOPE: non-event
+          KINGS_LEADERSHIP_AUDIT_SCOPE: ${{ github.event.workflow_run.event == 'workflow_run' && 'coordinated-personnel' || 'non-event' }}
         run: node discord-leadership-content-audit.js

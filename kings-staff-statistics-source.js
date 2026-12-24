@@ -135,6 +135,29 @@ function verifiedDiscordStaffCount(overview,summary,nowMs=Date.now()){
     candidates.push({count:summary.currentStaff,observedAt:summary.updatedAt});
   return candidates.sort((a,b)=>Date.parse(b.observedAt)-Date.parse(a.observedAt))[0]||null;
 }
+// The canonical Staff dashboard independently observes the guild and binds the
+// statistics generation it actually rendered. Counts alone cannot prove that
+// two independently timed publications used the same observation.
+function staffStatisticsObservation(summary,organization,nowMs=Date.now()){
+  const active=activeDiscordStaffSummary(summary,nowMs);
+  if(!active?.statistics)return {status:'unavailable',summaryUpdatedAt:null,observedAt:null};
+  const matched=organization?.source==='live-discord-observed-staff-organization'&&
+    organization.hierarchyStaff===summary.currentStaff&&
+    organization.staffWithConcretePosition===summary.staffWithConcretePosition&&
+    organization.staffWithKnownDepartment===summary.staffWithKnownDepartment;
+  return {status:matched?'matched':'mismatch',summaryUpdatedAt:active.observedAt,observedAt:active.statistics.lastObservedAt};
+}
+function coordinatedStaffProjection(overview,summary,nowMs=Date.now()){
+  const active=activeDiscordStaffSummary(summary,nowMs);
+  const canonical=verifiedDiscordStaffCount(overview,null,nowMs);
+  const observation=staffStatisticsObservation(summary,overview?.organization,nowMs);
+  const published=overview?.staffStatisticsObservation;
+  const matched=!!canonical&&observation.status==='matched'&&published?.status==='matched'&&
+    published.summaryUpdatedAt===observation.summaryUpdatedAt&&published.observedAt===observation.observedAt&&
+    Date.parse(canonical.observedAt)>=Date.parse(observation.summaryUpdatedAt);
+  return {matched,current:matched?canonical:verifiedDiscordStaffCount(overview,active?summary:null,nowMs),
+    statistics:matched?active.statistics:null,observation:matched?observation:null};
+}
 function renderStaffPeriod(period){
   if(!period||period.status==='unavailable')return 'Unavailable — no verified Discord observation history for this UTC period.';
   const c=period.counts;
@@ -143,4 +166,4 @@ function renderStaffPeriod(period){
     '** · Joined **'+c.joined+'** · Left **'+c.left+'** · Promotions **'+c.promotions+'** · Position changes **'+c.positionChanges+
     '** · Review indicators **'+c.reviewRequired+'**. Role observations only; not HR appointment proof.';
 }
-module.exports={activeDiscordStaffSummary,staffSummaryIntegrity,recordStaffStatistics,validateStatistics,projectStaffStatistics,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod,periodBounds};
+module.exports={staffStatisticsObservation,coordinatedStaffProjection,activeDiscordStaffSummary,staffSummaryIntegrity,recordStaffStatistics,validateStatistics,projectStaffStatistics,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod,periodBounds};

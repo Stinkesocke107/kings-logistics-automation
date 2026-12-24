@@ -88,7 +88,7 @@ test('existing Staff dashboard is PATCH only, with exact owned message readback;
 });
 
 test('active Management card rejects legacy Staff counts and hides unobserved periods',()=>{
-  const {activeDiscordStaffSummary:active}=require('../kings-staff-statistics-source');
+  const {activeDiscordStaffSummary:active,staffStatisticsObservation,coordinatedStaffProjection}=require('../kings-staff-statistics-source');
   const p=project(first(),Date.parse(at)),ss={...summary(p),staffWithConcretePosition:9,staffWithKnownDepartment:9,
     truckersmpCrossCheckMode:'not-applicable-discord-only',truckersmpCurrentStaff:null,crossConfirmedStaff:null,
     sourceMismatches:null,crossCheckSources:null};
@@ -97,8 +97,13 @@ test('active Management card rejects legacy Staff counts and hides unobserved pe
     assert.equal(active({...ss,...change},now),null);
   assert.equal(active(ss,now+46*60000),null);
   const s=sandbox('leadership-dashboard.js');s.context.now=now;
+  const organization={source:'live-discord-observed-staff-organization',hierarchyStaff:12,staffWithConcretePosition:9,staffWithKnownDepartment:9};
+  const overview={version:1,totalStaff:12,organization,updatedAt:next,staffStatisticsObservation:staffStatisticsObservation(ss,organization,now)};
+  assert.equal(coordinatedStaffProjection(overview,ss,now).matched,true);
+  assert.equal(coordinatedStaffProjection({...overview,staffStatisticsObservation:{...overview.staffStatisticsObservation,summaryUpdatedAt:next}},ss,now).matched,false);
+  assert.equal(coordinatedStaffProjection({...overview,organization:{...organization,staffWithKnownDepartment:10}},ss,now).matched,false);
   s.context.data={driver:{source:'discord-kings-driver-role',drivers:[]},driverSummary:{source:'discord-kings-driver-role'},
-    staffDiscordSummary:ss,staffSummary:{currentStaff:999},eventReports:{},
+    staffDiscordSummary:ss,staffLiveOverview:overview,staffSummary:{currentStaff:999},eventReports:{},
     managementWeekly:{publishedWeeks:[{key:'old',currentStaff:999}]},managementMonthly:{monthlyReports:[{key:'old',staff:999}]}};
   const embed=s.run('buildManagement(data,{},{},{},{},now)'),plain=JSON.stringify(embed);
   assert.match(plain,/Discord hierarchy Staff \*\*12\*\*/);
@@ -109,6 +114,37 @@ test('active Management card rejects legacy Staff counts and hides unobserved pe
   assert.ok(embed.fields.reduce((n,f)=>n+f.name.length+f.value.length,embed.title.length+embed.description.length+embed.footer.text.length)<6000);
   s.context.data.staffDiscordSummary={...ss,updatedAt:'2020-01-01T00:00:00.000Z'};
   const stale=s.run('buildManagement(data,{},{},{},{},now)');
-  assert.match(stale.fields.find(f=>f.name.includes('Current Roles')).value,/Unavailable/);
+  assert.match(stale.fields.find(f=>f.name.includes('Current Roles')).value,/matching refresh pending/);
   assert.match(stale.fields.find(f=>f.name.includes('Observed Changes')).value,/Unavailable/);
+});
+
+test('coordinated personnel publisher touches only fixed Driver, permission-gated HR and Management cards',async()=>{
+ const sb=sandbox('leadership-dashboard.js',{env:{KINGS_HR_DECISIONS_CHANNEL_ID:'1383508442857340969'}});
+ const {staffStatisticsObservation}=require('../kings-staff-statistics-source');
+ const p=project(first(),Date.parse(at)),ss={...summary(p),staffWithConcretePosition:9,staffWithKnownDepartment:9,
+   truckersmpCrossCheckMode:'not-applicable-discord-only',truckersmpCurrentStaff:null,crossConfirmedStaff:null,
+   sourceMismatches:null,crossCheckSources:null};
+ const organization={source:'live-discord-observed-staff-organization',hierarchyStaff:12,staffWithConcretePosition:9,staffWithKnownDepartment:9};
+ const overview={version:1,totalStaff:12,organization,updatedAt:next,staffStatisticsObservation:staffStatisticsObservation(ss,organization,now)};
+ const driver={version:4,source:'discord-kings-driver-role',updatedAt:at,drivers:[{current:true,discordId:'123456789012345679',joinDate:'2025-01-01'}]};
+ const data={driver,driverSummary:{version:4,source:driver.source,updatedAt:at,currentDrivers:1,trialOnly:0,registeredKingsDates:1,unregisteredDrivers:0},
+   staffDiscordSummary:ss,staffLiveOverview:overview,staffSummary:{},eventReports:{},managementWeekly:{},managementMonthly:{}};
+ const calls=[];
+ sb.context.data=data;sb.context.now=now;sb.context.at=at;
+ sb.context.publish=async(state,bot,embed,key)=>{calls.push({key,embed});};
+ sb.context.hr=async({channelId,botId,publish})=>{
+   assert.equal(channelId,'1383508442857340969');assert.equal(botId,'bot');
+   await publish(null);
+   return true;
+ };
+ sb.run('requireFreshStaffOverviewRun(data,at,now)');
+ assert.throws(()=>sb.run('requireFreshStaffOverviewRun(data,new Date(now+1).toISOString(),now)'),/not confirmed/);
+ const result=await sb.run('publishPersonnelRefresh({data,state:{},botId:"bot",now,publish,publishHr:hr})');
+ assert.ok(Object.values(result).every(Boolean));
+ assert.deepEqual(calls.map(x=>x.key),['driver','hr','management']);
+ assert.equal(calls[0].embed.fields[0].value,calls[1].embed.fields[0].value);
+ assert.equal(calls[0].embed.fields[0].value,calls[2].embed.fields.find(x=>x.name.includes('Discord Drivers — Live')).value);
+ calls.length=0;sb.context.hr=async()=>false;
+ const blocked=await sb.run('publishPersonnelRefresh({data,state:{},botId:"bot",now,publish,publishHr:hr})');
+ assert.equal(blocked.hr,false);assert.deepEqual(calls.map(x=>x.key),['driver','management']);
 });

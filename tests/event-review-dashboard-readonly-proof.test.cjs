@@ -391,9 +391,9 @@ test('existing workflow checks restricted-only after persistence and retains the
  const gate=workflow.indexOf('Require verified Event access before claiming successful publication');
  assert.ok(persist>=0&&fallback>persist&&gate>fallback);
  const block=workflow.slice(fallback,gate);
- assert.match(block,/if: steps\.publish\.outputs\.event_access != 'verified' && steps\.publish\.outputs\.private_review_access == 'verified'/);
+ assert.match(block,/if: github\.event_name != 'workflow_run' && steps\.publish\.outputs\.event_access != 'verified' && steps\.publish\.outputs\.private_review_access == 'verified'/);
  assert.match(block,/KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS: \$\{\{ secrets\.KINGS_EVENT_REVIEW_DISCORD_ROLE_IDS \}\}/);
  assert.match(block,/run: node event-review-dashboard-readonly-proof\.js --private-only/);
- assert.match(workflow.slice(gate),/if: steps\.publish\.outputs\.event_access != 'verified' \|\| steps\.publish\.outputs\.private_review_access != 'verified'/);
+ assert.match(workflow.slice(gate),/if: github\.event_name != 'workflow_run' && \(steps\.publish\.outputs\.event_access != 'verified' \|\| steps\.publish\.outputs\.private_review_access != 'verified'\)/);
  assert.match(workflow.slice(gate),/exit 1/);
 });

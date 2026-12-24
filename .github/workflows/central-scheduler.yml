@@ -82,7 +82,7 @@ jobs:
             jq -r '
                   [
                     .workflow_runs[]
-                    | select(.event == "schedule" or .event == "workflow_dispatch" or .event == "push")
+                    | select(.event == "schedule" or .event == "workflow_dispatch" or .event == "push" or .event == "workflow_run")
                     # A real in-progress main push can write the same production
                     # data as a scheduled run. It must also block recovery.
                     | select(
@@ -99,10 +99,10 @@ jobs:
 
           latest_successful_run() {
             local snapshot="$1"
-            jq -r '
+            jq -r --arg workflow "$2" '
                   [
                     .workflow_runs[]
-                    | select(.event == "schedule" or .event == "workflow_dispatch")
+                    | select(.event == "schedule" or .event == "workflow_dispatch" or (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
                     | select(.status == "completed" and .conclusion == "success")
                   ][0].updated_at // ""
                 ' <<< "$snapshot"
@@ -110,11 +110,11 @@ jobs:
 
           latest_completed_run() {
             local snapshot="$1"
-            jq -r '
+            jq -r --arg workflow "$2" '
                 [
                   .workflow_runs[]
-                  | select(.event == "schedule" or .event == "workflow_dispatch")
-                  | select(.status == "completed")
+                  | select(.event == "schedule" or .event == "workflow_dispatch" or (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
+                  | select(.status == "completed" and .conclusion != "skipped")
                 ][0].updated_at // ""
               ' <<< "$snapshot"
           }
@@ -163,7 +163,7 @@ jobs:
               return 0
             fi
 
-            latest_success="$(latest_successful_run "$snapshot")"
+            latest_success="$(latest_successful_run "$snapshot" "$workflow")"
 
             if [ -n "$latest_success" ]; then
               latest_epoch="$(date -u -d "$latest_success" +%s)"
@@ -182,7 +182,7 @@ jobs:
             # Without a cooldown, unrelated workflow_run wake-ups could create
             # a storm of failing dispatches and unnecessary GitHub API calls.
             if [ "$max_success_age_seconds" -gt 0 ]; then
-              latest_completed="$(latest_completed_run "$snapshot")"
+              latest_completed="$(latest_completed_run "$snapshot" "$workflow")"
               if [ -n "$latest_completed" ]; then
                 completed_epoch="$(date -u -d "$latest_completed" +%s)"
                 completed_age=$(( now - completed_epoch ))
@@ -207,8 +207,8 @@ jobs:
             if [ "$workflow" = "live-tracker.yml" ] && [ "$max_success_age_seconds" -gt 0 ]; then
               # A competing watchdog may have completed the common refresh
               # between the first and second read. Do not start it again.
-              latest_success="$(latest_successful_run "$snapshot")"
-              latest_completed="$(latest_completed_run "$snapshot")"
+              latest_success="$(latest_successful_run "$snapshot" "$workflow")"
+              latest_completed="$(latest_completed_run "$snapshot" "$workflow")"
               now="$(date -u +%s)"
               if [ -n "$latest_success" ]; then
                 latest_epoch="$(date -u -d "$latest_success" +%s)"
@@ -289,7 +289,7 @@ jobs:
             dispatch_if_due changelog.yml 1800
             # Read-only live Staff counts, read-only Convoy proof verifier and
             # bounded technical Self-Healing. Native clocks stay preferred.
-            dispatch_if_due staff-leadership-live-overview.yml 4500
+            dispatch_if_due staff-leadership-live-overview.yml 2700
             dispatch_if_due convoy-announcement-verifier.yml 7200
             dispatch_if_due self-healing.yml 5400
             # This script is restricted to HR advisory messages. It does NOT

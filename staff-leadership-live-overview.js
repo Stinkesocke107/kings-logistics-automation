@@ -6,7 +6,7 @@ const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {staffReviewWorklist,renderStaffWorklist,renderResponsibilityRouting}=require('./kings-staff-responsibility-source');
 const {reviewStaffAccess,renderStaffAccessReview,unavailable}=require('./kings-staff-access-review');
 const {confirmedChannelTarget,normalizeChannelName,resolveChannelReference}=require('./kings-discord-channel-source');
-const {trustedStaffStatistics}=require('./kings-staff-statistics-source');
+const {activeDiscordStaffSummary,staffStatisticsObservation}=require('./kings-staff-statistics-source');
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
 const {previousClosedUtcMonth}=require('./kings-non-event-contracts');
 const {lengthOf,MAX_EMBED}=require('./kings-leadership-embed-budget');
@@ -57,14 +57,15 @@ function compactPeriod(label,period){
     ' · ↑'+c.promotions+' · moves '+c.positionChanges+' · review '+c.reviewRequired;
 }
 function renderStaffStatistics(summary,organization,nowMs){
-  const stats=trustedStaffStatistics(summary,nowMs);
+  const binding=staffStatisticsObservation(summary,organization,nowMs);
+  const stats=activeDiscordStaffSummary(summary,nowMs)?.statistics;
   if(!stats)return 'Unavailable — no fresh verified Discord role observations.';
-  const freshness=stats.currentStaff===organization.hierarchyStaff?'':'\nCurrent roster differs; awaiting the next verified sync.';
+  if(binding.status!=='matched')return 'Unavailable — current role snapshot differs from the statistics observation; awaiting the next verified sync.';
   return ['Observed joins / exits · promotions · position changes · review',
     compactPeriod('Today',stats.periods.today),
     compactPeriod('Last week',stats.periods.week),
     compactPeriod('Last month',stats.periods.month),
-    'Source: <t:'+Math.floor(Date.parse(stats.lastObservedAt)/1000)+':R> UTC.'].join('\n')+freshness;
+    'Source: <t:'+Math.floor(Date.parse(stats.lastObservedAt)/1000)+':R> UTC.'].join('\n');
 }
 function renderStaffTrial(trial,organization,nowMs){
   const role=organization.supplemental.find(r=>r.label==='Trial Staff');
@@ -92,9 +93,9 @@ function renderStaffAward(catalog,nowMs){
     return '**'+staff.name+'** · '+review.month+' UTC\nAll Leadership levels included. Human nomination, evidence review and CEO approval only.';
   }catch{return 'Unavailable — award catalog not verified.';}
 }
-function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot(members,roles), review=staffReviewWorklist(organization,null),accessReview=unavailable(),sources={}) {
+function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot(members,roles), review=staffReviewWorklist(organization,null),accessReview=unavailable(),sources={},nowMs=null) {
   const snapshot=currentStaffRoleSnapshot(members,roles);
-  const nowMs=Date.parse(snapshot.observedAt);
+  nowMs=nowMs??Date.parse(snapshot.observedAt);
   const field=(name,value,inline=false)=>({name,value,inline});
   const counts=rows=>rows.map(r=>r.label+' **'+r.count+'**').join(' · ');
   const supplemental=organization.supplemental.map(r=>r.label+' '+(r.status==='verified'?'**'+r.count+'** (overlap '+r.hierarchyOverlap+')':'**'+r.status+'**')).join('\n');
@@ -128,10 +129,18 @@ async function main() {
   if (!bot?.id) throw Error('Cannot verify Kings Bot identity; refusing dashboard write');
   const organization=currentStaffOrganizationSnapshot(members,roles);
   const statistics=readStaffChangeSummary();
+  const upstream=process.env.KINGS_STAFF_MANAGEMENT_RUN_STARTED_AT;
+  if(upstream){
+    const start=Date.parse(upstream),observed=Date.parse(statistics?.updatedAt||'');
+    if(!Number.isFinite(start)||!Number.isFinite(observed)||observed<start||observed>Date.now()||Date.now()-observed>45*60000)
+      throw Error('Trusted upstream Staff Management observation was not confirmed in persisted state.');
+  }
   const review=staffReviewWorklist(organization,statistics);
   const accessReview=reviewStaffAccess({guild,guildId:GUILD,members,roles,channels,botId:bot.id});
+  const observedNow=Date.now();
+  const staffStatisticsBinding=staffStatisticsObservation(statistics,organization,observedNow);
   const embed=makeEmbed(members,roles,organization,review,accessReview,{statistics,
-    trial:readAggregate('staff-trial-review-summary.json'),awards:readAggregate('awards-catalog.json')});
+    trial:readAggregate('staff-trial-review-summary.json'),awards:readAggregate('awards-catalog.json')},observedNow);
   let stored=null;
   if(fs.existsSync(STATE)) {
     try {stored=JSON.parse(fs.readFileSync(STATE,'utf8'));}
@@ -183,9 +192,11 @@ async function main() {
     updatedAt:new Date().toISOString(),
     totalStaff:organization.hierarchyStaff,
     organization,
+    staffStatisticsObservation:staffStatisticsBinding,
     responsibilityReview:review,
     accessReview
   },null,2)+'\n');
+  console.log('Staff statistics generation: '+staffStatisticsBinding.status+'; existing message readback verified.');
   console.log('Staff role and access review: '+accessReview.status+'; observed department checks '+accessReview.departments.filter(r=>['review','matches-observed-policy'].includes(r.status)).length+'; no role or permission changes.');
   console.log('Live Staff hierarchy overview updated; unique Staff '+organization.hierarchyStaff+'; concrete position '+organization.staffWithConcretePosition+'; department '+organization.staffWithKnownDepartment+'; review indicators '+review.items.length+'; exact readback and message identity verified.');
 }

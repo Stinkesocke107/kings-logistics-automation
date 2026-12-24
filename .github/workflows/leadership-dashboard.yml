@@ -34,6 +34,11 @@ on:
       - 'leadership-message-sync.js'
       - '.github/workflows/leadership-dashboard.yml'
 
+  workflow_run:
+    workflows: ["Kings Staff Leadership Live Overview"]
+    types: [completed]
+    branches: [main]
+
   schedule:
     # Private KR command selectors expire on UTC-day rollover.
     # Refresh the already-owned Leadership messages soon after midnight.
@@ -52,7 +57,7 @@ concurrency:
 
 jobs:
   dashboard:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -95,6 +100,8 @@ jobs:
       - name: Update one Leadership message per channel
         id: publish
         env:
+          KINGS_LEADERSHIP_REFRESH_SCOPE: ${{ github.event_name == 'workflow_run' && 'personnel' || 'full' }}
+          KINGS_STAFF_OVERVIEW_RUN_STARTED_AT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.run_started_at || '' }}
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
@@ -104,6 +111,7 @@ jobs:
         run: node leadership-dashboard.js
 
       - name: Persist dashboard message IDs
+        if: github.event_name != 'workflow_run'
         run: |
           if git diff --quiet -- data/leadership-dashboard-state.json; then
             echo "No dashboard state changes."
@@ -121,7 +129,7 @@ jobs:
       # exact owner-bot dashboard AFTER publication/persistence.
       # GET-only, no new Staff commands, Events, member changes or Discord edits.
       - name: Verify entire encrypted Event projection in actual Discord dashboard
-        if: steps.publish.outputs.event_access == 'verified'
+        if: github.event_name != 'workflow_run' && steps.publish.outputs.event_access == 'verified'
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -133,7 +141,7 @@ jobs:
       # the restricted message after its own successful publication/persistence.
       # This cannot satisfy the full operational-and-private acceptance gate.
       - name: Independently verify restricted review when Event team delivery is blocked
-        if: steps.publish.outputs.event_access != 'verified' && steps.publish.outputs.private_review_access == 'verified'
+        if: github.event_name != 'workflow_run' && steps.publish.outputs.event_access != 'verified' && steps.publish.outputs.private_review_access == 'verified'
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -142,14 +150,14 @@ jobs:
         run: node event-review-dashboard-readonly-proof.js --private-only
 
       - name: Require verified Event access before claiming successful publication
-        if: steps.publish.outputs.event_access != 'verified' || steps.publish.outputs.private_review_access != 'verified'
+        if: github.event_name != 'workflow_run' && (steps.publish.outputs.event_access != 'verified' || steps.publish.outputs.private_review_access != 'verified')
         run: |
           echo 'EVENT_LEADERSHIP_ACCESS_NOT_CLEARED: at least one scoped publication withheld; CEO review required.'
           exit 1
 
 
       - name: Require verified HR recruiting publication
-        if: always() && steps.publish.outputs.hr_access != 'verified'
+        if: always() && github.event_name != 'workflow_run' && steps.publish.outputs.hr_access != 'verified'
         run: |
           echo 'HR_RECRUITING_ACCESS_NOT_CLEARED: fixed private HR publication unverified.'
           exit 1
