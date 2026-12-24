@@ -1,7 +1,7 @@
 'use strict';
 // Staff role/access reconciliation is advisory. Current roles are NOT a
 // confirmed appointment register. No user/role/channel IDs in the result.
-const {normalizeRole,resolveStaffHierarchyRoles,staffRoleDetails}=require('./kings-staff-role-source');
+const {normalizeRole,resolveStaffHierarchyRoles,staffRoleDetails,EXTERNAL_STAFF_ROLE_IDS,externalStaffRoleId}=require('./kings-staff-role-source');
 const {basePermissions,effectiveChannelPermissions}=require('./discord-permission-audit');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const ID=/^[1-9]\d{16,19}$/;
@@ -71,7 +71,9 @@ function alignment(ctx){
     recognizedPositionOutsideHierarchy:active.filter(m=>!m.roles.some(id=>hierarchy.has(id))&&
       staffRoleDetails(m.roles.map(id=>ctx.roleMap.get(id))).some(r=>r.kind==='position')).length,
     advisorOutsideLeadership:supplemental('Advisor',m=>!m.roles.includes(leadership)),
-    externalAboveStaff:supplemental('External Staff',m=>m.roles.some(id=>greater.has(id))),
+    externalAboveStaff:Object.values(EXTERNAL_STAFF_ROLE_IDS).every(id=>ctx.roleMap.has(id))
+      ?{status:'verified',count:active.filter(m=>m.roles.some(externalStaffRoleId)&&m.roles.some(id=>greater.has(id))).length}
+      :{status:'missing',count:null},
     trialAboveStaff:supplemental('Trial Staff',m=>m.roles.some(id=>greater.has(id)))
   };
 }
@@ -119,9 +121,10 @@ function channelAccess(ctx,d,{diagnoseEventTeam=false}={}){
   const departmentRoleCount=exact?candidates.length:candidates.filter(r=>isLeaderName(normalizeRole(r.name),d.aliases)||isWork(r)).length;
   // A role called 'bot' is not a trusted service identity. Only the actual
   // current Kings Systems bot and the specifically approved Galaxy service
-  // for HR and Events are. Never trust a role/account display name alone.
-  const allowedBot=id=>id===ctx.botId||(['Human Resources','Events'].includes(d.label)&&
-    id===GALAXY_BOT&&ctx.memberMap.get(id)?.user?.bot===true);
+  // for HR and Events, plus its verified existing Administrator exception for Development, are. Never trust a role/account display name alone.
+  const allowedBot=id=>id===ctx.botId||(id===GALAXY_BOT&&ctx.memberMap.get(id)?.user?.bot===true&&
+    (['Human Resources','Events'].includes(d.label)||(d.label==='Development'&&
+      Boolean(basePermissions(ctx.guildId,ctx.memberMap.get(id).roles,ctx.roles)&ADMIN))));
   const humanAuthorized=m=>m?.user&&m.user.bot!==true&&(m.user.id===ctx.ownerId||m.roles.some(id=>approved.has(id)));
   let explicitOtherGrants=0,everyoneDenied=false;
   const seen=new Set();

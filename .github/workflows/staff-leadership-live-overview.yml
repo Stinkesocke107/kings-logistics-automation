@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['staff-leadership-live-overview.js', 'kings-staff-role-source.js', 'kings-discord-channel-source.js', 'kings-discord-member-pagination.js', 'kings-staff-responsibility-source.js', 'kings-staff-access-review.js', 'kings-staff-statistics-source.js', 'kings-monthly-awards-review.js', 'kings-non-event-contracts.js', 'kings-leadership-embed-budget.js', '.github/workflows/staff-leadership-live-overview.yml']
+    paths: ['staff-leadership-live-overview.js', 'staff-legacy-dashboard-retirement.js', 'kings-staff-role-source.js', 'kings-discord-channel-source.js', 'kings-discord-member-pagination.js', 'kings-staff-responsibility-source.js', 'kings-staff-access-review.js', 'kings-staff-statistics-source.js', 'kings-monthly-awards-review.js', 'kings-non-event-contracts.js', 'kings-leadership-embed-budget.js', '.github/workflows/staff-leadership-live-overview.yml']
   workflow_run:
     workflows: ["Kings Staff Management"]
     types: [completed]
@@ -34,6 +34,7 @@ jobs:
       - name: Check safety and syntax
         run: |
           node --check staff-leadership-live-overview.js
+          node --check staff-legacy-dashboard-retirement.js
           node --check kings-staff-role-source.js
           node --check kings-discord-channel-source.js
           node --check kings-discord-member-pagination.js
@@ -57,3 +58,11 @@ jobs:
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Update Staff Leadership live overview state"
           bash scripts/git-safe-push.sh main
+      # One CEO-authorized, exact-message retirement after successful canonical
+      # publication and persistence. No scheduled or callback can delete it.
+      - name: Retire only the CEO-approved redundant Staff dashboard
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[staff-legacy-retirement-2026-12-24]')
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          KINGS_STAFF_RETIREMENT_APPROVAL: 'CEO-2026-12-24-old-staff-only'
+        run: node staff-legacy-dashboard-retirement.js

@@ -40,3 +40,10 @@ test('six department routing references existing HR and Events systems without c
  assert.doesNotMatch(text,/Staff LOA|quota|automatically assign/i);
  assert.ok(text.length<=1024);
 });
+
+test('external general/team mismatch remains explicitly advisory; both departments stay separate from internal hierarchy',()=>{
+ const scoped={...org,supplemental:org.supplemental.map(r=>r.label==='External Staff'?{...r,status:'verified',count:2,teamWithoutGeneral:1,generalWithoutTeam:2}:r)};
+ const r=staffReviewWorklist(scoped,summary,{nowMs});
+ assert.equal(r.items.find(x=>x.key==='external-team-coverage').count,3);
+ assert.match(renderStaffWorklist(r),/external team\/general role alignment/);
+});

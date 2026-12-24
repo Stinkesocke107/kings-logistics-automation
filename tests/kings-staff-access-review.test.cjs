@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {reviewStaffAccess:review,renderStaffAccessReview:render}=require('../kings-staff-access-review');
 const {sandbox}=require('./sandbox.cjs');
-const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS}=require('../kings-staff-role-source');
+const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS,EXTERNAL_STAFF_ROLE_IDS}=require('../kings-staff-role-source');
 const id=n=>STAFF_HIERARCHY_ROLE_IDS[HIERARCHY[n-10]]||String(100000000000000000n+BigInt(n));
 const G=id(1),OWNER=id(2),BOT=id(3),HR='1383508442857340969',EVENT='1551675735633297418';
 const VIEW=1024,ADMIN=8;
@@ -46,7 +46,7 @@ test('ambiguous Staff roles remain unknown; concrete positions outside hierarchy
  assert.equal(r.alignment.recognizedPositionOutsideHierarchy,1);
  assert.equal(r.alignment.advisorOutsideLeadership.count,1);
  assert.equal(r.alignment.externalAboveStaff.count,null);
- assert.equal(r.alignment.externalAboveStaff.status,'ambiguous');
+ assert.equal(r.alignment.externalAboveStaff.status,'missing');
  assert.equal(r.alignment.trialAboveStaff.count,1);
  assert.equal(r.automaticRoleChanges,false);
  assert.doesNotMatch(JSON.stringify(r),new RegExp(id(34)+'|'+id(35)+'|'+BOT+'|'+HR));
@@ -184,4 +184,25 @@ test('missing, stale, changed or invalid Staff sources do not become zero counts
  for(const name of ['Staff statistics (UTC)','14-day Staff Trial','Staff awards — manual monthly review'])
    assert.match(embed.fields.find(x=>x.name===name).value,/^Unavailable/);
  assert.match(embed.fields.find(x=>x.name==='Staff appointment / HR authorization').value,/Not verified.*manual/);
+});
+
+test('Development accepts only exact confirmed GalaxyBot with Administrator and separately reviews unapproved viewers',()=>{
+ const f=fixture(),GALAXY='697498867754729482',gRole=id(23);
+ f.roles.push({...role(23,'Galaxy'),managed:true,tags:{bot_id:GALAXY},permissions:String(ADMIN)},role(24,'Head of Development'),role(25,'Other Bot'));
+ f.members.push({user:{id:GALAXY,bot:true},roles:[gRole]},member(40,[10,24]));
+ f.channels.push({id:id(70),guild_id:G,type:0,name:'development-leadership',permission_overwrites:[overwrite(1,0,VIEW),overwrite(24,VIEW),overwrite(21,VIEW),overwrite(23,VIEW)]});
+ const get=()=>review(f).departments.find(x=>x.department==='Development');
+ assert.equal(get().status,'matches-observed-policy');
+ f.members.push(member(41,[25],true));
+ f.channels.at(-1).permission_overwrites.push(overwrite(25,VIEW),overwrite(12,VIEW));
+ assert.equal(get().unexpectedBotViewers,1);assert.equal(get().unexpectedHumanViewers,1);
+ assert.equal(get().explicitOtherGrants,2);assert.equal(get().status,'review');
+ f.roles.find(r=>r.id===gRole).permissions='0';
+ assert.equal(get().unexpectedBotViewers,2); // Galaxy exception requires actual admin
+});
+test('confirmed external team roles are checked as a union; duplicate labels do not imply identity',()=>{
+ const f=fixture();const ext=EXTERNAL_STAFF_ROLE_IDS;
+ for(const [key,value] of Object.entries(ext))f.roles.push({id:value,name:'External Staff',permissions:'0'});
+ f.members.push({user:{id:id(42)},roles:[id(12),ext.media,ext.event]});
+ assert.deepEqual(review(f).alignment.externalAboveStaff,{status:'verified',count:1});
 });
