@@ -49,7 +49,7 @@ test('Central Scheduler never dispatches a second job while an overdue run is st
     const fakeGh = path.join(temp, 'gh');
     fs.writeFileSync(fakeGh, '#!/bin/sh\ncase " $* " in\n  *" --method POST "*) echo POST >> "$KINGS_TEST_DISPATCH";;\n  *" --method GET "*) cat "$KINGS_TEST_SNAPSHOT";;\n  *) printf active;;\nesac\n');
     fs.chmodSync(fakeGh, 0o755);
-    for (const event of ['schedule', 'push']) {
+    for (const event of ['schedule', 'push', 'workflow_run']) {
       fs.writeFileSync(fixture, JSON.stringify({workflow_runs:[
         {id:456, event, head_branch:'main', status:'in_progress', created_at:oldTime}
       ]}));

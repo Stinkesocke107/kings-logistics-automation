@@ -112,7 +112,7 @@ test('post-publication workflow uses only successful trusted main producer and n
  assert.match(section,/head_repository.full_name == github.repository/);
  assert.match(section,/ref: main/);
  assert.match(section,/persist-credentials: false/);
- assert.match(section,/KINGS_LEADERSHIP_AUDIT_SCOPE: non-event/);
+ assert.match(section,/KINGS_LEADERSHIP_AUDIT_SCOPE: .*coordinated-personnel.*non-event/);
  assert.match(yaml,/kings-leadership-post-publication-readback' \|\| 'kings-leadership-dashboard-verification'/);
  assert.match(yaml,/verify:\s*\n\s*if: github.event_name != 'workflow_run'/);
 });
@@ -161,4 +161,31 @@ test('active Management auditor rejects old Staff classification even when all o
  assert.equal(verifyEmbed(message,def,botId,ids.management),null);
  message.embeds[0].fields.push({name:'VTC Staff Classification',value:'**15**'});
  assert.equal(verifyEmbed(message,def,botId,ids.management),'retired-staff-content-present');
+});
+
+test('read-only coordinated audit requires matching live Driver and Staff aggregate observations',async()=>{
+ const epoch=Math.floor(Date.now()/1000);
+ const messages=Object.fromEntries(CONTRACTS.map(def=>[def.key,msg(def)]));
+ const set=(key,name,value)=>messages[key].embeds[0].fields.find(f=>f.name.includes(name)).value=value;
+ const live='Discord Kings Drivers **71** • Trials **1** • Original records **60/71**\nSource <t:'+epoch+':R>.';
+ set('driver','Current Drivers',live);
+ set('hr','Discord Driver & HR Overview',live);
+ set('management','Discord Drivers — Live',live);
+ set('staff','Total unique Staff hierarchy members','**12**');
+ set('staff','Staff statistics (UTC)','Observed history\nSource: <t:'+epoch+':R> UTC.');
+ set('management','Discord Staff — Current Roles','Discord hierarchy Staff **12** · Statistics source <t:'+epoch+':R>.');
+ const transport=async(url,init)=>{
+   assert.equal(init.method,'GET');
+   if(url.endsWith('/users/@me'))return new Response(JSON.stringify({id:botId}));
+   const def=CONTRACTS.find(d=>url.includes('/channels/'+d.channel+'/messages/'+ids[d.key]));
+   assert.ok(def&&def.key!=='event');
+   return new Response(JSON.stringify(messages[def.key]));
+ };
+ const check=async()=> (await audit(transport,ids,'coordinated-personnel')).find(r=>r.key==='management');
+ assert.equal((await check()).reason,'coordinated-personnel-generations-match');
+ set('hr','Discord Driver & HR Overview',live.replace('**71**','**72**'));
+ assert.equal((await check()).reason,'driver-live-source-not-coordinated');
+ set('hr','Discord Driver & HR Overview',live);
+ set('management','Discord Staff — Current Roles','Discord hierarchy Staff **12** · Statistics source <t:'+(epoch-60)+':R>.');
+ assert.equal((await check()).reason,'staff-statistics-generation-not-coordinated');
 });

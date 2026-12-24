@@ -152,7 +152,9 @@ test('compacted live overview includes existing verified statistics, Trial and m
  const journal=recordStaffStatistics(null,{at,previousStaff:org.hierarchyStaff,currentStaff:org.hierarchyStaff,
    counts:{joined:0,left:0,promotions:0,positionChanges:0,reviewRequired:0}});
  const source={version:1,mode:'live',authority:'discord',positionSchema:'discord-staff-positions-v2',
-   currentStaff:org.hierarchyStaff,updatedAt:at,discordStatistics:projectStaffStatistics(journal)};
+   currentStaff:org.hierarchyStaff,staffWithConcretePosition:org.staffWithConcretePosition,staffWithKnownDepartment:org.staffWithKnownDepartment,
+   truckersmpCrossCheckMode:'not-applicable-discord-only',truckersmpCurrentStaff:null,crossConfirmedStaff:null,sourceMismatches:null,crossCheckSources:null,
+   updatedAt:at,discordStatistics:projectStaffStatistics(journal)};
  const trial={version:1,mode:'live',source:'discord-staff-trial-role',roleStatus:'verified',updatedAt:at,
    trialMembers:0,inProgress:0,settling:0,due:0,unverified:0,conflict:0,pending:0,deliveryGate:'verified'};
  const awards=require('../data/awards-catalog.json');

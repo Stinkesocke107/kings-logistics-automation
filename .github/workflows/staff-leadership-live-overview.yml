@@ -4,8 +4,13 @@ on:
   push:
     branches: [main]
     paths: ['staff-leadership-live-overview.js', 'kings-staff-role-source.js', 'kings-discord-channel-source.js', 'kings-discord-member-pagination.js', 'kings-staff-responsibility-source.js', 'kings-staff-access-review.js', 'kings-staff-statistics-source.js', 'kings-monthly-awards-review.js', 'kings-non-event-contracts.js', 'kings-leadership-embed-budget.js', '.github/workflows/staff-leadership-live-overview.yml']
+  workflow_run:
+    workflows: ["Kings Staff Management"]
+    types: [completed]
+    branches: [main]
+
   schedule:
-    - cron: '8,23,38,53 * * * *'
+    - cron: '8,38 * * * *'
 permissions:
   contents: write
 concurrency:
@@ -13,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   overview:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -41,6 +46,7 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
+          KINGS_STAFF_MANAGEMENT_RUN_STARTED_AT: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.run_started_at || 'invalid') || '' }}
           STAFF_LEADERSHIP_CHANNEL_NAME: 'staff-leadership'
         run: node staff-leadership-live-overview.js
       - name: Save message identifier safely
