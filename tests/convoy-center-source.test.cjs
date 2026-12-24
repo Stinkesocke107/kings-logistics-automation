@@ -7,7 +7,7 @@ const fs=require('node:fs'),path=require('node:path');
 const G='1114967437788577792',F='1550619824005062697',T='1550619824005062101',role='1114967608920395866';
 const id=n=>String(BigInt(T)+BigInt(n));
 const message=(n,content,options={})=>({id:id(n),author:{id:'human'},content,timestamp:new Date(Date.now()+n).toISOString(),...options});
-const starter=()=>message(0,'TruckersMP Event: https://truckersmp.com/events/42\nEvent Type: Partner Convoy\nResponsible Staff: <@123456789012345678>\nKings Slot: Confirmed Slot #5\nMeeting Point: Berlin',{attachments:[{id:'51',filename:'slot.png',content_type:'image/png',url:'https://cdn.discordapp.com/attachments/slot.png'}]});
+const starter=()=>message(0,'TruckersMP Event: https://truckersmp.com/events/42\nEvent Type: Partner Convoy\nResponsible Staff: <@123456789012345678>\nKings Slot: Confirmed Slot #5\nMeeting Point: Berlin',{attachments:[{id:'51',filename:'slot.png',content_type:'image/png',url:'https://cdn.discordapp.com/attachments/'+T+'/51/slot.png'}]});
 const approved=n=>message(n,'Approved',{member:{roles:[role]}});
 test('starter identity is stable against unrelated conversational links; only authorized explicit replacement changes the ID',async()=>{
  const original=starter(),incidental=message(1,'See also https://truckersmp.com/events/99');
@@ -21,7 +21,7 @@ test('starter identity is stable against unrelated conversational links; only au
 });
 test('same snapshot ignores bot status posts and rotating image URLs, rejects human edits or lost attachments',async()=>{
  const a=starter(),r=await resolveIdentity([a],T),item={threadId:T,eventId:'42',centerSource:r};
- const reissued={...a,attachments:[{...a.attachments[0],url:'https://cdn.discordapp.com/attachments/slot.png?new-signature'}]};
+ const reissued={...a,attachments:[{...a.attachments[0],url:'https://cdn.discordapp.com/attachments/'+T+'/51/slot.png?new-signature'}]};
  assert.equal(assertSameSource(item,[reissued,message(3,'Bot status',{author:{id:'bot',bot:true}})]),r);
  assert.throws(()=>assertSameSource(item,[{...a,content:a.content+'\nNotes: changed'}]),/SOURCE_CHANGED/);
  assert.throws(()=>assertSameSource(item,[{...a,attachments:[]}]),/SOURCE_CHANGED/);
@@ -143,7 +143,7 @@ test('all thirteen field observations are reflected in the existing Overview rep
  assert.equal(r.entry.publicEventName,'Changed Public Convoy');assert.equal(r.entry.organizer,'Changed Host');assert.equal(r.entry.server,'Simulation 2');
  assert.equal(r.entry.departureAtUtc,'2027-01-03T19:00:00.000Z');
  assert.equal(h.calls.filter(c=>c.method==='POST'||c.method==='PATCH').length,writes+1,'only existing status message changes');
- const posted=h.messages.find(m=>m.author.bot===true);assert.match(posted.content,/Changed Host/);assert.match(posted.content,/Simulation 2/);
+ const posted=h.messages.find(m=>m.author.bot===true);assert.match(JSON.stringify(posted.embeds),/Changed Host/);assert.match(JSON.stringify(posted.embeds),/Simulation 2/);
 });
 test('missing public name organizer server and invalid departure are flagged without inventing fields or an approval',async()=>{
  const h=fixture();
@@ -202,4 +202,38 @@ test('existing quote-formatted and multiline category fields remain compatible w
    assert.equal(r.report.threads[0].fieldReview.fields.category,'observed');
    assert.equal(r.report.fieldReviewSummary.categoryCompatibility.previousCategoriesLost,0);
  }
+});
+
+test('real Checker -> TMP -> Finalizer creates one Kings-styled card with website banner first and same-thread slot last, and updates in place',async()=>{
+ const h=fixture();
+ const banner='https://static.truckersmp.com/images/events/original-banner.png';
+ h.setEvent({...h.getEvent(),banner,dlcs:{12:'Going East!'}});
+ async function cycle(){
+   await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+   const r=await h.stage('convoy-finalize.js',{write:true});assert.equal(r.exit,0);assert.ifError(r.error);
+   return h.messages.find(m=>m.author.bot===true);
+ }
+ const first=await cycle(),firstId=first.id;
+ assert.equal(first.embeds.length,3);
+ assert.equal(first.embeds[0].image.url,banner);
+ assert.equal(first.embeds[1].title,'Public Convoy');
+ assert.equal(first.embeds[1].url,'https://truckersmp.com/events/42');
+ assert.equal(first.embeds[1].color,0x182DFF);
+ assert.match(first.embeds[1].fields[1].value,/Going East!/);
+ assert.match(first.embeds[1].fields[0].value,/Meetup:.*<t:/);
+ assert.equal(first.embeds[2].image.url,'https://cdn.discordapp.com/attachments/'+T+'/51/slot.png');
+ assert.deepEqual(first.allowed_mentions,{parse:[]});
+ const writes=()=>h.calls.filter(c=>['POST','PATCH'].includes(c.method)&&c.p.includes('/messages')).length;
+ const count=writes();
+ h.messages[0].attachments[0].url+='?renewed-signature';
+ assert.equal((await cycle()).id,firstId);assert.equal(writes(),count);
+ const next='https://static.truckersmp.com/images/events/new-banner.png';
+ h.setEvent({...h.getEvent(),banner:next});
+ const changed=await cycle();assert.equal(changed.id,firstId);assert.equal(changed.embeds[0].image.url,next);assert.equal(writes(),count+1);
+ h.setEvent({...h.getEvent(),banner:null});
+ const missing=await cycle();assert.equal(missing.id,firstId);assert.equal(missing.embeds.length,2);
+ assert.match(missing.embeds[0].fields[3].value,/Event banner.*Not available/);
+ assert.equal(missing.embeds[1].title,'Kings Slot');
+ assert.equal(writes(),count+2);
+ assert.equal(h.messages.filter(m=>m.author.bot).length,1);
 });
