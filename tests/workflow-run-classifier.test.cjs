@@ -35,7 +35,8 @@ test('skipped callback, non-live Convoy manual run and unknown events never coun
   assert.equal(isOperationalWorkflowRun({ event: 'workflow_run', status: 'completed', conclusion: 'skipped' }, 'driver-management.yml'), false);
   assert.equal(isOperationalWorkflowRun({ event: 'workflow_run', status: 'completed', conclusion: 'failure' }, 'driver-management.yml'), true);
   assert.equal(isOperationalWorkflowRun({ event: 'workflow_dispatch', display_title: 'Convoy test dry-run' }, 'convoy-checker.yml'), false);
-  assert.equal(isOperationalWorkflowRun({ event: 'workflow_dispatch', display_title: 'Live convoy check' }, 'convoy-checker.yml'), true);
+  assert.equal(isOperationalWorkflowRun({ event: 'workflow_dispatch', display_title: 'Kings Convoy Checker (live)' }, 'convoy-checker.yml'), true);
+  assert.equal(isOperationalWorkflowRun({ event: 'workflow_dispatch', display_title: 'Kings Convoy Checker (dry-run)' }, 'convoy-checker.yml'), false);
   assert.equal(isOperationalWorkflowRun({ event: 'schedule' }, 'system-monitoring.yml'), true);
   assert.equal(isOperationalWorkflowRun({ event: 'pull_request' }, 'driver-management.yml'), false);
   assert.equal(isOperationalWorkflowRun(null, 'driver-management.yml'), false);

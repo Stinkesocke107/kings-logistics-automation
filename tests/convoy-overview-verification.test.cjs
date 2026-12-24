@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {sandbox} = require('./sandbox.cjs');
+const {makeCalendarProof,READY}=require('../convoy-generation');
 const guild='1114967437788577792', channel='1550619865805754378', bot='123456789012345678', id='123456789012345679';
 const timestamp=new Date().toISOString();
 const now=Date.parse(timestamp);
@@ -8,7 +9,8 @@ const future=new Date(now+86400000).toISOString();
 const day=future.slice(0,10);
 const event=(extra={})=>({threadId:'100',eventId:'200',name:'Registered event',status:'Scheduled',eventDate:day,eventUnix:Math.floor(Date.parse(future)/1000),eventTimeValid:true,departureAtUtc:future,confirmedKingsSlot:false,...extra});
 const fixture=(extra={})=>({generatedAt:timestamp,guildId:guild,sourceVerification:{generatedAt:timestamp,finalizedAt:timestamp,complete:true},overall:{convoyReadErrors:0,centerWithoutRegistration:1},registeredConvoys:[event()],displayPlanning:{version:2,includesUnclassified:true,sourceClaimsOnly:true,freeSlotsCertified:false,sourceUniquenessVerified:true,undatedSourceClaims:0,unknownTypes:[],missingDepartures:[],warnings:[],limits:{dailyTotal:3,partnerMonthly:30,externalMonthly:30,kingsMonthly:null,separationMinutes:120}},...extra});
-const setup=(f,transport)=>sandbox('convoy-overview-discord.js',{files:{'output/convoy-overview.json':JSON.stringify(f)},fetch:transport});
+const calendar=f=>({status:READY,readOnly:true,privateDetailsPublished:false,freeSlotsCertified:false,approvedEvents:0,bookingsCreated:0,proof:makeCalendarProof(f,now)});
+const setup=(f,transport)=>sandbox('convoy-overview-discord.js',{files:{'output/convoy-overview.json':JSON.stringify(f),'output/convoy-calendar-proof.json':JSON.stringify(calendar(f))},fetch:transport});
 test('registered projection includes pending slots, cancels and UTC month; withholds duplicate identities and invalid dates',()=>{
   const f=fixture({registeredConvoys:[event(),event({threadId:'101',eventId:'201',status:'Cancelled'}),event({threadId:'102',eventId:'202',status:'Needs Information',departureAtUtc:null,eventTimeValid:false}),event({threadId:'103',eventId:'203'}),event({threadId:'104',eventId:'203'}),event({threadId:'105',eventId:'205',eventDate:'2026-02-31',departureAtUtc:null,eventTimeValid:false})]});
   const s=setup(f);s.context.f=f;
@@ -43,6 +45,12 @@ test('only existing bot message gets PATCH and exact readback',async()=>{
   const s=mock(fixture());await s.run('main()');
   assert.deepEqual(s.calls.filter(c=>c.options.method==='PATCH').length,1);
   assert.equal(s.calls.at(-1).options.method,'GET');
+  const receipt=JSON.parse(s.files.get('output/convoy-shared-generation.json'));
+  assert.equal(receipt.status,'CONVOY_SHARED_GENERATION_VERIFIED');
+  assert.equal(receipt.overviewReadbackVerified,true);
+  assert.equal(receipt.sourceAt,timestamp);
+  assert.equal(Object.hasOwn(receipt,'overviewDigest'),false);
+  assert.doesNotMatch(JSON.stringify(receipt),/Registered event|threadId|eventId/);
 });
 for(const mode of ['duplicate','missing','webhook','wrongReadback'])test('fails closed: '+mode,async()=>{
   const s=mock(fixture(),{[mode]:true});await assert.rejects(s.run('main()'));
@@ -53,4 +61,19 @@ test('stale or incomplete source does not contact Discord',async()=>{
   for(const sourceVerification of [{complete:false},{complete:true,generatedAt:'2020-01-01T00:00:00Z',finalizedAt:timestamp}]){
     const s=mock(fixture({sourceVerification}));await assert.rejects(s.run('main()'));assert.equal(s.calls.length,0);
   }
+});
+
+test('missing, unsuccessful, or changed calendar proof blocks ALL Discord requests',async()=>{
+ for(const mode of ['missing','failed','different-generation']){
+  const s=mock(fixture());
+  if(mode==='missing')s.files.delete('output/convoy-calendar-proof.json');
+  if(mode==='failed')s.files.set('output/convoy-calendar-proof.json',JSON.stringify({status:'CALENDAR_UNVERIFIED'}));
+  if(mode==='different-generation'){
+    const d=JSON.parse(s.files.get('output/convoy-overview.json'));
+    d.registeredConvoys[0].name='Unexpected different event';
+    s.files.set('output/convoy-overview.json',JSON.stringify(d));
+  }
+  await assert.rejects(s.run('main()'));assert.equal(s.calls.length,0);
+  assert.equal(s.files.has('output/convoy-shared-generation.json'),false);
+ }
 });

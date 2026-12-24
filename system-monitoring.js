@@ -8,6 +8,7 @@ const {assessDailyUtcSchedule} = require('./scheduled-cadence-health');
 const { isOperationalWorkflowRun } = require('./workflow-run-classifier');
 const {fallbackCoverage}=require('./live-map-coverage');
 const {ageMinutes, isFreshAge} = require('./monitoring-time');
+const {MAX_AGE_MINUTES:CONVOY_MAX_AGE_MINUTES}=require('./convoy-generation');
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
@@ -80,8 +81,8 @@ function checkConvoyCompleteness(issues) {
     return { ok: false, reason: 'invalid-snapshot' };
   }
   const age = ageMinutes(result.data.updatedAt);
-  if (!isFreshAge(age, 45)) {
-    issues.push(issue('convoy-completeness-stale', 'critical', 'Convoy Completeness', 'No healthy convoy snapshot in the last 45 minutes.', { ageMinutes: age, latestCount: result.data.actualConvoys }));
+  if (!isFreshAge(age, CONVOY_MAX_AGE_MINUTES)) {
+    issues.push(issue('convoy-completeness-stale', 'critical', 'Convoy Completeness', 'No healthy convoy snapshot in the last '+CONVOY_MAX_AGE_MINUTES+' minutes.', { ageMinutes: age, latestCount: result.data.actualConvoys }));
     return { ok: false, reason: 'stale', ageMinutes: age };
   }
   return { ok: true, ageMinutes: age, latestCount: result.data.actualConvoys };

@@ -82,3 +82,19 @@ test('five-minute Live Systems recovery rechecks a completion before dispatching
  assert.match(guard,/max_success_age_seconds/);assert.match(guard,/cooldown_seconds/);
  assert.match(guard,/no duplicate dispatch/);
 });
+
+test('five-minute Convoy recovery uses live success only and ignores completed dry-runs',()=>{
+ const {spawnSync}=require('node:child_process');
+ const from=source.indexOf('latest_successful_run()');
+ const to=source.indexOf('dispatch_if_due()',from);
+ assert.ok(to>from);
+ const funcs=source.slice(from,to);
+ const snapshot={workflow_runs:[
+  {event:'workflow_dispatch',display_title:'Kings Convoy Checker (dry-run)',status:'completed',conclusion:'success',updated_at:'dry-run'},
+  {event:'workflow_dispatch',display_title:'Kings Convoy Checker (live)',status:'completed',conclusion:'success',updated_at:'live'}
+ ]};
+ const r=spawnSync('bash',['-c',funcs+'\nlatest_successful_run "$SNAPSHOT" convoy-checker.yml; latest_completed_run "$SNAPSHOT" convoy-checker.yml'],{env:{...process.env,SNAPSHOT:JSON.stringify(snapshot)},encoding:'utf8'});
+ assert.equal(r.status,0,r.stderr);assert.deepEqual(r.stdout.trim().split('\n'),['live','live']);
+ assert.match(source,/dispatch_if_due convoy-checker\.yml 300 live/);
+ assert.doesNotMatch(source,/dispatch_if_due convoy-checker\.yml 900 live/);
+});

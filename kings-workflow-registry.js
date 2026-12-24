@@ -55,7 +55,7 @@ const WORKFLOW_REGISTRY = Object.freeze(
       "label": "Convoy / Event System",
       "mode": "scheduled",
       "area": "Convoys",
-      "maxAgeMinutes": 45,
+      "maxAgeMinutes": 15,
       "severity": "critical"
     },
     {

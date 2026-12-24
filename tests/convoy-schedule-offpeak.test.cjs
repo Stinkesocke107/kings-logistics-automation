@@ -13,13 +13,13 @@ function scheduledMinutes(){
   assert.equal(parts.slice(1).join(' '),'* * * *');
   return parts[0].split(',').map(Number);
 }
-test('Offset 15-minute schedule has four distinct UTC runs per hour',()=>{
+test('Offset five-minute schedule has twelve distinct UTC runs per hour',()=>{
   const minutes=scheduledMinutes();
-  assert.deepEqual(minutes,[7,22,37,52]);
-  assert.equal(new Set(minutes).size,4);
+  assert.deepEqual(minutes,[2,7,12,17,22,27,32,37,42,47,52,57]);
+  assert.equal(new Set(minutes).size,12);
   for(const n of minutes)assert.ok(Number.isInteger(n)&&n>=0&&n<60);
-  for(let i=1;i<4;i++)assert.equal(minutes[i]-minutes[i-1],15);
-  assert.equal(60-minutes[3]+minutes[0],15);
+  for(let i=1;i<12;i++)assert.equal(minutes[i]-minutes[i-1],5);
+  assert.equal(60-minutes[11]+minutes[0],5);
 });
 test('Schedule never fires at 00/15/30/45 high-load moments',()=>{
   for(const n of scheduledMinutes())assert.notEqual(n%15,0);
@@ -38,7 +38,7 @@ test('No second schedule, workflow, permission scope or new Event write path',()
   assert.match(workflow,/group: kings-convoy-checker\n  cancel-in-progress: false/);
   assert.doesNotMatch(workflow,/repository_dispatch:|workflow_run:|pull_request:/);
   assert.doesNotMatch(workflow,/capacity_source_pilot|source-preflight/);
-  assert.equal(scheduledMinutes().length,4);
+  assert.equal(scheduledMinutes().length,12);
 });
 test('Existing Convoy write guard and safe failure rules remain in place',()=>{
   assert.match(workflow,/DISCORD_WRITE_MODE: 'false'/);

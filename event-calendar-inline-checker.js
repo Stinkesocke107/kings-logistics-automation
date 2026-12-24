@@ -6,6 +6,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {monthsFrom}=require('./event-capacity-pilot-source');
 const {verifiedUtcInstant}=require('./convoy-time-utils');
+const {MAX_AGE_MINUTES,CALENDAR_FILE,makeCalendarProof}=require('./convoy-generation');
 const OUTPUT=path.join(__dirname,'output');
 const FILES=Object.freeze({
   report:'convoy-check-results.json',
@@ -44,7 +45,7 @@ function inspectInline({read=loadReport,nowMs=Date.now()}={}){
     if(report.sourceCompleteness?.status!=='ok'||report.centerSynchronization?.complete!==true||
        report.centerFinalization?.complete!==true||verification?.complete!==true||
        verification.generatedAt!==report.generatedAt||verification.finalizedAt!==report.finalization.finalizedAt||
-       stamps.some(ms=>ms===null||ms<nowMs-30*60000||ms>nowMs+60000)||
+       stamps.some(ms=>ms===null||ms<nowMs-MAX_AGE_MINUTES*60000||ms>nowMs+60000)||
        !overview.displayPlanning)throw Error('Incomplete or mixed Calendar source');
     const calendar=monthsFrom({report,overview},nowMs);
     if(calendar?.months?.length!==12 || calendar?.freeSlotsCertified!==false ||
@@ -63,8 +64,10 @@ function inspectInline({read=loadReport,nowMs=Date.now()}={}){
          month.combinedPlanning.daysAtOrOverDailyLimit>month.combinedPlanning.daysRequiringReview||
          month.combinedPlanning.daysWithDepartureSpacingWarning>month.combinedPlanning.daysRequiringReview))
       throw Error('Unverified Event Capacity rules');
+    const proof=makeCalendarProof(overview,nowMs);
+    if(!proof)throw Error('Unverified same-run generation');
     return Object.freeze({
-      status:STATUS.READY,readOnly:true,privateDetailsPublished:false,
+      proof,status:STATUS.READY,readOnly:true,privateDetailsPublished:false,
       approvedEvents:0,bookingsCreated:0,freeSlotsCertified:false
     });
   } catch {
@@ -76,6 +79,8 @@ function inspectInline({read=loadReport,nowMs=Date.now()}={}){
 }
 function main(){
   const result=inspectInline();
+  // Private, runner-local proof; replaced on failure as well.
+  fs.writeFileSync(path.join(__dirname,CALENDAR_FILE),JSON.stringify(result));
   // PUBLIC Actions logs and step summaries must never reveal Event metadata.
   console.log('Kings Event Calendar same-run source: '+result.status);
   console.log('Private Event claims remain in memory; approvals, bookings and available slots unverified.');

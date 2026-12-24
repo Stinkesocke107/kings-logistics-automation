@@ -393,7 +393,7 @@ function buildDiscordStatusMessage(item) {
     eventLine,
     eventDateLine,
     '',
-    '🤖 Kings Convoy Center checks are scheduled about every 15 minutes (GitHub may delay). This message changes only when convoy details or status change.'
+    '🤖 Kings Convoy Center checks are scheduled about every 5 minutes (GitHub may delay). This message changes only when convoy details or status change.'
   ].filter(Boolean).join('\n');
 }
 
