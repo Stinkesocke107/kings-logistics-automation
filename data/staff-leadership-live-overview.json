@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-24T00:12:51.687Z",
+  "updatedAt": "2026-12-24T00:14:57.607Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -61,9 +61,9 @@
     ]
   },
   "staffStatisticsObservation": {
-    "status": "unavailable",
-    "summaryUpdatedAt": null,
-    "observedAt": null
+    "status": "matched",
+    "summaryUpdatedAt": "2026-12-24T00:13:38.379Z",
+    "observedAt": "2026-12-24T00:13:38.377Z"
   },
   "responsibilityReview": {
     "version": 1,
