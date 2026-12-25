@@ -6,16 +6,6 @@
     "live-tracker": {
       "attempts": [
         {
-          "at": "2026-12-24T02:25:01.590Z",
-          "outcome": "verification-failed",
-          "action": "wait-existing",
-          "runId": 51490937447,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
           "at": "2026-12-24T06:42:17.963Z",
           "outcome": "verification-failed",
           "action": "dispatched",
