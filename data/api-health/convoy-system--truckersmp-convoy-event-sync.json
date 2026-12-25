@@ -5,11 +5,11 @@
   "healthKey": "convoy-system--truckersmp-convoy-event-sync",
   "status": "healthy",
   "consecutiveFailures": 0,
-  "lastSuccessAt": "2026-12-25T10:23:27.747Z",
-  "recoveredAt": "2026-12-25T10:23:27.747Z",
+  "lastSuccessAt": "2026-12-25T12:40:07.025Z",
+  "recoveredAt": "2026-12-25T12:40:07.025Z",
   "lastError": null,
   "circuitOpenUntil": null,
-  "updatedAt": "2026-12-25T10:23:27.747Z",
-  "lastFailureAt": "2026-12-25T10:23:27.341Z",
+  "updatedAt": "2026-12-25T12:40:07.025Z",
+  "lastFailureAt": "2026-12-25T12:40:06.118Z",
   "lastErrorCode": null
 }
