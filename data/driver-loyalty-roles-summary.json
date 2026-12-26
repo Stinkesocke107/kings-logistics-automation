@@ -10,7 +10,7 @@
   "source": "management-private-kings-date-register",
   "registrationChannelActive": true,
   "eligibility": "Kings Driver role only (not Trial, Staff-only, Partners or bots)",
-  "updatedAt": "2026-12-25T16:40:44.970Z",
+  "updatedAt": "2026-12-26T15:45:07.882Z",
   "guildMembers": 653,
   "currentDrivers": 71,
   "eligibleForLoyaltyTier": 71,
@@ -109,6 +109,6 @@
   },
   "privateReviewDelivery": {
     "status": "verified",
-    "checkedAt": "2026-12-25T16:40:47.795Z"
+    "checkedAt": "2026-12-26T15:45:11.160Z"
   }
 }
