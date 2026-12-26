@@ -49,4 +49,73 @@ function registrationMembership(ledger,key,now=Date.now()){
  })).sort((a,b)=>(a.source+':'+a.threadId).localeCompare(b.source+':'+b.threadId));
  return createHash('sha256').update(JSON.stringify({version:1,key,entries})).digest('hex');
 }
-module.exports={membership,registrationMembership};
+// A retained historical row is useful for reporting, but is not a fresh
+// observation of the original. Check ALL known records for the month, not
+// only the rows admitted to elapsed totals (including cancelled and drafts).
+// Undated records with no attributable month remain separate review items.
+function monthSourceReview(ledger,key,now=Date.now(),report=null){
+ validateInventory(ledger);
+ const period=monthPeriod(key),start=+period.start,end=+period.end;
+ if(!Number.isSafeInteger(now)||now<start||Date.parse(ledger.observedAt)>now+60000||
+    now-Date.parse(ledger.observedAt)>30*60000)fail();
+ const inside=n=>Number.isFinite(n)&&n>=start&&n<end;
+ const validDay=value=>{
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
+  const n=Date.parse(value+'T00:00:00Z');
+  return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===value?n:null;
+ };
+ const review={key,calendarClosed:now>=end,center:0,legacy:0,stale:0,missingOriginal:0,
+  invalid:0,unregistered:0,recoveredDates:0,unallocated:0};
+ const center=new Map(),unallocated=new Set();
+ const sourceRows=new Map();
+ for(const row of ledger.rows){
+  const k=row.source+':'+row.threadId;
+  const date=eventDateInMonth(row,period);
+  const departure=Date.parse(row.departureAtUtc||'');
+  if(row.source==='convoy-center')sourceRows.set(row.threadId,row);
+  if(!date){
+   if(inside(departure))review.invalid++;
+   else if(!Number.isFinite(departure))unallocated.add(k);
+   continue;
+  }
+  if(!inside(+date))continue;
+  if(row.source==='convoy-center'){review.center++;center.set(row.threadId,row);}
+  else review.legacy++;
+  if(row.lastSeenAt!==ledger.observedAt)review.stale++;
+  if(!row.eventDate)review.recoveredDates++;
+ }
+ if(report!==null){
+  const generated=Date.parse(report?.generatedAt||'');
+  if(report?.mode!=='READ_ONLY'||report.guildId!=='1114967437788577792'||report.forumId!=='1550619824005062697'||
+     !Array.isArray(report.threads)||report.threads.some(t=>t?.error)||
+     !Number.isFinite(generated)||generated>now+60000||now-generated>30*60000)fail();
+  const seen=new Set();
+  for(const t of report.threads){
+   const id=String(t?.threadId||'');if(!id||seen.has(id))fail();seen.add(id);
+   if(t.ignored||t.testThread||/^\s*\[?test\]?(?:\s|[-_:])/i.test(String(t.name||''))) {
+    // A formerly registered real record must not become invisible at close.
+    if(center.has(id))review.invalid++;
+    continue;
+   }
+   const row=sourceRows.get(id);
+   const p=t.validation?.parsed||{};
+   const day=validDay(p.eventDate);
+   const departure=Date.parse(p.departureAtUtc||t.departureAtUtc||'');
+   const attributed=inside(day??departure)||center.has(id);
+   if(!attributed){
+    if(!row&&day===null&&!Number.isFinite(departure))unallocated.add('convoy-center:'+id);
+    continue;
+   }
+   if(!row){review.unregistered++;continue;}
+   if(!center.has(id)||t.duplicateEventId||t.centerSource?.identityStatus==='conflict'||
+      String(t.eventId||'')!==String(row.eventId||'')||t.status!==row.status||
+      (day!==null&&row.eventDate&&day!==validDay(row.eventDate)))review.invalid++;
+  }
+  for(const id of center.keys())if(!seen.has(id))review.missingOriginal++;
+ }
+ review.unallocated=unallocated.size;
+ review.knownSourceComplete=review.stale===0&&review.missingOriginal===0&&review.invalid===0&&review.unregistered===0;
+ review.ready=review.calendarClosed&&review.knownSourceComplete;
+ return review;
+}
+module.exports={membership,registrationMembership,monthSourceReview};

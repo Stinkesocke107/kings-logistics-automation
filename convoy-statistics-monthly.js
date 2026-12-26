@@ -8,7 +8,7 @@ const {execFileSync}=require('node:child_process');
 const {decryptEventState}=require('./event-leadership-state');
 const {mergeHistory,currentMonthParticipation,summarizePeriod,monthPeriod,registrationSummary}=require('./event-durable-history');
 const {inspect}=require('./convoy-completeness');
-const {membership,registrationMembership}=require('./convoy-monthly-membership');
+const {membership,registrationMembership,monthSourceReview}=require('./convoy-monthly-membership');
 const {discover,parsePanel,renderEmbeds,publishProjection,publishLiveProjection,confirmedMonthPreview,tuple,sum,safeStatisticsStage,safeEmbedShapeDiagnostic}=require('./convoy-statistics-existing-panel');
 const PATH='data/convoy-statistics-monthly-state.json',START='2026-12';
 const API='https://discord.com/api/v10';
@@ -103,7 +103,7 @@ function verifyExisting(state,target,document,now){
  if(!matches(state.applied)&&!(state.pending&&matches(state.pending)))fail('PANEL_STATE_DRIFT');
  return {pending:state.pending!==null,appliedMonths:state.applied.length};
 }
-function prepareState(previous,target,document,ledger,now){
+function prepareState(previous,target,document,ledger,now,originalReport=null){
  if(!target.ownerMatches)fail();
  const s=previous?validateState(previous):validateState({version:1,baseline:target.panel,applied:[],pending:null});
  checkOwnerBaseline(s.baseline,document,now);
@@ -124,10 +124,13 @@ function prepareState(previous,target,document,ledger,now){
   // Never synthesize a closed month which has not been observed while open.
   // A missed reporting month needs explicit source reconciliation.
   if(!previousOpen||previousOpen.key!==key)fail();
+  const sourceReview=monthSourceReview(ledger,key,now,originalReport);
+  if(!sourceReview.ready)fail('MONTH_CLOSE_SOURCE_REVIEW');
   const p=summarizePeriod(ledger,monthPeriod(key),now);
   const c=row(key,{participated:p.participated,kings:p.types.kings,external:p.types.partner+p.types.external,partner:p.types.partner,externalOnly:p.types.external,unclassified:p.types.unclassified},ledger.observedAt,true,registrationSummary(ledger,key));
   if(c.total<previousOpen.total||
      (previousOpen.registration&&c.registration.total<previousOpen.registration.total))fail(); // unexplained historical loss, including cancelled registrations
+  if(c.registration.total!==sourceReview.center+sourceReview.legacy)fail('MONTH_CLOSE_SOURCE_REVIEW');
   const m=membership(ledger,key,now);
   if(['total','kings','external','other'].some(k=>m[k]!==c[k]))fail();
   c.membershipDigest=m.digest;
@@ -199,7 +202,14 @@ async function main(){
   const original=read('output/convoy-check-results.json'),overview=read('output/convoy-overview.json');
   if(inspect(original,read('data/convoy-completeness-state.json'),now).status!=='ok')fail('FRESH_ORIGINAL_SOURCE');
   const ledger=mergeHistory(state.durableEventHistory,original,overview,now);
-  const result=prepareState(fs.existsSync(PATH)?read(PATH):null,target,document,ledger,now);
+  // Existing open-month observation is a readiness check, never an early closure.
+  const prior=fs.existsSync(PATH)?read(PATH):null;
+  const keys=new Set([new Date(now).toISOString().slice(0,7),...(prior?.applied||[]).filter(x=>!x.closed).map(x=>x.key)]);
+  for(const key of keys){
+   const review=monthSourceReview(ledger,key,now,original);
+   console.log('CONVOY_MONTH_SOURCE_REVIEW '+Object.entries(review).map(([k,v])=>k+'='+v).join(' ')+' deletionAuthorized=false');
+  }
+  const result=prepareState(prior,target,document,ledger,now,original);
   save(result);
   const open=(result.pending||result.applied).at(-1);
   console.log('CONVOY_MONTHLY_PREPARED '+open.key+' total='+open.total+' kings='+open.kings+' external='+open.external+' other='+open.other+' registered='+String(open.registration?.total??'unavailable')+' completed='+String(open.registration?.completed??'unavailable')+' cancelled='+String(open.registration?.cancelled??'unavailable')+' confirmedSlots='+String(open.registration?.confirmedSlots??'unavailable')+' pending='+Boolean(result.pending)+' cleanupAuthorized=false');
@@ -217,8 +227,9 @@ async function main(){
 }
 if(require.main===module)main().catch(error=>{
  const m=String(error?.message||'').match(/^Convoy Statistics durable monthly state unverified ([A-Z_]+)$/);
- const allowed=new Set(['STATE_SCHEMA','PANEL_OWNER','OWNER_BASELINE','PANEL_STATE_DRIFT','FRESH_ORIGINAL_SOURCE']);
+ const allowed=new Set(['STATE_SCHEMA','PANEL_OWNER','OWNER_BASELINE','PANEL_STATE_DRIFT','FRESH_ORIGINAL_SOURCE','MONTH_CLOSE_SOURCE_REVIEW']);
  console.error('CONVOY_MONTHLY_STATE_OR_PUBLICATION_UNVERIFIED '+(m&&allowed.has(m[1])?m[1]:safeStatisticsStage(error)));
  process.exitCode=1;
 });
 module.exports={validateState,projection,projectedPanel,prepareState,acknowledge,remoteState,verifyExisting};
+
