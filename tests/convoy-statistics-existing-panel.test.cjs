@@ -160,6 +160,10 @@ function live(now=LIVE_NOW){
    statistics:{month:'2026-12',total:3,kings:1,partner:1,external:1,unclassified:0,
      completed:1,cancelled:1,confirmedSlots:2,elapsed:1,undated:0}};
 }
+test('v3 live generation preserves exact UTC statistics even if the invitation source is unavailable',()=>{
+ const previous=live(),current={...previous,version:3,invitation:null};
+ assert.deepEqual(sourceSnapshotField(current,LIVE_NOW),sourceSnapshotField(previous,LIVE_NOW));
+});
 test('live projection changes only a single aggregate field on the existing statistics message; durable history stays exact',async()=>{
  const f=publishFixture(),target=await discover(f.get);
  const before=structuredClone(target.message.embeds),args={...f,target,live:live(),runId:'1234',now:LIVE_NOW};

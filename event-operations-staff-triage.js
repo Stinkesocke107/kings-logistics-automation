@@ -5,11 +5,17 @@
 const {trustedEventObservation}=require('./event-leadership-observation');
 const {trustedInvitationObservation}=require('./event-invitation-tracker-source');
 function observeOperations({eventSourceObservation=null,
-  invitationSourceObservation=null,nowMs=Date.now()}={}){
+  invitationSourceObservation=null,invitationFollowUp=undefined,nowMs=Date.now()}={}){
   if(!Number.isSafeInteger(nowMs)||nowMs<=0)
     throw Error('Kings Event Operations time unverified');
   const e=trustedEventObservation(eventSourceObservation,nowMs);
   const i=trustedInvitationObservation(invitationSourceObservation,nowMs);
+  // A verified live scan may narrow follow-up to tagged non-completed
+  // threads. Historical callers retain their original all-thread semantics.
+  if(invitationFollowUp!==undefined&&invitationFollowUp!==null&&
+     (!i||!i.tagSchemaVerified||!Number.isSafeInteger(invitationFollowUp)||
+      invitationFollowUp<0||invitationFollowUp>i.recordedPending+i.replyNotRecorded))
+    throw Error('Kings Event Invitation follow-up source unverified');
   const status=Object.freeze({
     version:1,mode:'STAFF_TRIAGE_ONLY',readOnly:true,
     staffDecisionsVerified:false,calendarAvailabilityCertified:false,
@@ -32,7 +38,7 @@ function observeOperations({eventSourceObservation=null,
       invitationDuplicateVtcs:i?i.duplicateVtcReplies:null,
       invitationMalformedReplies:i?i.malformedReplies:null,
       invitationTagIssues:i?i.tagIssues:null,
-      invitationPendingOrUnrecorded:i?i.recordedPending+i.replyNotRecorded:null
+      invitationPendingOrUnrecorded:i?(invitationFollowUp===undefined?i.recordedPending+i.replyNotRecorded:invitationFollowUp):null
     })
   });
   return status;
