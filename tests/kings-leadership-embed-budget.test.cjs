@@ -85,7 +85,7 @@ test('Existing Event publisher calls budget guard without modifying other dashbo
   const finish=file.indexOf('function buildManagement(',start);
   assert.ok(start>0&&finish>start);
   const wrapper=file.slice(start,finish);
-  assert.match(wrapper,/return buildEventEmbed\(data\.eventReports,DRIVER_STATE_KEY,now\)/);
+  assert.match(wrapper,/return buildEventEmbed\(data\.eventReports,DRIVER_STATE_KEY,now,data\.eventLivePlanning\)/);
   const body=fs.readFileSync(path.join(__dirname,'../event-leadership-dashboard-embed.js'),'utf8');
   assert.match(body,/require\('\.\/kings-leadership-embed-budget'\)/);
   assert.match(body,/return fitEventEmbed\(\{/);

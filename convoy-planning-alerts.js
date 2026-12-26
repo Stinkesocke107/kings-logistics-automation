@@ -4,6 +4,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed}=require('./kings-staff-access-review');
+const {matchesCalendarProof,CALENDAR_FILE}=require('./convoy-generation');
+const {isDeepStrictEqual}=require('node:util');
 const REPORT='output/convoy-planning-limits.json';
 const STATE='data/convoy-planning-alert-state.json';
 const ID=/^\d{17,22}$/;
@@ -88,14 +90,27 @@ function assertAdvisoryReport(source){
      source.undatedSourceClaims<0)throw Error('Invalid advisory report');
   return source;
 }
+// The Calendar and Overview independently reconcile the combined Center +
+ // frozen Legacy planning source. Keep Center-only missing-info triage, but
+ // never route a capacity advisory from a different or stale generation.
+function planningGeneration(report,overview,calendar,now=Date.now()){
+  assertAdvisoryReport(report);
+  if(!matchesCalendarProof(calendar,overview,now)||
+    !isDeepStrictEqual(report,overview.planning))
+    throw Error('Planning generation unverified');
+  const combined=assertAdvisoryReport(overview.displayPlanning);
+  const at=overview.generatedAt;
+  const activeWarnings=combined.warnings.filter(w=>w.period.slice(0,7)>=at.slice(0,7));
+  return [...activeWarnings,...sourceTriageNotices(report,at)];
+}
 function describe(w){
   if(w.code==='unidentified-source-claim')
-    return 'Convoy Center has **'+w.count+
+    return 'Convoy planning sources have **'+w.count+
       '** original source claim(s) without a verifiable Event, Forum or Legacy ID for '+
       w.period+' (UTC). These claims are not counted as distinct Convoys.'+
       ' Event Staff must reconcile original records; no capacity is certified or released.';
   if(w.code==='duplicate-source-claim')
-    return 'Convoy Center has **'+w.count+
+    return 'Convoy planning sources have **'+w.count+
       '** duplicate source claim(s) for '+w.period+
       ' (UTC). Original Event/Forum records need Staff reconciliation.'+
       ' No duplicate claim is a confirmed extra Event; no capacity is released.';
@@ -246,9 +261,10 @@ async function main(){
     return state;
   });
   const auditOnly=process.env.CONVOY_ALERT_AUDIT_ONLY==='true';
-  const monthNow=new Date().toISOString().slice(0,7);
-  const activeWarnings=report.warnings.filter(w=>String(w.period||'').slice(0,7)>=monthNow);
-  const notices=pending([...activeWarnings,...sourceTriageNotices(report)],existing);
+  const current=await atStage('SHARED_GENERATION',()=>planningGeneration(report,
+    JSON.parse(fs.readFileSync('output/convoy-overview.json','utf8')),
+    JSON.parse(fs.readFileSync(CALENDAR_FILE,'utf8'))));
+  const notices=pending(current,existing);
   if(!notices.length&&!auditOnly){console.log('No new convoy planning warnings.');return;}
   if(process.env.CONVOY_DRY_RUN==='true'&&!auditOnly){
     // PUBLIC Actions logs: never print Staff/Event names, event IDs, links
@@ -322,7 +338,7 @@ async function main(){
       (Number.isSafeInteger(access[k])?access[k]:'unavailable')).join('; '));
     // Read every page to prove whether matching current keys occur twice.
     // Never post synthetic warnings or save keys in this explicitly read-only run.
-    const all=pending([...activeWarnings,...sourceTriageNotices(report)],{sent:[]});
+    const all=pending(current,{sent:[]});
     const saved=new Set(existing.sent);
     const wanted=[...new Set([...all.map(n=>n.key),...saved])].map(key=>({key}));
     const result=await atStage('AUDIT_HISTORY',()=>scanAlertHistory(call,channel,bot.id,wanted,{completeAudit:true}));
@@ -392,5 +408,5 @@ if(require.main===module)main().catch(error=>{
     'Kings Convoy Planning Alerts: UNEXPECTED_UNAVAILABLE');
   process.exitCode=1;
 });
-module.exports={keyOf,pending,describe,sourceTriageNotices,validPlanningWarning,assertAdvisoryReport,reconcileNotices,reconcileAuthorizedNotices,
+module.exports={keyOf,pending,describe,sourceTriageNotices,validPlanningWarning,assertAdvisoryReport,planningGeneration,reconcileNotices,reconcileAuthorizedNotices,
   botOwnedAlertKeys,scanAlertHistory,assertHistoryAccess,validAlertDelivery,atStage};

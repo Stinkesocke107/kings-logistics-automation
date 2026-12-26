@@ -11,6 +11,7 @@ const {renderEventReviewCommandGuide}=require('./event-review-command-guide');
 const {fitEventEmbed}=require('./kings-leadership-embed-budget');
 const {validateDiagnosis}=require('./event-leadership-state');
 const {GUILD}=require('./event-invitation-tracker-source');
+const {trusted:trustedLivePlanning}=require('./event-live-planning');
 const ATTACHMENT_FIELD='📎 Original attachments — private follow-up';
 const KINGS_BLUE=0x182dff;
 function latest(list) {return Array.isArray(list)&&list.length?list[list.length-1]:null;}
@@ -49,9 +50,11 @@ function buildEventPrivateReviewEmbed(state,key,now=Date.now()){
     timestamp:new Date(now).toISOString()
   });
 }
-function buildEventEmbed(state, key, now = Date.now()) {
+function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
   state=state||{};
   const observed=trustedEventObservation(state.eventSourceObservation,now);
+  const live=trustedLivePlanning(livePlanning,now);
+  const active=live||observed;
   const operations=observeOperations({eventSourceObservation:state.eventSourceObservation,
     invitationSourceObservation:state.invitationSourceObservation,nowMs:now});
   const w=latest(state.weeklyReports);
@@ -61,19 +64,23 @@ function buildEventEmbed(state, key, now = Date.now()) {
   const refreshed=observed
     ? '<t:'+Math.floor(Date.parse(observed.observedAt)/1000)+':R>'
     : null;
-  const sourceLine=observed
-    ? 'Reconciled '+refreshed+' · Tracked **'+observed.tracked+'**\n'+
-      'Scheduled **'+observed.scheduled+'** · Ready **'+observed.readyForApproval+
-      '** · Needs info **'+observed.needsInformation+'** · Completed **'+
-      observed.completed+'** (source status).'
+  const sharedStamp=live?'<t:'+Math.floor(Date.parse(live.sourceAt)/1000)+':R>':null;
+  const sourceLine=active
+    ? (live?'Shared Convoy/Calendar source '+sharedStamp+' (5-min target)':
+      'Last separate source review '+refreshed+' — shared live source unavailable')+
+      ' · Tracked **'+active.tracked+'**\n'+
+      'Scheduled **'+active.scheduled+'** · Ready **'+active.readyForApproval+
+      '** · Needs info **'+active.needsInformation+'** · Completed **'+
+      active.completed+'** (source status).'
     : 'Unavailable — Event source missing or stale. Counts are not zero.';
-  const calendarLine=observed
-    ? 'Next 12 months: unclassified **'+observed.futureUnclassified+
-      '** · days to review **'+observed.futureDaysRequiringReview+'**.\n'+
-      'Past 24 months: months with claims **'+observed.historyMonthsWithClaims+
+  const calendarLine=(active
+    ? 'Next 12 months: unclassified **'+active.futureUnclassified+
+      '** · days to review **'+active.futureDaysRequiringReview+'**.'
+    : 'Forward Calendar unverified. No available slots certified.')+'\n'+(observed
+    ? 'Past 24 months (separate source '+refreshed+'): months with claims **'+observed.historyMonthsWithClaims+
       '/24** · no claims **'+observed.historyMonthsWithoutClaims+
       '** · undated **'+observed.historyUndatedClaims+'**. Coverage unverified.'
-    : 'Calendar and historical coverage unverified. No available slots certified.';
+    : 'Historical coverage unverified.');
   const historyEvidenceLine=observed
     ? 'past Center outcomes unclear **'+observed.historyPastCenterOutcomeUnresolved+
       '** · frozen Legacy claims requiring original Staff records **'+
@@ -83,12 +90,14 @@ function buildEventEmbed(state, key, now = Date.now()) {
       observed.historyLegacyClaims+'** · read errors **'+observed.historyReadErrors+
       '**. Historical decisions NOT verified. No free slots certified.'
     : 'Unavailable — original Event History source is missing or stale; do not interpret absent records as no confirmed events.';
-  const capacityLine=observed
-    ? 'UTC: **3 total/day** · **30 Partner/month** · **30 External/month** · Kings no monthly cap.\n'+
-      'Days above 3 **'+observed.futureDaysOverDailyLimit+
-      '** · Partner months above 30 **'+observed.futurePartnerMonthsOver30+
-      '** · External months above 30 **'+observed.futureExternalMonthsOver30+
-      '** · UTC days with departures <2h apart **'+observed.futureDaysWithShortDepartureGap+
+  const capacityLine=active
+    ? (live?'Shared generation '+sharedStamp+' · warning ledger reconciled **'+live.currentNotices+
+        '** current/future advisory keys.\n':'Last separate source '+refreshed+' — live warning ledger unverified.\n')+
+      'UTC: **3 total/day** · **30 Partner/month** · **30 External/month** · Kings no monthly cap.\n'+
+      'Days above 3 **'+active.futureDaysOverDailyLimit+
+      '** · Partner months above 30 **'+active.futurePartnerMonthsOver30+
+      '** · External months above 30 **'+active.futureExternalMonthsOver30+
+      '** · UTC days with departures <2h apart **'+active.futureDaysWithShortDepartureGap+
       '**. Warning only. No free slots certified. See Convoy Overview for monthly counts.'
     : 'Unavailable — no recent reconciled capacity source. Never infer an empty calendar or available bookings.';
   const invitationLine=renderInvitationDashboardSource(state.invitationSourceObservation,now);
@@ -100,9 +109,9 @@ function buildEventEmbed(state, key, now = Date.now()) {
       field('🔵 Live Overview',sourceLine),
       // Put next human tasks and real review progress before diagnostic
       // details, while preserving every existing verified source check.
-      field('🎯 Next Staff Step', observed
-        ? 'Review **'+observed.readyForApproval+'** ready entries; complete **'+
-          observed.needsInformation+'** missing-info entries. Follow Review Order; authorized review details are separate.'
+      field('🎯 Next Staff Step', active
+        ? 'Review **'+active.readyForApproval+'** ready entries; complete **'+
+          active.needsInformation+'** missing-info entries. Follow Review Order; authorized review details are separate.'
         : 'Validate the original Event source first. Unavailable data are not an empty calendar.'),
       field('🔧 Original Records to Fix',renderEventRepairQueue(state,now)),
       field('🔧 Original Records — UTC departure',renderEventRepairQueue(state,now,'dates')),
@@ -123,7 +132,7 @@ function buildEventEmbed(state, key, now = Date.now()) {
     ],
     footer: { text: 'Kings Logistics • Event Leadership • Internal operations' },
     timestamp: new Date(now).toISOString()
-  });
+  },{preserveLive:Boolean(live)});
 }
 
 module.exports={buildEventEmbed,buildEventPrivateReviewEmbed,renderOperationalReviewSummary};

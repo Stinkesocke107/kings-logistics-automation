@@ -47,14 +47,15 @@ function lengthOf(embed){
   }
   return total;
 }
-function fitEventEmbed(embed){
+function fitEventEmbed(embed,{preserveLive=false}={}){
+  const protectedField=name=>PROTECTED.has(name)||(preserveLive&&['🔵 Live Overview','📊 Event Capacity — Advisory Review'].includes(name));
   const fields=embed?.fields;
   if(!Array.isArray(fields)||fields.length>MAX_FIELDS)refuse();
   const copy={...embed,fields:fields.map(field=>({...field}))};
   // A large or invalid secondary field may be compacted, but protected
   // Staff/Invitation evidence cannot be silently truncated or rewritten.
   for(const row of copy.fields){
-    if(!PROTECTED.has(row.name)&&FALLBACKS.has(row.name)&&
+    if(!protectedField(row.name)&&FALLBACKS.has(row.name)&&
       (typeof row.value!=='string'||row.value.length>MAX_VALUE))
       row.value=FALLBACKS.get(row.name);
   }
@@ -62,7 +63,7 @@ function fitEventEmbed(embed){
   for(const [name,value] of FALLBACKS){
     if(total<=MAX_EMBED)break;
     const field=copy.fields.find(row=>row.name===name);
-    if(!field||field.value===value||field.value.length<=value.length)continue;
+    if(protectedField(name)||!field||field.value===value||field.value.length<=value.length)continue;
     total-=field.value.length-value.length;
     field.value=value;
   }

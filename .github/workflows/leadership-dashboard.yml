@@ -76,6 +76,7 @@ jobs:
         run: |
           node --check leadership-message-sync.js
           node --check leadership-dashboard.js
+          node --check event-live-planning.js
           node --check kings-staff-access-review.js
           node --check kings-discord-member-pagination.js
           node --check event-leadership-dashboard-embed.js

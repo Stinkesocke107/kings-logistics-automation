@@ -106,7 +106,7 @@ test('Event source triage is silent for clean data and rejects obsolete/unverifi
 test('Event triage reuses durable Staff alert deduplication and never publishes private source in dry-run logs',()=>{
   const fs=require('node:fs'),path=require('node:path');
   const source=fs.readFileSync(path.join(__dirname,'..','convoy-planning-alerts.js'),'utf8');
-  assert.match(source,/pending\(\[\.\.\.activeWarnings,\.\.\.sourceTriageNotices\(report\)\],existing\)/);
+  assert.match(source,/pending\(current,existing\)/);
   assert.match(source,/private event details withheld/);
   assert.match(source,/CONVOY_DRY_RUN/);
   assert.match(source,/Convoy Alert Key/);
