@@ -283,7 +283,8 @@
           },
           "timestamp": "2026-12-26T01:50:06.877Z"
         },
-        "status": "attempted"
+        "status": "verified",
+        "receiptHash": "d6b11d66e0202fbbcdf697295ba3dfb6f933c9fed38a514fe623048793b37173"
       }
     ],
     "id": "fca2956fbea7889671e3d37d36ae01b9c03f56eb0f205d628aa9ac4aac6e36b2"
