@@ -162,5 +162,200 @@
       "firstAlertedAt": "2026-12-26T21:45:14.064Z"
     }
   },
-  "pending": {}
+  "pending": {},
+  "outbox": {
+    "version": 1,
+    "observedAt": "2026-12-26T22:30:17.225Z",
+    "next": {
+      "version": 1,
+      "mode": "technical-alerts-only",
+      "active": {
+        "workflow-failed:monthly-report.yml": {
+          "severity": "warning",
+          "system": "Monthly Report",
+          "message": "Monthly Report latest completed run ended with failure.",
+          "details": {
+            "runId": 46832068379,
+            "completedAt": "2026-12-02T07:22:57Z"
+          },
+          "firstAlertedAt": "2026-12-02T07:52:15.624Z"
+        },
+        "workflow-failed:monthly-report-verification.yml": {
+          "severity": "warning",
+          "system": "Monthly Report Verification",
+          "message": "Monthly Report Verification latest completed run ended with failure.",
+          "details": {
+            "runId": 46842134754,
+            "completedAt": "2026-12-02T08:32:07Z"
+          },
+          "firstAlertedAt": "2026-12-02T08:39:49.681Z"
+        },
+        "workflow-overdue:monthly-report.yml": {
+          "severity": "warning",
+          "system": "Monthly Report",
+          "message": "Monthly Report has not run within the expected time window.",
+          "details": {
+            "latestActivityAt": "2026-11-01T16:30:08Z",
+            "ageMinutes": 50421,
+            "maxAgeMinutes": 50400
+          },
+          "firstAlertedAt": "2026-12-06T16:52:00.181Z"
+        },
+        "workflow-overdue:monthly-report-verification.yml": {
+          "severity": "warning",
+          "system": "Monthly Report Verification",
+          "message": "Monthly Report Verification has not run within the expected time window.",
+          "details": {
+            "latestActivityAt": "2026-11-01T17:01:09Z",
+            "ageMinutes": 55360,
+            "maxAgeMinutes": 55000
+          },
+          "firstAlertedAt": "2026-12-10T03:42:08.877Z"
+        },
+        "integrity-statistics-history-gaps": {
+          "severity": "warning",
+          "system": "Statistics",
+          "message": "Verified daily Statistics observations are missing within retained history; missing days are not zero and must not be reconstructed from membership totals.",
+          "details": {
+            "missingDays": 30,
+            "gapCount": 1
+          },
+          "firstAlertedAt": "2026-12-19T14:32:48.464Z"
+        },
+        "stale-data:data/live-tracker-snapshot.json": {
+          "severity": "critical",
+          "system": "Live Tracker data",
+          "message": "Live Tracker data is stale or has no valid updatedAt timestamp.",
+          "details": {
+            "updatedAt": "2026-12-24T06:44:47.870Z",
+            "ageMinutes": 67,
+            "maxAgeMinutes": 25
+          },
+          "firstAlertedAt": "2026-12-24T07:52:47.429Z"
+        },
+        "stale-data:data/statistics.json": {
+          "severity": "critical",
+          "system": "Statistics data",
+          "message": "Statistics data is stale or has no valid updatedAt timestamp.",
+          "details": {
+            "updatedAt": "2026-12-24T06:44:48.265Z",
+            "ageMinutes": 67,
+            "maxAgeMinutes": 35
+          },
+          "firstAlertedAt": "2026-12-24T07:52:47.429Z"
+        },
+        "workflow-failed:final-freeze-verification.yml": {
+          "severity": "warning",
+          "system": "Final Freeze Verification",
+          "message": "Final Freeze Verification latest completed run ended with failure.",
+          "details": {
+            "runId": 51833152595,
+            "completedAt": "2026-12-25T19:02:51Z"
+          },
+          "firstAlertedAt": "2026-12-25T19:48:58.921Z"
+        },
+        "workflow-overdue:final-freeze-verification.yml": {
+          "severity": "warning",
+          "system": "Final Freeze Verification",
+          "message": "Final Freeze Verification has not run within the expected time window.",
+          "details": {
+            "latestActivityAt": null,
+            "ageMinutes": null,
+            "maxAgeMinutes": 540
+          },
+          "firstAlertedAt": "2026-12-25T19:48:58.921Z"
+        },
+        "live-map-coverage-unverified": {
+          "severity": "critical",
+          "system": "Live Tracker coverage",
+          "message": "Full player-map coverage is unverified (population-mismatch; 1/11 server checks). Official fallback does not establish Kings online counts.",
+          "details": {
+            "version": 1,
+            "reason": "population-mismatch",
+            "checkedAt": "2026-12-26T02:46:19.853Z",
+            "serversChecked": 1,
+            "serversExpected": 11,
+            "population": {
+              "officialBefore": 49,
+              "mapCount": 45,
+              "officialAfter": 49
+            }
+          },
+          "firstAlertedAt": "2026-12-26T02:48:16.937Z"
+        },
+        "integrity-discord-register-consensus": {
+          "severity": "warning",
+          "system": "Discord Driver Integrity",
+          "message": "Driver Management and protected Loyalty register aggregates differ; check observation times and original records.",
+          "details": {
+            "managementDrivers": 72,
+            "loyaltyDrivers": 71,
+            "managementRegistered": 71,
+            "loyaltyRegistered": 71
+          },
+          "firstAlertedAt": "2026-12-26T21:12:39.696Z"
+        }
+      },
+      "pending": {
+        "workflow-failed:self-healing.yml": {
+          "count": 1,
+          "firstSeenAt": "2026-12-26T22:30:17.225Z",
+          "lastSeenAt": "2026-12-26T22:30:17.225Z",
+          "system": "Safe Self-Healing",
+          "message": "Safe Self-Healing latest completed run ended with failure."
+        },
+        "workflow-overdue:self-healing.yml": {
+          "count": 1,
+          "firstSeenAt": "2026-12-26T22:30:17.225Z",
+          "lastSeenAt": "2026-12-26T22:30:17.225Z",
+          "system": "Safe Self-Healing",
+          "message": "Safe Self-Healing has not run within the expected time window."
+        },
+        "workflow-schedule-missing:driver-register-onboarding.yml": {
+          "count": 1,
+          "firstSeenAt": "2026-12-26T22:30:17.225Z",
+          "lastSeenAt": "2026-12-26T22:30:17.225Z",
+          "system": "Driver Registration Onboarding",
+          "message": "Driver Registration Onboarding did not deliver the expected scheduled run within the grace period."
+        }
+      }
+    },
+    "batches": [
+      {
+        "kind": "resolved",
+        "items": [
+          {
+            "id": "workflow-failed:driver-register-onboarding.yml",
+            "severity": "warning"
+          },
+          {
+            "id": "workflow-schedule-late:driver-register-onboarding.yml",
+            "severity": "warning"
+          },
+          {
+            "id": "convoy-completeness-stale",
+            "severity": "critical"
+          }
+        ],
+        "embed": {
+          "title": "✅ Kings System Alert — Resolved",
+          "description": "✅ **Driver Registration Onboarding** — Driver Registration Onboarding latest completed run ended with failure.\n✅ **Driver Registration Onboarding** — Driver Registration Onboarding scheduled run started 100 minutes after its UTC slot.\n✅ **Convoy Completeness** — No healthy convoy snapshot in the last 15 minutes.",
+          "color": 5763719,
+          "fields": [
+            {
+              "name": "Monitoring Status at Observation",
+              "value": "**UNHEALTHY** • Critical: **3** • Warnings: **11**",
+              "inline": false
+            }
+          ],
+          "footer": {
+            "text": "Kings Logistics • System Monitoring • Resolved automatically"
+          },
+          "timestamp": "2026-12-26T22:30:17.225Z"
+        },
+        "status": "planned"
+      }
+    ],
+    "id": "6e4b379fb4792907f2c3aac06adf30b7e0b5fb43bd3739b25c3199f0b7c630d8"
+  }
 }
