@@ -7,7 +7,7 @@ const {evaluate}=require('../convoy-planning-limits');
 const {inspectInline,STATUS}=require('../event-calendar-inline-checker');
 const {publicReceipt}=require('../convoy-generation');
 const {planningGeneration,pending}=require('../convoy-planning-alerts');
-const {build,encode,decode,trusted}=require('../event-live-planning');
+const {build,encode,decode,trusted,invitationProjection,captureLiveInvitation}=require('../event-live-planning');
 const {buildEventEmbed}=require('../event-leadership-dashboard-embed');
 const NOW=Date.parse('2027-03-20T12:00:00Z'),SECRET='x'.repeat(32),RUN='234567';
 function fixture(){
@@ -39,10 +39,14 @@ test('live projection is the verified shared generation; ciphertext and plaintex
   assert.equal(value.tracked,2);
   assert.equal(value.currentNotices,1);
   assert.equal(value.futureDaysWithShortDepartureGap,1);
-  assert.equal(value.version,2);
+  assert.equal(value.version,3);
+  assert.equal(value.invitation,null);
   assert.deepEqual(value.statistics,{month:'2027-03',total:2,kings:0,partner:2,external:0,
     unclassified:0,completed:0,cancelled:0,confirmedSlots:0,elapsed:0,undated:0});
-  const {statistics,...old}=value;
+  const {invitation,...v2}=value;
+  v2.version=2;
+  assert.deepEqual(decode(encode(v2,SECRET,NOW),SECRET,NOW),v2);
+  const {statistics,...old}=v2;
   old.version=1;
   assert.deepEqual(decode(encode(old,SECRET,NOW),SECRET,NOW),old);
   assert.equal(trusted({...value,statistics:{...statistics,total:3}},NOW),null);
@@ -55,6 +59,84 @@ test('live projection is the verified shared generation; ciphertext and plaintex
   assert.equal(decode(sealed,'y'.repeat(32),NOW),null);
   assert.equal(decode(sealed,SECRET,NOW+16*60000),null);
   assert.equal(trusted({...value,reviewCode:'secret'},NOW),null);
+});
+function invitationFixture(){
+  const {FORUM,GUILD,MODES,summarizeTracker}=require('../event-invitation-tracker-source');
+  const tagIds=MODES.map((_,i)=>String(777777777777777760n+BigInt(i)));
+  const forum={id:FORUM,guild_id:GUILD,type:15,available_tags:MODES.map((name,i)=>({id:tagIds[i],name}))};
+  const threads=[],messagesByThread=new Map();
+  let count=0;
+  const add=(tag,labels,vtc,eventId)=>{
+    const id=String(777777777777777800n+BigInt(count++*10));
+    const thread={id,parent_id:FORUM,applied_tags:tag===null?[]:[tagIds[tag]],name:'synthetic private invitation'};
+    const replies=labels.map((label,i)=>({id:String(BigInt(id)+BigInt(i+1)),channel_id:id,author:{id:'777777777777777999',bot:false},
+      content:'Synthetic VTC — TMP VTC page: https://truckersmp.com/vtc/'+vtc+' — Invited by: @Tester — Response: '+label}));
+    threads.push(thread);
+    messagesByThread.set(id,[{id,channel_id:id,content:'https://truckersmp.com/events/'+eventId},...replies]);
+  };
+  add(0,['Pending'],101,201);
+  add(1,['Accepted','Declined'],102,202);
+  add(2,['Pending'],103,203);
+  add(null,['Pending'],104,204);
+  const centerReport={mode:'READ_ONLY',threads:[{eventId:'201'}]};
+  let snapshot;
+  const observation=summarizeTracker({forum,threads,messagesByThread,centerReport,nowMs:NOW,onPrivateInventory:v=>{snapshot=v;}});
+  return {forum,threads,messagesByThread,centerReport,observation,snapshot};
+}
+test('live invitation projection reconciles original claims, distinguishes open tagged follow-up, and contains only aggregate data',()=>{
+  const f=invitationFixture();
+  const invitation=invitationProjection(f.observation,f.snapshot,NOW);
+  assert.deepEqual(invitation.followUp,{pending:1,notRecorded:1});
+  assert.equal(invitation.observation.recordedPending,3);
+  assert.equal(invitation.observation.replyNotRecorded,1);
+  assert.equal(invitation.observation.linkedToCenter,1);
+  const v=build({...fixture(),invitation});
+  assert.deepEqual(decode(encode(v,SECRET,NOW),SECRET,NOW),v);
+  assert.doesNotMatch(JSON.stringify(v),/threadId|messageId|vtcId|Synthetic VTC|7777777777777778|https:/);
+  assert.equal(trusted({...v,invitation:{...invitation,privateId:'secret'}},NOW),null);
+  assert.equal(trusted({...v,invitation:{...invitation,observation:{...f.observation,observedAt:new Date(NOW-1000).toISOString()}}},NOW),null);
+  assert.equal(trusted({...v,invitation:{...invitation,followUp:{pending:99,notRecorded:1}}},NOW),null);
+  assert.throws(()=>invitationProjection({...f.observation,recordedPending:0},f.snapshot,NOW));
+  assert.throws(()=>invitationProjection(f.observation,{...f.snapshot,rows:f.snapshot.rows.slice(1)},NOW));
+  const e=buildEventEmbed({},SECRET,NOW,v);
+  const field=e.fields.find(x=>x.name.includes('Invitation Tracker'));
+  assert.match(field.value,/Shared-run Tracker scan/);
+  assert.match(field.value,/Non-completed tagged threads: pending \*\*1\*\* · not recorded \/ conflicting \*\*1\*\*/);
+  assert.match(field.value,/pending \*\*3\*\*/);
+  assert.doesNotMatch(JSON.stringify(e),/Synthetic VTC|7777777777777778|!kings-review/);
+  const work=e.fields.find(x=>x.name.includes('Review Order'));
+  assert.match(work.value,/pending\/undocumented replies \(2\)/);
+});
+test('failed fresh Invitation scan never relabels separate stored counts as current or blocks Convoy statistics',()=>{
+  const f=invitationFixture();
+  const live=build(fixture());
+  assert.equal(live.invitation,null);
+  const state={invitationSourceObservation:f.observation};
+  const field=buildEventEmbed(state,SECRET,NOW,live).fields.find(x=>x.name.includes('Invitation Tracker'));
+  assert.match(field.value,/Unavailable — current shared-run/);
+  assert.doesNotMatch(field.value,/documented unique VTC/);
+  const work=buildEventEmbed(state,SECRET,NOW,live).fields.find(x=>x.name.includes('Review Order'));
+  assert.match(work.value,/Invitation Tracker source access/);
+  assert.equal(live.statistics.total,2);
+});
+test('actual Invitation source reader is used with GET only and rejects failed or partial scan without aborting core generation',async()=>{
+  const f=invitationFixture();
+  const calls=[];
+  const request=async(url,opt)=>{
+    calls.push(url);assert.equal(opt.method,'GET');assert.equal(opt.redirect,'error');assert.ok(opt.signal);
+    const route=new URL(url).pathname.replace('/api/v10','');
+    if(route==='/channels/'+f.forum.id)return new Response(JSON.stringify(f.forum));
+    if(route.endsWith('/threads/active'))return new Response(JSON.stringify({threads:f.threads}));
+    if(route.endsWith('/threads/archived/public'))return new Response(JSON.stringify({threads:[],has_more:false}));
+    const m=route.match(/\/channels\/(\d+)\/messages$/);
+    if(m&&f.messagesByThread.has(m[1]))return new Response(JSON.stringify(f.messagesByThread.get(m[1])));
+    throw Error('unapproved route');
+  };
+  const args={report:f.centerReport,token:SECRET,transport:request,clock:()=>NOW};
+  assert.deepEqual((await captureLiveInvitation(args)).followUp,{pending:1,notRecorded:1});
+  assert.equal(calls.length,7);
+  assert.equal(await captureLiveInvitation({...args,transport:async()=>new Response('',{status:429})}),null);
+  assert.equal(await captureLiveInvitation({...args,report:{mode:'unverified'}}),null);
 });
 test('mixed, stale, incomplete, unpersisted warnings or a missing stored readback fail closed',()=>{
   for(const mutate of [

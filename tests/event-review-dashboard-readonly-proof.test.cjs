@@ -213,6 +213,22 @@ test('strict live acceptance preflight only passes with fresh both-source state 
 });
 
 
+test('strict combined acceptance refuses a failed current invitation scan even when separate historic source is fresh',async()=>{
+ const raw=fullyReconciledSource(),h=harness({rawState:raw});
+ const at=n=>new Date(NOW-n*60000).toISOString();
+ const live={version:3,runId:'1234',sourceAt:at(2),finalizedAt:at(1),overviewAt:at(.5),
+   calendarVerifiedAt:at(.4),overviewReadbackAt:at(.3),tracked:0,scheduled:0,readyForApproval:0,
+   needsInformation:0,completed:0,futureUnclassified:0,futureDaysRequiringReview:0,
+   futureDaysOverDailyLimit:0,futureDaysWithShortDepartureGap:0,futurePartnerMonthsOver30:0,
+   futureExternalMonthsOver30:0,currentNotices:0,
+   statistics:{month:'2026-11',total:0,kings:0,partner:0,external:0,unclassified:0,
+     completed:0,cancelled:0,confirmedSlots:0,elapsed:0,undated:0},invitation:null};
+ const sealed=JSON.stringify(require('../event-live-planning').encode(live,SECRET,NOW));
+ const read=(file,...args)=>file.endsWith('event-live-planning.json')?sealed:h.read(file,...args);
+ await assert.rejects(()=>run({...h,read,nowMs:NOW,env:{...h.env,KINGS_EVENT_READBACK_REQUIRE_FRESH_SOURCE:'true'}}),
+   err=>err.publicReason==='FRESH_INVITATION_SOURCE_UNVERIFIED');
+ assert.equal(h.calls.length,0);
+});
 test('Event dashboard read-back identifies the safe failure class without private data',async()=>{
   for(const [caseName,h,reason] of [
     ['stale Staff field',harness({fieldValue:'SECRET_PRIVATE_EVENT_SOURCE'}),'STAFF_FIELD_MISMATCH'],

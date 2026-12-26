@@ -51,6 +51,7 @@ async function run({env=process.env,read=fs.readFileSync,
       fail('ENCRYPTED_SOURCE_UNVERIFIED');
     privateState=decryptEventState(encoded,env.DRIVER_STATE_KEY);
   }catch{fail('ENCRYPTED_SOURCE_UNVERIFIED');}
+  const live=scope==='full'?readLive(env.DRIVER_STATE_KEY,nowMs,read):null;
   // Ordinary scheduled delivery verification can correctly prove that an
   // "Unavailable" embed matches its source. That alone is not source
   // acceptance. Only the manually requested integrated proof requires both
@@ -60,7 +61,8 @@ async function run({env=process.env,read=fs.readFileSync,
     const invites=trustedInvitationObservation(
       privateState.invitationSourceObservation,nowMs);
     if(!event)fail('FRESH_EVENT_SOURCE_UNVERIFIED');
-    if(!invites||invites.tagSchemaVerified!==true)
+    if(!invites||invites.tagSchemaVerified!==true||
+       (live?.version===3&&live.invitation?.observation?.tagSchemaVerified!==true))
       fail('FRESH_INVITATION_SOURCE_UNVERIFIED');
   }
   let messageId,dash;
@@ -128,7 +130,7 @@ async function run({env=process.env,read=fs.readFileSync,
   // warnings, repair links, review guidance and both period reports. A display
   // timestamp is generated at publication time, so it is not compared to now.
   let expected;
-  try {expected=buildEventEmbed(privateState,env.DRIVER_STATE_KEY,nowMs,readLive(env.DRIVER_STATE_KEY,nowMs,read));}
+  try {expected=buildEventEmbed(privateState,env.DRIVER_STATE_KEY,nowMs,live);}
   catch{fail('DASHBOARD_PROJECTION_UNVERIFIED');}
   const actual=message.embeds[0];
   if(actual.description!==expected.description||actual.color!==expected.color||

@@ -10,6 +10,8 @@ const {verifiedUtcInstant}=require('./convoy-time-utils');
 const {planningGeneration,pending}=require('./convoy-planning-alerts');
 const {buildEventObservation}=require('./event-leadership-observation');
 const {mergeHistory,registrationSummary,currentMonthParticipation}=require('./event-durable-history');
+const {readInvitationTracker,trustedInvitationObservation}=require('./event-invitation-tracker-source');
+const {nextInvitationHistory}=require('./event-invitation-history');
 const FILE='data/event-live-planning.json';
 const COUNTS=['tracked','scheduled','readyForApproval','needsInformation','completed',
   'futureUnclassified','futureDaysRequiringReview','futureDaysOverDailyLimit',
@@ -41,9 +43,64 @@ function currentStatistics(report,overview,asOf){
   if(!trustedStatistics(statistics))throw Error('Live statistics source unverified');
   return statistics;
 }
+// The current scan is independent from the retained invitation ledger. Raw
+// replies/thread identities exist only in process memory for reconciliation.
+const INVITE_SCAN_MS=45000;
+function trustedLiveInvitation(value,now=Date.now(),notBefore=0){
+  if(!value||Object.keys(value).sort().join(',')!=='followUp,observation')return null;
+  const i=trustedInvitationObservation(value.observation,now);
+  const t=verifiedUtcInstant(i?.observedAt);
+  if(!i||t===null||t<notBefore||t>now+60000||t<now-MAX_AGE_MINUTES*60000)return null;
+  const f=value.followUp;
+  if(!i.tagSchemaVerified)return f===null?value:null;
+  if(!f||Object.keys(f).sort().join(',')!=='notRecorded,pending'||
+     !Number.isSafeInteger(f.pending)||f.pending<0||f.pending>i.recordedPending||
+     !Number.isSafeInteger(f.notRecorded)||f.notRecorded<0||f.notRecorded>i.replyNotRecorded||
+     ((i.ongoingThreads+i.doneThreads===0)&&(f.pending+f.notRecorded!==0)))return null;
+  return value;
+}
+function invitationProjection(observation,snapshot,now=Date.now()){
+  // Reuse the existing provenance/duplicate/conflicting-response validator,
+  // but do not append to or publish the historical inventory here.
+  const verified=nextInvitationHistory(null,null,snapshot,observation);
+  const followUp=observation.tagSchemaVerified?{pending:0,notRecorded:0}:null;
+  if(followUp){
+    for(const row of verified.rows){
+      if(!['Invites Ongoing','Invites Done'].includes(row.lifecycle))continue;
+      const vtcs=new Map();
+      for(const entry of row.replies){
+        if(!vtcs.has(entry.vtcId))vtcs.set(entry.vtcId,new Set());
+        if(entry.response!=='not-recorded')vtcs.get(entry.vtcId).add(entry.response);
+      }
+      for(const labels of vtcs.values()){
+        if(labels.size!==1)followUp.notRecorded++;
+        else if(labels.has('pending'))followUp.pending++;
+      }
+    }
+  }
+  const value={observation,followUp};
+  if(!trustedLiveInvitation(value,now))throw Error('Live invitation source unverified');
+  return value;
+}
+async function captureLiveInvitation({report,token,tagIds,read=readInvitationTracker,transport=fetch,clock=Date.now}){
+  // Bound the added GET-only pass so a failing/rate-limited Invitation Forum
+  // cannot stop the independent Convoy/Calendar/Statistics publication.
+  const timeout=AbortSignal.timeout(INVITE_SCAN_MS);
+  try{
+    if(report?.mode!=='READ_ONLY')return null;
+    let snapshot=null;
+    const observation=await read({token,tagIds,centerReport:report,nowMs:clock(),
+      transport:(url,options)=>{
+        if(options.method!=='GET'||timeout.aborted)throw Error('Invitation scan stopped');
+        return transport(url,{...options,signal:AbortSignal.any([options.signal,timeout])});
+      },onPrivateInventory:value=>{snapshot=value;}});
+    if(timeout.aborted)return null;
+    return invitationProjection(observation,snapshot,clock());
+  }catch{return null;}
+}
 function trusted(value,now=Date.now()){
-  if(!value||![1,2].includes(value.version)||
-    Object.keys(value).sort().join(',')!==[...META,...COUNTS,...(value.version===2?['statistics']:[])].sort().join(',')||typeof value.runId!=='string'||!/^\d{1,20}$/.test(value.runId)||
+  if(!value||![1,2,3].includes(value.version)||
+    Object.keys(value).sort().join(',')!==[...META,...COUNTS,...(value.version>=2?['statistics']:[]),...(value.version===3?['invitation']:[])].sort().join(',')||typeof value.runId!=='string'||!/^\d{1,20}$/.test(value.runId)||
     COUNTS.some(k=>!Number.isSafeInteger(value[k])||value[k]<0||value[k]>100000))return null;
   const times=['sourceAt','finalizedAt','overviewAt','calendarVerifiedAt','overviewReadbackAt']
     .map(k=>verifiedUtcInstant(value[k]));
@@ -52,11 +109,12 @@ function trusted(value,now=Date.now()){
     value.futureDaysOverDailyLimit>value.futureDaysRequiringReview||
     value.futureDaysWithShortDepartureGap>value.futureDaysRequiringReview||
     value.futurePartnerMonthsOver30>12||value.futureExternalMonthsOver30>12)return null;
-  if(value.version===2&&(!trustedStatistics(value.statistics)||
+  if(value.version>=2&&(!trustedStatistics(value.statistics)||
     value.statistics.month!==value.overviewReadbackAt.slice(0,7)))return null;
+  if(value.version===3&&value.invitation!==null&&!trustedLiveInvitation(value.invitation,now,times[4]))return null;
   return value;
 }
-function build({report,overview,calendar,receipt,planning,ledger,runId,now=Date.now()}){
+function build({report,overview,calendar,receipt,planning,ledger,runId,invitation=null,now=Date.now()}){
   const gen=generation(overview,now);
   if(!gen||report.generatedAt!==gen.sourceAt||report.finalization?.finalizedAt!==gen.finalizedAt||
     !receipt||!isDeepStrictEqual(receipt,publicReceipt(overview,calendar,Date.parse(receipt.overviewReadbackAt)))||
@@ -65,9 +123,9 @@ function build({report,overview,calendar,receipt,planning,ledger,runId,now=Date.
   const notices=planningGeneration(planning,overview,calendar,now);
   if(pending(notices,ledger).length)throw Error('Live planning warning persistence incomplete');
   const observed=buildEventObservation(report,overview,now);
-  const value={version:2,runId,...gen,calendarVerifiedAt:receipt.calendarVerifiedAt,
+  const value={version:3,runId,...gen,calendarVerifiedAt:receipt.calendarVerifiedAt,
     overviewReadbackAt:receipt.overviewReadbackAt,currentNotices:pending(notices,{sent:[]}).length,
-    statistics:currentStatistics(report,overview,Date.parse(receipt.overviewReadbackAt))};
+    statistics:currentStatistics(report,overview,Date.parse(receipt.overviewReadbackAt)),invitation};
   for(const key of COUNTS)if(key!=='currentNotices')value[key]=observed[key];
   if(!trusted(value,now))throw Error('Live planning source unverified');
   return value;
@@ -95,15 +153,19 @@ function readLive(secret,now=Date.now(),read=fs.readFileSync){
   try{return decode(JSON.parse(read(require('node:path').join(__dirname,FILE),'utf8')),secret,now);}
   catch{return null;}
 }
-function main(){
+async function main(){
   const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
-  const value=build({report:read('output/convoy-check-results.json'),overview:read('output/convoy-overview.json'),
-    calendar:read(CALENDAR_FILE),receipt:read(RECEIPT_FILE),planning:read('output/convoy-planning-limits.json'),
+  const report=read('output/convoy-check-results.json'),receipt=read(RECEIPT_FILE);
+  const scanned=await captureLiveInvitation({report,token:process.env.DISCORD_BOT_TOKEN,tagIds:process.env.DISCORD_INVITATION_TAG_IDS||null});
+  const invitation=trustedLiveInvitation(scanned,Date.now(),Date.parse(receipt.overviewReadbackAt));
+  const value=build({report,invitation,overview:read('output/convoy-overview.json'),
+    calendar:read(CALENDAR_FILE),receipt,planning:read('output/convoy-planning-limits.json'),
     ledger:fs.existsSync('data/convoy-planning-alert-state.json')?read('data/convoy-planning-alert-state.json'):{version:1,sent:[]},
     runId:process.env.GITHUB_RUN_ID});
   fs.writeFileSync(FILE+'.tmp',JSON.stringify(encode(value,process.env.DRIVER_STATE_KEY))+'\n');
   fs.renameSync(FILE+'.tmp',FILE);
   if(!isDeepStrictEqual(readLive(process.env.DRIVER_STATE_KEY),value))throw Error('Encrypted projection readback mismatch');
+  console.log(invitation?(invitation.observation.tagSchemaVerified?'EVENT_LIVE_INVITATION_SOURCE_VERIFIED':'EVENT_LIVE_INVITATION_TAGS_UNVERIFIED'):'EVENT_LIVE_INVITATION_SOURCE_UNAVAILABLE');
 }
-if(require.main===module)try{main();}catch{console.error('EVENT_LIVE_PLANNING_SOURCE_UNVERIFIED');process.exitCode=1;}
-module.exports={FILE,trusted,trustedStatistics,currentStatistics,build,encode,decode,readLive};
+if(require.main===module)main().catch(()=>{console.error('EVENT_LIVE_PLANNING_SOURCE_UNVERIFIED');process.exitCode=1;});
+module.exports={FILE,trusted,trustedStatistics,currentStatistics,trustedLiveInvitation,invitationProjection,captureLiveInvitation,build,encode,decode,readLive};

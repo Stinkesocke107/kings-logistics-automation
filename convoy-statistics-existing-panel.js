@@ -267,7 +267,7 @@ function checkEmbedBudget(embeds){
 }
 function sourceSnapshotField(live,now=Date.now()){
  const {trusted}=require('./event-live-planning');
- if(!trusted(live,now)||live.version!==2||live.statistics.month!==new Date(now).toISOString().slice(0,7))fail('LIVE_GENERATION');
+ if(!trusted(live,now)||live.version<2||live.statistics.month!==new Date(now).toISOString().slice(0,7))fail('LIVE_GENERATION');
  const a=live.statistics;
  const stamp=Math.floor(Date.parse(live.sourceAt)/1000);
  return {name:LIVE_FIELD,inline:false,value:

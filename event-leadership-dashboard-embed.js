@@ -55,8 +55,14 @@ function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
   const observed=trustedEventObservation(state.eventSourceObservation,now);
   const live=trustedLivePlanning(livePlanning,now);
   const active=live||observed;
+  const liveInvitationScope=live?.version===3;
+  const liveInvitation=liveInvitationScope?live.invitation:null;
+  // Do not blend historical observations into a failed current scan.
+  const invitationObservation=liveInvitationScope?liveInvitation?.observation:state.invitationSourceObservation;
+  const followUp=liveInvitation?.followUp;
   const operations=observeOperations({eventSourceObservation:state.eventSourceObservation,
-    invitationSourceObservation:state.invitationSourceObservation,nowMs:now});
+    invitationSourceObservation:invitationObservation,
+    invitationFollowUp:liveInvitationScope?(followUp?followUp.pending+followUp.notRecorded:null):undefined,nowMs:now});
   const w=latest(state.weeklyReports);
   const m=latest(state.monthlyReports);
   const periods=periodDashboard(state,now);
@@ -100,7 +106,18 @@ function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
       '** · UTC days with departures <2h apart **'+active.futureDaysWithShortDepartureGap+
       '**. Warning only. No free slots certified. See Convoy Overview for monthly counts.'
     : 'Unavailable — no recent reconciled capacity source. Never infer an empty calendar or available bookings.';
-  const invitationLine=renderInvitationDashboardSource(state.invitationSourceObservation,now);
+  const invitationLine=liveInvitationScope
+    ? liveInvitation
+      ? 'Shared-run Tracker scan <t:'+Math.floor(Date.parse(invitationObservation.observedAt)/1000)+':R> (5-min target).\n'+
+        renderInvitationDashboardSource(invitationObservation,now)+'\n'+
+        (followUp?'Non-completed tagged threads: pending **'+followUp.pending+
+          '** · not recorded / conflicting **'+followUp.notRecorded+
+          '**. Excludes completed and unknown-tag threads.':
+          'Current follow-up unavailable — verify lifecycle tags.')
+      : 'Unavailable — current shared-run Invitation Tracker scan failed or expired; no current counts certified. Review the existing Tracker forum.'
+    : renderInvitationDashboardSource(invitationObservation,now);
+  const invitationRepairLine=(liveInvitationScope?'Separate original-record review (not the current live scan).\n':'')+
+    renderInvitationRepairQueue(state,now);
   return fitEventEmbed({
     title: '📅 Kings Event Leadership Dashboard',
     description: 'Internal event planning & Staff review. Source counts are not approvals or confirmed free slots. Verified convoy attendance/history remains a separate statistics dataset.',
@@ -126,7 +143,7 @@ function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
         observed?renderReviewAgenda(observed.reviewAgenda):
           'Unavailable — a fresh reconciled Event source is required.'),
       field('✉️ Invitation Tracker — Source Review',invitationLine),
-      ...(state.invitationRepairQueue?[field('🔧 Invitation Records to Fix',renderInvitationRepairQueue(state,now))]:[]),
+      ...(state.invitationRepairQueue?[field('🔧 Invitation Records to Fix',invitationRepairLine)]:[]),
       compactField('🟣 Last Completed Week', periods?.week || (state.durableEventHistory ? 'Current period source unavailable or stale.' : w ? fmtKey(w.key)+'\nTracked **'+w.realConvoys+'** · Scheduled **'+w.scheduled+'** · Ready **'+w.ready+'** · Needs info **'+w.needsInfo+'** · Changes **'+w.changes+'**' : 'No verified weekly report yet.')),
       compactField('👑 Last Completed Month', periods?.month || (state.durableEventHistory ? 'Current period source unavailable or stale.' : m ? fmtKey(m.key)+'\nCounted **'+m.counted+'** · Completed **'+m.completed+'** · Cancelled **'+m.cancelled+'** · Scheduled **'+m.scheduled+'** · Needs info **'+m.needsInfo+'**' : 'No verified monthly report yet.'))
     ],

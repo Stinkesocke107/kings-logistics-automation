@@ -815,6 +815,9 @@ async function publishEventLive({state,botId,live,runId,now=Date.now(),readRepor
   // No replacement message, private review write, guide sync, or pointer write.
   await publish(state,botId,embed,'event');
   console.log('EVENT_LIVE_PLANNING_STORED_READBACK_VERIFIED: shared Convoy generation; fixed operational message only.');
+  if(live.version===3)console.log(live.invitation?(live.invitation.observation.tagSchemaVerified?
+    'EVENT_LIVE_INVITATION_STORED_READBACK_VERIFIED':'EVENT_LIVE_INVITATION_TAGS_UNVERIFIED_READBACK'):
+    'EVENT_LIVE_INVITATION_UNAVAILABLE_READBACK_VERIFIED');
 }
 async function main() {
   const scope=process.env.KINGS_LEADERSHIP_REFRESH_SCOPE||'full';

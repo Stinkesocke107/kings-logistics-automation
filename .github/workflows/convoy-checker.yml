@@ -499,6 +499,8 @@ jobs:
         if: steps.mode.outputs.dry_run != 'true'
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_INVITATION_TAG_IDS: ${{ secrets.DISCORD_INVITATION_TAG_IDS }}
         run: |
           set -euo pipefail
           node event-live-planning.js
