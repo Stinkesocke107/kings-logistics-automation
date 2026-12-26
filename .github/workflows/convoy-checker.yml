@@ -76,7 +76,7 @@ jobs:
           node -e "const p=require('./output/convoy-overview.json').planning; const l=p.limits; if(p.includesUnclassified!==true||l.dailyTotal!==3||l.partnerMonthly!==30||l.externalMonthly!==30||l.kingsMonthly!==null||l.separationMinutes!==120||p.freeSlotsCertified!==false||p.sourceClaimsOnly!==true||Object.values(p.days).some(d=>d.total!==d.kings+d.partner+d.external+(d.unclassified||0)))process.exit(1); console.log('CONVOY_PLANNING_POLICY_VERIFIED: daily=3; Partner=30; External=30; Kings=unlimited; UTC; spacing=120; no free capacity certified.');"
           node -e "const r=require('./output/convoy-check-results.json'),o=require('./output/convoy-overview.json'),a=r.fieldReviewSummary; const names=['eventName','organizer','category','date','meetingTime','departureTime','server','meetingPoint','route','kingsSlot','slotImage','eventLink','status']; if(a?.version!==1||a.advisoryOnly!==true||a.reviewed!==r.centerFinalization.prepared||a.reviewed<=0||a.categoryCompatibility?.previousCategoriesLost!==0||names.some(k=>!a.fields[k]||Object.values(a.fields[k]).reduce((x,y)=>x+y,0)!==a.reviewed)||JSON.stringify(o.fieldReviewSummary)!==JSON.stringify(a)||o.registeredConvoys.some(c=>c.source==='convoy-center'&&c.fieldReview&&JSON.stringify(c.fieldReview)!==JSON.stringify(r.threads.find(t=>t.threadId===c.threadId)?.fieldReview)))process.exit(1); console.log('CONVOY_CHECKER_FIELDS_VERIFIED: reviewed='+a.reviewed+'; notReviewed='+a.notReviewed+'; fields='+names.length+'; categoryCompatibility='+JSON.stringify(a.categoryCompatibility)+'; summary='+JSON.stringify(a.fields)+'; Overview source matched; advisory only.');"
       - name: Verify combined twelve-month Convoy Calendar without publishing records
-        if: contains(github.event.head_commit.message, '[calendar-audit]') || contains(github.event.head_commit.message, '[overview-live]')
+        if: contains(github.event.head_commit.message, '[calendar-audit]') || contains(github.event.head_commit.message, '[overview-live]') || contains(github.event.head_commit.message, '[planning-alert-audit]')
         run: node event-calendar-inline-checker.js
       - name: Verify existing announcement and Driver reminder candidates without Discord writes
         if: contains(github.event.head_commit.message, '[announcement-audit]')
@@ -104,6 +104,8 @@ jobs:
 
   check-convoys:
     if: github.ref == 'refs/heads/main'
+    outputs:
+      dry_run: ${{ steps.mode.outputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -145,6 +147,7 @@ jobs:
         run: |
           node --check convoy-center-source.js
           node --check convoy-generation.js
+          node --check event-live-planning.js
           node --check convoy-checker.js
           node --check convoy-truckersmp-sync.js
           node --check convoy-finalize.js
@@ -323,7 +326,8 @@ jobs:
           steps.convoy_stage_1.outcome == 'success' &&
           steps.convoy_stage_2.outcome == 'success' &&
           steps.convoy_completeness.outcome == 'success' &&
-          steps.convoy_stage_8.outcome == 'success'
+          steps.convoy_stage_8.outcome == 'success' &&
+          steps.event_calendar_readonly.outcome == 'success'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -488,4 +492,49 @@ jobs:
           fi
           node -e "if ((process.env.CORE_OUTCOMES || '').split(',').includes('failure')) { console.error('One or more core convoy stages failed; inspect the reports and logs.'); process.exit(1); }"
 
+      # The existing fixed Leadership publisher consumes this exact run
+      # only after the Convoy stages have succeeded. No raw records or public counts.
+      - name: Persist encrypted shared Event Leadership live projection
+        if: steps.mode.outputs.dry_run != 'true'
+        env:
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+        run: |
+          set -euo pipefail
+          node event-live-planning.js
+          git config user.name "Kings Logistics Automation"
+          git config user.email "actions@users.noreply.github.com"
+          git add -- data/event-live-planning.json
+          git commit -m "Update encrypted Event Leadership planning projection"
+          bash scripts/git-safe-push.sh main
+          git fetch origin main
+          git show origin/main:data/event-live-planning.json | cmp -s - data/event-live-planning.json
+          echo "EVENT_LIVE_PLANNING_SOURCE_STORED_READBACK_VERIFIED"
 
+  # Same Convoy run, no second schedule/callback. Use the existing consolidated
+  # Leadership concurrency group to serialize fixed Event message writes.
+  event-leadership-live:
+    needs: check-convoys
+    if: github.ref == 'refs/heads/main' && needs.check-convoys.result == 'success' && needs.check-convoys.outputs.dry_run == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    concurrency:
+      group: kings-consolidated-leadership-dashboard
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Refresh and read back only the fixed operational Event Leadership message
+        env:
+          KINGS_LEADERSHIP_REFRESH_SCOPE: event-live
+          KINGS_CONVOY_LIVE_RUN_ID: ${{ github.run_id }}
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GUILD_ID: '1114967437788577792'
+        run: node leadership-dashboard.js

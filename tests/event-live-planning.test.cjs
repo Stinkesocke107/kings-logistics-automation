@@ -1,0 +1,94 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {sandbox}=require('./sandbox.cjs');
+const {evaluate}=require('../convoy-planning-limits');
+const {inspectInline,STATUS}=require('../event-calendar-inline-checker');
+const {publicReceipt}=require('../convoy-generation');
+const {planningGeneration,pending}=require('../convoy-planning-alerts');
+const {build,encode,decode,trusted}=require('../event-live-planning');
+const {buildEventEmbed}=require('../event-leadership-dashboard-embed');
+const NOW=Date.parse('2027-03-20T12:00:00Z'),SECRET='x'.repeat(32),RUN='234567';
+function fixture(){
+  const G='1114967437788577792',F='1550619824005062697';
+  const event={eventId:'synthetic-private-event',threadId:'777777777777777777',
+    name:'Private fixture title',status:'Scheduled',ignored:false,testThread:false,
+    validation:{parsed:{eventType:'Partner Convoy',departureAtUtc:'2027-03-24T18:00:00Z'}}};
+  const threads=[event,{...event,eventId:'synthetic-private-second',threadId:'777777777777777778'}];
+  const report={guildId:G,forumId:F,mode:'READ_ONLY',generatedAt:'2027-03-20T11:50:00Z',
+    finalization:{finalizedAt:'2027-03-20T11:55:00Z'},sourceCompleteness:{status:'ok'},
+    centerSynchronization:{complete:true},centerFinalization:{complete:true},
+    summary:{totalThreads:threads.length,actualConvoys:threads.length},threads};
+  const planning=evaluate(threads,{includeUnclassified:true});
+  const overview={guildId:G,forumId:F,generatedAt:'2027-03-20T11:56:00Z',
+    sourceVerification:{complete:true,generatedAt:report.generatedAt,finalizedAt:report.finalization.finalizedAt},
+    planning,displayPlanning:planning,
+    overall:{realConvoySubmissions:threads.length,convoyReadErrors:0,legacyImportedConvoys:0,legacyDuplicatesSuppressed:0},
+    registeredConvoys:threads.map(t=>({source:'convoy-center',threadId:t.threadId,eventId:t.eventId,
+      status:t.status,departureAtUtc:t.validation.parsed.departureAtUtc}))};
+  const data={report,overview};
+  const calendar=inspectInline({nowMs:NOW,read:k=>data[k]});
+  assert.equal(calendar.status,STATUS.READY);
+  const receipt=publicReceipt(overview,calendar,NOW);
+  const ledger={version:1,sent:pending(planningGeneration(planning,overview,calendar,NOW),{sent:[]}).map(n=>n.key)};
+  return {...data,calendar,receipt,planning,ledger,runId:RUN,now:NOW};
+}
+test('live projection is the verified shared generation; ciphertext and plaintext allowlist omit original metadata',()=>{
+  const d=fixture(),value=build(d);
+  assert.equal(value.tracked,2);
+  assert.equal(value.currentNotices,1);
+  assert.equal(value.futureDaysWithShortDepartureGap,1);
+  const sealed=encode(value,SECRET,NOW);
+  assert.deepEqual(decode(sealed,SECRET,NOW),value);
+  for(const marker of ['Private fixture title','synthetic-private','777777777777777777'])
+    assert.ok(!JSON.stringify(value).includes(marker)&&!JSON.stringify(sealed).includes(marker));
+  assert.equal(decode(sealed,'y'.repeat(32),NOW),null);
+  assert.equal(decode(sealed,SECRET,NOW+16*60000),null);
+  assert.equal(trusted({...value,reviewCode:'secret'},NOW),null);
+});
+test('mixed, stale, incomplete, unpersisted warnings or a missing stored readback fail closed',()=>{
+  for(const mutate of [
+    d=>{d.overview.displayPlanning={...d.overview.displayPlanning,warnings:[]}},
+    d=>{d.planning={...d.planning,warnings:[]}},
+    d=>{d.ledger.sent=[]},
+    d=>{d.receipt.overviewReadbackVerified=false},
+    d=>{d.report.generatedAt='2027-03-20T11:49:00Z'},
+    d=>{d.now+=16*60000}
+  ]){const d=fixture();mutate(d);assert.throws(()=>build(d));}
+});
+test('live fields render the shared timestamp and reconciled warning count; no private review tokens',()=>{
+  const value=build(fixture()),embed=buildEventEmbed({},SECRET,NOW,value);
+  assert.match(embed.fields[0].value,/Shared Convoy\/Calendar source/);
+  assert.match(embed.fields[0].value,/Tracked \*\*2\*\*/);
+  assert.match(embed.fields.find(x=>x.name.includes('Event Capacity')).value,/warning ledger reconciled \*\*1\*\*/);
+  assert.doesNotMatch(JSON.stringify(embed),/synthetic-private|777777777777777777|!kings-review/);
+  assert.match(buildEventEmbed({},SECRET,NOW+16*60000,value).fields[0].value,/Unavailable/);
+});
+test('event-live scope requires exact generation and current access; only fixed operational publication',async()=>{
+  const sb=sandbox('leadership-dashboard.js');
+  const vm=sb.context;
+  vm.live=build(fixture());vm.now=NOW;vm.runId=RUN;vm.sent=[];
+  const expr="publishEventLive({state:{messageIds:{}},botId:'777777777777777777',live,runId,now,readReports:()=>({}),inspect:async()=>({department:'Events',status:'matches-observed-policy',everyoneDenied:true,botCanView:true,departmentRoleCount:6,explicitOtherGrants:0,unexpectedHumanViewers:0,unexpectedBotViewers:0,eligibleWithoutAccess:0,adminBypassHuman:0}),publish:async(s,b,e,k)=>sent.push(k)})";
+  await sb.run(expr);
+  assert.deepEqual(vm.sent,['event']);
+  vm.runId='other';await assert.rejects(sb.run(expr),/generation/);
+  vm.runId=RUN;await assert.rejects(sb.run(expr.replace("matches-observed-policy","review")),/access/);
+  assert.equal(vm.sent.length,1);
+});
+test('existing workflows require Calendar before warning and only successful live Convoy completion enters Event scope',()=>{
+  const wf=fs.readFileSync('.github/workflows/convoy-checker.yml','utf8');
+  const warning=wf.slice(wf.indexOf('      - name: Notify Event Leadership'),wf.indexOf('      - name: Persist sent planning alert keys'));
+  assert.match(warning,/steps.event_calendar_readonly.outcome == 'success'/);
+  const store=wf.slice(wf.indexOf('      - name: Persist encrypted shared Event Leadership live projection'));
+  assert.match(store,/cmp -s/);
+  assert.match(store,/steps.mode.outputs.dry_run != 'true'/);
+  const dash=fs.readFileSync('.github/workflows/leadership-dashboard.yml','utf8');
+  const job=wf.slice(wf.indexOf('  event-leadership-live:'));
+  assert.match(job,/needs.check-convoys.result == 'success'/);
+  assert.match(job,/needs.check-convoys.outputs.dry_run == 'false'/);
+  assert.match(job,/KINGS_CONVOY_LIVE_RUN_ID: .*github.run_id/);
+  assert.match(job,/group: kings-consolidated-leadership-dashboard/);
+  assert.match(dash,/group: kings-consolidated-leadership-dashboard/);
+  assert.doesNotMatch(dash,/workflows: .*Kings Convoy Checker/);
+});

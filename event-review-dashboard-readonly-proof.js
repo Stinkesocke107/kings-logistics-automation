@@ -9,6 +9,7 @@ const {decryptEventState}=require('./event-leadership-state');
 const {trustedInvitationObservation}=require('./event-invitation-tracker-source');
 const {trustedEventObservation}=require('./event-leadership-observation');
 const {buildEventEmbed,buildEventPrivateReviewEmbed}=require('./event-leadership-dashboard-embed');
+const {readLive}=require('./event-live-planning');
 const {verifyStoredPrivateReview}=require('./event-operations-dashboard-delivery');
 const {GUILD,roleIdsFromSecret}=require('./event-operations-discord-review-source');
 const {inspectEventOperationsAccess,eventLeadershipPublicationAllowed}=require('./kings-staff-access-review');
@@ -127,7 +128,7 @@ async function run({env=process.env,read=fs.readFileSync,
   // warnings, repair links, review guidance and both period reports. A display
   // timestamp is generated at publication time, so it is not compared to now.
   let expected;
-  try {expected=buildEventEmbed(privateState,env.DRIVER_STATE_KEY,nowMs);}
+  try {expected=buildEventEmbed(privateState,env.DRIVER_STATE_KEY,nowMs,readLive(env.DRIVER_STATE_KEY,nowMs,read));}
   catch{fail('DASHBOARD_PROJECTION_UNVERIFIED');}
   const actual=message.embeds[0];
   if(actual.description!==expected.description||actual.color!==expected.color||

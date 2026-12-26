@@ -12,6 +12,7 @@ const {observeOperations,operationsWorklist,WORK_LABELS}=require('./event-operat
 const {reviewSummary}=require('./event-operations-manual-review-state');
 const {CODES}=require('./event-history-review-agenda');
 const {buildEventEmbed,buildEventPrivateReviewEmbed}=require('./event-leadership-dashboard-embed');
+const {readLive,trusted:trustedLivePlanning}=require('./event-live-planning');
 const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed,renderEventViewRepair}=require('./kings-staff-access-review');
 const {syncPrivateReview}=require('./event-operations-dashboard-delivery');
 const {coordinatedStaffProjection,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
@@ -207,6 +208,7 @@ function loadAll() {
     hrWeekly: readJson(FILES.hrWeekly, {}),
     staffReports: discordOnly?{}:readJson(FILES.staffReports, {}),
     eventReports: readPrivateEventReports(),
+    eventLivePlanning: readLive(DRIVER_STATE_KEY),
     managementWeekly: readJson(FILES.managementWeekly, {}),
     managementMonthly: readJson(FILES.managementMonthly, {})
   };
@@ -454,7 +456,7 @@ function buildStaff(data, now = Date.now()) {
 }
 
 function buildEvent(data, now = Date.now()) {
-  return buildEventEmbed(data.eventReports,DRIVER_STATE_KEY,now);
+  return buildEventEmbed(data.eventReports,DRIVER_STATE_KEY,now,data.eventLivePlanning);
 }
 
 function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now = Date.now()) {
@@ -801,9 +803,29 @@ function requireFreshStaffOverviewRun(data,startedAt,now=Date.now()){
     throw Error('Trusted upstream Staff overview execution was not confirmed in persisted state.');
 }
 
+// A successful live Convoy run refreshes ONLY the fixed operational Event
+// message. The same workflow concurrency serializes this with full refreshes.
+async function publishEventLive({state,botId,live,runId,now=Date.now(),readReports=readPrivateEventReports,
+  inspect=inspectEventLeadershipAccess,publish=syncFixedLeadershipDashboard}){
+  if(!trustedLivePlanning(live,now)||live.runId!==runId)throw Error('Event live planning generation unavailable or superseded');
+  const access=await inspect({get:discord,guildId:DISCORD_GUILD_ID,botId,channelId:CHANNELS.event,diagnoseEventTeam:true});
+  if(!eventLeadershipPublicationAllowed(access))throw Error('Event live operational access not verified');
+  if(!trustedLivePlanning(live,now))throw Error('Event live planning generation stale');
+  const embed=buildEventEmbed(readReports(),DRIVER_STATE_KEY,now,live);
+  // No replacement message, private review write, guide sync, or pointer write.
+  await publish(state,botId,embed,'event');
+  console.log('EVENT_LIVE_PLANNING_STORED_READBACK_VERIFIED: shared Convoy generation; fixed operational message only.');
+}
 async function main() {
   const scope=process.env.KINGS_LEADERSHIP_REFRESH_SCOPE||'full';
-  if(!['full','personnel'].includes(scope))throw Error('Leadership refresh scope invalid');
+  if(!['full','personnel','event-live'].includes(scope))throw Error('Leadership refresh scope invalid');
+  if(scope==='event-live'){
+    const self=await discord('/users/@me');
+    if(!/^\d{17,22}$/.test(String(self?.id||''))||self.bot!==true)throw Error('Event live bot identity unverified');
+    await publishEventLive({state:dashboardState(),botId:self.id,live:readLive(DRIVER_STATE_KEY),
+      runId:process.env.KINGS_CONVOY_LIVE_RUN_ID});
+    return;
+  }
   const data = loadAll();
   if(!hasDiscordDriverSource(data))throw Error('Discord Driver membership source not established; legacy personnel views remain retired.');
   if(scope==='personnel')requireFreshStaffOverviewRun(data,process.env.KINGS_STAFF_OVERVIEW_RUN_STARTED_AT);
