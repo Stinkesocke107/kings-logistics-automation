@@ -2,14 +2,15 @@
 // GET-only cleanup preflight. A matching aggregate alone is not evidence
 // that a particular thread is represented. Never deletes or prunes data.
 const fs=require('node:fs');
+const {createHash}=require('node:crypto');
 const {isDeepStrictEqual:same}=require('node:util');
 const {validateState,projectedPanel,remoteState}=require('./convoy-statistics-monthly');
 const {discover}=require('./convoy-statistics-existing-panel');
 const {mergeHistory,validateInventory,monthPeriod,registrationSummary}=require('./event-durable-history');
-const {membership,registrationMembership}=require('./convoy-monthly-membership');
+const {membership,registrationMembership,monthSourceReview}=require('./convoy-monthly-membership');
 const {decryptEventState}=require('./event-leadership-state');
 const {inspect}=require('./convoy-completeness');
-const {validateBackup,verifyFile}=require('./event-original-backup');
+const {validateBackup,verifyFile,reader}=require('./event-original-backup');
 const {threadMessages}=require('./event-original-source-pagination');
 const G='1114967437788577792',F='1550619824005062697',DAY=86400000;
 function fail(){throw Error('Convoy monthly cleanup source or publication unverified');}
@@ -43,6 +44,8 @@ function preview({state,target,ledger,report,now=Date.now()}){
   if(!same(registrationSummary(ledger,key),c.registration)||registrationMembership(ledger,key,now)!==c.registrationDigest){
    g.reason='registration-changed';continue;
   }
+  const review=monthSourceReview(ledger,key,now,report);
+  if(!review.ready){g.reason='source-review-required';continue;}
   g.matched=true;
   g.reason=c.registration.unclassified?'category-review':'matched';
   if(!c.registration.unclassified)accepted.set(key,new Set(m.entries.filter(e=>e.source==='convoy-center').map(e=>e.threadId)));
@@ -98,7 +101,7 @@ function threadFacts(t){
   tags:t.applied_tags,last:t.last_message_id??null,count:t.message_count??null,
   archive:t.thread_metadata?.archive_timestamp,archived:t.thread_metadata?.archived,locked:t.thread_metadata?.locked};
 }
-async function verifyCandidateBackup(result,backup,get,now=Date.now()){
+async function verifyCandidateBackup(result,backup,get,now=Date.now(),getFile=null){
  validateBackup(backup);
  const age=now-Date.parse(backup.observedAt);
  if(backup.completeOriginalBytes!==true||age< -60000||age>30*60000)fail();
@@ -120,6 +123,28 @@ async function verifyCandidateBackup(result,backup,get,now=Date.now()){
      !same(stableMessages(messages),stableMessages(row.messages))){
    counts.blocked++;continue;
   }
+  // A metadata match alone does not establish that the current CDN bytes
+  // are the same original that was restored. Stream only the exact allowed
+  // attachment through the existing bounded no-token CDN reader.
+  const files=new Map(row.files.map(f=>[f.attachmentId,f]));
+  let bytesMatch=true;
+  for(const message of messages){
+   for(const a of message.attachments){
+    const f=files.get(a.id);
+    if(!f||f.messageId!==message.id||typeof getFile!=='function'){bytesMatch=false;break;}
+    try{
+     const bytes=await getFile(a,t.threadId,F);
+     if(!Buffer.isBuffer(bytes)||bytes.length!==f.size||createHash('sha256').update(bytes).digest('hex')!==f.sha256){bytesMatch=false;break;}
+    }catch{bytesMatch=false;break;}
+   }
+   if(!bytesMatch)break;
+  }
+  if(!bytesMatch){counts.blocked++;continue;}
+  // Re-read the original messages and metadata after downloading; an edit
+  // can leave the thread's message count unchanged.
+  const finalMessages=await threadMessages(get,t.threadId);
+  if(finalMessages.some(m=>m.channel_id!==t.threadId||!Array.isArray(m.attachments))||
+     !same(stableMessages(finalMessages),stableMessages(messages))){counts.blocked++;continue;}
   // Recheck metadata after the scan; Discord has no transactional snapshot.
   const after=await get('/channels/'+t.threadId);
   if(after?.guild_id!==G||!same(threadFacts(live),threadFacts(after))){
@@ -149,7 +174,7 @@ async function main(){
  console.log('CONVOY_MONTHLY_CLEANUP_UNRESOLVED unallocated='+result.unallocated+' missing='+result.missing);
  if(process.argv[2]){
   const backup=verifyFile(process.argv[2],process.env.EVENT_LEADERSHIP_STATE_KEY);
-  const evidence=await verifyCandidateBackup(result,backup,get,Date.now());
+  const evidence=await verifyCandidateBackup(result,backup,get,Date.now(),reader(token,fetch).file);
   console.log('CONVOY_MONTHLY_ORIGINAL_BACKUP_ASSOCIATION matched='+evidence.matched+' blocked='+evidence.blocked+' deletionAuthorized=false');
   if(evidence.blocked)process.exitCode=2;
  }else console.log('CONVOY_MONTHLY_ORIGINAL_BACKUP_NOT_CHECKED candidates='+result.candidates.length);
@@ -157,3 +182,4 @@ async function main(){
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_MONTHLY_CLEANUP_UNVERIFIED');process.exitCode=1;});
 module.exports={preview,verifyCandidateBackup};
+

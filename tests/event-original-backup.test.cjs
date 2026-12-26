@@ -259,8 +259,18 @@ test('cleanup associates authenticated restored candidate evidence with fresh GE
   messages[0].attachments[0].url+='&refreshed=1';
   return messages;
  };
- assert.deepEqual(await verifyCandidateBackup(result,restored,get,now),{matched:1,blocked:0,deletionAuthorized:false,pruningAuthorized:false});
- assert.equal(calls.length,3);
+ const getFile=async (a,thread,forum)=>{
+  assert.equal(a.id,A);assert.equal(thread,T);assert.equal(forum,CENTER);
+  return Buffer.from(image);
+ };
+ assert.deepEqual(await verifyCandidateBackup(result,restored,get,now,getFile),{matched:1,blocked:0,deletionAuthorized:false,pruningAuthorized:false});
+ assert.equal(calls.length,4);
+ assert.deepEqual(await verifyCandidateBackup(result,restored,get,now,async()=>Buffer.alloc(image.length)),{matched:0,blocked:1,deletionAuthorized:false,pruningAuthorized:false});
+ assert.deepEqual(await verifyCandidateBackup(result,restored,get,now),{matched:0,blocked:1,deletionAuthorized:false,pruningAuthorized:false});
+ assert.deepEqual(await verifyCandidateBackup(result,restored,get,now,async()=>{throw Error('CDN unavailable')}),{matched:0,blocked:1,deletionAuthorized:false,pruningAuthorized:false});
+ let reads=0;
+ const changedAfter=async route=>route.includes('/messages?')&&++reads===2?[{...row.messages[0],content:'Changed while fetching files'}]:get(route);
+ assert.deepEqual(await verifyCandidateBackup(result,restored,changedAfter,now,getFile),{matched:0,blocked:1,deletionAuthorized:false,pruningAuthorized:false});
  const changed=async route=>route.includes('/messages?')?[{...row.messages[0],content:'Changed'}]:row.thread;
  assert.deepEqual(await verifyCandidateBackup(result,restored,changed,now),{matched:0,blocked:1,deletionAuthorized:false,pruningAuthorized:false});
  const missing={candidates:[{thread:{...result.candidates[0].thread,threadId:A}}]};
@@ -283,3 +293,4 @@ test('required invitation forum denial is identified before any thread history o
   e=>e.backupCode==='HTTP_403'&&e.backupScope==='INVITATION_FORUM'&&!e.message.includes('PRIVATE_SCOPE'));
  assert.equal(calls.length,2);
 });
+

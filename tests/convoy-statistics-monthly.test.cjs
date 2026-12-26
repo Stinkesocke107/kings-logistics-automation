@@ -220,3 +220,57 @@ test('month closure refuses an unexplained registration loss even when elapsed t
  assert.equal(state.applied[0].registration.total,2);
  assert.throws(()=>prepareState(state,target(live),doc,ledger([completed],JAN),JAN),/unverified/);
 });
+
+
+test('fresh monthly source review never equates retained historical totals with a fresh close',()=>{
+ const {monthSourceReview}=require('../convoy-monthly-membership');
+ const {registrationSummary}=require('../event-durable-history');
+ const a=event(61,'2026-12-01','External Convoy','Completed');
+ const b=event(62,'2026-12-01','Kings Convoy','Cancelled');
+ const all=[a,b];
+ const initial=prepareState(null,target(baseline),doc,ledger(all,DEC),DEC);
+ const live=projectedPanel(baseline,initial.pending,DEC);
+ const state=acknowledge(initial,live,DEC);
+ const fresh=ledger(all,JAN),stale=structuredClone(fresh);
+ stale.rows.find(x=>x.eventId==='62').lastSeenAt=new Date(DEC).toISOString();
+ assert.deepEqual(registrationSummary(stale,'2026-12'),registrationSummary(fresh,'2026-12'));
+ assert.equal(monthSourceReview(stale,'2026-12',JAN).stale,1);
+ assert.throws(()=>prepareState(state,target(live),doc,stale,JAN),/MONTH_CLOSE_SOURCE_REVIEW/);
+ assert.equal(monthSourceReview(ledger(all,DEC),'2026-12',DEC).ready,false);
+ assert.equal(monthSourceReview(fresh,'2026-12',JAN).ready,true);
+ const next=prepareState(state,target(live),doc,fresh,JAN);
+ assert.equal(next.pending[0].closed,true);
+ const committed=acknowledge(next,projectedPanel(baseline,next.pending,JAN),JAN);
+ const report={mode:'READ_ONLY',guildId:G,forumId:F,generatedAt:new Date(JAN-300000).toISOString(),
+  threads:all.map(e=>({threadId:e.threadId,eventId:e.eventId,status:e.status,archived:true,locked:false,validation:{parsed:{eventDate:e.eventDate,departureAtUtc:e.departureAtUtc}}}))};
+ const {preview}=require('../convoy-monthly-cleanup');
+ const checked=preview({state:committed,target:target(projectedPanel(baseline,committed.applied,JAN)),ledger:stale,report,now:JAN});
+ assert.equal(checked.months[0].reason,'source-review-required');
+ assert.equal(checked.candidates.length,0);
+ assert.equal(checked.deletionAuthorized,false);
+});
+
+test('dated unregistered original or conflicted identity blocks closing its own month, without inventing dates',()=>{
+ const {monthSourceReview}=require('../convoy-monthly-membership');
+ const a=event(71,'2026-12-01','External Convoy','Completed');
+ const all=[a];
+ const initial=prepareState(null,target(baseline),doc,ledger(all,DEC),DEC);
+ const live=projectedPanel(baseline,initial.pending,DEC);
+ const state=acknowledge(initial,live,DEC);
+ const fresh=ledger(all,JAN);
+ const original={threadId:a.threadId,eventId:a.eventId,status:a.status,validation:{parsed:{eventDate:a.eventDate,departureAtUtc:a.departureAtUtc}}};
+ const draft={threadId:'777777777777777072',eventId:null,status:'Needs Information',validation:{parsed:{eventDate:'2026-12-31'}}};
+ const report={mode:'READ_ONLY',guildId:G,forumId:F,generatedAt:new Date(JAN-300000).toISOString(),threads:[original,draft]};
+ assert.equal(monthSourceReview(fresh,'2026-12',JAN,report).unregistered,1);
+ assert.throws(()=>prepareState(state,target(live),doc,fresh,JAN,report),/MONTH_CLOSE_SOURCE_REVIEW/);
+ const conflict={...report,threads:[{...original,centerSource:{identityStatus:'conflict'}}]};
+ assert.equal(monthSourceReview(fresh,'2026-12',JAN,conflict).invalid,1);
+ assert.throws(()=>prepareState(state,target(live),doc,fresh,JAN,conflict),/MONTH_CLOSE_SOURCE_REVIEW/);
+ const noDate={...report,threads:[original,{...draft,validation:{parsed:{}}}]};
+ const review=monthSourceReview(fresh,'2026-12',JAN,noDate);
+ assert.equal(review.unallocated,1);assert.equal(review.ready,true);
+ const result=prepareState(state,target(live),doc,fresh,JAN,noDate);
+ assert.equal(result.pending[0].closed,true);
+ assert.equal(result.pending[0].registration.total,1);
+ assert.doesNotMatch(JSON.stringify(review),/777777777777777|PRIVATE ORIGINAL/);
+});

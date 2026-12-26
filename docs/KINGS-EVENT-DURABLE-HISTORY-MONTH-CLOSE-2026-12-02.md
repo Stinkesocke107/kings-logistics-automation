@@ -35,3 +35,29 @@ statistics, not a complete original-source archive or release approval.
 Verification: unit regression tests, successful existing source-refresh
 workflow, encrypted state commit on main, independent GET readback of the
 actual consolidated dashboard. Until those complete, no production claim.
+
+## 26 December 2026 — month-close source gate
+
+The existing monthly statistics state still stores the exact closed-month
+membership and all-registration digests. A retained past event can remain in
+historical reporting but can no longer certify a newly closed month or a
+cleanup candidate. At the UTC month boundary, independently check every
+known dated registration (including cancellations), its current observation,
+and the fresh original Center inventory. A missing original, unresolved
+dated unregistered submission or conflicting identity blocks closure of its
+attributable month. Undated/unattributable records remain a separately
+reported review count; the closed row describes observed dated records,
+not complete historical coverage or actual attendance. Before the boundary
+the same read-only readiness counters do not authorize an early close.
+The encrypted monthly observations remain provisional/revisioned.
+
+The existing cleanup preview now blocks the affected whole closed month
+if this source review fails. After authenticated backup restore, an eligible
+candidate requires matching original metadata AND freshly downloaded bytes
+with the same size and SHA-256 as the restored attachments. The bounded
+original CDN reader sends no credentials to the CDN. Re-read messages and
+thread metadata after downloading; changed or unavailable evidence fails
+closed. No new archive copy, channel, workflow, permission or deletion path
+is introduced. The existing independent 90-day GitHub copy and authorized
+encrypted Discord copy remain unchanged; a partial archive cannot certify
+full original evidence or permit cleanup.
