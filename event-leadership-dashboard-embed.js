@@ -67,7 +67,7 @@ function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
   const sharedStamp=live?'<t:'+Math.floor(Date.parse(live.sourceAt)/1000)+':R>':null;
   const sourceLine=active
     ? (live?'Shared Convoy/Calendar source '+sharedStamp+' (5-min target)':
-      'Last separate source review '+refreshed+' — shared live source unavailable')+
+      'Reconciled in last separate source review '+refreshed+' — shared live source unavailable')+
       ' · Tracked **'+active.tracked+'**\n'+
       'Scheduled **'+active.scheduled+'** · Ready **'+active.readyForApproval+
       '** · Needs info **'+active.needsInformation+'** · Completed **'+
