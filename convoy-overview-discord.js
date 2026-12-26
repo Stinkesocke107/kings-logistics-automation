@@ -1,6 +1,7 @@
 const { installDiscordBranding, brandMessageContent } = require('./kings-branding');
 installDiscordBranding();
 const fs = require('fs');
+const {MAX_AGE_MINUTES,CALENDAR_FILE,RECEIPT_FILE,matchesCalendarProof,publicReceipt}=require('./convoy-generation');
 const { discordTimestamp, verifiedUtcInstant } = require('./convoy-time-utils');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -200,7 +201,7 @@ function buildMessage(overview) {
   if (!overview || !overview.generatedAt) throw new Error('Convoy Overview has no generatedAt source timestamp.');
   const generatedAt = new Date(overview.generatedAt);
   if (!Number.isFinite(generatedAt.getTime())) throw new Error('Convoy Overview source timestamp is invalid.');
-  const generatedUnix = Math.floor(generatedAt.getTime() / 1000);
+  const generatedUnix = Math.floor((verifiedUtcInstant(overview.sourceVerification?.generatedAt) ?? generatedAt.getTime()) / 1000);
   const currentMonth = generatedAt.toISOString().slice(0, 7);
   const followingMonth = nextMonthKey(currentMonth);
   const view = registeredView(overview);
@@ -348,7 +349,7 @@ Identity withheld **${view.withheld}** · Center not registered **${overview.ove
 function sourceFresh(overview, now=Date.now()) {
   const stamps=[overview.generatedAt,overview.sourceVerification?.generatedAt,overview.sourceVerification?.finalizedAt].map(verifiedUtcInstant);
   return overview.sourceVerification?.complete===true && overview.guildId===GUILD_ID &&
-    overview.overall?.convoyReadErrors===0 && stamps.every(ms=>ms!==null && ms<=now+60000 && ms>=now-30*60000) &&
+    overview.overall?.convoyReadErrors===0 && stamps.every(ms=>ms!==null && ms<=now+60000 && ms>=now-MAX_AGE_MINUTES*60000) &&
     stamps[1]<=stamps[2] && stamps[2]<=stamps[0];
 }
 function hasOverviewMarker(message) {
@@ -382,6 +383,8 @@ async function findExistingOverview(bot) {
 async function main() {
   const overview=JSON.parse(fs.readFileSync(OVERVIEW_PATH,'utf8'));
   if(!sourceFresh(overview))throw Error('Convoy Overview source incomplete or stale; previous message retained');
+  const calendar=JSON.parse(fs.readFileSync(CALENDAR_FILE,'utf8'));
+  if(!matchesCalendarProof(calendar,overview))throw Error('Convoy Calendar generation unverified or changed; previous Overview retained');
   const content=buildMessage(overview);
   const expectedStoredContent=brandMessageContent(content);
   const bot=await discord('/users/@me');
@@ -397,7 +400,9 @@ async function main() {
   } else console.log('Existing Kings Convoy Overview unchanged');
   const stored=await discord(path);
   if(!owned(stored,bot)||stored.id!==existing.id||stored.content!==expectedStoredContent)throw Error('Convoy Overview stored message verification failed');
+  fs.writeFileSync(RECEIPT_FILE,JSON.stringify(publicReceipt(overview,calendar),null,2));
   console.log('CONVOY_OVERVIEW_STORED_READBACK_VERIFIED');
+  console.log('CONVOY_SHARED_GENERATION_VERIFIED: same source, twelve-month Calendar and stored Overview; no new publication.');
 }
 
 main().catch((error) => {

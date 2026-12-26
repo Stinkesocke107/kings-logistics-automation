@@ -23,7 +23,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 
 - **46 erfasst**, davon **27 automatisch eingeplant** und **19 ohne eigenen Dauer-Zeitplan** (manuell/bei Änderungen). Kein derzeitiger Workflow bleibt außerhalb des Verzeichnisses.
 - Einziger gemeinsamer **technischer Wiederanlauf-Takt: etwa alle 5 Minuten**, zusätzlich durch vorhandene `workflow_run`-Signale. Der Scheduler startet nur überfällige, ausdrücklich freigegebene Produzenten. Er führt nicht alle 46 Systeme blind alle fünf Minuten aus. Für den Driver Probation Tracker gibt es jetzt ausschließlich einen prüfbaren Wiederanlauf nach mindestens drei Stunden ohne Erfolg, mit einer Stunde Sperrfrist; das Skript darf nur HR-Hinweismeldungen verschicken und weder Mitglieder noch Rollen ändern.
-- **Live Tracker → Statistics → Central Overview** arbeiten innerhalb **einer** Pipeline mit demselben nachgewiesenen Snapshot-Zeitstempel. Convoy Center arbeitet innerhalb seiner eigenen Pipeline. News, Convoys, Fahrerrollen und Berichte haben unabhängige Ausgangsdaten und können nicht sinnvoll als ein einziger Live-Datenbankstand gelten.
+- **Live Tracker → Statistics → Central Overview** arbeiten innerhalb **einer** Pipeline mit demselben nachgewiesenen Snapshot-Zeitstempel. Convoy Center, zwölfmonatiger read-only Calendar und bestehendes Convoy Overview arbeiten in derselben Pipeline im nominellen 5-Minuten-Takt. Die Calendar-Projektion muss exakt zum Overview-Snapshot passen, bevor das vorhandene Discord-Overview aktualisiert wird; ein GET-Readback bestätigt die gemeinsame Generation. Ausfall oder Verzögerung bleiben sichtbar. News, Convoys, Fahrerrollen und Berichte haben unabhängige Ausgangsdaten und können nicht sinnvoll als ein einziger Live-Datenbankstand gelten.
 - Für **jede automatisch geplante** Pipeline prüft `system-monitoring.js` auf reale Produktionsläufe und auf das letzte erfolgreiche Ergebnis. Die dort hinterlegte **Frischefrist ist ein Alarmgrenzwert**, nicht die beabsichtigte Ausführungsfrequenz. Häufigkeiten stehen direkt im jeweiligen Workflow-`schedule`.
 - Bei `on-change` und `manual` wird überprüft, dass die Werkzeuge vorhanden und klassifiziert sind. Ein nicht gestarteter manueller Restore darf nicht allein wegen Inaktivität rot werden.
 - Ein fehlgeschlagener reiner `push`-Test ist ein CI-Problem, nicht automatisch ein Ausfall des Live-Feeds. Der jeweils separate CI-Lauf bleibt einsehbar. Ein fehlgeschlagener produktiver Lauf zählt weiterhin.
@@ -59,7 +59,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 | Workflow | Betrieb | Frischeprüfung |
 |---|---|---|
 | `convoy-announcement-verifier.yml` | Automatisch | 180 Min. (Warnung) |
-| `convoy-checker.yml` | Automatisch | 45 Min. (kritisch) |
+| `convoy-checker.yml` | Automatisch | 15 Min. (kritisch) |
 | `event-operations-manual-review.yml` | Nur manuell | Keine zeitgesteuerte Frist |
 | `event-operations-discord-review.yml` | Automatisch | Im Echtbetrieb getestet, nur für freigegebene Rollen/Kanäle; 90 Min. Monitoring-Frischegrenze; keine automatische Eventfreigabe |
 | `legacy-convoy-import.yml` | Nur manuell | Keine zeitgesteuerte Frist |

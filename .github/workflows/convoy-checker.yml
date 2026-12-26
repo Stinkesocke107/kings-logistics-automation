@@ -28,10 +28,10 @@ on:
       - '.github/workflows/convoy-checker.yml'
 
   schedule:
-    # Every 15 minutes, shifted away from :00/:15/:30/:45 UTC.
+    # One five-minute Convoy source pipeline, offset from the Live Systems minute.
     # GitHub may delay/drop scheduled jobs during high Actions load;
     # actual source freshness must still be verified before use.
-    - cron: '7,22,37,52 * * * *'
+    - cron: '2,7,12,17,22,27,32,37,42,47,52,57 * * * *'
 
 permissions:
   contents: write
@@ -76,7 +76,7 @@ jobs:
           node -e "const p=require('./output/convoy-overview.json').planning; const l=p.limits; if(p.includesUnclassified!==true||l.dailyTotal!==3||l.partnerMonthly!==30||l.externalMonthly!==30||l.kingsMonthly!==null||l.separationMinutes!==120||p.freeSlotsCertified!==false||p.sourceClaimsOnly!==true||Object.values(p.days).some(d=>d.total!==d.kings+d.partner+d.external+(d.unclassified||0)))process.exit(1); console.log('CONVOY_PLANNING_POLICY_VERIFIED: daily=3; Partner=30; External=30; Kings=unlimited; UTC; spacing=120; no free capacity certified.');"
           node -e "const r=require('./output/convoy-check-results.json'),o=require('./output/convoy-overview.json'),a=r.fieldReviewSummary; const names=['eventName','organizer','category','date','meetingTime','departureTime','server','meetingPoint','route','kingsSlot','slotImage','eventLink','status']; if(a?.version!==1||a.advisoryOnly!==true||a.reviewed!==r.centerFinalization.prepared||a.reviewed<=0||a.categoryCompatibility?.previousCategoriesLost!==0||names.some(k=>!a.fields[k]||Object.values(a.fields[k]).reduce((x,y)=>x+y,0)!==a.reviewed)||JSON.stringify(o.fieldReviewSummary)!==JSON.stringify(a)||o.registeredConvoys.some(c=>c.source==='convoy-center'&&c.fieldReview&&JSON.stringify(c.fieldReview)!==JSON.stringify(r.threads.find(t=>t.threadId===c.threadId)?.fieldReview)))process.exit(1); console.log('CONVOY_CHECKER_FIELDS_VERIFIED: reviewed='+a.reviewed+'; notReviewed='+a.notReviewed+'; fields='+names.length+'; categoryCompatibility='+JSON.stringify(a.categoryCompatibility)+'; summary='+JSON.stringify(a.fields)+'; Overview source matched; advisory only.');"
       - name: Verify combined twelve-month Convoy Calendar without publishing records
-        if: contains(github.event.head_commit.message, '[calendar-audit]')
+        if: contains(github.event.head_commit.message, '[calendar-audit]') || contains(github.event.head_commit.message, '[overview-live]')
         run: node event-calendar-inline-checker.js
       - name: Verify existing announcement and Driver reminder candidates without Discord writes
         if: contains(github.event.head_commit.message, '[announcement-audit]')
@@ -144,6 +144,7 @@ jobs:
       - name: Verify convoy safety engines
         run: |
           node --check convoy-center-source.js
+          node --check convoy-generation.js
           node --check convoy-checker.js
           node --check convoy-truckersmp-sync.js
           node --check convoy-finalize.js
@@ -298,7 +299,8 @@ jobs:
       # Kings Event Capacity / Calendar: consume the finalized Checker output
       # in the SAME runner, with no private ZIP export or public Event details.
       # This advisory-only source projection NEVER approves or books an Event,
-      # and its failure cannot interrupt the established Convoy operations.
+      # and its failure does not interrupt independent reminders. A mismatched
+      # Calendar blocks the shared Overview and the live health result.
       - name: Check read-only Event Calendar source from finalized Convoy Center
         id: event_calendar_readonly
         if: >-
@@ -377,7 +379,7 @@ jobs:
       - name: Sync convoy overview to Discord
         id: convoy_stage_9
         continue-on-error: true
-        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success' && steps.convoy_completeness.outcome == 'success' && steps.convoy_stage_8.outcome == 'success'
+        if: steps.mode.outputs.dry_run != 'true' && steps.convoy_stage_0.outcome == 'success' && steps.convoy_stage_1.outcome == 'success' && steps.convoy_stage_2.outcome == 'success' && steps.convoy_completeness.outcome == 'success' && steps.convoy_stage_8.outcome == 'success' && steps.event_calendar_readonly.outcome == 'success'
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
@@ -393,17 +395,16 @@ jobs:
           echo "Public 2h announcement writes were blocked at the fetch layer."
           echo "Other mutating convoy steps were skipped."
 
+      # Public repository artifacts are aggregate diagnostics only. Internal
+      # Event details and signed attachment links stay within the runner.
       - name: Upload convoy reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: kings-convoy-reports
           path: |
-            output/convoy-check-results.json
-            output/convoy-overview.json
-            output/convoy-planning-limits.json
             output/convoy-completeness.json
-            output/convoy-overview.md
+            output/convoy-shared-generation.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -462,6 +463,17 @@ jobs:
         run: |
           if [ "$COMPLETENESS_OUTCOME" != "success" ]; then
             echo "::error::Convoy completeness check did not pass."
+            exit 1
+          fi
+
+      - name: Require verified shared Convoy display generation
+        if: always() && steps.mode.outputs.dry_run != 'true'
+        env:
+          CALENDAR_OUTCOME: ${{ steps.event_calendar_readonly.outcome }}
+          OVERVIEW_OUTCOME: ${{ steps.convoy_stage_9.outcome }}
+        run: |
+          if [ "$CALENDAR_OUTCOME" != "success" ] || [ "$OVERVIEW_OUTCOME" != "success" ]; then
+            echo "::error::Convoy Calendar and stored Overview shared generation not verified."
             exit 1
           fi
 

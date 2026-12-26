@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {inspectInline,STATUS}=require('../event-calendar-inline-checker');
+const {matchesCalendarProof}=require('../convoy-generation');
 const G='1114967437788577792',F='1550619824005062697';
 const NOW=Date.parse('2027-03-20T12:00:00Z');
 function fixture(){
@@ -99,8 +100,27 @@ test('live Checker pipeline connects only after successful source finalization w
   assert.match(step,/continue-on-error: true/);
   assert.match(step,/run: node event-calendar-inline-checker.js/);
   assert.doesNotMatch(step,/DISCORD_BOT_TOKEN|role|secret|booking|POST|PATCH|DELETE/);
-  assert.match(wf,/cron: '7,22,37,52 \* \* \* \*'/);
+  assert.match(wf,/cron: '2,7,12,17,22,27,32,37,42,47,52,57 \* \* \* \*'/);
   assert.ok(wf.indexOf('Generate convoy overview statistics')<start);
   assert.ok(start<wf.indexOf('Upload convoy reports'));
 });
 
+
+test('calendar proof binds the exact verified overview and all three source timestamps',()=>{
+ const d=fixture(),proof=inspect(d);
+ assert.ok(matchesCalendarProof(proof,d.overview,NOW));
+ d.overview.registeredConvoys[0].name='Changed confidential detail';
+ assert.equal(matchesCalendarProof(proof,d.overview,NOW),false);
+ d.overview.registeredConvoys[0].name=undefined;
+ assert.equal(matchesCalendarProof(proof,d.overview,NOW+16*60*1000),false);
+});
+test('shared Calendar gate blocks the later Overview write and unsuccessful live proof remains red',()=>{
+ const wf=fs.readFileSync(path.join(__dirname,'..','.github/workflows/convoy-checker.yml'),'utf8');
+ const step=wf.slice(wf.indexOf('      - name: Sync convoy overview to Discord'),wf.indexOf('      - name: Dry-run safety summary'));
+ assert.match(step,/steps.event_calendar_readonly.outcome == 'success'/);
+ const gate=wf.slice(wf.indexOf('      - name: Require verified shared Convoy display generation'),wf.indexOf('      - name: Require successful convoy stages'));
+ assert.match(gate,/CALENDAR_OUTCOME/);assert.match(gate,/OVERVIEW_OUTCOME/);assert.match(gate,/exit 1/);
+ const artifact=wf.slice(wf.indexOf('      - name: Upload convoy reports'),wf.indexOf('      - name: Save API Health State'));
+ assert.match(artifact,/output\/convoy-shared-generation\.json/);
+ assert.doesNotMatch(artifact,/convoy-check-results\.json|convoy-overview\.json|convoy-planning-limits\.json|convoy-overview\.md|convoy-calendar-proof\.json/);
+});

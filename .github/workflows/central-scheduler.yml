@@ -102,7 +102,7 @@ jobs:
             jq -r --arg workflow "$2" '
                   [
                     .workflow_runs[]
-                    | select(.event == "schedule" or .event == "workflow_dispatch" or (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
+                    | select(.event == "schedule" or (.event == "workflow_dispatch" and ($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)")) or (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
                     | select(.status == "completed" and .conclusion == "success")
                   ][0].updated_at // ""
                 ' <<< "$snapshot"
@@ -113,7 +113,7 @@ jobs:
             jq -r --arg workflow "$2" '
                 [
                   .workflow_runs[]
-                  | select(.event == "schedule" or .event == "workflow_dispatch" or (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
+                  | select(.event == "schedule" or (.event == "workflow_dispatch" and ($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)")) or (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
                   | select(.status == "completed" and .conclusion != "skipped")
                 ][0].updated_at // ""
               ' <<< "$snapshot"
@@ -278,7 +278,7 @@ jobs:
             # Native cadence is normally faster than these recovery thresholds.
             dispatch_if_due live-tracker.yml 300
             dispatch_if_due milestones.yml 540
-            dispatch_if_due convoy-checker.yml 900 live
+            dispatch_if_due convoy-checker.yml 300 live
             dispatch_if_due driver-management.yml 4500
             dispatch_if_due staff-management.yml 1200
             dispatch_if_due leadership-dashboard.yml 46800
@@ -346,7 +346,7 @@ jobs:
             echo "- Scheduler queue starvation protection: **no self-concurrency replacement**"
             echo "- Active-run protection: **queued / pending / in-progress runs block recovery; stuck runs require operator review**"
             echo "- Live Systems recovery threshold: **5 minutes**; native five-minute refresh remains the primary path."
-            echo "- Convoy recovery threshold: **15 minutes**; HR recovery threshold: **20 minutes**"
+            echo "- Convoy recovery threshold: **5 minutes**; HR recovery threshold: **20 minutes**"
             echo "- Driver recovery threshold: **75 minutes**"
             echo "- Staff recovery threshold: **20 minutes**"
             echo "- Leadership Overview recovery threshold: **13 hours**"

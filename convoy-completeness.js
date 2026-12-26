@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs');
+const {MAX_AGE_MINUTES}=require('./convoy-generation');
 const REPORT='output/convoy-check-results.json', PREVIOUS='data/convoy-completeness-state.json', OUT='output/convoy-completeness.json';
 function inspect(report,previous={},now=Date.now()){
  const current=Number(report?.summary?.actualConvoys);
@@ -12,7 +13,7 @@ function inspect(report,previous={},now=Date.now()){
  const drop=Number.isFinite(priorCount)&&priorCount>=10&&Number.isFinite(current)&&current<priorCount*0.7;
  const issues=[];
  if(!Number.isFinite(current)||current<0)issues.push('missing-total');
- if(ageMinutes===null||ageMinutes< -5||ageMinutes>45)issues.push('stale-checker-data');
+ if(ageMinutes===null||ageMinutes< -5||ageMinutes>MAX_AGE_MINUTES)issues.push('stale-checker-data');
  if(errors>0)issues.push('unreadable-threads');
  if(drop)issues.push('unexpected-count-drop');
  if(current===0&&Number.isFinite(priorCount)&&priorCount>0)issues.push('all-threads-missing');

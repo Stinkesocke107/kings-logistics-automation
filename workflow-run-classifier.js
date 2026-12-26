@@ -23,7 +23,7 @@ function isOperationalWorkflowRun(run, workflowFile) {
   if (run.event === 'workflow_dispatch') {
     // Convoy manual dry-runs are not a live Convoy health check.
     return workflowFile !== 'convoy-checker.yml' ||
-      /\blive\b/i.test(run.display_title || '');
+      run.display_title === 'Kings Convoy Checker (live)';
   }
   if (run.event === 'push') {
     return FULL_PRODUCTION_PUSH_WORKFLOWS.has(workflowFile);
