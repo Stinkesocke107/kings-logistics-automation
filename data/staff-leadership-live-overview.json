@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-26T02:46:00.472Z",
+  "updatedAt": "2026-12-26T04:23:43.305Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -67,63 +67,9 @@
     ]
   },
   "staffStatisticsObservation": {
-    "status": "matched",
-    "summaryUpdatedAt": "2026-12-26T02:45:05.880Z",
-    "observedAt": "2026-12-26T02:45:05.879Z",
-    "statistics": {
-      "version": 1,
-      "source": "discord-staff-role-observations",
-      "startedAt": "2026-12-20T04:29:56.083Z",
-      "lastObservedAt": "2026-12-26T02:45:05.879Z",
-      "currentStaff": 12,
-      "periods": {
-        "today": {
-          "start": "2026-12-26T00:00:00.000Z",
-          "endExclusive": "2026-12-27T00:00:00.000Z",
-          "observedDays": 1,
-          "status": "partial-observations",
-          "counts": {
-            "joined": 0,
-            "left": 0,
-            "promotions": 0,
-            "positionChanges": 0,
-            "reviewRequired": 0
-          },
-          "startStaff": 12,
-          "endStaff": 12,
-          "firstObservedAt": "2026-12-26T00:23:48.060Z",
-          "lastObservedAt": "2026-12-26T02:45:05.879Z"
-        },
-        "week": {
-          "start": "2026-12-14T00:00:00.000Z",
-          "endExclusive": "2026-12-21T00:00:00.000Z",
-          "observedDays": 1,
-          "status": "partial-observations",
-          "counts": {
-            "joined": 0,
-            "left": 0,
-            "promotions": 0,
-            "positionChanges": 0,
-            "reviewRequired": 0
-          },
-          "startStaff": 12,
-          "endStaff": 12,
-          "firstObservedAt": "2026-12-20T04:29:56.083Z",
-          "lastObservedAt": "2026-12-20T23:55:21.050Z"
-        },
-        "month": {
-          "start": "2026-11-01T00:00:00.000Z",
-          "endExclusive": "2026-12-01T00:00:00.000Z",
-          "observedDays": 0,
-          "status": "unavailable",
-          "counts": null,
-          "startStaff": null,
-          "endStaff": null,
-          "firstObservedAt": null,
-          "lastObservedAt": null
-        }
-      }
-    }
+    "status": "unavailable",
+    "summaryUpdatedAt": null,
+    "observedAt": null
   },
   "responsibilityReview": {
     "version": 1,
@@ -133,8 +79,8 @@
     "automaticDecisions": false,
     "coverageReviewPeople": 3,
     "unclearRoles": [],
-    "changeJournalStatus": "verified",
-    "pendingStaffChangeObservations": 1,
+    "changeJournalStatus": "unavailable",
+    "pendingStaffChangeObservations": null,
     "items": [
       {
         "key": "position-coverage",
@@ -144,11 +90,11 @@
         "action": "Verify incomplete position or department assignments using the original approved Staff records."
       },
       {
-        "key": "staff-change-journal",
+        "key": "staff-change-source",
         "area": "Authorized Staff leadership / HR",
-        "count": 1,
-        "status": "review",
-        "action": "Review existing unresolved Staff role-change observations in authorized records."
+        "count": null,
+        "status": "unavailable",
+        "action": "Staff change review journal status not verified; consult the existing producer."
       }
     ]
   },
