@@ -3,6 +3,7 @@ const path = require('path');
 const { resilientFetchJson } = require('./api-resilience');
 const { verifiedUtcInstant }=require('./convoy-time-utils');
 const { assertTruckersMpIdentity,readLabeledField }=require('./convoy-center-source');
+const {buildPublicNoticeEmbeds,isPublicNoticeLayout,matchesNoticeEmbeds}=require('./convoy-status-embed');
 const {scanHistory,uniqueMatches,readStored,sourceEventId,publicCancelled}=require('./convoy-announcement-delivery');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -259,6 +260,7 @@ async function main() {
           stored.content.includes(eventIdMarker(eventId))&&
           stored.content.includes(`https://truckersmp.com/events/${eventId}`)&&
           stored.content.includes(`<t:${meetingUnix}:t>`)&&
+          (!isPublicNoticeLayout(stored)||matchesNoticeEmbeds(stored,buildPublicNoticeEmbeds(eventId,event)))&&
           created!==null&&created>=meetingMs-WINDOW_2H*1000&&
           created<=meetingMs+WINDOW_2H*1000&&created<departureMs;
         if(!verified&&secondsUntilMeeting<=WINDOW_2H&&secondsUntilMeeting>=-WINDOW_2H&&nowUnix*1000<departureMs)throw Error('ANNOUNCEMENT_DELIVERY_UNVERIFIED');
