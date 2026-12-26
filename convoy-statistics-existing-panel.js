@@ -299,17 +299,19 @@ function attachLiveField(embeds,field){
  checkEmbedBudget(next);
  return next;
 }
-// API output may include rich type and normalized timestamp. Reject unknown
-// embed properties instead of rewriting content the live publisher doesn't own.
+// Discord GET adds rich type and zero default embed flags; these are
+// response metadata, not content to send in PATCH. Never discard unknown or
+// non-default metadata or any media, link, author, footer or field content.
 function writableStatsEmbeds(embeds){
  if(!Array.isArray(embeds))fail('LIVE_PANEL_SHAPE');
  return embeds.map(e=>{
-  const allowed=['type','title','description','color','fields','footer','timestamp'];
-  if(Object.keys(e).some(k=>!allowed.includes(k))||(e.type!==undefined&&e.type!=='rich')||
-    (e.footer&&Object.keys(e.footer).some(k=>k!=='text'))||
-    (e.fields||[]).some(f=>Object.keys(f).some(k=>!['name','value','inline'].includes(k)))||
-    (e.timestamp!==undefined&&!Number.isFinite(Date.parse(e.timestamp))))fail('LIVE_PANEL_SHAPE');
-  const {type,...writable}=e;
+  const allowed=['type','flags','title','description','color','fields','footer','timestamp'];
+  if(!e||Object.keys(e).some(k=>!allowed.includes(k)))fail('LIVE_PANEL_EMBED_PROPERTIES');
+  if((e.type!==undefined&&e.type!=='rich')||(e.flags!==undefined&&e.flags!==0))fail('LIVE_PANEL_EMBED_METADATA');
+  if(e.footer&&Object.keys(e.footer).some(k=>k!=='text'))fail('LIVE_PANEL_FOOTER_PROPERTIES');
+  if((e.fields||[]).some(f=>Object.keys(f).some(k=>!['name','value','inline'].includes(k))))fail('LIVE_PANEL_FIELD_PROPERTIES');
+  if(e.timestamp!==undefined&&!Number.isFinite(Date.parse(e.timestamp)))fail('LIVE_PANEL_SHAPE');
+  const {type,flags,...writable}=e;
   return writable;
  });
 }
@@ -406,7 +408,7 @@ async function main(){
 }
 function safeStatisticsStage(error){
  const match=String(error?.message||'').match(/^Convoy Statistics source or reconciliation unverified ([A-Z_]+)$/);
- const allowed=new Set(['BOT_IDENTITY','CHANNEL_INVENTORY','BOT_OR_CHANNEL_INVENTORY','CHANNEL_MATCH','CHANNEL_IDENTITY','HISTORY_READ','HISTORY_SHAPE','HISTORY_CURSOR','PANEL_CANDIDATE','PANEL_READ','PANEL_IDENTITY','PANEL_FORMAT','HISTORICAL_LEDGER_STALE','LIVE_GENERATION','LIVE_FIELD','LIVE_PANEL_SHAPE','LIVE_PANEL_IDENTITY','LIVE_HISTORICAL_DRIFT','LIVE_PANEL_READBACK']);
+ const allowed=new Set(['BOT_IDENTITY','CHANNEL_INVENTORY','BOT_OR_CHANNEL_INVENTORY','CHANNEL_MATCH','CHANNEL_IDENTITY','HISTORY_READ','HISTORY_SHAPE','HISTORY_CURSOR','PANEL_CANDIDATE','PANEL_READ','PANEL_IDENTITY','PANEL_FORMAT','HISTORICAL_LEDGER_STALE','LIVE_GENERATION','LIVE_FIELD','LIVE_PANEL_SHAPE','LIVE_PANEL_EMBED_PROPERTIES','LIVE_PANEL_EMBED_METADATA','LIVE_PANEL_FOOTER_PROPERTIES','LIVE_PANEL_FIELD_PROPERTIES','LIVE_PANEL_IDENTITY','LIVE_HISTORICAL_DRIFT','LIVE_PANEL_READBACK']);
  return match&&allowed.has(match[1])?match[1]:'UNCLASSIFIED';
 }
 if(require.main===module)main().catch(error=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED '+safeStatisticsStage(error));process.exitCode=1;});
