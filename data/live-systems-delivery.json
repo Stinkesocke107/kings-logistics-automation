@@ -2,7 +2,7 @@
   "version": 1,
   "mode": "fallback-delivered",
   "source": "official-vtc-and-servers",
-  "checkedAt": "2026-12-26T01:07:22.174Z",
+  "checkedAt": "2026-12-26T01:15:09.664Z",
   "allDisplaysVerified": true,
   "displaysVerified": [
     "Live Tracker",
@@ -10,23 +10,23 @@
     "Central Overview"
   ],
   "sourceSnapshotAt": "2026-12-24T06:44:47.870Z",
-  "currentSourceAt": "2026-12-26T01:07:16.231Z",
+  "currentSourceAt": "2026-12-26T01:15:04.609Z",
   "livePlayerCountsAvailable": false,
   "mapCoverage": {
     "version": 1,
     "reason": "population-mismatch",
-    "checkedAt": "2026-12-26T01:07:15.568Z",
+    "checkedAt": "2026-12-26T01:15:04.296Z",
     "serversChecked": 1,
     "serversExpected": 11,
     "population": {
-      "officialBefore": 47,
-      "mapCount": 46,
-      "officialAfter": 47
+      "officialBefore": 45,
+      "mapCount": 44,
+      "officialAfter": 45
     }
   },
   "observedMapDisplay": {
     "status": "observed-only",
-    "observedAt": "2026-12-26T01:07:16.235Z",
+    "observedAt": "2026-12-26T01:15:04.613Z",
     "displayedLinks": 0,
     "complete": false
   }
