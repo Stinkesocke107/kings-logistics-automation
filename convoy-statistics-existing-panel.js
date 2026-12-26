@@ -302,11 +302,32 @@ function attachLiveField(embeds,field){
 // Discord GET adds rich type and zero default embed flags; these are
 // response metadata, not content to send in PATCH. Never discard unknown or
 // non-default metadata or any media, link, author, footer or field content.
+// Only API-defined structural categories, never field values, names,
+// URLs, IDs, Discord content, arbitrary keys or the full message.
+function safeEmbedShapeDiagnostic(embeds){
+ const base=new Set(['type','flags','title','description','color','fields','footer','timestamp']);
+ const known=['url','author','image','thumbnail','video','provider','id','content_scan_version','content_scan_metadata'];
+ const shapes=Object.fromEntries(known.map(key=>[key,{empty:0,present:0}]));
+ let unknown=0;
+ for(const e of Array.isArray(embeds)?embeds:[]){
+  if(!e||typeof e!=='object')continue;
+  for(const key of Object.keys(e)){
+   if(base.has(key))continue;
+   if(!known.includes(key)){unknown++;continue;}
+   if(e[key]===null||e[key]===''||e[key]===0)shapes[key].empty++;
+   else shapes[key].present++;
+  }
+ }
+ return 'unknown='+unknown+' '+known.map(key=>key+'='+shapes[key].empty+'/'+shapes[key].present).join(' ');
+}
 function writableStatsEmbeds(embeds){
  if(!Array.isArray(embeds))fail('LIVE_PANEL_SHAPE');
  return embeds.map(e=>{
   const allowed=['type','flags','title','description','color','fields','footer','timestamp'];
-  if(!e||Object.keys(e).some(k=>!allowed.includes(k)))fail('LIVE_PANEL_EMBED_PROPERTIES');
+  if(!e||Object.keys(e).some(k=>!allowed.includes(k))){
+   console.warn('CONVOY_STATISTICS_EMBED_SCHEMA_ONLY '+safeEmbedShapeDiagnostic(embeds));
+   fail('LIVE_PANEL_EMBED_PROPERTIES');
+  }
   if((e.type!==undefined&&e.type!=='rich')||(e.flags!==undefined&&e.flags!==0))fail('LIVE_PANEL_EMBED_METADATA');
   if(e.footer&&Object.keys(e.footer).some(k=>k!=='text'))fail('LIVE_PANEL_FOOTER_PROPERTIES');
   if((e.fields||[]).some(f=>Object.keys(f).some(k=>!['name','value','inline'].includes(k))))fail('LIVE_PANEL_FIELD_PROPERTIES');
@@ -412,4 +433,4 @@ function safeStatisticsStage(error){
  return match&&allowed.has(match[1])?match[1]:'UNCLASSIFIED';
 }
 if(require.main===module)main().catch(error=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED '+safeStatisticsStage(error));process.exitCode=1;});
-module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishProjection,publishLiveProjection,sourceSnapshotField,retainedLiveField,LIVE_FIELD,tuple,sum,equal,safeStatisticsStage};
+module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishProjection,publishLiveProjection,sourceSnapshotField,retainedLiveField,safeEmbedShapeDiagnostic,LIVE_FIELD,tuple,sum,equal,safeStatisticsStage};

@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishLiveProjection,sourceSnapshotField,retainedLiveField,LIVE_FIELD}=require('../convoy-statistics-existing-panel');
+const {parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishLiveProjection,sourceSnapshotField,retainedLiveField,safeEmbedShapeDiagnostic,LIVE_FIELD}=require('../convoy-statistics-existing-panel');
 const G='1114967437788577792',C='1550619824005062101',M='1550619824005062102',B='1550619824005062103';
 function message(){return {id:M,channel_id:C,author:{id:B},embeds:[
  {title:'Kings Logistics — Convoy Statistics',description:'**Total Convoys Attended:** 395\n**Kings Convoys:** 16\n**External Convoys Attended:** 379',fields:[{name:'By Year',value:'2024 — 21 total · 0 Kings · 21 external\n2025 — 122 total · 3 Kings · 119 external\n2026 — 252 total · 13 Kings · 239 external'}]},
@@ -201,6 +201,14 @@ test('Discord readback default embed metadata is accepted without PATCHing flags
   await assert.rejects(publishLiveProjection({...args,target:bad}),/LIVE_PANEL_EMBED_(METADATA|PROPERTIES)/);
  }
  assert.equal(f.writes(),1);
+});
+test('schema-only diagnostics count known optional properties without emitting message data or unknown key names',()=>{
+ const result=safeEmbedShapeDiagnostic([{title:'Private title',url:null,author:{name:'Private name'},content_scan_version:0,privateKey:'Private detail',fields:[{name:'Private field',value:'Private value'}]}]);
+ assert.match(result,/unknown=1/);
+ assert.match(result,/url=1\/0/);
+ assert.match(result,/author=0\/1/);
+ assert.match(result,/content_scan_version=1\/0/);
+ assert.doesNotMatch(result,/Private|privateKey/);
 });
 test('wrong run, stale or old schema, wrong month, non-owned, drift, invalid shape and bad readback block live publication',async()=>{
  const f=publishFixture(),target=await discover(f.get);

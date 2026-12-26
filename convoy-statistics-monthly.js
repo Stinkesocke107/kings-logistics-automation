@@ -9,7 +9,7 @@ const {decryptEventState}=require('./event-leadership-state');
 const {mergeHistory,currentMonthParticipation,summarizePeriod,monthPeriod,registrationSummary}=require('./event-durable-history');
 const {inspect}=require('./convoy-completeness');
 const {membership,registrationMembership}=require('./convoy-monthly-membership');
-const {discover,parsePanel,renderEmbeds,publishProjection,publishLiveProjection,confirmedMonthPreview,tuple,sum,safeStatisticsStage}=require('./convoy-statistics-existing-panel');
+const {discover,parsePanel,renderEmbeds,publishProjection,publishLiveProjection,confirmedMonthPreview,tuple,sum,safeStatisticsStage,safeEmbedShapeDiagnostic}=require('./convoy-statistics-existing-panel');
 const PATH='data/convoy-statistics-monthly-state.json',START='2026-12';
 const API='https://discord.com/api/v10';
 const REFRESH_MS=18*3600000;
@@ -179,6 +179,7 @@ async function main(){
   // mandatory in prepare before any monthly revision or Discord write.
   const proof=verifyExisting(read(PATH),target,document,now);
   console.log('CONVOY_STATISTICS_DURABLE_PANEL_PREFLIGHT_VERIFIED appliedMonths='+proof.appliedMonths+' pending='+proof.pending+' freshSourceRequiredForPrepare=true');
+  console.log('CONVOY_STATISTICS_EMBED_SCHEMA_ONLY '+safeEmbedShapeDiagnostic(target.message.embeds));
   return;
  }
  if(process.argv[2]==='publish-live'){
