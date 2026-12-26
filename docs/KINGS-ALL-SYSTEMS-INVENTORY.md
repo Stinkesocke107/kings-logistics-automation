@@ -59,7 +59,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 | Workflow | Betrieb | Frischeprüfung |
 |---|---|---|
 | `convoy-announcement-verifier.yml` | Automatisch | 180 Min. (Warnung) |
-| `convoy-checker.yml` | Automatisch (5-Minuten-Ziel) | 15 Min. (kritisch) |
+| `convoy-checker.yml` | Automatisch | 15 Min. (kritisch) |
 | `event-operations-manual-review.yml` | Nur manuell | Keine zeitgesteuerte Frist |
 | `event-operations-discord-review.yml` | Automatisch | Im Echtbetrieb getestet, nur für freigegebene Rollen/Kanäle; 90 Min. Monitoring-Frischegrenze; keine automatische Eventfreigabe |
 | `legacy-convoy-import.yml` | Nur manuell | Keine zeitgesteuerte Frist |
