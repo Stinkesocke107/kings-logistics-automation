@@ -180,6 +180,28 @@ test('live projection changes only a single aggregate field on the existing stat
  assert.deepEqual(retainedLiveField(updated.message.embeds),field);
  assert.equal(updated.panel.total.total,417);
 });
+test('Discord readback default embed metadata is accepted without PATCHing flags or dropping content',async()=>{
+ const f=publishFixture();
+ const metadata=m=>({...m,embeds:m.embeds.map(e=>({...e,type:'rich',flags:0}))});
+ const get=async route=>{const r=await f.get(route);return Array.isArray(r)?r.map(m=>m.embeds?metadata(m):m):r.embeds?metadata(r):r;};
+ const patch=async(route,body)=>{
+  assert.ok(body.embeds.every(e=>!Object.hasOwn(e,'flags')&&!Object.hasOwn(e,'type')));
+  await f.patch(route,body);
+ };
+ const target=await discover(get);
+ const args={get,patch,target,live:live(),runId:'1234',now:LIVE_NOW};
+ await publishLiveProjection(args);
+ const stored=await discover(get);
+ assert.deepEqual(stored.panel,target.panel);
+ assert.equal((await publishLiveProjection({...args,target:stored})).unchanged,true);
+ assert.equal(f.writes(),1);
+ for(const extra of [{flags:1},{video:{url:'https://example.invalid'}},{type:'link'}]){
+  const bad={...stored,message:metadata(stored.message)};
+  bad.message.embeds[0]={...bad.message.embeds[0],...extra};
+  await assert.rejects(publishLiveProjection({...args,target:bad}),/LIVE_PANEL_EMBED_(METADATA|PROPERTIES)/);
+ }
+ assert.equal(f.writes(),1);
+});
 test('wrong run, stale or old schema, wrong month, non-owned, drift, invalid shape and bad readback block live publication',async()=>{
  const f=publishFixture(),target=await discover(f.get);
  const args={...f,target,live:live(),runId:'1234',now:LIVE_NOW};
