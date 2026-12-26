@@ -151,5 +151,13 @@
       "firstAlertedAt": "2026-12-26T20:39:00.268Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "integrity-discord-register-consensus": {
+      "count": 1,
+      "firstSeenAt": "2026-12-26T20:54:27.160Z",
+      "lastSeenAt": "2026-12-26T20:54:27.160Z",
+      "system": "Discord Driver Integrity",
+      "message": "Driver Management and protected Loyalty register aggregates differ; check observation times and original records."
+    }
+  }
 }
