@@ -26,7 +26,7 @@ function fixture(){
     planning,displayPlanning:planning,
     overall:{realConvoySubmissions:threads.length,convoyReadErrors:0,legacyImportedConvoys:0,legacyDuplicatesSuppressed:0},
     registeredConvoys:threads.map(t=>({source:'convoy-center',threadId:t.threadId,eventId:t.eventId,
-      status:t.status,departureAtUtc:t.validation.parsed.departureAtUtc}))};
+      status:t.status,eventType:t.validation.parsed.eventType,departureAtUtc:t.validation.parsed.departureAtUtc}))};
   const data={report,overview};
   const calendar=inspectInline({nowMs:NOW,read:k=>data[k]});
   assert.equal(calendar.status,STATUS.READY);
@@ -39,6 +39,15 @@ test('live projection is the verified shared generation; ciphertext and plaintex
   assert.equal(value.tracked,2);
   assert.equal(value.currentNotices,1);
   assert.equal(value.futureDaysWithShortDepartureGap,1);
+  assert.equal(value.version,2);
+  assert.deepEqual(value.statistics,{month:'2027-03',total:2,kings:0,partner:2,external:0,
+    unclassified:0,completed:0,cancelled:0,confirmedSlots:0,elapsed:0,undated:0});
+  const {statistics,...old}=value;
+  old.version=1;
+  assert.deepEqual(decode(encode(old,SECRET,NOW),SECRET,NOW),old);
+  assert.equal(trusted({...value,statistics:{...statistics,total:3}},NOW),null);
+  assert.equal(trusted({...value,statistics:{...statistics,month:'2027-04'}},NOW),null);
+  assert.equal(trusted({...value,statistics:{...statistics,sourceId:'private'}},NOW),null);
   const sealed=encode(value,SECRET,NOW);
   assert.deepEqual(decode(sealed,SECRET,NOW),value);
   for(const marker of ['Private fixture title','synthetic-private','777777777777777777'])
@@ -91,4 +100,16 @@ test('existing workflows require Calendar before warning and only successful liv
   assert.match(job,/group: kings-consolidated-leadership-dashboard/);
   assert.match(dash,/group: kings-consolidated-leadership-dashboard/);
   assert.doesNotMatch(dash,/workflows: .*Kings Convoy Checker/);
+});
+test('live registration snapshot uses verified UTC departure over a divergent date claim; undated sources are not assigned a month',()=>{
+ const d=fixture(),stats=require('../event-live-planning').currentStatistics;
+ d.overview.registeredConvoys[0].eventDate='2027-02-28';
+ d.overview.registeredConvoys[1].departureAtUtc=null;
+ d.overview.registeredConvoys[1].eventDate=null;
+ d.report.threads[1].validation={parsed:{eventType:'Partner Convoy'}};
+ const result=stats(d.report,d.overview,NOW);
+ assert.equal(result.month,'2027-03');
+ assert.equal(result.total,1);
+ assert.equal(result.partner,1);
+ assert.equal(result.undated,1);
 });

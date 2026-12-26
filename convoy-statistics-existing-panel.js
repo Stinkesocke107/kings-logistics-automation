@@ -2,10 +2,12 @@
 // Existing public Convoy Statistics only. Explicit in-place publisher; no POST/DELETE or inferred baseline.
 const fs=require('node:fs');
 const {decryptEventState}=require('./event-leadership-state');
+const {isDeepStrictEqual:same}=require('node:util');
 const {validateInventory,participationFromHistory,monthPeriod,currentMonthParticipation}=require('./event-durable-history');
 const API='https://discord.com/api/v10',GUILD='1114967437788577792';
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const ID=/^[1-9]\d{16,21}$/;
+const LIVE_FIELD='Latest Verified UTC Source Snapshot';
 const PLATFORM_FOOTER='External includes Partner convoys. Platform counts show recorded assignments only.';
 function fail(stage=''){throw Error('Convoy Statistics source or reconciliation unverified'+(stage?' '+stage:''));}
 const plain=x=>String(x??'').replace(/\*\*|__|\x60/g,'').trim();
@@ -252,18 +254,95 @@ function renderEmbeds(panel,preview,report,now=Date.now()){
   {name:'Records',value:'🏆 Most Active Year: '+bestYear[0]+' — '+bestYear[1].total+' convoys\n📅 Most Active Recorded Month: '+bestMonth[0]+' — '+bestMonth[1].total+' convoys',inline:true}],
   footer:{text:PLATFORM_FOOTER}};
  const embeds=[main,...years,records];
- const chars=e=>e.title.length+(e.description||'').length+(e.footer?.text||'').length+(e.fields||[]).reduce((n,f)=>n+f.name.length+f.value.length,0);
- if(embeds.length>10||embeds.reduce((n,e)=>n+chars(e),0)>6000||embeds.some(e=>e.title.length>256||(e.description||'').length>4096||(e.footer?.text||'').length>2048||e.fields.some(f=>f.value.length>1024||f.name.length>256)))fail();
+ checkEmbedBudget(embeds);
  const verified=parsePanel({embeds});
  if(!equal(verified.total,preview.total))fail();
  return embeds;
+}
+// Only one clearly labelled field is live. It is not part of the durable
+// monthly parser, lifetime sum, owner baseline or attendance evidence.
+function checkEmbedBudget(embeds){
+ const chars=e=>e.title.length+(e.description||'').length+(e.footer?.text||'').length+(e.fields||[]).reduce((n,f)=>n+f.name.length+f.value.length,0);
+ if(embeds.length>10||embeds.reduce((n,e)=>n+chars(e),0)>6000||embeds.some(e=>e.title.length>256||(e.description||'').length>4096||(e.footer?.text||'').length>2048||e.fields.some(f=>f.value.length>1024||f.name.length>256)))fail();
+}
+function sourceSnapshotField(live,now=Date.now()){
+ const {trusted}=require('./event-live-planning');
+ if(!trusted(live,now)||live.version!==2||live.statistics.month!==new Date(now).toISOString().slice(0,7))fail('LIVE_GENERATION');
+ const a=live.statistics;
+ const stamp=Math.floor(Date.parse(live.sourceAt)/1000);
+ return {name:LIVE_FIELD,inline:false,value:
+  '**'+a.month+' (UTC)** · **'+a.total+'** registered claims\n'+
+  'Kings **'+a.kings+'** · Partner **'+a.partner+'** · External **'+a.external+'** · Unclassified **'+a.unclassified+'**\n'+
+  'Elapsed **'+a.elapsed+'** · Completed status **'+a.completed+'** · Cancelled **'+a.cancelled+'**\n'+
+  'Confirmed slots **'+a.confirmedSlots+'** (non-cancelled) · Undated **'+a.undated+'** (all sources)\n'+
+  'Source <t:'+stamp+':R> · 5-minute target; fresh for 15 minutes.\n'+
+  'Source claims only; not attendance or historical totals.'};
+}
+// Historic refresh must preserve the newer, independently stored source
+// snapshot. Accept only the exact bot-generated aggregate grammar.
+function retainedLiveField(embeds){
+ const matches=embeds.flatMap(e=>(e.fields||[]).filter(f=>f.name===LIVE_FIELD).map(f=>({e,f})));
+ if(matches.length===0)return null;
+ if(matches.length!==1||normal(matches[0].e.title)!=='kingslogisticsconvoystatistics'||matches[0].f.inline===true)fail('LIVE_FIELD');
+ const f=matches[0].f;
+ const m=plain(f.value).match(/^(\d{4}-(?:0[1-9]|1[0-2])) \(UTC\) · (\d+) registered claims\nKings (\d+) · Partner (\d+) · External (\d+) · Unclassified (\d+)\nElapsed (\d+) · Completed status (\d+) · Cancelled (\d+)\nConfirmed slots (\d+) \(non-cancelled\) · Undated (\d+) \(all sources\)\nSource <t:(\d{1,12}):R> · 5-minute target; fresh for 15 minutes\.\nSource claims only; not attendance or historical totals\.$/);
+ if(!m)fail('LIVE_FIELD');
+ const [total,kings,partner,external,unclassified,elapsed,completed,cancelled,confirmedSlots,undated,stamp]=m.slice(2).map(Number);
+ if(!require('./event-live-planning').trustedStatistics({month:m[1],total,kings,partner,external,unclassified,elapsed,completed,cancelled,confirmedSlots,undated})||
+    !Number.isSafeInteger(stamp)||stamp<=0)fail('LIVE_FIELD');
+ return {name:LIVE_FIELD,value:f.value,inline:false};
+}
+function attachLiveField(embeds,field){
+ if(retainedLiveField(embeds)&&!field)fail('LIVE_FIELD');
+ const next=embeds.map(e=>normal(e.title)==='kingslogisticsconvoystatistics'?
+  {...e,fields:[...(e.fields||[]).filter(f=>f.name!==LIVE_FIELD),...(field?[field]:[])]}:e);
+ checkEmbedBudget(next);
+ return next;
+}
+// API output may include rich type and normalized timestamp. Reject unknown
+// embed properties instead of rewriting content the live publisher doesn't own.
+function writableStatsEmbeds(embeds){
+ if(!Array.isArray(embeds))fail('LIVE_PANEL_SHAPE');
+ return embeds.map(e=>{
+  const allowed=['type','title','description','color','fields','footer','timestamp'];
+  if(Object.keys(e).some(k=>!allowed.includes(k))||(e.type!==undefined&&e.type!=='rich')||
+    (e.footer&&Object.keys(e.footer).some(k=>k!=='text'))||
+    (e.fields||[]).some(f=>Object.keys(f).some(k=>!['name','value','inline'].includes(k)))||
+    (e.timestamp!==undefined&&!Number.isFinite(Date.parse(e.timestamp))))fail('LIVE_PANEL_SHAPE');
+  const {type,...writable}=e;
+  return writable;
+ });
+}
+function stableLiveEmbeds(embeds){
+ return writableStatsEmbeds(embeds).map(e=>({...stableEmbed(e),timestamp:e.timestamp===undefined?null:Date.parse(e.timestamp)}));
+}
+async function publishLiveProjection({get,patch,target,live,runId,now=Date.now(),clock=()=>now}){
+ if(!target.ownerMatches||typeof runId!=='string'||live?.runId!==runId)fail('LIVE_GENERATION');
+ const field=sourceSnapshotField(live,now);
+ const route='/channels/'+target.channel+'/messages/'+target.message.id;
+ const before=await get(route);
+ const matches=m=>m?.id===target.message.id&&m.channel_id===target.channel&&m.author?.id===target.botId&&!m.webhook_id&&m.content===target.message.content;
+ if(!matches(before)||!same(stableLiveEmbeds(before.embeds),stableLiveEmbeds(target.message.embeds))||
+    !same(parsePanel(before),target.panel))fail('LIVE_PANEL_IDENTITY');
+ // Re-check freshness after the actual Discord GET, before any PATCH.
+ sourceSnapshotField(live,clock());
+ const embeds=attachLiveField(writableStatsEmbeds(before.embeds),field);
+ const expected=stableLiveEmbeds(embeds);
+ if(!same(parsePanel({embeds}),target.panel))fail('LIVE_HISTORICAL_DRIFT');
+ const unchanged=same(stableLiveEmbeds(before.embeds),expected);
+ if(!unchanged)await patch(route,{embeds,allowed_mentions:{parse:[]}});
+ const stored=await get(route);
+ if(!matches(stored)||!same(stableLiveEmbeds(stored.embeds),expected)||
+    !same(parsePanel(stored),target.panel))fail('LIVE_PANEL_READBACK');
+ sourceSnapshotField(live,clock());
+ return {unchanged};
 }
 function stableEmbed(e){
  return {title:e.title,description:e.description||'',color:e.color??null,fields:(e.fields||[]).map(f=>({name:f.name,value:f.value,inline:!!f.inline})),footer:e.footer?.text||''};
 }
 async function publishProjection({get,patch,target,preview,report,baseline=target.panel,now=Date.now()}){
  if(!target.ownerMatches)fail();
- const embeds=renderEmbeds(baseline,preview,report,now);
+ const embeds=attachLiveField(renderEmbeds(baseline,preview,report,now),retainedLiveField(target.message.embeds));
  const route='/channels/'+target.channel+'/messages/'+target.message.id;
  const before=await get(route);
  if(before?.id!==target.message.id||before.channel_id!==target.channel||before.author?.id!==target.botId||before.webhook_id||
@@ -327,8 +406,8 @@ async function main(){
 }
 function safeStatisticsStage(error){
  const match=String(error?.message||'').match(/^Convoy Statistics source or reconciliation unverified ([A-Z_]+)$/);
- const allowed=new Set(['BOT_IDENTITY','CHANNEL_INVENTORY','BOT_OR_CHANNEL_INVENTORY','CHANNEL_MATCH','CHANNEL_IDENTITY','HISTORY_READ','HISTORY_SHAPE','HISTORY_CURSOR','PANEL_CANDIDATE','PANEL_READ','PANEL_IDENTITY','PANEL_FORMAT','HISTORICAL_LEDGER_STALE']);
+ const allowed=new Set(['BOT_IDENTITY','CHANNEL_INVENTORY','BOT_OR_CHANNEL_INVENTORY','CHANNEL_MATCH','CHANNEL_IDENTITY','HISTORY_READ','HISTORY_SHAPE','HISTORY_CURSOR','PANEL_CANDIDATE','PANEL_READ','PANEL_IDENTITY','PANEL_FORMAT','HISTORICAL_LEDGER_STALE','LIVE_GENERATION','LIVE_FIELD','LIVE_PANEL_SHAPE','LIVE_PANEL_IDENTITY','LIVE_HISTORICAL_DRIFT','LIVE_PANEL_READBACK']);
  return match&&allowed.has(match[1])?match[1]:'UNCLASSIFIED';
 }
 if(require.main===module)main().catch(error=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED '+safeStatisticsStage(error));process.exitCode=1;});
-module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishProjection,tuple,sum,equal,safeStatisticsStage};
+module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishProjection,publishLiveProjection,sourceSnapshotField,retainedLiveField,LIVE_FIELD,tuple,sum,equal,safeStatisticsStage};

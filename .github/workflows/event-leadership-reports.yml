@@ -453,6 +453,9 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
        (github.event_name == 'workflow_dispatch' && (inputs.report == 'convoy-statistics-check' || inputs.report == 'convoy-statistics-publish-confirmed')))
+    concurrency:
+      group: kings-convoy-statistics-panel
+      cancel-in-progress: false
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -507,6 +510,9 @@ jobs:
         (github.event.schedule == '25 0 * * *' || github.event.schedule == '15 19 * * *' ||
          github.event.schedule == '15 10 1 * *')) ||
        (github.event_name == 'workflow_dispatch' && inputs.report == 'convoy-statistics-refresh'))
+    concurrency:
+      group: kings-convoy-statistics-panel
+      cancel-in-progress: false
     permissions:
       contents: write
     runs-on: ubuntu-latest

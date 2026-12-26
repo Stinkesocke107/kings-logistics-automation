@@ -22,6 +22,7 @@ on:
       - 'event-capacity-pilot-source.js'
       - 'event-capacity-pilot-reconcile.js'
       - 'event-leadership-overview.js'
+      - 'event-live-planning.js'
       - 'kings-convoy-announcements.js'
       - 'convoy-e2e-dry-run.js'
       - 'api-resilience.js'
@@ -538,3 +539,31 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
         run: node leadership-dashboard.js
+
+  # Same immutable shared projection, no additional scan or schedule.
+  # Serialize with the existing historical statistics publisher.
+  convoy-statistics-live:
+    needs: check-convoys
+    if: github.ref == 'refs/heads/main' && needs.check-convoys.result == 'success' && needs.check-convoys.outputs.dry_run == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    concurrency:
+      group: kings-convoy-statistics-panel
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Refresh and independently read back the existing Convoy Statistics live field
+        env:
+          KINGS_CONVOY_LIVE_RUN_ID: ${{ github.run_id }}
+          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: node convoy-statistics-monthly.js publish-live
