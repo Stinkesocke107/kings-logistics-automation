@@ -1,6 +1,7 @@
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
-const { discordTimestamp } = require('./convoy-time-utils');
+const {buildConvoyNoticeEmbeds,matchesNoticeEmbeds,sameVerifiedSlotImage,verifiedCenterBanner,slotImageUrl}=require('./convoy-status-embed');
+const { verifiedUtcInstant, discordTimestamp } = require('./convoy-time-utils');
 const {scanHistory,uniqueMatches,nonceFor,readStored,verifyStored}=require('./convoy-announcement-delivery');
 const { decryptLegacyArchive, publicLegacyId, assertPublicLegacyArchiveSafe } = require('./legacy-convoy-privacy');
 const { archivedReminderReady } = require('./convoy-archived-reminder-policy');
@@ -86,14 +87,16 @@ async function resolveFreshSlotImage(item) {
 
   try {
     const message = await discord(`/channels/${item.threadId}/messages/${meta.messageId}`);
-    if(String(message?.id)!==String(meta.messageId)||String(message.channel_id)!==String(item.threadId))return null;
+    if(String(message?.id)!==String(meta.messageId)||String(message.channel_id)!==String(item.threadId)||message.author?.bot===true||message.webhook_id)return null;
     const attachments=(message.attachments||[]).filter(isImageAttachment);
     const attachment=meta.attachmentId?attachments.find(entry=>String(entry.id)===String(meta.attachmentId)):null;
 
-    if (!attachment?.url) return null;
+    const url=slotImageUrl({threadId:item.threadId,slotEvidenceConflict:item.slotEvidenceConflict,
+      kingsSlotImage:{attachmentId:attachment?.id,capturedUrl:attachment?.url}});
+    if (!url) return null;
 
     return {
-      url: attachment.url,
+      url,
       attachmentId: String(attachment.id || meta.attachmentId || ''),
       filename: attachment.filename || meta.filename || 'slot-image'
     };
@@ -102,14 +105,6 @@ async function resolveFreshSlotImage(item) {
     console.warn('Could not verify original Kings slot image; reminder deferred.');
     return null;
   }
-}
-
-function buildSlotImageEmbed(image) {
-  if (!image?.url) return [];
-  return [{
-    title: '🚚 Kings Slot',
-    image: { url: image.url }
-  }];
 }
 
 function normalizeName(value = '') {
@@ -320,38 +315,28 @@ async function findExistingReminder(channelId,item,marker,botId){
 }
 
 function buildReminder(item, marker, title, description, driverRoleId) {
-  const parsed = item.validation?.parsed || {};
-  const route = routeLabel(item);
-  const meetup = parsed.meetup || null;
-  const slot = parsed.kingsSlot || null;
-  const server = item.truckersmp?.server || parsed.server || null;
-  const convoyName = item.truckersmp?.name || item.name || 'Kings Convoy';
+  if (!item.validation?.parsed?.kingsSlot) throw new Error('Internal Convoy Driver reminder requires a confirmed Kings Slot.');
   const eventUrl = item.eventId ? `https://truckersmp.com/events/${item.eventId}` : null;
-
-  if (!slot) {
-    throw new Error('Internal Convoy Driver reminder requires a confirmed Kings Slot.');
-  }
-
   return [
     markerFor(item, marker),
-    '',
     `<@&${driverRoleId}>`,
-    '',
-    `# ${title}`,
-    '',
     description,
-    '',
-    `🚛 **Convoy:** ${convoyName}`,
     `🕒 **Meeting Time:** ${discordTimestamp(item.eventUnix, 'F')} · ${discordTimestamp(item.eventUnix, 'R')}`,
-    server ? `🎙️ **Server:** ${server}` : null,
-    meetup ? `📍 **Meeting Point:** ${meetup}` : null,
-    route ? `🛣️ **Route:** ${route}` : null,
-    slot ? `🚚 **Kings Slot:** ${slot}` : null,
-    eventUrl ? `🔗 **TruckersMP Event:** ${eventUrl}` : null,
+    eventUrl ? `🔗 **TruckersMP Event:** <${eventUrl}>` : null,
     item.legacy ? '📚 **Source:** Migrated old Convoy Calendar' : null,
-    '',
-    'Please make sure you are ready and arrive before the meeting time. <:kings_heart:1500949819110326352>'
+    'Please arrive before the meeting time. <:kings_heart:1500949819110326352>'
   ].filter(Boolean).join('\n');
+}
+
+function reminderEmbeds(item,slotImage) {
+  const parsed=item.validation?.parsed||{},tmp=item.truckersmp||{};
+  const departure=verifiedUtcInstant(item.departureAtUtc||parsed.departureAtUtc);
+  return buildConvoyNoticeEmbeds({eventId:item.eventId,name:tmp.name||item.name,
+    banner:verifiedCenterBanner(item),meetingUnix:item.eventUnix,
+    departureUnix:departure===null?null:Math.floor(departure/1000),
+    server:tmp.server||parsed.server,meetingPoint:parsed.meetup,route:routeLabel(item),
+    dlcs:Array.isArray(tmp.dlcs)?tmp.dlcs:null,kingsSlot:parsed.kingsSlot,slotImage:slotImage.url,
+    footer:'Driver Convoy Reminder'});
 }
 
 async function sendReminder(channelId, item, marker, title, description, botId, driverRoleId) {
@@ -363,13 +348,9 @@ async function sendReminder(channelId, item, marker, title, description, botId, 
     throw new Error('Kings Slot image is required for Driver reminders.');
   }
 
-  const embeds = buildSlotImageEmbed(slotImage);
-  const sameSlotImage=m=>{
-    try{
-      const path=new URL(m.embeds?.[0]?.image?.url).pathname.split('/');
-      return path.includes(String(slotImage.attachmentId))&&String(slotImage.attachmentId)!=='';
-    }catch{return false;}
-  };
+  const embeds = reminderEmbeds(item,slotImage);
+  const sameSlotImage=m=>sameVerifiedSlotImage(m,slotImage.url);
+  const exactLayout=m=>matchesNoticeEmbeds(m,embeds);
   if(require('./kings-branding').brandMessageContent(content).length>2000)throw Error('ANNOUNCEMENT_DELIVERY_UNVERIFIED');
 
   // An archived approved event may already have received a separately
@@ -389,7 +370,7 @@ async function sendReminder(channelId, item, marker, title, description, botId, 
     if (/@everyone|@here/i.test(content)) {
       throw new Error('Dry-run safety check failed: internal reminder contains a forbidden broad mention.');
     }
-    if (!embeds[0]?.image?.url) {
+    if (!sameSlotImage({embeds})) {
       throw new Error('Dry-run safety check failed: Kings Slot image embed is missing.');
     }
     return {
@@ -410,7 +391,7 @@ async function sendReminder(channelId, item, marker, title, description, botId, 
 
   if (existing) {
     const branded = require('./kings-branding').brandMessageContent(content).trim();
-    const sameAttachment=sameSlotImage(existing);
+    const sameAttachment=exactLayout(existing);
 
     if (
       String(existing.content || '').trim() === branded &&
@@ -423,7 +404,7 @@ async function sendReminder(channelId, item, marker, title, description, botId, 
       method: 'PATCH',
       body:{...body,allowed_mentions:{parse:[],roles:[]}}
     });
-    await verifyStored(discord,channelId,botId,existing.id,content,sameSlotImage);
+    await verifyStored(discord,channelId,botId,existing.id,content,exactLayout);
     console.log('CONVOY_DRIVER_REMINDER_READBACK_VERIFIED');
     return { action: 'updated', messageId: existing.id };
   }
@@ -432,7 +413,7 @@ async function sendReminder(channelId, item, marker, title, description, botId, 
     method: 'POST',
     body:{...body,...nonceFor(channelId,marker+':'+(item.eventId||item.threadId))}
   });
-  await verifyStored(discord,channelId,botId,sent?.id,content,sameSlotImage);
+  await verifyStored(discord,channelId,botId,sent?.id,content,exactLayout);
   console.log('CONVOY_DRIVER_REMINDER_READBACK_VERIFIED');
   return { action: 'sent', messageId: sent.id };
 }

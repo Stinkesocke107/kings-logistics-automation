@@ -3,6 +3,7 @@ const { resilientFetch, resilientFetchJson } = require('./api-resilience');
 const { verifiedUtcInstant } = require('./convoy-time-utils');
 const { assertTruckersMpIdentity, readLabeledField } = require('./convoy-center-source');
 const { scanHistory,uniqueMatches,nonceFor,readStored,verifyStored,sourceEventId,publicCancelled } = require('./convoy-announcement-delivery');
+const {buildConvoyNoticeEmbeds,buildPublicNoticeEmbeds,isPublicNoticeLayout,matchesNoticeEmbeds,eventBannerUrl,eventDlcs,slotImageUrl}=require('./convoy-status-embed');
 const DRY_RUN=String(process.env.CONVOY_DRY_RUN||'').toLowerCase()==='true';
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -311,66 +312,51 @@ async function findExistingMessage(channelId,eventId,botId,internal=false){
   return stored;
 }
 
-function buildPublicContent({ eventId, name, details, startingNow, hasRouteImage }) {
-  const eventUrl = `https://truckersmp.com/events/${eventId}`;
-  const marker = startingNow ? MARKER_NOW : MARKER_2H;
-  const intro = startingNow
-    ? 'The Kings Logistics convoy Meeting Time has arrived. Join us now and get ready to hit the road! 👑🚛'
-    : 'Our Kings Logistics convoy Meeting Time is now within 2 hours. Get ready to join us on the road! 👑🚛';
-
+function buildPublicContent({ eventId, details, startingNow, hasRouteImage }) {
   return [
-    eventMarker(marker, eventId),
-    '',
+    eventMarker(startingNow ? MARKER_NOW : MARKER_2H, eventId),
     '@everyone',
-    '',
-    `# 👑 KINGS LOGISTICS | ${name}`,
-    '',
-    intro,
-    '',
-    details.meetingUnix ? `📅 **Date:** <t:${details.meetingUnix}:D>` : null,
-    details.meetingUnix ? `🕒 **Meeting Time:** <t:${details.meetingUnix}:t> · <t:${details.meetingUnix}:R>` : null,
-    details.departureUnix ? `🕘 **Departure Time:** <t:${details.departureUnix}:t>` : null,
-    '',
-    details.server ? `🎙️ **Server:** ${details.server}` : null,
-    details.route ? `📍 **Route:** ${details.route}` : null,
-    details.routeLength ? `🛣️ **Route Length:** ${details.routeLength}` : null,
-    details.dlcs ? `🧩 **Required DLCs:** ${details.dlcs}` : null,
-    '',
-    `🔗 **TruckersMP Event:** ${eventUrl}`,
-    hasRouteImage ? '' : null,
-    hasRouteImage ? '🗺️ **Route Map**' : null,
-    '',
+    startingNow ? 'The convoy Meeting Time has arrived. Join us now!' : 'Our convoy Meeting Time is within 2 hours. Get ready to join us!',
+    `🕒 **Meetup:** <t:${details.meetingUnix}:t> · <t:${details.meetingUnix}:R>`,
+    `🔗 **TruckersMP Event:** <https://truckersmp.com/events/${eventId}>`,
+    ...(hasRouteImage ? ['🗺️ **Route Map**'] : []),
     '<:kings_heart:1500949819110326352> **Kings Logistics — Connecting the world, creating friendships.**'
-  ].filter((value) => value !== null && value !== undefined).join('\n');
+  ].join('\n');
 }
 
-function buildInternalContent({ eventId, name, details, startingNow }) {
-  const eventUrl = `https://truckersmp.com/events/${eventId}`;
-  const marker = startingNow ? MARKER_INTERNAL_NOW : MARKER_INTERNAL_2H;
-  const title = startingNow ? '🚨 Convoy Reminder — Starting Now' : '⏰ Convoy Reminder — 2 Hours';
-  const intro = startingNow
-    ? 'The convoy Meeting Time has arrived. Please join the server now and be ready at the meeting point.'
-    : 'The convoy Meeting Time is now within 2 hours. Please check the details below and make sure you are prepared.';
-
+function buildInternalContent({ eventId, details, startingNow }) {
   return [
-    eventMarker(marker, eventId),
-    '',
+    eventMarker(startingNow ? MARKER_INTERNAL_NOW : MARKER_INTERNAL_2H, eventId),
     `<@&${DRIVER_ROLE_ID}>`,
-    '',
-    `# ${title}`,
-    '',
-    intro,
-    '',
-    `🚛 **Convoy:** ${name}`,
-    details.meetingUnix ? `🕒 **Meeting Time:** <t:${details.meetingUnix}:F> · <t:${details.meetingUnix}:R>` : null,
-    details.server ? `🎙️ **Server:** ${details.server}` : null,
-    details.meetingPoint ? `📍 **Meeting Point:** ${details.meetingPoint}` : null,
-    details.route ? `🗺️ **Route:** ${details.route}` : null,
-    details.kingsSlot ? `🚚 **Kings Slot:** ${details.kingsSlot}` : null,
-    `🔗 **TruckersMP Event:** ${eventUrl}`,
-    '',
-    'Please make sure you are ready and arrive before the meeting time. <:kings_heart:1500949819110326352>'
-  ].filter((value) => value !== null && value !== undefined).join('\n');
+    startingNow ? 'The convoy Meeting Time has arrived. Please join now.' : 'The convoy Meeting Time is within 2 hours. Please prepare.',
+    `🔗 **TruckersMP Event:** <https://truckersmp.com/events/${eventId}>`,
+    'Please arrive at the meeting point before the meeting time. <:kings_heart:1500949819110326352>'
+  ].join('\n');
+}
+
+async function ownSlotImage(messages,details) {
+  if(!details.kingsSlot)return null;
+  const labels=['Kings Slot','Kings Parking','Our Slot'];
+  const latest=[...(messages||[])].filter(m=>m.author&&!m.author.bot&&!m.webhook_id)
+    .sort((a,b)=>BigInt(a.id)>BigInt(b.id)?-1:BigInt(a.id)<BigInt(b.id)?1:0)
+    .find(m=>readLabeledField(String(m.content||''),labels));
+  if(!latest?.channel_id)return null;
+  const candidates=(latest.attachments||[]).filter(a=>
+    /(?:^|[^a-z0-9])(?:slot|parking)(?:[^a-z0-9]|$)/i.test(a.filename||'')&&
+    (/^image\//i.test(a.content_type||'')||/\.(?:png|jpe?g|webp|gif)$/i.test(a.filename||'')));
+  if(candidates.length!==1||!candidates[0].id)return null;
+  const original=await discord(`/channels/${latest.channel_id}/messages/${latest.id}`);
+  if(original?.id!==latest.id||original?.channel_id!==latest.channel_id||
+     !original.author||original.author.bot||original.webhook_id||original.content!==latest.content)return null;
+  const a=(original.attachments||[]).find(a=>a.id===candidates[0].id&&a.filename===candidates[0].filename);
+  return slotImageUrl({threadId:latest.channel_id,kingsSlotImage:{attachmentId:a?.id,capturedUrl:a?.url}});
+}
+
+function noticeEmbeds(eventId,name,event,details,slotImage) {
+  return buildConvoyNoticeEmbeds({eventId,name,banner:eventBannerUrl(event.banner),
+    meetingUnix:details.meetingUnix,departureUnix:details.departureUnix,server:details.server,
+    meetingPoint:details.meetingPoint,route:details.route,dlcs:eventDlcs(event.dlcs)??details.dlcs,
+    kingsSlot:details.kingsSlot,slotImage,distance:details.routeLength,footer:'Convoy Internal Announcement'});
 }
 
 function safeRouteFilename(filename, contentType) {
@@ -382,13 +368,14 @@ function safeRouteFilename(filename, contentType) {
   return `${base}.png`;
 }
 
-async function sendPublicAnnouncement(content, routeImage, eventId) {
+async function sendPublicAnnouncement(content, routeImage, eventId, embeds) {
   const nonce=nonceFor(ANNOUNCEMENT_CHANNEL_ID,'public:'+eventId);
   if (!routeImage) {
     return discord(`/channels/${ANNOUNCEMENT_CHANNEL_ID}/messages`, {
       method: 'POST',
       body: {
         content,
+        embeds,
         ...nonce,
         allowed_mentions: { parse: ['everyone'] }
       }
@@ -416,6 +403,7 @@ async function sendPublicAnnouncement(content, routeImage, eventId) {
   const form = new FormData();
   form.append('payload_json', JSON.stringify({
     content,
+    embeds,
     ...nonce,
     allowed_mentions: { parse: ['everyone'] }
   }));
@@ -443,11 +431,12 @@ async function sendPublicAnnouncement(content, routeImage, eventId) {
   }
 }
 
-async function sendInternalAnnouncement(content,eventId) {
+async function sendInternalAnnouncement(content,eventId,embeds) {
   return discord(`/channels/${INTERNAL_CHANNEL_ID}/messages`, {
     method: 'POST',
     body: {
       content,
+      embeds,
       ...nonceFor(INTERNAL_CHANNEL_ID,'internal:'+eventId),
       allowed_mentions: {
         parse: [],
@@ -457,11 +446,12 @@ async function sendInternalAnnouncement(content,eventId) {
   });
 }
 
-async function updateInternalAnnouncement(messageId, content) {
+async function updateInternalAnnouncement(messageId, content, embeds) {
   return discord(`/channels/${INTERNAL_CHANNEL_ID}/messages/${messageId}`, {
     method: 'PATCH',
     body: {
       content,
+      embeds,
       allowed_mentions: {
         parse: [],
         roles: []
@@ -549,13 +539,14 @@ async function main() {
       const startingNow = secondsUntilMeeting <= 0;
       const routeImage = findRouteImage(messages);
       if (!routeImage) {
-        console.log(`- ${sourceLabel} | no route image found; sending verified text-only announcement.`);
+        console.log(`- ${sourceLabel} | no route image found; sending verified event notice without a route attachment.`);
       }
 
       const existingPublic = await findExistingMessage(ANNOUNCEMENT_CHANNEL_ID, eventId, bot.id, false);
       const existingInternal = await findExistingMessage(INTERNAL_CHANNEL_ID, eventId, bot.id, true);
       const name = displayName(entry, event);
 
+      const publicEmbeds=buildPublicNoticeEmbeds(eventId,event);
       if (!existingPublic) {
         const publicContent = buildPublicContent({ eventId, name, details, startingNow, hasRouteImage: Boolean(routeImage) });
         if (require('./kings-branding').brandMessageContent(publicContent).length > 2000) {
@@ -563,15 +554,17 @@ async function main() {
         }
         if(DRY_RUN)console.log('Public announcement candidate validated; no write.');
         else{
-          const sent=await sendPublicAnnouncement(publicContent,routeImage,eventId);
+          const sent=await sendPublicAnnouncement(publicContent,routeImage,eventId,publicEmbeds);
           await verifyStored(discord,ANNOUNCEMENT_CHANNEL_ID,bot.id,sent?.id,publicContent,m=>
-            !routeImage||(m.attachments||[]).some(a=>a.filename===safeRouteFilename(routeImage.filename,routeImage.contentType)));
+            matchesNoticeEmbeds(m,publicEmbeds)&&(!routeImage||(m.attachments||[]).some(a=>a.filename===safeRouteFilename(routeImage.filename,routeImage.contentType))));
           console.log('CONVOY_PUBLIC_ANNOUNCEMENT_READBACK_VERIFIED');
           publicSent++;
         }
       } else {
         if(!existingPublic.content.includes(`<t:${details.meetingUnix}:t>`)||
            !existingPublic.content.includes(`https://truckersmp.com/events/${eventId}`))
+          throw Error('ANNOUNCEMENT_DELIVERY_UNVERIFIED');
+        if(isPublicNoticeLayout(existingPublic)&&!matchesNoticeEmbeds(existingPublic,publicEmbeds))
           throw Error('ANNOUNCEMENT_DELIVERY_UNVERIFIED');
         console.log('Public announcement existing message readback verified.');
       }
@@ -582,6 +575,7 @@ async function main() {
         continue;
       }
 
+      const internalEmbeds=noticeEmbeds(eventId,name,event,details,await ownSlotImage(messages,details));
       const internalContent = buildInternalContent({ eventId, name, details, startingNow });
       if (require('./kings-branding').brandMessageContent(internalContent).length > 2000) {
         throw new Error('Internal convoy announcement exceeds Discord message length.');
@@ -589,13 +583,13 @@ async function main() {
 
       if(DRY_RUN){console.log('Internal announcement candidate validated; no write.');}
       else if (!existingInternal) {
-        const sent=await sendInternalAnnouncement(internalContent,eventId);
-        await verifyStored(discord,INTERNAL_CHANNEL_ID,bot.id,sent?.id,internalContent);
+        const sent=await sendInternalAnnouncement(internalContent,eventId,internalEmbeds);
+        await verifyStored(discord,INTERNAL_CHANNEL_ID,bot.id,sent?.id,internalContent,m=>matchesNoticeEmbeds(m,internalEmbeds));
         console.log('CONVOY_INTERNAL_ANNOUNCEMENT_READBACK_VERIFIED');
         internalSent++;
-      } else if (String(existingInternal.content || '').trim() !== require('./kings-branding').brandMessageContent(internalContent).trim()) {
-        await updateInternalAnnouncement(existingInternal.id, internalContent);
-        await verifyStored(discord,INTERNAL_CHANNEL_ID,bot.id,existingInternal.id,internalContent);
+      } else if (String(existingInternal.content || '').trim() !== require('./kings-branding').brandMessageContent(internalContent).trim() || !matchesNoticeEmbeds(existingInternal,internalEmbeds)) {
+        await updateInternalAnnouncement(existingInternal.id, internalContent, internalEmbeds);
+        await verifyStored(discord,INTERNAL_CHANNEL_ID,bot.id,existingInternal.id,internalContent,m=>matchesNoticeEmbeds(m,internalEmbeds));
         console.log('CONVOY_INTERNAL_ANNOUNCEMENT_READBACK_VERIFIED');
       } else {
         console.log(`- ${sourceLabel} | internal reminder: already-current ([stored message])`);

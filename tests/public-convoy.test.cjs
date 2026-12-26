@@ -17,6 +17,7 @@ function publicFixture(mode='valid') {
   const event={
     id:42,
     name:'Monthly Convoy',
+    banner:'https://static.truckersmp.com/banner/42.png',
     meetup_at:new Date(Date.now()+meetingOffset).toISOString(),
     start_at:new Date(Date.now()+5400000).toISOString(),
     server:'Simulation 1',
@@ -37,6 +38,7 @@ function publicFixture(mode='valid') {
       url:'https://fixture.invalid/route.png'
     }]
   }];
+  if(mode==='verified-slot')messages[0].attachments.push({id:'202',filename:'kings-slot.png',content_type:'image/png',url:'https://cdn.discordapp.com/attachments/101/202/kings-slot.png'});
   if(mode==='slot-image') messages[0].content='Event ID: 42\nKings Slot: Confirmed — Slot 5\nSlot Map';
 
   if(mode==='duplicate') {
@@ -60,6 +62,7 @@ function publicFixture(mode='valid') {
     if(url.endsWith(`/channels/${internal}`)) return json({id:internal,guild_id:guild,type:0,name:'convoy-reminders'});
     if(url.endsWith('/threads/active')) return json({threads:[thread]});
     if(url.includes('/threads/archived/public')) return json({threads:[],has_more:false});
+    if(url.endsWith('/channels/101/messages/101'))return json(messages[0]);
     if(url.includes('/channels/101/messages')) return json(messages);
     if(url.includes('/events/42')) return mode==='api-failure'?new Response('',{status:404}):json({response:event});
     if(url.endsWith(`/channels/${target}/messages/500`)&&method==='GET')return json(publicPublished[0]);
@@ -104,14 +107,16 @@ test('public and internal Kings announcements send once and suppress repeats',as
   assert.equal(s.process.exitCode,0);
   assert.equal(publicPublished.length,1);
   assert.equal(internalPublished.length,1);
-  assert.match(publicPublished[0].content,/Server:\*\* Simulation 1/);
-  assert.match(publicPublished[0].content,/Berlin → Prague/);
+  assert.match(publicPublished[0].embeds[1].fields[0].value,/Server:\*\* Simulation 1/);
+  assert.match(publicPublished[0].embeds[1].fields[1].value,/Berlin → Prague/);
+  assert.equal(publicPublished[0].embeds[0].image.url,'https://static.truckersmp.com/banner/42.png');
+  assert.doesNotMatch(JSON.stringify(publicPublished[0].embeds),/Slot 5|Kings Slot/);
   assert.match(publicPublished[0].content,/<:kings_heart:/);
   assert.deepEqual(publicPublished[0].allowed_mentions.parse,['everyone']);
   assert.match(internalPublished[0].content,new RegExp(`<@&${driverRole}>`));
   assert.deepEqual(internalPublished[0].allowed_mentions.roles,[driverRole]);
-  assert.match(internalPublished[0].content,/Convoy:\*\* Monthly Convoy/);
-  assert.match(internalPublished[0].content,/Kings Slot:\*\* Confirmed — Slot 5/);
+  assert.equal(internalPublished[0].embeds[1].title,'Monthly Convoy');
+  assert.match(internalPublished[0].embeds[1].fields[2].value,/Kings Slot:\*\* Confirmed — Slot 5/);
 
   await s.run('main()');
   assert.equal(publicPublished.length,1);
@@ -127,6 +132,13 @@ test('missing route image falls back to a real text-only public post',async()=>{
   assert.doesNotMatch(publicPublished[0].content,/Route Map/);
 });
 
+test('own convoy internal reminder shows verified slot last without exposing it in public',async()=>{
+  const {s,publicPublished,internalPublished}=publicFixture('verified-slot');
+  await s.run('main()');assert.equal(s.process.exitCode,0);
+  assert.equal(internalPublished[0].embeds.at(-1).image.url,'https://cdn.discordapp.com/attachments/101/202/kings-slot.png');
+  assert.equal(internalPublished[0].embeds[0].image.url,'https://static.truckersmp.com/banner/42.png');
+  assert.doesNotMatch(JSON.stringify(publicPublished[0]),/kings-slot.png|Slot 5/);
+});
 test('recovery window sends a truthful starting-now announcement',async()=>{
   const {s,publicPublished,internalPublished}=publicFixture('starting-now');
   await s.run('main()');

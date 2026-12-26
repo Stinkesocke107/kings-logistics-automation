@@ -78,7 +78,7 @@ test('encrypted private Legacy proof enables one role-scoped reminder without pu
  assert.match(h.posted[0].content,/truckersmp.com\/events\/88888/);
  assert.match(h.posted[0].content,/<@&400>/);
  assert.deepEqual(h.posted[0].allowed_mentions,{parse:[],roles:['400']});
- assert.match(h.posted[0].embeds[0].image.url,/slot.png$/);
+ assert.match(h.posted[0].embeds.at(-1).image.url,/slot.png$/);
  await h.run();
  assert.equal(h.getCallCount(),1,'same reminder must not POST twice');
 });

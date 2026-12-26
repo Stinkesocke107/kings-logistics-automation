@@ -65,7 +65,7 @@ function buildConvoyStatusPayload(item, { issueName = v => v, fieldNames = {} } 
   const eventUrl = /^\d{1,12}$/.test(String(item.eventId || '')) &&
     item.centerSource?.identityStatus === 'verified'
     ? 'https://truckersmp.com/events/' + item.eventId : null;
-  const banner = fresh ? eventBannerUrl(tmp.bannerUrl) : null;
+  const banner = verifiedCenterBanner(item);
   const slot = slotImageUrl(item);
   const departureMs = verifiedUtcInstant(item.departureAtUtc || parsed.departureAtUtc);
   const issues = [...new Set([...(item.validation?.missing || []), ...(item.duplicateEventId ? ['duplicateEventId'] : [])])];
@@ -131,7 +131,8 @@ function buildConvoyStatusPayload(item, { issueName = v => v, fieldNames = {} } 
 function comparableImage(value) {
   try {
     const u = new URL(value);
-    if (['cdn.discordapp.com', 'media.discordapp.net'].includes(u.hostname) &&
+    if (u.protocol === 'https:' && !u.username && !u.password && !u.port &&
+        ['cdn.discordapp.com', 'media.discordapp.net'].includes(u.hostname) &&
         /^\/attachments\/\d+\/\d+\//.test(u.pathname)) return 'discord:' + u.pathname;
     return u.href;
   } catch { return value || null; }
@@ -153,4 +154,69 @@ function matchesConvoyStatus(message, expected) {
     JSON.stringify(embedProjection(message?.embeds)) === JSON.stringify(embedProjection(expected.embeds));
 }
 
-module.exports = { eventBannerUrl, eventDlcs, slotImageUrl, buildConvoyStatusPayload, matchesConvoyStatus };
+
+// One visual language for event notices. Public callers never pass Kings slot
+// fields or private attachments. Verified source image is always above details.
+function buildConvoyNoticeEmbeds({ eventId, name, banner, meetingUnix, departureUnix,
+  server, meetingPoint, route, dlcs, distance, kingsSlot, slotImage, footer }) {
+  const top = eventBannerUrl(banner);
+  const eventUrl = /^\d{1,12}$/.test(String(eventId || '')) ? 'https://truckersmp.com/events/' + eventId : null;
+  const fields = [
+    { name: '📋 Event information', value: [
+      '**Date:** ' + (Number.isSafeInteger(meetingUnix) && meetingUnix > 0 ? discordTimestamp(meetingUnix, 'D') : 'Not available'),
+      '**Meetup:** ' + timing(meetingUnix), '**Departure:** ' + timing(departureUnix),
+      '**Server:** ' + scalar(server)
+    ].join('\n'), inline: false },
+    { name: '🗺️ Event route', value: [
+      '**Meeting point:** ' + scalar(meetingPoint),
+      '**Route:** ' + scalar(route, 240),
+      '**DLCs:** ' + (Array.isArray(dlcs) ? (dlcs.length ? scalar(dlcs.join(', '), 200) : 'None required') : scalar(dlcs, 200)),
+      ...(distance ? ['**Distance:** ' + scalar(distance, 80)] : [])
+    ].join('\n'), inline: false },
+    ...(kingsSlot ? [{name:'🚚 Kings information',value:'**Kings Slot:** '+scalar(kingsSlot, 180),inline:false}] : []),
+    ...(!top ? [{name:'Event banner',value:'Not available from verified TruckersMP source.',inline:false}] : [])
+  ];
+  return brandDiscordPayload({ embeds: [
+    ...(top ? [{color:KINGS_BLUE,image:{url:top}}] : []),
+    {color:KINGS_BLUE,title:scalar(name,250,'Kings Convoy'),...(eventUrl?{url:eventUrl}:{}),
+      fields,footer:{text:'Kings Logistics • '+footer}},
+    ...(slotImage ? [{color:KINGS_BLUE,title:'Kings Slot',image:{url:slotImage}}] : [])
+  ] }).embeds;
+}
+// Independently reconstruct the public notice from the authenticated event
+// response alone, without any protected Discord planning/slot text.
+function buildPublicNoticeEmbeds(eventId,event) {
+  const clean=v=>String(v??'').replace(/@(?:everyone|here)/gi,'').replace(/\r?\n/g,' ').trim()||null;
+  const location=v=>{
+    if(typeof v==='string')return clean(v);
+    if(!v||typeof v!=='object')return null;
+    const city=clean(v.city),place=clean(v.location||v.name);
+    return city&&place&&city.toLowerCase()!==place.toLowerCase()?city+' — '+place:city||place;
+  };
+  const time=v=>{const ms=verifiedUtcInstant(v);return ms===null?null:Math.floor(ms/1000);};
+  const from=location(event.departure),to=location(event.arrive);
+  const server=typeof event.server==='string'?clean(event.server):
+    clean(event.server?.name||event.server?.server||event.server?.id||event.event_server||event.game_server);
+  return buildConvoyNoticeEmbeds({eventId,name:clean(event.name||event.title),banner:event.banner,
+    meetingUnix:time(event.meetup_at),departureUnix:time(event.start_at),server,
+    meetingPoint:from,route:from&&to?from+' → '+to:null,dlcs:eventDlcs(event.dlcs),
+    footer:'Convoy Announcement'});
+}
+function isPublicNoticeLayout(message) {
+  return String(message?.content||'').includes('**TruckersMP Event:** <https://') ||
+    (message?.embeds||[]).some(e=>e.footer?.text==='Kings Logistics • Convoy Announcement');
+}
+function matchesNoticeEmbeds(message, expected) {
+  return JSON.stringify(embedProjection(message?.embeds)) === JSON.stringify(embedProjection(expected));
+}
+function sameVerifiedSlotImage(message, image) {
+  return Boolean(image && (message?.embeds || []).some(e => comparableImage(e.image?.url) === comparableImage(image)));
+}
+function verifiedCenterBanner(item) {
+  return item.truckersmpSync?.ok === true && item.truckersmpSync?.authoritative === true &&
+    item.centerSource?.identityStatus === 'verified' && /^\d{1,12}$/.test(String(item.eventId || '')) &&
+    String(item.truckersmp?.id) === String(item.eventId) ? eventBannerUrl(item.truckersmp.bannerUrl) : null;
+}
+module.exports = { eventBannerUrl, eventDlcs, slotImageUrl, buildConvoyStatusPayload, matchesConvoyStatus,
+  buildConvoyNoticeEmbeds, buildPublicNoticeEmbeds, isPublicNoticeLayout, matchesNoticeEmbeds, sameVerifiedSlotImage, verifiedCenterBanner };
+
