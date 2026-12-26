@@ -9,7 +9,7 @@ const {decryptEventState}=require('./event-leadership-state');
 const {mergeHistory,currentMonthParticipation,summarizePeriod,monthPeriod,registrationSummary}=require('./event-durable-history');
 const {inspect}=require('./convoy-completeness');
 const {membership,registrationMembership}=require('./convoy-monthly-membership');
-const {discover,parsePanel,renderEmbeds,publishProjection,confirmedMonthPreview,tuple,sum,safeStatisticsStage}=require('./convoy-statistics-existing-panel');
+const {discover,parsePanel,renderEmbeds,publishProjection,publishLiveProjection,confirmedMonthPreview,tuple,sum,safeStatisticsStage}=require('./convoy-statistics-existing-panel');
 const PATH='data/convoy-statistics-monthly-state.json',START='2026-12';
 const API='https://discord.com/api/v10';
 const REFRESH_MS=18*3600000;
@@ -179,6 +179,17 @@ async function main(){
   // mandatory in prepare before any monthly revision or Discord write.
   const proof=verifyExisting(read(PATH),target,document,now);
   console.log('CONVOY_STATISTICS_DURABLE_PANEL_PREFLIGHT_VERIFIED appliedMonths='+proof.appliedMonths+' pending='+proof.pending+' freshSourceRequiredForPrepare=true');
+  return;
+ }
+ if(process.argv[2]==='publish-live'){
+  // Same already-verified Convoy run. Read-only durable baseline; the only
+  // write is the existing statistics message's bounded live snapshot field.
+  const state=remoteState();
+  verifyExisting(state,target,document,now);
+  const liveNow=Date.now();
+  const live=require('./event-live-planning').readLive(process.env.DRIVER_STATE_KEY,liveNow);
+  const result=await publishLiveProjection({get,patch,target,live,runId:process.env.KINGS_CONVOY_LIVE_RUN_ID,now:liveNow,clock:Date.now});
+  console.log('CONVOY_STATISTICS_SHARED_LIVE_READBACK_VERIFIED historicalStateUnchanged=true unchanged='+result.unchanged);
   return;
  }
  const report=read('data/monthly-report-state.json');

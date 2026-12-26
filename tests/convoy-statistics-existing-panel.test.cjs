@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed}=require('../convoy-statistics-existing-panel');
+const {parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishLiveProjection,sourceSnapshotField,retainedLiveField,LIVE_FIELD}=require('../convoy-statistics-existing-panel');
 const G='1114967437788577792',C='1550619824005062101',M='1550619824005062102',B='1550619824005062103';
 function message(){return {id:M,channel_id:C,author:{id:B},embeds:[
  {title:'Kings Logistics — Convoy Statistics',description:'**Total Convoys Attended:** 395\n**Kings Convoys:** 16\n**External Convoys Attended:** 379',fields:[{name:'By Year',value:'2024 — 21 total · 0 Kings · 21 external\n2025 — 122 total · 3 Kings · 119 external\n2026 — 252 total · 13 Kings · 239 external'}]},
@@ -146,4 +146,77 @@ test('public platform field omits unknown bucket, retains residual internally an
  assert.throws(()=>parsePanel({embeds:bad}),/unverified/);
  const tooMany=structuredClone(embeds);tooMany[2].fields[0].value='TruckersMP — 418';
  assert.throws(()=>parsePanel({embeds:tooMany}),/unverified/);
+});
+
+
+const LIVE_NOW=Date.parse('2026-12-02T08:00:00Z');
+function live(now=LIVE_NOW){
+ const at=n=>new Date(now-n*60000).toISOString();
+ return {version:2,runId:'1234',sourceAt:at(2),finalizedAt:at(1),overviewAt:at(.5),
+   calendarVerifiedAt:at(.4),overviewReadbackAt:at(.3),tracked:3,scheduled:2,readyForApproval:0,
+   needsInformation:0,completed:1,futureUnclassified:0,futureDaysRequiringReview:0,
+   futureDaysOverDailyLimit:0,futureDaysWithShortDepartureGap:0,futurePartnerMonthsOver30:0,
+   futureExternalMonthsOver30:0,currentNotices:0,
+   statistics:{month:'2026-12',total:3,kings:1,partner:1,external:1,unclassified:0,
+     completed:1,cancelled:1,confirmedSlots:2,elapsed:1,undated:0}};
+}
+test('live projection changes only a single aggregate field on the existing statistics message; durable history stays exact',async()=>{
+ const f=publishFixture(),target=await discover(f.get);
+ const before=structuredClone(target.message.embeds),args={...f,target,live:live(),runId:'1234',now:LIVE_NOW};
+ const first=await publishLiveProjection(args);
+ assert.equal(first.unchanged,false);
+ const after=await discover(f.get);
+ assert.deepEqual(after.panel,target.panel);
+ assert.deepEqual(after.message.embeds.slice(1),before.slice(1));
+ assert.deepEqual({...after.message.embeds[0],fields:after.message.embeds[0].fields.filter(x=>x.name!==LIVE_FIELD)},before[0]);
+ assert.match(retainedLiveField(after.message.embeds).value,/registered claims/);
+ assert.match(retainedLiveField(after.message.embeds).value,/not attendance or historical totals/);
+ assert.equal((await publishLiveProjection({...args,target:after})).unchanged,true);
+ assert.equal(f.writes(),1);
+ // The existing historical refresh preserves the separately verified field.
+ const field=retainedLiveField(after.message.embeds);
+ await publishConfirmed({...f,document:confirmedDoc,report:publishedReport,now:LIVE_NOW});
+ const updated=await discover(f.get);
+ assert.deepEqual(retainedLiveField(updated.message.embeds),field);
+ assert.equal(updated.panel.total.total,417);
+});
+test('wrong run, stale or old schema, wrong month, non-owned, drift, invalid shape and bad readback block live publication',async()=>{
+ const f=publishFixture(),target=await discover(f.get);
+ const args={...f,target,live:live(),runId:'1234',now:LIVE_NOW};
+ const {statistics,...v1}=live();v1.version=1;
+ for(const change of [
+  {runId:'wrong'},{now:LIVE_NOW+16*60000},{clock:()=>LIVE_NOW+16*60000},{live:v1},
+  {live:{...live(),statistics:{...statistics,month:'2026-11'}}},{target:{...target,ownerMatches:false}},
+  {live:{...live(),statistics:{...statistics,total:99}}},
+  {get:async r=>{const m=await f.get(r);if(r==='/channels/'+C+'/messages/'+M)m.embeds[0].title='Other';return m;}},
+  {target:{...target,message:{...target.message,embeds:target.message.embeds.map((x,i)=>i?x:{...x,image:{url:'https://example.invalid'}})}}}
+ ])await assert.rejects(publishLiveProjection({...args,...change}),/unverified/);
+ assert.equal(f.writes(),0);
+ await assert.rejects(publishLiveProjection({...args,patch:async()=>{}}),/LIVE_PANEL_READBACK/);
+});
+test('existing stats publisher refuses unknown or duplicate snapshot fields rather than overwriting them',()=>{
+ const field=sourceSnapshotField(live(),LIVE_NOW);
+ const m=message();
+ m.embeds[0].fields.push(field,field);
+ assert.throws(()=>retainedLiveField(m.embeds),/LIVE_FIELD/);
+ m.embeds[0].fields.pop();
+ m.embeds[0].fields[1]={...field,value:'unverified data'};
+ assert.throws(()=>retainedLiveField(m.embeds),/LIVE_FIELD/);
+});
+test('live stats runs only after successful live Convoy producer and shares historical publication concurrency',()=>{
+ const fs=require('node:fs');
+ const checker=fs.readFileSync('.github/workflows/convoy-checker.yml','utf8');
+ const job=checker.slice(checker.indexOf('  convoy-statistics-live:'));
+ assert.match(job,/needs.check-convoys.result == 'success'/);
+ assert.match(job,/needs.check-convoys.outputs.dry_run == 'false'/);
+ assert.match(job,/KINGS_CONVOY_LIVE_RUN_ID: .*github.run_id/);
+ assert.match(job,/contents: read/);
+ assert.match(job,/group: kings-convoy-statistics-panel/);
+ assert.match(job,/run: node convoy-statistics-monthly.js publish-live/);
+ assert.doesNotMatch(job,/convoy-checker.js|convoy-truckersmp-sync.js|git commit|prepare|cleanup|DELETE|POST/);
+ const historical=fs.readFileSync('.github/workflows/event-leadership-reports.yml','utf8');
+ for(const name of ['convoy_statistics_existing_panel','convoy_statistics_monthly']){
+  const start=historical.indexOf('  '+name+':'),end=historical.indexOf('    steps:',start);
+  assert.match(historical.slice(start,end),/group: kings-convoy-statistics-panel/);
+ }
 });

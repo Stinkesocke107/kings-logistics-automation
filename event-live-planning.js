@@ -9,15 +9,41 @@ const {generation,publicReceipt,CALENDAR_FILE,RECEIPT_FILE,MAX_AGE_MINUTES}=requ
 const {verifiedUtcInstant}=require('./convoy-time-utils');
 const {planningGeneration,pending}=require('./convoy-planning-alerts');
 const {buildEventObservation}=require('./event-leadership-observation');
+const {mergeHistory,registrationSummary,currentMonthParticipation}=require('./event-durable-history');
 const FILE='data/event-live-planning.json';
 const COUNTS=['tracked','scheduled','readyForApproval','needsInformation','completed',
   'futureUnclassified','futureDaysRequiringReview','futureDaysOverDailyLimit',
   'futureDaysWithShortDepartureGap','futurePartnerMonthsOver30','futureExternalMonthsOver30',
   'currentNotices'];
 const META=['version','runId','sourceAt','finalizedAt','overviewAt','overviewReadbackAt','calendarVerifiedAt'];
+const STAT_COUNTS=['total','kings','partner','external','unclassified','completed','cancelled','confirmedSlots','elapsed','undated'];
+function trustedStatistics(value){
+  if(!value||Object.keys(value).sort().join(',')!==['month',...STAT_COUNTS].sort().join(',')||
+    typeof value.month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(value.month)||
+    STAT_COUNTS.some(k=>!Number.isSafeInteger(value[k])||value[k]<0||value[k]>100000)||
+    value.total!==value.kings+value.partner+value.external+value.unclassified||
+    ['elapsed','completed','confirmedSlots'].some(k=>value[k]+value.cancelled>value.total))return null;
+  return value;
+}
+function currentStatistics(report,overview,asOf){
+  // This is a source snapshot, NOT the retained/closed monthly ledger.
+  // Never publish source IDs, event details or an inferred attendance count.
+  const inventory=mergeHistory(null,report,overview,asOf);
+  // Align the live month with the Calendar's verified UTC departure.
+  // Date-only source claims remain date-only; no month inferred for undated
+  // titles. Historic policy and durable source records remain unchanged.
+  const dated=inventory.rows.map(row=>({...row,eventDate:row.departureAtUtc?
+    row.departureAtUtc.slice(0,10):row.eventDate})).filter(row=>row.eventDate!==null);
+  const ledger={...inventory,rows:dated};
+  const current=currentMonthParticipation(ledger,asOf);
+  const statistics={month:current.key,...registrationSummary(ledger,current.key),elapsed:current.participated,
+    undated:inventory.rows.length-dated.length};
+  if(!trustedStatistics(statistics))throw Error('Live statistics source unverified');
+  return statistics;
+}
 function trusted(value,now=Date.now()){
-  if(!value||Object.keys(value).sort().join(',')!==[...META,...COUNTS].sort().join(',')||
-    value.version!==1||typeof value.runId!=='string'||!/^\d{1,20}$/.test(value.runId)||
+  if(!value||![1,2].includes(value.version)||
+    Object.keys(value).sort().join(',')!==[...META,...COUNTS,...(value.version===2?['statistics']:[])].sort().join(',')||typeof value.runId!=='string'||!/^\d{1,20}$/.test(value.runId)||
     COUNTS.some(k=>!Number.isSafeInteger(value[k])||value[k]<0||value[k]>100000))return null;
   const times=['sourceAt','finalizedAt','overviewAt','calendarVerifiedAt','overviewReadbackAt']
     .map(k=>verifiedUtcInstant(value[k]));
@@ -26,6 +52,8 @@ function trusted(value,now=Date.now()){
     value.futureDaysOverDailyLimit>value.futureDaysRequiringReview||
     value.futureDaysWithShortDepartureGap>value.futureDaysRequiringReview||
     value.futurePartnerMonthsOver30>12||value.futureExternalMonthsOver30>12)return null;
+  if(value.version===2&&(!trustedStatistics(value.statistics)||
+    value.statistics.month!==value.overviewReadbackAt.slice(0,7)))return null;
   return value;
 }
 function build({report,overview,calendar,receipt,planning,ledger,runId,now=Date.now()}){
@@ -37,8 +65,9 @@ function build({report,overview,calendar,receipt,planning,ledger,runId,now=Date.
   const notices=planningGeneration(planning,overview,calendar,now);
   if(pending(notices,ledger).length)throw Error('Live planning warning persistence incomplete');
   const observed=buildEventObservation(report,overview,now);
-  const value={version:1,runId,...gen,calendarVerifiedAt:receipt.calendarVerifiedAt,
-    overviewReadbackAt:receipt.overviewReadbackAt,currentNotices:pending(notices,{sent:[]}).length};
+  const value={version:2,runId,...gen,calendarVerifiedAt:receipt.calendarVerifiedAt,
+    overviewReadbackAt:receipt.overviewReadbackAt,currentNotices:pending(notices,{sent:[]}).length,
+    statistics:currentStatistics(report,overview,Date.parse(receipt.overviewReadbackAt))};
   for(const key of COUNTS)if(key!=='currentNotices')value[key]=observed[key];
   if(!trusted(value,now))throw Error('Live planning source unverified');
   return value;
@@ -77,4 +106,4 @@ function main(){
   if(!isDeepStrictEqual(readLive(process.env.DRIVER_STATE_KEY),value))throw Error('Encrypted projection readback mismatch');
 }
 if(require.main===module)try{main();}catch{console.error('EVENT_LIVE_PLANNING_SOURCE_UNVERIFIED');process.exitCode=1;}
-module.exports={FILE,trusted,build,encode,decode,readLive};
+module.exports={FILE,trusted,trustedStatistics,currentStatistics,build,encode,decode,readLive};
