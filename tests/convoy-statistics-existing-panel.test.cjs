@@ -182,10 +182,10 @@ test('live projection changes only a single aggregate field on the existing stat
 });
 test('Discord readback default embed metadata is accepted without PATCHing flags or dropping content',async()=>{
  const f=publishFixture();
- const metadata=m=>({...m,embeds:m.embeds.map(e=>({...e,type:'rich',flags:0}))});
+ const metadata=m=>({...m,embeds:m.embeds.map((e,i)=>({...e,type:'rich',flags:0,content_scan_version:[0,null,''][i%3]}))});
  const get=async route=>{const r=await f.get(route);return Array.isArray(r)?r.map(m=>m.embeds?metadata(m):m):r.embeds?metadata(r):r;};
  const patch=async(route,body)=>{
-  assert.ok(body.embeds.every(e=>!Object.hasOwn(e,'flags')&&!Object.hasOwn(e,'type')));
+  assert.ok(body.embeds.every(e=>!Object.hasOwn(e,'flags')&&!Object.hasOwn(e,'type')&&!Object.hasOwn(e,'content_scan_version')));
   await f.patch(route,body);
  };
  const target=await discover(get);
@@ -195,7 +195,7 @@ test('Discord readback default embed metadata is accepted without PATCHing flags
  assert.deepEqual(stored.panel,target.panel);
  assert.equal((await publishLiveProjection({...args,target:stored})).unchanged,true);
  assert.equal(f.writes(),1);
- for(const extra of [{flags:1},{video:{url:'https://example.invalid'}},{type:'link'}]){
+ for(const extra of [{flags:1},{content_scan_version:1},{content_scan_metadata:{flags:1}},{video:{url:'https://example.invalid'}},{type:'link'}]){
   const bad={...stored,message:metadata(stored.message)};
   bad.message.embeds[0]={...bad.message.embeds[0],...extra};
   await assert.rejects(publishLiveProjection({...args,target:bad}),/LIVE_PANEL_EMBED_(METADATA|PROPERTIES)/);

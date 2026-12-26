@@ -299,8 +299,9 @@ function attachLiveField(embeds,field){
  checkEmbedBudget(next);
  return next;
 }
-// Discord GET adds rich type and zero default embed flags; these are
-// response metadata, not content to send in PATCH. Never discard unknown or
+// Discord GET adds rich type, zero default embed flags and an empty
+// content scan version (confirmed by the read-only live schema diagnostic).
+// These are response metadata, not content to send in PATCH. Never discard unknown or
 // non-default metadata or any media, link, author, footer or field content.
 // Only API-defined structural categories, never field values, names,
 // URLs, IDs, Discord content, arbitrary keys or the full message.
@@ -323,16 +324,17 @@ function safeEmbedShapeDiagnostic(embeds){
 function writableStatsEmbeds(embeds){
  if(!Array.isArray(embeds))fail('LIVE_PANEL_SHAPE');
  return embeds.map(e=>{
-  const allowed=['type','flags','title','description','color','fields','footer','timestamp'];
+  const allowed=['type','flags','content_scan_version','title','description','color','fields','footer','timestamp'];
   if(!e||Object.keys(e).some(k=>!allowed.includes(k))){
    console.warn('CONVOY_STATISTICS_EMBED_SCHEMA_ONLY '+safeEmbedShapeDiagnostic(embeds));
    fail('LIVE_PANEL_EMBED_PROPERTIES');
   }
-  if((e.type!==undefined&&e.type!=='rich')||(e.flags!==undefined&&e.flags!==0))fail('LIVE_PANEL_EMBED_METADATA');
+  if((e.type!==undefined&&e.type!=='rich')||(e.flags!==undefined&&e.flags!==0)||
+     (e.content_scan_version!==undefined&&e.content_scan_version!==null&&e.content_scan_version!==0&&e.content_scan_version!==''))fail('LIVE_PANEL_EMBED_METADATA');
   if(e.footer&&Object.keys(e.footer).some(k=>k!=='text'))fail('LIVE_PANEL_FOOTER_PROPERTIES');
   if((e.fields||[]).some(f=>Object.keys(f).some(k=>!['name','value','inline'].includes(k))))fail('LIVE_PANEL_FIELD_PROPERTIES');
   if(e.timestamp!==undefined&&!Number.isFinite(Date.parse(e.timestamp)))fail('LIVE_PANEL_SHAPE');
-  const {type,flags,...writable}=e;
+  const {type,flags,content_scan_version,...writable}=e;
   return writable;
  });
 }
