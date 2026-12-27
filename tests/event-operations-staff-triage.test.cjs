@@ -140,7 +140,7 @@ test('validated Event Operations triage appears only on existing Event and Manag
   assert.ok(field);
   assert.match(field.value,/Team review only/);
   assert.doesNotMatch(JSON.stringify(event),/KR[a-f0-9]{24}|Private Review Codes|Discord Staff Commands/);
-  assert.match(event.fields.find(x=>x.name.includes('Review Order')).value,/Classify missing Kings \/ Partner \/ External event types/);
+  assert.match(event.fields.find(x=>x.name.includes('Next Staff Step')).value,/Classify missing Kings \/ Partner \/ External event types/);
   assert.doesNotMatch(field.value,/automatic approve|book available/i);
   assert.equal(event.title,'📅 Kings Event Leadership Dashboard');
   const capacity=event.fields.find(x=>x.name.includes('Event Capacity'));
@@ -149,7 +149,7 @@ test('validated Event Operations triage appears only on existing Event and Manag
   assert.match(capacity.value,/Partner months above 30/);
   assert.match(capacity.value,/UTC days with departures <2h apart/);
   assert.match(capacity.value,/No free slots certified/);
-  const queue=event.fields.find(x=>x.name.includes('Review Order'));
+  const queue=event.fields.find(x=>x.name.includes('Next Staff Step'));
   assert.ok(queue);
   assert.match(queue.value,/Review UTC days above 3 source-claimed convoys/);
   assert.ok(queue.value.length<=1024);

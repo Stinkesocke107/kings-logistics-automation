@@ -21,9 +21,9 @@ function field(name,value) {return {name,value:value||'No data available.',inlin
 function renderOperationalReviewSummary(state,now){
   const s=reviewSummary(state,now);
   if(!s.valid)return 'Unavailable — authorized review source not verified.';
-  return 'Open review items **'+s.active+'** · In progress **'+s.inReview+
+  return 'Team review only — no automatic Event approvals. Items **'+s.active+'** · In review **'+s.inReview+
     '** · Missing evidence **'+s.needsEvidence+'** · Checked **'+s.staffChecksRecorded+
-    '** · Recheck **'+s.recheck+'**.\nAuthorized reviewers use the separate Event Operations overview.';
+    '** · Recheck **'+s.recheck+'**.\nStarting a review does not clear a BLOCKED source. Authorized reviewers use Event Operations.';
 }
 function renderDiagnosis(d){
  validateDiagnosis(d);
@@ -85,17 +85,17 @@ function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
   const first=trustedReviewAgenda(agenda)&&agenda.length?agenda[0]:null;
   const historyEvidenceLine=observed
     ? 'Last 24 months: months with claims **'+observed.historyMonthsWithClaims+'/24** · undated **'+observed.historyUndatedClaims+'**.\n'+
-      'Unclear outcomes **'+observed.historyPastCenterOutcomeUnresolved+'** · frozen Legacy claims requiring original Staff records **'+observed.historyLegacyEvidencePending+'** · future holds **'+observed.historyFutureLegacyHoldReview+'**.\n'+
+      'past Center outcomes unclear **'+observed.historyPastCenterOutcomeUnresolved+'** · frozen Legacy claims requiring original Staff records **'+observed.historyLegacyEvidencePending+'** · future dated Legacy holds requiring review **'+observed.historyFutureLegacyHoldReview+'**.\n'+
       (first?'First review: '+(first.utcMonth||'Undated')+' — '+CODES[first.code]+'.\n':'')+
-      'Original history incomplete; no past decisions or free slots certified. Source '+refreshed+'.'
+      'Historical decisions NOT verified. No free slots certified. Source '+refreshed+'.'
     : 'Unavailable — historical evidence not verified.';
   const capacityLine=(active
     ? (live?'Shared generation '+sharedStamp+' · warning ledger reconciled **'+live.currentNotices+'**.\n':'Last review '+refreshed+'; shared live source unavailable.\n')+
-      'Next 12 months: days over limit **'+active.futureDaysOverDailyLimit+'** · Partner months over **'+active.futurePartnerMonthsOver30+'** · External months over **'+active.futureExternalMonthsOver30+'** · departures under 2h **'+active.futureDaysWithShortDepartureGap+'**.\nUnclassified **'+active.futureUnclassified+'** · days to review **'+active.futureDaysRequiringReview+'**.'
+      'Next 12 months: days over limit **'+active.futureDaysOverDailyLimit+'** · Partner months above 30 **'+active.futurePartnerMonthsOver30+'** · External months above 30 **'+active.futureExternalMonthsOver30+'** · UTC days with departures <2h apart **'+active.futureDaysWithShortDepartureGap+'**.\nUnclassified **'+active.futureUnclassified+'** · days to review **'+active.futureDaysRequiringReview+'**.'
     : 'Unavailable — current calendar not verified. No available slots certified.')+
-    '\n**Limits (UTC):** 3 total/day · 30 Partner/month · 30 External/month · Kings: no monthly cap · departures under 120 minutes need review.';
+    '\n**Limits (UTC):** 3 total/day · 30 Partner/month · 30 External/month · Kings: no monthly cap · departures under 120 minutes need review. No free slots certified.';
   const tasks=operationsWorklist(operations);
-  const next=tasks.slice(0,3).map(item=>'• '+WORK_LABELS[item.code]+(item.count===null?'':' (**'+item.count+'**)'));
+  const next=tasks.slice(0,7).map(item=>'• '+WORK_LABELS[item.code]+(item.count===null?'':' (**'+item.count+'**)'));
   const invitationLine=liveInvitationScope
     ? liveInvitation
       ? 'Shared-run Tracker scan <t:'+Math.floor(Date.parse(invitationObservation.observedAt)/1000)+':R> (5-min target).\n'+
@@ -119,7 +119,7 @@ function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
       field('🎯 Next Staff Step', (active
         ? 'Ready for review **'+active.readyForApproval+'** · Missing info **'+active.needsInformation+'**.'
         : 'Validate the original Event source first. Unavailable data are not an empty calendar.')+
-        (next.length?'\n'+next.join('\n'):'')+(tasks.length>next.length?'\n+'+(tasks.length-next.length)+' further review categories.':'')+
+        (next.length?'\nSource-data alerts, not Staff progress:\n'+next.join('\n'):'')+(tasks.length>next.length?'\n+'+(tasks.length-next.length)+' further review categories.':'')+
         '\nFix original records first. Starting a review does not clear a BLOCKED source.'),
       field('🔧 Original Records to Fix',renderEventRepairQueue(state,now)),
       field('🔧 Original Records — UTC departure',renderEventRepairQueue(state,now,'dates')),
