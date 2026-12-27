@@ -230,3 +230,23 @@ test('operational Event contract never accepts the restricted review-code fields
  message.embeds[0].fields.push({name:'Event Operations — Private Review Codes',value:'restricted'});
  assert.equal(verifyEmbed(message,def,botId,ids.event),'restricted-event-field-present');
 });
+
+test('named Leadership category is uniquely bound to known channels; extra text channels are inventoried without leaking private names or IDs',async()=>{
+ const {discoverLeadershipCategory,inventoryOwnedEmbeds}=require('../discord-leadership-content-audit');
+ const cat='1800000000000000000',extra='1800000000000000001',forum='1800000000000000002',unknown='1800000000000000003',guild='1114967437788577792';
+ const channels=[{id:cat,type:4,name:'👑 Leadership Systems 👑'},...CONTRACTS.map(d=>({id:d.channel,parent_id:cat,type:0})),{id:extra,parent_id:cat,type:0,name:'🔧︱development-leadership'},{id:forum,parent_id:cat,type:15,name:'Private Forum'},{id:unknown,parent_id:cat,type:0,name:'Private Unmapped Name'}];
+ const transport=async(url,init)=>{
+  assert.equal(init.method,'GET');
+  if(url.endsWith('/guilds/'+guild+'/channels'))return new Response(JSON.stringify(channels));
+  if(url.endsWith('/users/@me'))return new Response(JSON.stringify({id:botId}));
+  const cid=url.includes(extra)?extra:unknown;
+  return new Response(JSON.stringify([{id:'1800000000000000010',channel_id:cid,author:{id:botId},embeds:[{title:'PRIVATE TITLE',color:1}]},{id:'1800000000000000009',channel_id:cid,author:{id:unknown},embeds:[{title:'FOREIGN PRIVATE'}]}]));
+ };
+ const info=await discoverLeadershipCategory(transport);
+ assert.equal(info.mapped,5);assert.equal(info.children,8);assert.equal(info.extra,3);assert.equal(info.unsupported,1);
+ assert.deepEqual(info.defs.map(d=>d.key),['development-leadership','additional-channel-2']);
+ const rows=await inventoryOwnedEmbeds(transport,ids,3,info.defs);
+ assert.ok(rows.every(r=>r.otherOwnedMessages===1&&r.otherOwnedStyleReview===1&&r.foreignEmbedMessages===1));
+ assert.doesNotMatch(JSON.stringify(rows),/PRIVATE TITLE|FOREIGN PRIVATE|Private Unmapped Name|1800000000000000001/);
+ await assert.rejects(()=>discoverLeadershipCategory(async()=>new Response(JSON.stringify([...channels,{id:'1800000000000000099',type:4,name:'Leadership Systems'}]))),/not-unique/);
+});

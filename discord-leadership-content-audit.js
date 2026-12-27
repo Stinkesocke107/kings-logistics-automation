@@ -7,6 +7,7 @@ const path=require('node:path');
 const API='https://discord.com/api/v10';
 const TOKEN=process.env.DISCORD_BOT_TOKEN || '';
 const ID=/^\d{17,22}$/;
+const {DEFAULT_GUILD,normalizeChannelName}=require('./kings-discord-channel-source');
 const CONTRACTS=Object.freeze([
  {key:'driver',channel:'1551675577226887229',title:'Kings Driver Leadership Dashboard',
   description:['Discord membership and original registration only','No platform or inactivity monitoring'],
@@ -153,13 +154,13 @@ async function audit(transport=fetch,ids=stateIds(),scope='all'){
 // Inventory existing system-owned embeds, independently of the direct
 // fixed-message checks. Historical/other owned messages are review counts,
 // not authorization to edit or delete them. No titles or message IDs logged.
-async function inventoryOwnedEmbeds(transport=fetch,ids=stateIds(),maxPages=3){
+async function inventoryOwnedEmbeds(transport=fetch,ids=stateIds(),maxPages=3,contracts=CONTRACTS){
  if(!TOKEN||!ids||!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>3)throw Error('dashboard-inventory-configuration-invalid');
  const bot=await json('/users/@me',transport);
  if(!validId(bot?.id))throw Error('bot-identity-unverified');
  const rows=[];
- for(const def of CONTRACTS){
-  const row={key:def.key,status:'VERIFIED',coverage:'complete',ownedEmbeds:0,otherOwnedMessages:0,duplicateDashboardCandidates:0};
+ for(const def of contracts){
+  const row={key:def.key,status:'VERIFIED',coverage:'complete',ownedEmbeds:0,otherOwnedMessages:0,duplicateDashboardCandidates:0,otherOwnedStyleReview:0,foreignEmbedMessages:0};
   const seen=new Set();let before=null;
   try{
    for(let page=0;page<maxPages;page++){
@@ -169,11 +170,13 @@ async function inventoryOwnedEmbeds(transport=fetch,ids=stateIds(),maxPages=3){
      if(!validId(m?.id)||m.channel_id!==def.channel||seen.has(m.id)||!validId(m.author?.id)||
         (before!==null&&BigInt(m.id)>=BigInt(before)))throw Error('invalid-history-message');
      seen.add(m.id);before=m.id;
-     if(m.author.id!==bot.id||m.webhook_id||!Array.isArray(m.embeds)||!m.embeds.length)continue;
+     if(!Array.isArray(m.embeds)||!m.embeds.length)continue;
+     if(m.author.id!==bot.id||m.webhook_id){row.foreignEmbedMessages++;continue;}
      row.ownedEmbeds+=m.embeds.length;
      if(m.id===ids[def.key]||(def.key==='event'&&m.id===ids.eventGuide))continue;
      row.otherOwnedMessages++;
-     if(m.embeds.some(e=>String(e?.title||'').includes(def.title)))row.duplicateDashboardCandidates++;
+     if(def.title&&m.embeds.some(e=>String(e?.title||'').includes(def.title)))row.duplicateDashboardCandidates++;
+     if(m.embeds.length!==1||m.embeds.some(e=>!basicBrandLayout(e)))row.otherOwnedStyleReview++;
     }
     if(messages.length<100)break;
     if(page===maxPages-1)row.coverage='bounded';
@@ -182,6 +185,32 @@ async function inventoryOwnedEmbeds(transport=fetch,ids=stateIds(),maxPages=3){
   rows.push(Object.freeze(row));
  }
  return rows;
+}
+// Only a baseline visual check for a non-canonical system-owned embed; its
+// correctness, authorization and current data still require a specific contract.
+function basicBrandLayout(e){
+ const fields=e?.fields??[];
+ return e?.color===0x182dff&&typeof e.title==='string'&&e.title.trim().length>0&&e.title.length<=256&&
+  Array.isArray(fields)&&fields.length<=25&&new Set(fields.map(f=>f?.name)).size===fields.length&&
+  fields.every(f=>typeof f?.name==='string'&&f.name.trim()&&f.name.length<=256&&typeof f?.value==='string'&&f.value.trim()&&f.value.length<=1024);
+}
+// Discover the actual named category using the immutable configured guild.
+// Do not guess its identity if ambiguous; never log additional channel names/IDs.
+async function discoverLeadershipCategory(transport=fetch){
+ const channels=await json('/guilds/'+DEFAULT_GUILD+'/channels',transport);
+ if(!Array.isArray(channels)||channels.some(c=>!validId(c?.id)||(c.guild_id!=null&&c.guild_id!==DEFAULT_GUILD))||new Set(channels.map(c=>c.id)).size!==channels.length)throw Error('category-inventory-invalid');
+ const cats=channels.filter(c=>c.type===4&&normalizeChannelName(c.name)==='leadership-systems');
+ if(cats.length!==1)throw Error('leadership-category-not-unique');
+ const children=channels.filter(c=>c.parent_id===cats[0].id);
+ const known=new Set(CONTRACTS.map(d=>d.channel));
+ const mapped=children.filter(c=>known.has(c.id)).length;
+ if(!mapped)throw Error('leadership-category-unbound');
+ const extra=children.filter(c=>!known.has(c.id));
+ const textChannels=extra.filter(c=>[0,5].includes(c.type));
+ // Keep scope bounded and do not silently certify unsupported types or omitted channels.
+ const aliases=new Set(['development-leadership','media-leadership','add-on-leadership','addon-leadership','driver-operations-leadership']);
+ const defs=textChannels.slice(0,12).map((c,i)=>{const n=normalizeChannelName(c.name);return {key:aliases.has(n)&&textChannels.filter(x=>normalizeChannelName(x.name)===n).length===1?n:'additional-channel-'+(i+1),channel:c.id};});
+ return {mapped,children:children.length,extra:extra.length,unsupported:extra.length-textChannels.length,omitted:textChannels.length-defs.length,defs};
 }
 async function main(){
  const ids=stateIds(),scope=process.env.KINGS_LEADERSHIP_AUDIT_SCOPE||'all';
@@ -193,9 +222,17 @@ async function main(){
  console.log('Only fixed current dashboards received content-contract checks; old reports and private personnel decisions remain unverified.');
  if(scope==='all'){
   const inventory=await inventoryOwnedEmbeds(fetch,ids);
-  for(const row of inventory)console.log('[Kings Leadership Embed Inventory] '+row.key+': '+row.status+' coverage='+row.coverage+' ownedEmbeds='+row.ownedEmbeds+' otherOwnedMessages='+row.otherOwnedMessages+' duplicateDashboardCandidates='+row.duplicateDashboardCandidates);
+  for(const row of inventory)console.log('[Kings Leadership Embed Inventory] '+row.key+': '+row.status+' coverage='+row.coverage+' ownedEmbeds='+row.ownedEmbeds+' otherOwnedMessages='+row.otherOwnedMessages+' duplicateDashboardCandidates='+row.duplicateDashboardCandidates+' otherOwnedStyleReview='+row.otherOwnedStyleReview+' foreignEmbedMessages='+row.foreignEmbedMessages);
   console.log('Inventory up to 300 recent messages per mapped channel. Other owned messages require review; no historic content certified or changed.');
   if(inventory.some(row=>row.status!=='VERIFIED'))throw Error('Leadership embed inventory incomplete');
+  try{
+   const category=await discoverLeadershipCategory(fetch);
+   const additional=await inventoryOwnedEmbeds(fetch,ids,3,category.defs);
+   console.log('[Kings Leadership Category] children='+category.children+' mapped='+category.mapped+' additional='+category.extra+' unsupported='+category.unsupported+' omitted='+category.omitted);
+   for(const row of additional)console.log('[Kings Leadership Additional] '+row.key+': '+row.status+' coverage='+row.coverage+' ownedEmbeds='+row.ownedEmbeds+' otherOwnedStyleReview='+row.otherOwnedStyleReview+' foreignEmbedMessages='+row.foreignEmbedMessages+' contentContract=UNVERIFIED');
+   if(category.unsupported||category.omitted||[...inventory,...additional].some(r=>r.status!=='VERIFIED'||r.coverage!=='complete'))console.log('[Kings Leadership Category] coverage=PARTIAL');
+   else console.log('[Kings Leadership Category] inventory=COMPLETE (additional content contracts not certified)');
+  }catch{console.log('[Kings Leadership Category] coverage=UNVERIFIED (category identity or inventory unavailable)');}
  }
  if(count!==results.length)throw Error('Kings Leadership current content audit incomplete');
 }
@@ -203,4 +240,4 @@ if(require.main===module)main().catch(()=>{
  console.error('Kings Leadership content read-only audit incomplete (no Discord write attempted)');
  process.exitCode=1;
 });
-module.exports={CONTRACTS,validId,stateIds,verifyEmbed,audit,contractsForScope,verifyCoordinatedPersonnel,inventoryOwnedEmbeds};
+module.exports={CONTRACTS,validId,stateIds,verifyEmbed,audit,contractsForScope,verifyCoordinatedPersonnel,inventoryOwnedEmbeds,basicBrandLayout,discoverLeadershipCategory};
