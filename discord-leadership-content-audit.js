@@ -10,7 +10,7 @@ const ID=/^\d{17,22}$/;
 const CONTRACTS=Object.freeze([
  {key:'driver',channel:'1551675577226887229',title:'Kings Driver Leadership Dashboard',
   description:['Discord membership and original registration only','No platform or inactivity monitoring'],
-  fields:['Current Drivers','Register Review'],
+  fields:['Current Drivers','Register Review','Original Membership Duration','Loyalty — Role Review','Driver Awards — Manual Review','Member Updates & Support'],
   retiredDriver:true,
   footer:'Kings Logistics • Driver Leadership • Advisory only'},
  {key:'hr',channel:'1383508442857340969',title:'Kings HR Leadership Dashboard',
@@ -27,7 +27,7 @@ const CONTRACTS=Object.freeze([
   footer:'Kings Logistics • Verified Discord role snapshot • Advisory only'},
  {key:'event',channel:'1551675735633297418',title:'Kings Event Leadership Dashboard',
   description:['Verified convoy attendance/history remains a separate statistics dataset'],
-  fields:['Live Overview','Last Completed Week','Last Completed Month'],
+  fields:['Live Overview','Next Staff Step','Original Records to Fix','Original Records — UTC departure','Event Operations — Manual Staff Progress','Event Operations — Review Order','Calendar / History — Source Review','Event Capacity — Advisory Review','Event History — Decision Evidence Review','Event History — Priority Months','Invitation Tracker — Source Review','Last Completed Week','Last Completed Month'],
   footer:'Kings Logistics • Event Leadership • Internal operations'},
  {key:'management',channel:'1492936683304517792',title:'Kings Management Leadership Dashboard',
   description:['Driver membership uses Discord only','Staff and Event sources remain separately labelled','Staff uses verified Discord role observations'],
@@ -48,7 +48,7 @@ function stateIds(dir=path.join(__dirname,'data')){
    if(canonical?.version===1&&canonical.channelId===CONTRACTS.find(d=>d.key==='staff').channel&&validId(canonical.messageId))
     staff=canonical.messageId;
   }catch{}
-  return {...doc.messageIds,staff};
+  return {...doc.messageIds,staff,eventGuide:doc.eventGuideMessageId||null};
  }catch{return null;}
 }
 function verifyEmbed(message,def,botId,messageId){
@@ -58,11 +58,19 @@ function verifyEmbed(message,def,botId,messageId){
     return 'message-identity-unverified';
  if(!Array.isArray(message.embeds))return 'embed-unavailable';
  const embeds=message.embeds.filter(e=>String(e?.title||'').includes(def.title));
- if(embeds.length!==1)return 'dashboard-title-missing-or-ambiguous';
+ if(embeds.length!==1||message.embeds.length!==1)return 'dashboard-title-missing-or-ambiguous';
  const embed=embeds[0];
+ if(embed.color!==0x182dff)return 'dashboard-brand-color-unexpected';
  if(!def.description.every(piece=>String(embed.description||'').includes(piece)))
     return 'dashboard-source-qualification-missing';
  const fields=Array.isArray(embed.fields)?embed.fields:[];
+ if(fields.length>25||new Set(fields.map(f=>f?.name)).size!==fields.length||
+    fields.some(f=>typeof f?.name!=='string'||!f.name.trim()||f.name.length>256||typeof f?.value!=='string'||!f.value.trim()||f.value.length>1024))
+    return 'dashboard-field-layout-invalid';
+ const size=String(embed.title||'').length+String(embed.description||'').length+String(embed.footer?.text||'').length+
+    fields.reduce((n,f)=>n+f.name.length+f.value.length,0);
+ if(size>6000)return 'dashboard-embed-budget-exceeded';
+ if(def.key==='event'&&fields.some(f=>/Private Review Codes|Discord Staff Commands/.test(f.name)))return 'restricted-event-field-present';
  if(def.retiredDriver&&(/\bLOA\b/i.test(String(embed.description||''))||
     fields.some(f=>/\bLOA\b|VTC Drivers \*\*|Online \*\*/i.test(String(f.name||'')+' '+String(f.value||'')))))
     return 'retired-driver-content-present';
@@ -142,17 +150,57 @@ async function audit(transport=fetch,ids=stateIds(),scope='all'){
  }
  return results;
 }
+// Inventory existing system-owned embeds, independently of the direct
+// fixed-message checks. Historical/other owned messages are review counts,
+// not authorization to edit or delete them. No titles or message IDs logged.
+async function inventoryOwnedEmbeds(transport=fetch,ids=stateIds(),maxPages=3){
+ if(!TOKEN||!ids||!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>3)throw Error('dashboard-inventory-configuration-invalid');
+ const bot=await json('/users/@me',transport);
+ if(!validId(bot?.id))throw Error('bot-identity-unverified');
+ const rows=[];
+ for(const def of CONTRACTS){
+  const row={key:def.key,status:'VERIFIED',coverage:'complete',ownedEmbeds:0,otherOwnedMessages:0,duplicateDashboardCandidates:0};
+  const seen=new Set();let before=null;
+  try{
+   for(let page=0;page<maxPages;page++){
+    const messages=await json('/channels/'+def.channel+'/messages?limit=100'+(before?'&before='+before:''),transport);
+    if(!Array.isArray(messages)||messages.length>100)throw Error('invalid-history-page');
+    for(const m of messages){
+     if(!validId(m?.id)||m.channel_id!==def.channel||seen.has(m.id)||!validId(m.author?.id)||
+        (before!==null&&BigInt(m.id)>=BigInt(before)))throw Error('invalid-history-message');
+     seen.add(m.id);before=m.id;
+     if(m.author.id!==bot.id||m.webhook_id||!Array.isArray(m.embeds)||!m.embeds.length)continue;
+     row.ownedEmbeds+=m.embeds.length;
+     if(m.id===ids[def.key]||(def.key==='event'&&m.id===ids.eventGuide))continue;
+     row.otherOwnedMessages++;
+     if(m.embeds.some(e=>String(e?.title||'').includes(def.title)))row.duplicateDashboardCandidates++;
+    }
+    if(messages.length<100)break;
+    if(page===maxPages-1)row.coverage='bounded';
+   }
+  }catch{row.status='UNVERIFIED';row.coverage='unverified';}
+  rows.push(Object.freeze(row));
+ }
+ return rows;
+}
 async function main(){
- const results=await audit(fetch,stateIds(),process.env.KINGS_LEADERSHIP_AUDIT_SCOPE||'all');
+ const ids=stateIds(),scope=process.env.KINGS_LEADERSHIP_AUDIT_SCOPE||'all';
+ const results=await audit(fetch,ids,scope);
  for(const item of results)
   console.log('[Kings Leadership Content] '+item.key+': '+item.status+' ('+item.reason+')');
  const count=results.filter(x=>x.status==='VERIFIED').length;
  console.log('Kings consolidated Leadership content verified: '+count+'/'+results.length);
- console.log('Only fixed current dashboards were audited; old reports and private personnel decisions remain unverified.');
+ console.log('Only fixed current dashboards received content-contract checks; old reports and private personnel decisions remain unverified.');
+ if(scope==='all'){
+  const inventory=await inventoryOwnedEmbeds(fetch,ids);
+  for(const row of inventory)console.log('[Kings Leadership Embed Inventory] '+row.key+': '+row.status+' coverage='+row.coverage+' ownedEmbeds='+row.ownedEmbeds+' otherOwnedMessages='+row.otherOwnedMessages+' duplicateDashboardCandidates='+row.duplicateDashboardCandidates);
+  console.log('Inventory up to 300 recent messages per mapped channel. Other owned messages require review; no historic content certified or changed.');
+  if(inventory.some(row=>row.status!=='VERIFIED'))throw Error('Leadership embed inventory incomplete');
+ }
  if(count!==results.length)throw Error('Kings Leadership current content audit incomplete');
 }
 if(require.main===module)main().catch(()=>{
  console.error('Kings Leadership content read-only audit incomplete (no Discord write attempted)');
  process.exitCode=1;
 });
-module.exports={CONTRACTS,validId,stateIds,verifyEmbed,audit,contractsForScope,verifyCoordinatedPersonnel};
+module.exports={CONTRACTS,validId,stateIds,verifyEmbed,audit,contractsForScope,verifyCoordinatedPersonnel,inventoryOwnedEmbeds};

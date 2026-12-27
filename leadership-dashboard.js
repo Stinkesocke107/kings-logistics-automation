@@ -17,6 +17,7 @@ const {inspectEventLeadershipAccess,eventLeadershipPublicationAllowed,renderEven
 const {syncPrivateReview}=require('./event-operations-dashboard-delivery');
 const {coordinatedStaffProjection,trustedStaffStatistics,verifiedDiscordStaffCount,renderStaffPeriod}=require('./kings-staff-statistics-source');
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
+const {previousClosedUtcMonth}=require('./kings-non-event-contracts');
 const {auditHrDecisions}=require('./hr-driver-decision-audit');
 
 const DRIVER_STATE_KEY = process.env.DRIVER_STATE_KEY;
@@ -242,7 +243,8 @@ function discordManagementView(data,now){
     new Set(state.drivers.map(d=>d.discordId)).size!==s.currentDrivers||
     ![s.trialOnly,s.registeredKingsDates,s.unregisteredDrivers].every(n=>Number.isSafeInteger(n)&&n>=0)||
     s.registeredKingsDates+s.unregisteredDrivers!==s.currentDrivers||
-    state.drivers.filter(d=>typeof d.joinDate==='string'&&Number.isFinite(Date.parse(d.joinDate))).length!==s.registeredKingsDates)return null;
+    !state.drivers.every(d=>d.joinDate===null||(typeof d.joinDate==='string'&&Number.isFinite(Date.parse(d.joinDate))&&Date.parse(d.joinDate)<=at))||
+    state.drivers.filter(d=>d.joinDate!==null).length!==s.registeredKingsDates)return null;
   return {drivers:s.currentDrivers,trials:s.trialOnly,registered:s.registeredKingsDates,missing:s.unregisteredDrivers,
     at};
 }
@@ -251,12 +253,68 @@ function discordManagementOverview(data,now){
   return v?'Discord Kings Drivers **'+v.drivers+'** • Trials **'+v.trials+'** • Original records **'+v.registered+'/'+v.drivers+'**\nSource <t:'+Math.floor(v.at/1000)+':R>.':
     'Unavailable — Discord Driver Management source not fresh and verified.';
 }
+// Aggregate original joining-date ages only, never restored Loyalty time.
+function originalMembershipDuration(data,now){
+  const view=discordManagementView(data,now);
+  if(!view)return 'Unavailable — fresh original membership source not verified.';
+  const bands=[0,0,0,0,0,0];
+  const thresholds=[1,3,6,12,24];
+  const anniversary=(date,months)=>{
+    const d=new Date(date);const day=d.getUTCDate();
+    d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);
+    d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));
+    return d.getTime();
+  };
+  for(const driver of data.driver.drivers){
+    if(driver.joinDate===null)continue;
+    const index=thresholds.filter(months=>anniversary(driver.joinDate,months)<=view.at).length;
+    bands[index]++;
+  }
+  return '<1m **'+bands[0]+'** · 1–<3m **'+bands[1]+'** · 3–<6m **'+bands[2]+'**\n'+
+    '6–<12m **'+bands[3]+'** · 1–<2y **'+bands[4]+'** · 2y+ **'+bands[5]+'** · Unknown **'+view.missing+'**\n'+
+    'Original joining dates only; not uninterrupted membership or current Loyalty time.';
+}
+function driverLoyaltyOverview(data,now){
+  const view=discordManagementView(data,now);
+  const s=data.driverLoyaltySummary;
+  const register=assessHrDriverRegistration(s,now);
+  const count=n=>Number.isSafeInteger(n)&&n>=0;
+  if(!view||register.status==='unavailable'||register.activeDrivers!==view.drivers||
+     register.registered!==view.registered||register.missing!==view.missing||
+     s.version!==4||s.fullDiscordMemberListAvailable!==true||
+     !['dry-run','live'].includes(s.mode)||
+     !['WITHIN_REMOVAL_LIMIT','MANAGEMENT_REVIEW_REQUIRED','BOUNDED_BATCH_REMAINDER'].includes(s.planStatus)||
+     typeof s.reviewRequired!=='boolean'||
+     ![s.eligibleForLoyaltyTier,s.returnStartReview,s.remainingRoleAdditions,s.remainingRoleRemovals].every(count)||
+     s.eligibleForLoyaltyTier+s.returnStartReview>register.registered||
+     (s.planStatus==='MANAGEMENT_REVIEW_REQUIRED')!==s.reviewRequired)
+    return 'Unavailable — current Driver totals and latest Loyalty role review are not reconciled.';
+  const pending=s.reviewRequired||s.remainingRoleAdditions||s.remainingRoleRemovals||s.returnStartReview||register.missing;
+  const checkedAt=Math.floor(Date.parse(register.sourceAt)/1000);
+  return 'Eligible for a tier **'+s.eligibleForLoyaltyTier+'** · Return evidence review **'+s.returnStartReview+'**\n'+
+    'Remaining role changes: +**'+s.remainingRoleAdditions+'** / −**'+s.remainingRoleRemovals+'**'+
+    (pending?' · Review required.':' · No pending changes in this observation.')+'\n'+
+    'Latest '+(s.mode==='dry-run'?'read-only plan':'authorized run')+' <t:'+checkedAt+':R>. Aggregate totals match; individual changes stay in the restricted Loyalty review. No role changes here.';
+}
+function renderDriverAward(catalog,now){
+  if(!catalog)return 'Unavailable — award catalog not verified.';
+  try{
+    const review=monthlyAwardsReview(previousClosedUtcMonth(new Date(now)),catalog);
+    const driver=review.awards.find(row=>row.id==='driver-of-the-month');
+    if(driver?.name!=='Driver of the Month'||driver.status!=='HUMAN_REVIEW_PENDING')throw Error('Driver award unverified');
+    return '**Driver of the Month** · '+review.month+' UTC\nVerified contributions and engagement; manual nominations, evidence review and CEO approval. No mileage requirement or automatic winner.';
+  }catch{return 'Unavailable — award catalog not verified.';}
+}
 function buildDiscordDriver(data,now){
   return {title:'🚛 Kings Driver Leadership Dashboard',
     description:'Discord membership and original registration only. No platform or inactivity monitoring.',
     color:KINGS_BLUE,fields:[
       field('🔵 Current Drivers',discordManagementOverview(data,now)),
-      field('🎯 Register Review',driverRegisterOverview(assessHrDriverRegistration(data.driverLoyaltySummary,now)))
+      field('🎯 Register Review',driverRegisterOverview(assessHrDriverRegistration(data.driverLoyaltySummary,now))),
+      field('📅 Original Membership Duration',originalMembershipDuration(data,now)),
+      field('🏅 Loyalty — Role Review',driverLoyaltyOverview(data,now)),
+      field('👑 Driver Awards — Manual Review',renderDriverAward(data.awardsCatalog,now)),
+      field('📋 Member Updates & Support','Member changes: <#1494095653096128604>. Support and personnel decisions: authorized HR through GalaxyBot tickets.')
     ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'},timestamp:nowISO()};
 }
 function buildDiscordHr(data,now,recruiting){
