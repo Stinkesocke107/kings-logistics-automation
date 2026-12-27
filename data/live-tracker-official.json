@@ -2,7 +2,7 @@
   "version": 1,
   "source": "truckersmp-official-v2",
   "sourceMode": "map-independent",
-  "updatedAt": "2026-12-27T20:01:26.993Z",
+  "updatedAt": "2026-12-27T20:02:31.298Z",
   "vtcMemberCount": 110,
   "kingsOnline": null,
   "allTruckersMpPlayers": 3157,
@@ -59,7 +59,7 @@
         "date": "2026-12-27",
         "firstAt": "2026-12-27T00:41:16.372Z",
         "firstCount": 110,
-        "lastAt": "2026-12-27T20:01:26.993Z",
+        "lastAt": "2026-12-27T20:02:31.298Z",
         "lastCount": 110
       }
     ]
