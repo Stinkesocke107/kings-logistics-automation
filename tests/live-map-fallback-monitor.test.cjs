@@ -105,3 +105,14 @@ test('green live source requires provider, producer, fresh snapshot and matching
   }
   assert.match(view(health(null,true,false)).line,/not verified/);
 });
+
+test('monitor puts critical incidents ahead of the long area list and never invents last check time',()=>{
+ const h=health('down',true,false,proof('fallback-delivered','official-vtc-only'));
+ h.issues=Array.from({length:20},(_,i)=>({severity:'warning',system:'Warn '+i,message:'w'.repeat(160)}));
+ h.issues.push({severity:'critical',system:'Critical source',message:'Real source error'});
+ const msg=view(h).message;
+ assert.match(msg,/21 \(1 critical · 20 warnings\)/);
+ assert.ok(msg.indexOf('Critical source')<msg.indexOf('All Kings Automation Areas')||!msg.includes('All Kings Automation Areas'));
+ assert.match(msg,/Last Check:.*<t:/);assert.ok(msg.length<=1900);
+ h.checkedAt='invalid';const unknown=view(h).message;assert.match(unknown,/Last Check:.*Unavailable/);assert.match(unknown,/Overall Status:.*UNKNOWN/);
+});

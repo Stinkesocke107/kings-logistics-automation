@@ -71,7 +71,7 @@ test('Discord monitor distinguishes a working official Tracker from unrelated re
   const h={checkedAt:observed,status:'UNHEALTHY',
     operationalReadiness:{status:'UNHEALTHY',diagnosticsCount:0},
     workflows:[{file:'live-tracker.yml',area:'Live Data',ok:true}],
-    data:{officialTracker:{mode:'map-independent',status:'verified'}}};
+    data:{officialTracker:{mode:'map-independent',status:'verified',source:'official-vtc-and-servers',allTruckersMpPlayers:500}}};
   const line=s.run('liveMapAvailabilityLine('+JSON.stringify(h)+')');
   assert.match(line,/Kings Live Tracker \(no map\)/);
   assert.match(line,/Official membership and TruckersMP server totals verified/);
@@ -85,4 +85,12 @@ test('Discord monitor distinguishes a working official Tracker from unrelated re
   })+')');
   assert.match(failed,/Official data or 3-display delivery is unverified/);
   assert.doesNotMatch(failed,/verified on all 3 displays/);
+});
+
+test('monitor never claims server totals in membership-only fallback',()=>{
+ const s=sandbox('system-monitor-discord.js',{files:{'data/system-health.json':'{}'}});
+ const h={checkedAt:observed,status:'UNHEALTHY',workflows:[{file:'live-tracker.yml',ok:true}],data:{officialTracker:{mode:'map-independent',status:'verified',source:'official-vtc-only',allTruckersMpPlayers:null}}};
+ const line=s.run('liveMapAvailabilityLine('+JSON.stringify(h)+')');
+ assert.match(line,/server totals unavailable/);assert.doesNotMatch(line,/server totals verified/);
+ h.data.officialTracker.source=undefined;assert.match(s.run('liveMapAvailabilityLine('+JSON.stringify(h)+')'),/unverified/);
 });

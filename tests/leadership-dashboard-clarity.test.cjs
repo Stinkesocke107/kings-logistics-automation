@@ -67,42 +67,41 @@ test('English Event guide is separate, static, compact and safe from legacy clea
  assert.equal(sb.run('messageHasMarker({embeds:[buildEventGuide()]},OLD_MARKERS.event)'),false);
  assert.equal(sb.run('dashboardState().eventGuideMessageId'),null);
 });
-test('Event guide creates once, verifies Discord readback, persists pointer and stays unchanged on refresh',async()=>{
- const channel='1551675735633297418', id='777777777777777771', bot='777777777777777772';
- let stored=null;
+test('combined Event dashboard retires only exact saved Quick Guide, never creates another',async()=>{
+ const channel='1551675735633297418', id='777777777777777771', current='777777777777777773',bot='777777777777777772';
+ const sb=sandbox('leadership-dashboard.js');
+ const combined=sb.run('buildEvent('+JSON.stringify(fixture())+')');
+ const guide=sb.run('buildEventGuide()');
+ let old={id,channel_id:channel,author:{id:bot},embeds:[guide],content:'',attachments:[],components:[]};
+ const canonical={id:current,channel_id:channel,author:{id:bot},embeds:[combined]};
  const calls=[];
- const sb=sandbox('leadership-dashboard.js',{fetch:async(url,options)=>{
-   const method=options.method||'GET';
-   calls.push(method);
-   if(method==='POST'){
-     assert.equal(stored,null);
-     const body=JSON.parse(options.body);
-     assert.deepEqual(body.allowed_mentions,{parse:[]});
-     stored={id,channel_id:channel,author:{id:bot},embeds:body.embeds};
-     return new Response(JSON.stringify(stored));
-   }
-   if(url.endsWith('?limit=100'))return new Response(JSON.stringify(stored?[stored]:[]));
-   if(url.endsWith('/'+id))return new Response(JSON.stringify(stored));
-   throw Error('Unexpected mocked route');
- }});
- sb.run('var guideState=dashboardState()');
- assert.equal(await sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),'created');
- assert.equal(sb.run('guideState.eventGuideMessageId'),id);
- assert.equal(await sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),'unchanged');
- assert.equal(calls.filter(x=>x==='POST').length,1);
- assert.equal(calls.filter(x=>x==='PATCH').length,0);
- assert.equal(calls.filter(x=>x==='DELETE').length,0);
+ sb.context.state={eventGuideMessageId:id,messageIds:{event:current}};sb.context.combined=combined;sb.context.bot=bot;
+ sb.context.request=async(method,route)=>{
+   calls.push([method,route]);
+   if(route.endsWith('/'+current))return {status:200,body:canonical};
+   assert.ok(route.endsWith('/'+id));
+   if(method==='DELETE'){old=null;return {status:204,body:null};}
+   return old?{status:200,body:old}:{status:404,body:{code:10008}};
+ };
+ assert.equal(await sb.run('retireEventGuide(state,bot,combined,request)'),'removed');
+ assert.equal(await sb.run('retireEventGuide(state,bot,combined,request)'),'already-absent');
+ assert.deepEqual(calls.filter(c=>c[0]!=='GET'),[['DELETE','/channels/'+channel+'/messages/'+id]]);
+ assert.equal(sb.context.state.eventGuideMessageId,id,'historical pointer preserved');
 });
-test('Event guide refuses a stored pointer to another bot or a dashboard without any write',async()=>{
- const channel='1551675735633297418', id='777777777777777771', bot='777777777777777772';
- const sb=sandbox('leadership-dashboard.js',{fetch:async(url,options)=>{
-   assert.equal(options.method,'GET');
-   return new Response(JSON.stringify({id,channel_id:channel,author:{id:'777777777777777779'},embeds:[{title:'📘 Kings Event Leadership – Quick Guide'}]}));
- }});
- sb.run('var guideState=dashboardState(); guideState.eventGuideMessageId='+JSON.stringify(id));
- await assert.rejects(()=>sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),/identity unverified/);
- sb.run('guideState.messageIds.event='+JSON.stringify(id));
- await assert.rejects(()=>sb.run('syncEventGuide(guideState,'+JSON.stringify(bot)+')'),/pointer unverified/);
+test('Event guide retirement refuses wrong owner, missing replacement or pointer alias without writes',async()=>{
+ const channel='1551675735633297418',id='777777777777777771',current='777777777777777773',bot='777777777777777772';
+ const sb=sandbox('leadership-dashboard.js');
+ const combined=sb.run('buildEvent('+JSON.stringify(fixture())+')'),guide=sb.run('buildEventGuide()');
+ sb.context.state={eventGuideMessageId:id,messageIds:{event:current}};sb.context.combined=combined;sb.context.bot=bot;
+ let invalid=false;
+ sb.context.request=async(method,route)=>{
+   assert.equal(method,'GET');
+   if(route.endsWith('/'+current))return {status:200,body:{id:current,channel_id:channel,author:{id:bot},embeds:invalid?[guide]:[combined]}};
+   return {status:200,body:{id,channel_id:channel,author:{id:'777777777777777779'},embeds:[guide]}};
+ };
+ await assert.rejects(()=>sb.run('retireEventGuide(state,bot,combined,request)'),/identity or content unverified/);
+ invalid=true;await assert.rejects(()=>sb.run('retireEventGuide(state,bot,combined,request)'),/readback unverified/);
+ sb.context.state.messageIds.event=id;await assert.rejects(()=>sb.run('retireEventGuide(state,bot,combined,request)'),/pointer unverified/);
 });
 
 test('HR and Management dashboards never count historical channel-command probation as pending ticket actions',()=>{

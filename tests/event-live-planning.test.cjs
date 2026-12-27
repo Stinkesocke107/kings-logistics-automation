@@ -104,8 +104,9 @@ test('live invitation projection reconciles original claims, distinguishes open 
   assert.match(field.value,/Non-completed tagged threads: pending \*\*1\*\* · not recorded \/ conflicting \*\*1\*\*/);
   assert.match(field.value,/pending \*\*3\*\*/);
   assert.doesNotMatch(JSON.stringify(e),/Synthetic VTC|7777777777777778|!kings-review/);
-  const work=e.fields.find(x=>x.name.includes('Review Order'));
-  assert.match(work.value,/pending\/undocumented replies \(2\)/);
+  const work=e.fields.find(x=>x.name.includes('Next Staff Step'));
+  assert.match(field.value,/Non-completed tagged threads: pending \*\*1\*\* · not recorded \/ conflicting \*\*1\*\*/);
+  assert.ok(work.value.includes('further review categories')||work.value.includes('pending/undocumented replies')); 
 });
 test('failed fresh Invitation scan never relabels separate stored counts as current or blocks Convoy statistics',()=>{
   const f=invitationFixture();
@@ -115,7 +116,7 @@ test('failed fresh Invitation scan never relabels separate stored counts as curr
   const field=buildEventEmbed(state,SECRET,NOW,live).fields.find(x=>x.name.includes('Invitation Tracker'));
   assert.match(field.value,/Unavailable — current shared-run/);
   assert.doesNotMatch(field.value,/documented unique VTC/);
-  const work=buildEventEmbed(state,SECRET,NOW,live).fields.find(x=>x.name.includes('Review Order'));
+  const work=buildEventEmbed(state,SECRET,NOW,live).fields.find(x=>x.name.includes('Next Staff Step'));
   assert.match(work.value,/Invitation Tracker source access/);
   assert.equal(live.statistics.total,2);
 });

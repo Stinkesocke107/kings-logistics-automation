@@ -69,7 +69,7 @@ test('production Staff overview emits aggregate access review within field budge
  s.context.f=f;s.context.access=r;
  const embed=s.run('makeEmbed(f.members,f.roles,undefined,undefined,access)');
  const field=embed.fields.find(f=>f.name==='Role and department access review');
- assert.ok(field.value.length<=1024);assert.match(field.value,/Human Resources.*Observed match/);
+ assert.ok(field.value.length<=1024);assert.match(field.value,/Human Resources.*OK/);
  assert.match(field.value,/No appointment source or automatic grants/);
  assert.match(embed.fields.find(x=>x.name==='Staff appointment / HR authorization').value,/Not verified/);
  assert.match(render(review({...f,guild:null})),/Unavailable/);

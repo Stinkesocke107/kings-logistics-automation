@@ -272,7 +272,7 @@ function originalMembershipDuration(data,now){
   }
   return '<1m **'+bands[0]+'** · 1–<3m **'+bands[1]+'** · 3–<6m **'+bands[2]+'**\n'+
     '6–<12m **'+bands[3]+'** · 1–<2y **'+bands[4]+'** · 2y+ **'+bands[5]+'** · Unknown **'+view.missing+'**\n'+
-    'Original joining dates only; not uninterrupted membership or current Loyalty time.';
+    'Original join dates; not uninterrupted membership or current Loyalty time.';
 }
 function driverLoyaltyOverview(data,now){
   const view=discordManagementView(data,now);
@@ -294,7 +294,7 @@ function driverLoyaltyOverview(data,now){
   return 'Eligible for a tier **'+s.eligibleForLoyaltyTier+'** · Return evidence review **'+s.returnStartReview+'**\n'+
     'Remaining role changes: +**'+s.remainingRoleAdditions+'** / −**'+s.remainingRoleRemovals+'**'+
     (pending?' · Review required.':' · No pending changes in this observation.')+'\n'+
-    'Latest '+(s.mode==='dry-run'?'read-only plan':'authorized run')+' <t:'+checkedAt+':R>. Aggregate totals match; individual changes stay in the restricted Loyalty review. No role changes here.';
+    'Latest '+(s.mode==='dry-run'?'read-only plan':'authorized run')+' <t:'+checkedAt+':R>. Details in the restricted Loyalty review; no role changes here.';
 }
 function renderDriverAward(catalog,now){
   if(!catalog)return 'Unavailable — award catalog not verified.';
@@ -314,7 +314,7 @@ function buildDiscordDriver(data,now){
       field('📅 Original Membership Duration',originalMembershipDuration(data,now)),
       field('🏅 Loyalty — Role Review',driverLoyaltyOverview(data,now)),
       field('👑 Driver Awards — Manual Review',renderDriverAward(data.awardsCatalog,now)),
-      field('📋 Member Updates & Support','Member changes: <#1494095653096128604>. Support and personnel decisions: authorized HR through GalaxyBot tickets.')
+      field('📋 Member Updates & Support','Member changes: <#1494095653096128604>. Support and personnel decisions: HR / GalaxyBot tickets.')
     ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'},timestamp:nowISO()};
 }
 function buildDiscordHr(data,now,recruiting){
@@ -549,7 +549,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const attention = (discordOnly?0:ds.activity?.attention14Days || 0) + (discordOnly?0:ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
     title: '👑 Kings Management Leadership Dashboard',
-    description: discordOnly?'One fixed Management dashboard. Driver membership uses Discord only; Staff and Event sources remain separately labelled. Staff uses verified Discord role observations.':`One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
+    description: discordOnly?'Driver membership uses Discord only; Staff and Event sources remain separately labelled. Staff uses verified Discord role observations. Review details in the responsible department.':`One fixed Management dashboard. Drivers count the full TruckersMP VTC roster; Staff history uses VTC Staff classification. Discord role-member counts are separate. Current attention indicators: **${attention}** (Event attention excluded if source unavailable).`,
     color: KINGS_BLUE,
     fields: [
       field('🎯 Management — Next Review',
@@ -561,15 +561,19 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
       field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
       field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'** · '+(staffProjection.matched?'Statistics source <t:'+Math.floor(Date.parse(staffProjection.observation.observedAt)/1000)+':R>.':'separate verified snapshot <t:'+Math.floor(Date.parse(discordStaff.observedAt)/1000)+':R>; matching refresh pending.'):'Unavailable — Discord role source not fresh and verified.'),
       discordOnly?field('🛡️ Discord Staff — Observed Changes (UTC Today)',renderStaffPeriod(staffStats?.periods.today)):field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
+      ...(!discordOnly?[
       field('🧾 Event History — Evidence Gaps', eventSource
         ? `Historical outcomes unclear **${eventSource.historyPastCenterOutcomeUnresolved}** · frozen Legacy claims needing original records **${eventSource.historyLegacyEvidencePending}** · future Legacy dated holds to review **${eventSource.historyFutureLegacyHoldReview}**. Priority month: ${historyAgendaSummary}. No original Staff decisions independently verified.`
         : 'Unavailable — missing fresh original Event source evidence. Never infer capacity release.'),
       field('📊 Event Capacity — Source Review', eventSource
         ? `3 total/day · Partner 30/month · External 30/month · Kings uncapped monthly. Source conflicts: days >3 **${eventSource.futureDaysOverDailyLimit}** · Partner months >30 **${eventSource.futurePartnerMonthsOver30}** · External months >30 **${eventSource.futureExternalMonthsOver30}** · UTC days <2h apart **${eventSource.futureDaysWithShortDepartureGap}**. Review only, no free slots certified.`
         : 'Unavailable — no verified fresh 12-month capacity review; free capacity cannot be inferred.'),
+      ]:[]),
       field('📅 Events — Live', eventSource ? `Reconciled source: Tracked **${eventSource.tracked}** • Source Scheduled **${eventSource.scheduled}** • Ready **${eventReady}** • Needs Info **${eventNeeds}** (advisory, not approval)` : 'Unavailable — no recent reconciled Event source; historical state is not a verified zero.'),
+      ...(discordOnly?[field('📌 Event follow-up',eventSource?'History checks, capacity warnings and invitations: see Event Leadership. Authorized review in Event Operations.':'Event source unavailable; see Event Leadership before decisions.')]:[
       field('✉️ Event Invitations — Source Review', invitationSource ? `Documented unique VTC invitations **${invitationSource.invitedVtcs}** • convoy threads **${invitationSource.convoyThreads}** • duplicate replies **${invitationSource.duplicateVtcReplies}** • malformed replies **${invitationSource.malformedReplies}** • Forum lifecycle tags **${invitationSource.tagSchemaVerified?'schema matched':'UNVERIFIED'}** (recorded claims, NOT confirmed attendance)` : 'Unavailable — no verified recent read-only Invitation Tracker scan.'),
       field('🛠️ Event Operations — Staff Review', `Convoy/Calendar source: **${operations.eventSource}** · Invitation source: **${operations.invitationSource}**. Suggested next Staff review: **${nextOperationsReview?.priority||'NONE'}** · ${nextOperationsReview?WORK_LABELS[nextOperationsReview.code]:'No current source-review items'}. Manual checks recorded: **${manualProgress.valid?manualProgress.staffChecksRecorded:'Unavailable'}**; source conflicts remain advisory. Open private Event Leadership dashboard; no auto invitations, approvals or rebookings.`),
+      ]),
       discordOnly?field('🟣 Last Completed Week — Discord Staff',renderStaffPeriod(staffStats?.periods.week)):field('🟣 Last Completed Week', dw ? `${fmtKey(dw.key)} • Drivers **${dw.members}** • Joined **${dw.joined}** • Left **${dw.left}** • Net **${signed(dw.netGrowth)}** • VTC-classified Staff **${dw.currentStaff ?? 'Unavailable'}** • Active Event Threads **${dw.activeEventThreads ?? 0}** • Weekly Peak **${dw.weeklyPeak ?? 0}**` : 'No completed Management weekly report yet.'),
       discordOnly?field('👑 Last Completed Month — Discord Staff',renderStaffPeriod(staffStats?.periods.month)):field('👑 Last Completed Month', mm ? `${fmtKey(mm.key)} • Drivers **${mm.drivers}** • Driver Net **${signed(mm.driverNetGrowth)}** • VTC-classified Staff **${mm.staff}** • VTC Staff Net **${signed(mm.staffNetGrowth)}** • Open Reviews **${mm.openReviews}** • Event Issues **${mm.eventIssues}**` : 'No completed Management monthly report yet.')
     ],
@@ -711,51 +715,37 @@ function eventGuideMatches(message,embed){
     embed.fields.every((f,i)=>actual.fields[i]?.name===f.name&&
       actual.fields[i]?.value===f.value&&Boolean(actual.fields[i]?.inline)===Boolean(f.inline)));
 }
-async function syncEventGuide(state,botId){
-  const channelId=CHANNELS.event;
-  const guide=buildEventGuide();
-  let existing=null;
-  const saved=state.eventGuideMessageId;
-  if(saved){
-    if(!/^\d{17,22}$/.test(String(saved))||
-      Object.values(state.messageIds).some(id=>String(id)===String(saved)))
-      throw Error('Event guide pointer unverified');
-    try{existing=await discord('/channels/'+channelId+'/messages/'+saved);}
-    catch{throw Error('Event guide pointer unverified');}
-    if(existing&&!isOwnedEventGuide(existing,botId,channelId))
-      throw Error('Event guide identity unverified');
-  }
-  if(!existing){
-    const messages=await discord('/channels/'+channelId+'/messages?limit=100');
-    if(!Array.isArray(messages))throw Error('Event guide discovery unavailable');
-    const matches=messages.filter(m=>isOwnedEventGuide(m,botId,channelId));
-    if(matches.length>1)throw Error('Multiple Event guides require manual review');
-    existing=matches[0]||null;
-  }
-  let id=existing?.id;
-  let action='unchanged';
-  if(existing&&!eventGuideMatches(existing,guide)){
-    await discord('/channels/'+channelId+'/messages/'+id,{
-      method:'PATCH',body:{embeds:[guide],allowed_mentions:{parse:[]}}
-    });
-    action='updated';
-  }else if(!existing){
-    const result=await syncEmbedMessage({
-      token:DISCORD_BOT_TOKEN,channelId,marker:EVENT_GUIDE_TITLE,
-      embed:guide,createWithoutDiscovery:true,verifyDelivery:true,
-      userAgent:'Kings Event Leadership Quick Guide/1.0'
-    });
-    id=result.messageId;action=result.action;
-  }
-  if(!/^\d{17,22}$/.test(String(id||''))||
+// CEO-authorized exact retirement of the redundant static Quick Guide. The
+// stored pointer is retained as historical evidence: no discovery, recreation
+// or other message cleanup. One deletion at most; ambiguous response is GET-checked.
+async function eventGuideRetirementRequest(method,route){
+  const response=await fetch(API+route,{method,headers:{Authorization:'Bot '+DISCORD_BOT_TOKEN},signal:AbortSignal.timeout(15000)});
+  let body=null;try{body=await response.json();}catch{}
+  return {status:response.status,body};
+}
+async function retireEventGuide(state,botId,combined,request=eventGuideRetirementRequest){
+  const channelId=CHANNELS.event,id=state.eventGuideMessageId,current=state.messageIds.event;
+  if(![id,current,botId].every(value=>/^\d{17,22}$/.test(String(value||'')))||
     Object.values(state.messageIds).some(value=>String(value)===String(id)))
-    throw Error('Event guide result unverified');
-  const actual=await discord('/channels/'+channelId+'/messages/'+id);
-  if(!isOwnedEventGuide(actual,botId,channelId)||
-    !eventGuideMatches(actual,guide))
-    throw Error('Event guide delivery unverified');
-  state.eventGuideMessageId=id;
-  return action;
+    throw Error('Event guide pointer unverified');
+  const route=mid=>'/channels/'+channelId+'/messages/'+mid;
+  const verifyCurrent=async()=>{
+    const r=await request('GET',route(current)),m=r.body;
+    if(r.status!==200||m?.id!==current||m.channel_id!==channelId||m.author?.id!==botId||m.webhook_id||m.embeds?.length!==1||
+       !eventGuideMatches(m,combined)||Date.parse(m.embeds[0].timestamp)!==Date.parse(combined.timestamp))
+      throw Error('Combined Event dashboard readback unverified; guide kept.');
+  };
+  await verifyCurrent();
+  const gone=r=>r?.status===404&&r.body?.code===10008;
+  const old=await request('GET',route(id));
+  if(gone(old))return 'already-absent';
+  if(old.status!==200||old.body?.id!==id||!isOwnedEventGuide(old.body,botId,channelId)||old.body.webhook_id||
+     old.body.attachments?.length||old.body.components?.length||String(old.body.content||'').trim()||!eventGuideMatches(old.body,buildEventGuide()))
+    throw Error('Event guide identity or content unverified; guide kept.');
+  try{await request('DELETE',route(id));}catch{}
+  if(!gone(await request('GET',route(id))))throw Error('Event guide retirement not confirmed; no second DELETE.');
+  await verifyCurrent();
+  return 'removed';
 }
 
 // Driver, HR, Staff, Event and Management each own one existing message. Never create a replacement
@@ -797,7 +787,7 @@ async function publishScopedEvent({inspectTeam,publishTeam,publishPrivate,log=co
     try{
       await publishTeam();
       eventPublished=true;
-      log('Event team dashboard + guide updated; no private review codes in team projection.');
+      log('Event team dashboard updated; no private review codes in team projection.');
     }catch{log('EVENT_TEAM_READBACK_UNVERIFIED; no replacement or cleanup.');}
   }else{
     log('EVENT_TEAM_PUBLICATION_BLOCKED: channel access not verified; no Event team message writes. '+eventTeamAccessDiagnostic(access));
@@ -922,7 +912,8 @@ async function main() {
         inspectTeam:()=>inspectEventLeadershipAccess({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,channelId:CHANNELS.event,diagnoseEventTeam:true}),
         publishTeam:async()=>{
           await syncFixedLeadershipDashboard(state,self.id,dashboards.event,'event');
-          await syncEventGuide(state,self.id);
+          const retirement=await retireEventGuide(state,self.id,dashboards.event);
+          console.log('EVENT_QUICK_GUIDE_RETIREMENT_VERIFIED: '+retirement+'; combined existing dashboard verified; no other message touched.');
         },
         publishPrivate:async()=>{
           const result=await syncPrivateReview({get:discord,guildId:DISCORD_GUILD_ID,botId:self.id,

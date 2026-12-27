@@ -21,14 +21,14 @@ const CONTRACTS=Object.freeze([
   footer:'Kings Logistics • HR Leadership • Information only'},
  {key:'staff',channel:'1551675877178474526',title:'Kings Staff Leadership — Live Role Overview',
   description:['Current Discord Staff hierarchy roles only','does NOT prove an HR-approved Staff appointment'],
-  fields:['Total unique Staff hierarchy members','Staff hierarchy','Position / department coverage','Department assignments (hierarchy Staff)',
+  fields:['Total unique Staff hierarchy members','Staff hierarchy','Department assignments (hierarchy Staff)',
     '14-day Staff Trial','Staff statistics (UTC)','Staff review priorities','Role and department access review',
     'Department responsibility routing','Staff awards — manual monthly review','Staff appointment / HR authorization'],
   retiredStaff:true,
   footer:'Kings Logistics • Verified Discord role snapshot • Advisory only'},
  {key:'event',channel:'1551675735633297418',title:'Kings Event Leadership Dashboard',
   description:['Verified convoy attendance/history remains a separate statistics dataset'],
-  fields:['Live Overview','Next Staff Step','Original Records to Fix','Original Records — UTC departure','Event Operations — Manual Staff Progress','Event Operations — Review Order','Calendar / History — Source Review','Event Capacity — Advisory Review','Event History — Decision Evidence Review','Event History — Priority Months','Invitation Tracker — Source Review','Last Completed Week','Last Completed Month'],
+  fields:['Live Overview','Next Staff Step','Original Records to Fix','Original Records — UTC departure','Event Operations — Manual Staff Progress','Event Capacity — Advisory Review','Event History — Decision Evidence Review','Invitation Tracker — Source Review','Last Completed Week','Last Completed Month'],
   footer:'Kings Logistics • Event Leadership • Internal operations'},
  {key:'management',channel:'1492936683304517792',title:'Kings Management Leadership Dashboard',
   description:['Driver membership uses Discord only','Staff and Event sources remain separately labelled','Staff uses verified Discord role observations'],
@@ -200,9 +200,14 @@ async function discoverLeadershipCategory(transport=fetch){
  const channels=await json('/guilds/'+DEFAULT_GUILD+'/channels',transport);
  if(!Array.isArray(channels)||channels.some(c=>!validId(c?.id)||(c.guild_id!=null&&c.guild_id!==DEFAULT_GUILD))||new Set(channels.map(c=>c.id)).size!==channels.length)throw Error('category-inventory-invalid');
  const cats=channels.filter(c=>c.type===4&&normalizeChannelName(c.name)==='leadership-systems');
- if(cats.length!==1)throw Error('leadership-category-not-unique');
- const children=channels.filter(c=>c.parent_id===cats[0].id);
+ if(cats.length>1)throw Error('leadership-category-not-unique');
  const known=new Set(CONTRACTS.map(d=>d.channel));
+ const event=channels.find(c=>c.id===CONTRACTS.find(d=>d.key==='event').channel);
+ const parent=channels.find(c=>c.id===event?.parent_id&&c.type===4);
+ const anchored=parent&&channels.filter(c=>c.parent_id===parent.id&&known.has(c.id)).length>=2;
+ const category=cats[0]||(anchored?parent:null);
+ if(!category)throw Error('leadership-category-not-unique');
+ const children=channels.filter(c=>c.parent_id===category.id);
  const mapped=children.filter(c=>known.has(c.id)).length;
  if(!mapped)throw Error('leadership-category-unbound');
  const extra=children.filter(c=>!known.has(c.id));

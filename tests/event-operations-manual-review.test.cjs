@@ -203,7 +203,7 @@ test('existing private Leadership dashboards show manual progress without treati
   assert.match(progress.value,/does not clear a BLOCKED source/i);
   assert.match(progress.value,/no.*approval/i);
   assert.doesNotMatch(JSON.stringify(event),/EventLead/);
-  assert.equal(event.fields.find(x=>x.name.includes('Review Order'))!==undefined,true);
+  assert.equal(event.fields.find(x=>x.name.includes('Next Staff Step'))!==undefined,true);
   assert.doesNotMatch(JSON.stringify(event),/KR[a-f0-9]{24}|Private Review Codes|Discord Staff Commands/);
   const restricted=s.run('buildEventPrivateReviewEmbed('+JSON.stringify(state)+',DRIVER_STATE_KEY,'+NOW+')');
   const codes=restricted.fields.find(x=>x.name.includes('Private Review Codes'));
