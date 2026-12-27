@@ -185,7 +185,7 @@ function recoveryLine() {
   return `${ready ? '🟢' : '🔴'} ♻️ **Recovery / Restore:** ${ready ? 'Ready' : 'Incomplete'}`;
 }
 
-function technicalIssueLines(health) {
+function technicalIssueLines(health, detailLimit=4) {
   if(!Array.isArray(health.issues))return ['⚪ **Active technical issues:** Unverified'];
   const issues=health.issues;
   if(!issues.length)return ['✅ **Active technical issues:** 0'];
@@ -202,11 +202,11 @@ function technicalIssueLines(health) {
     groups.set(system,group);
   }
   const rows=[...groups.values()];
-  for(const row of rows.slice(0,4)){
+  for(const row of rows.slice(0,detailLimit)){
     const shown=row.messages[0];
     lines.push(`${row.critical?'🔴':'🟡'} ${row.system} — ${shown}${row.messages.length>1?' (+'+(row.messages.length-1)+' related findings)':''}`);
   }
-  if(rows.length>4)lines.push(`… ${rows.length-4} more affected systems; see Kings System Monitoring.`);
+  if(rows.length>detailLimit)lines.push(`… ${rows.length-detailLimit} more affected systems; see #system-alerts / GitHub monitoring.`);
   return lines;
 }
 
@@ -225,14 +225,14 @@ function buildMessage(health) {
   const safeUnix = Number.isFinite(checkedUnix)&&checkedUnix>0&&checkedUnix<=Math.floor(Date.now()/1000)+300 ? checkedUnix : null;
   const summary = health.summary || {};
   const coverage = health.workflowRegistry || {};
-  const lines = [
+  const header = [
     MARKER,
     '',
     `${statusIcon(safeUnix?health.status:null)} **Overall Status:** \`${safeUnix?(health.status||'UNKNOWN'):'UNKNOWN'}\``,
-    `🏗️ **Production Readiness:** \`${health.operationalReadiness?.status || 'UNKNOWN'}\` · ${health.operationalReadiness?.diagnosticsCount || 0} historic quality-gate finding(s) shown separately`,
+    `🏗️ **Production Readiness:** \`${health.operationalReadiness?.status || 'UNKNOWN'}\` · ${health.operationalReadiness?.diagnosticsCount || 0} historic finding(s) separate`,
     `🔎 **Automation Coverage:** ${summary.workflowsHealthy ?? 0}/${summary.workflowsChecked ?? 0} scheduled healthy · ${coverage.registered ?? 'unknown'} total workflows (${coverage.onDemand ?? '?'} on-demand)`,
-    '',
-    ...technicalIssueLines(health),
+  ];
+  const sections = [
     liveMapAvailabilityLine(health),
     '',
     '**All Kings Automation Areas**',
@@ -258,22 +258,16 @@ function buildMessage(health) {
     safeUnix?`🕒 **Last Check:** <t:${safeUnix}:F> · <t:${safeUnix}:R>`:'🕒 **Last Check:** Unavailable',
     '🛡️ Read-only monitoring. No automatic personnel, role or disciplinary changes.'
   ];
-  const content = lines.join('\n');
-  if (content.length <= 1850) return content;
-  // Preserve whole lines and the actual last-check timestamp / safety note.
-  // Silently truncating halfway through a system result can mislead staff.
-  const importantFooter = lines.slice(-2).join('\n');
-  const output = [];
-  for (const line of lines.slice(0, -2)) {
-    if ([...output, line, importantFooter].join('\n').length > 1850) {
-      output.push('… More details in Kings System Monitoring.');
-      break;
-    }
-    output.push(line);
+  // Reserve the area overview, data/security, source availability and footer
+  // even when incident descriptions are long. Only reduce issue detail; keep
+  // the exact totals, priority order and explicit link to the remaining issues.
+  for(let limit=4;limit>=0;limit--){
+    const content=[...header,...technicalIssueLines(health,limit),...sections].join('\n');
+    if(content.length<=1850)return content;
   }
-  const reduced = [...output, importantFooter].join('\n');
-  if (reduced.length > 1900) throw Error('Kings Systems Monitor message is too long for Discord.');
-  return reduced;
+  // An unexpectedly oversized fixed status section must fail visibly rather
+  // than silently dropping security or other system health findings.
+  throw Error('Kings Systems Monitor fixed status sections exceed message budget.');
 }
 
 async function resolveMonitorChannel() {
