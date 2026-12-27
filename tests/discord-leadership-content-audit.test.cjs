@@ -252,3 +252,35 @@ test('named Leadership category is uniquely bound to known channels; extra text 
  assert.doesNotMatch(JSON.stringify(rows),/PRIVATE TITLE|FOREIGN PRIVATE|Private Unmapped Name|1800000000000000001/);
  await assert.rejects(()=>discoverLeadershipCategory(async()=>new Response(JSON.stringify([...channels,{id:'1800000000000000099',type:4,name:'Leadership Systems'}]))),/not-unique/);
 });
+
+test('pinned technical alert history is not a duplicate-dashboard style fault; unrelated messages remain review items',async()=>{
+ const {discoverLeadershipCategory,inventoryOwnedEmbeds,isTechnicalAlert}=require('../discord-leadership-content-audit');
+ const {confirmedChannelTarget}=require('../kings-discord-channel-source');
+ const alerts=confirmedChannelTarget('system-alerts').id,monitor=confirmedChannelTarget('system-monitor').id;
+ const guild='1114967437788577792',cat='1800000000000000000';
+ const channels=[{id:cat,type:4,name:'Leadership Systems'},...CONTRACTS.map(d=>({id:d.channel,parent_id:cat,type:0})),{id:alerts,parent_id:cat,type:0,name:'renamed'},{id:monitor,parent_id:cat,type:0,name:'renamed too'}];
+ const alert={title:'⚠️ Kings System Alert — Warning',color:0xfee75c,description:'PRIVATE DETAILS',footer:{text:'Kings Logistics • System Monitoring • Technical only'},fields:[{name:'Action',value:'Technical review is required.'}],timestamp:'2026-12-27T18:00:00Z'};
+ assert.equal(isTechnicalAlert(alert),true);
+ assert.equal(isTechnicalAlert({...alert,color:0x182dff}),false);
+ assert.equal(isTechnicalAlert({...alert,footer:{text:'other'}}),false);
+ const transport=async(url,init)=>{
+  assert.equal(init.method,'GET');
+  if(url.endsWith('/guilds/'+guild+'/channels'))return new Response(JSON.stringify(channels));
+  if(url.endsWith('/users/@me'))return new Response(JSON.stringify({id:botId}));
+  const cid=url.includes(alerts)?alerts:monitor;
+  const make=(id,embeds,content='')=>({id,channel_id:cid,author:{id:botId},embeds,content});
+  return new Response(JSON.stringify(cid===alerts?
+   [make('1800000000000000012',[alert]),make('1800000000000000011',[{...alert,color:1}])]:
+   [make('1800000000000000012',[],'👑 **Kings Systems — Live Monitor**\nPRIVATE DETAILS'),make('1800000000000000011',[alert])]));
+ };
+ const info=await discoverLeadershipCategory(transport);
+ assert.deepEqual(info.defs.map(d=>d.key),['system-alerts','system-monitor']);
+ const rows=await inventoryOwnedEmbeds(transport,ids,3,info.defs);
+ assert.equal(rows[0].technicalAlertHistory,1);
+ assert.equal(rows[0].otherOwnedStyleReview,1);
+ assert.equal(rows[0].unclassifiedOwnedMessages,1);
+ assert.equal(rows[1].monitorMessageCandidates,1);
+ assert.equal(rows[1].technicalAlertHistory,0);
+ assert.equal(rows[1].otherOwnedStyleReview,1);
+ assert.doesNotMatch(JSON.stringify(rows),/PRIVATE DETAILS|1800000000000000012/);
+});

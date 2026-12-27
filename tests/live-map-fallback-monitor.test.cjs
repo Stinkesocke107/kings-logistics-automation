@@ -113,6 +113,9 @@ test('monitor puts critical incidents ahead of the long area list and never inve
  const msg=view(h).message;
  assert.match(msg,/21 \(1 critical · 20 warnings\)/);
  assert.ok(msg.indexOf('Critical source')<msg.indexOf('All Kings Automation Areas')||!msg.includes('All Kings Automation Areas'));
- assert.match(msg,/Last Check:.*<t:/);assert.ok(msg.length<=1900);
+ assert.match(msg,/Last Check:.*<t:/);assert.ok(msg.length<=1850);
+ for(const label of ['Critical source','Statistics source','Data Integrity','Repository Security','Discord Permissions','Recovery / Restore','Technical Verification','Backup & Restore Health'])
+   assert.ok(msg.includes(label),label+' must remain visible during incidents');
+ assert.match(msg,/more affected systems/);
  h.checkedAt='invalid';const unknown=view(h).message;assert.match(unknown,/Last Check:.*Unavailable/);assert.match(unknown,/Overall Status:.*UNKNOWN/);
 });
