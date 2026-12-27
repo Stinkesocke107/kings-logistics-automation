@@ -11,7 +11,7 @@ function setup({oldOverride={},currentOverride={},legacyOverride={},canonicalOve
  const def=CONTRACTS.find(x=>x.key==='staff');
  const fields=def.fields.map(name=>({name,value:name==='Total unique Staff hierarchy members'?'**12**':
    name==='Staff statistics (UTC)'?'Observed source\nSource: <t:'+stamp+':R> UTC.':'known value'}));
- const current={id:CURRENT,channel_id:CHANNEL,author:{id:BOT},embeds:[{title:CURRENT_TITLE,description:def.description.join('. '),fields,
+ const current={id:CURRENT,channel_id:CHANNEL,author:{id:BOT},embeds:[{title:CURRENT_TITLE,color:0x182dff,description:def.description.join('. '),fields,
    footer:{text:def.footer},timestamp:at}],...currentOverride};
  const old={id:OLD,channel_id:CHANNEL,author:{id:BOT},embeds:[{title:OLD_TITLE}],attachments:[],content:'',...oldOverride};
  const legacy={messageIds:{staff:OLD},...legacyOverride};
