@@ -237,3 +237,27 @@ test('real Checker -> TMP -> Finalizer creates one Kings-styled card with websit
  assert.equal(writes(),count+2);
  assert.equal(h.messages.filter(m=>m.author.bot).length,1);
 });
+
+test('optional absent forum tags and explicit empty tags represent the same new untagged thread',async()=>{
+ for(const omitFromList of [false,true]){
+  const h=fixture();
+  if(omitFromList)delete h.thread.applied_tags;
+  let r=await h.stage('convoy-checker.js');
+  assert.equal(r.exit,0); assert.deepEqual(r.report.threads[0].appliedTagIds,[]);
+  r=await h.stage('convoy-truckersmp-sync.js');assert.equal(r.exit,0);
+  if(omitFromList)h.thread.applied_tags=[];else delete h.thread.applied_tags;
+  r=await h.stage('convoy-finalize.js',{write:true});assert.ifError(r.error);
+  assert.equal(r.exit,0);assert.equal(r.report.centerFinalization.complete,true);
+  assert.equal(h.calls.filter(c=>c.method==='POST').length,1);
+ }
+});
+test('absent tags cannot silently erase known tags; malformed tag arrays remain unsafe',async()=>{
+ for(const [initial,changed] of [[['999'],undefined],[[],null],[[],['999','999']],[[],['999']]]){
+  const h=fixture();h.thread.applied_tags=initial;
+  await h.stage('convoy-checker.js');await h.stage('convoy-truckersmp-sync.js');
+  if(changed===undefined)delete h.thread.applied_tags;else h.thread.applied_tags=changed;
+  const r=await h.stage('convoy-finalize.js',{write:true});
+  assert.equal(r.exit,1);assert.equal(r.report.centerFinalization.complete,false);
+  assert.ok(h.calls.every(c=>c.method==='GET'));
+ }
+});

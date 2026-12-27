@@ -5,7 +5,7 @@ const { parseMeetingTime } = require('./convoy-time-utils');
 const { isArchivedApprovedFuture } = require('./convoy-archived-reminder-policy');
 
 const {threadMessages:readThreadMessages}=require('./event-original-source-pagination');
-const {assertSameSource,assertTruckersMpIdentity,readLabeledField,slotReview,normalizeEventType,previousCategoryObserved,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES}=require('./convoy-center-source');
+const {assertSameSource,assertTruckersMpIdentity,readLabeledField,slotReview,normalizeEventType,previousCategoryObserved,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES,forumTagIds}=require('./convoy-center-source');
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
 const FORUM_ID = process.env.DISCORD_CONVOY_FORUM_ID || '1550619824005062697';
@@ -426,13 +426,27 @@ async function main() {
     if (item.ignored || item.error || item.locked ||
         (item.archived && !isArchivedApprovedFuture(item))) continue;
 
+    // Fixed phase labels make blocked reads diagnosable without publishing
+    // Event identifiers, names, original messages or Discord response bodies.
+    let phase='THREAD_READ';
     try {
       const thread = await discord(`/channels/${item.threadId}`);
+      phase='THREAD_IDENTITY_OR_LIFECYCLE';
       if(thread?.id!==item.threadId||thread.parent_id!==FORUM_ID||thread.guild_id!==GUILD_ID||
-        Boolean(thread.thread_metadata?.archived)!==Boolean(item.archived)||Boolean(thread.thread_metadata?.locked)!==Boolean(item.locked)||thread.name!==item.name||
-        !Array.isArray(thread.applied_tags)||JSON.stringify([...thread.applied_tags].sort())!==JSON.stringify([...(item.appliedTagIds||[])].sort()))throw Error('Convoy thread identity, title, tags or lifecycle changed');
+        Boolean(thread.thread_metadata?.archived)!==Boolean(item.archived)||Boolean(thread.thread_metadata?.locked)!==Boolean(item.locked)||thread.name!==item.name)
+        throw Error('Convoy thread identity, title or lifecycle changed');
+      phase='FORUM_TAGS';
+      // A new untagged forum post can omit the optional applied_tags field.
+      // Only a validated empty baseline can match that state. Non-empty,
+      // changed or malformed tags remain a hard preparation failure.
+      if(!Array.isArray(item.appliedTagIds)||
+        JSON.stringify(forumTagIds(thread.applied_tags))!==JSON.stringify(forumTagIds(item.appliedTagIds)))
+        throw Error('Convoy forum tags changed or unverified');
+      phase='MESSAGE_READ';
       const messages=await readThreadMessages(discord,item.threadId);
+      phase='HUMAN_SOURCE_GENERATION';
       assertSameSource(item,messages);
+      phase='FIELD_PROJECTION';
       const before = JSON.stringify({
         eventId: item.eventId || null,
         parsed: item.validation?.parsed || {},
@@ -462,7 +476,7 @@ async function main() {
       failed+=1;
       item.error='Convoy finalization source unverified';
       item.status='Error';
-      console.warn('Convoy finalization source changed or is incomplete (details withheld).');
+      console.warn('CONVOY_FINALIZATION_SOURCE_UNVERIFIED '+phase+' (details withheld).');
     }
   }
 
