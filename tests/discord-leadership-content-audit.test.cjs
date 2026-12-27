@@ -10,7 +10,7 @@ const ids=Object.fromEntries(CONTRACTS.map((c,i)=>[c.key,(1500000000000000000n+B
 function msg(def,id=ids[def.key]){
  return {
   id,channel_id:def.channel,author:{id:botId},
-  embeds:[{title:'👑 '+def.title,description:def.description.join('. '),
+  embeds:[{title:'👑 '+def.title,color:0x182dff,description:def.description.join('. '),
    fields:def.fields.map(name=>({name:'👑 '+name,value:'**verified testing value**'})),
    footer:{text:def.footer},timestamp:new Date().toISOString()}]
  };
@@ -188,4 +188,45 @@ test('read-only coordinated audit requires matching live Driver and Staff aggreg
  set('hr','Discord Driver & HR Overview',live);
  set('management','Discord Staff — Current Roles','Discord hierarchy Staff **12** · Statistics source <t:'+(epoch-60)+':R>.');
  assert.equal((await check()).reason,'staff-statistics-generation-not-coordinated');
+});
+
+test('all fixed cards require Kings blue, one embed and unique valid fields',()=>{
+ for(const def of CONTRACTS){
+  const m=msg(def),e=m.embeds[0];
+  e.color=0;assert.equal(verifyEmbed(m,def,botId,ids[def.key]),'dashboard-brand-color-unexpected');
+  e.color=0x182dff;
+  m.embeds.push({...e,title:'Old secondary embed'});assert.equal(verifyEmbed(m,def,botId,ids[def.key]),'dashboard-title-missing-or-ambiguous');
+  m.embeds.pop();e.fields.push({...e.fields[0]});
+  assert.equal(verifyEmbed(m,def,botId,ids[def.key]),'dashboard-field-layout-invalid');
+  e.fields.pop();e.fields[0].value='x'.repeat(1025);
+  assert.equal(verifyEmbed(m,def,botId,ids[def.key]),'dashboard-field-layout-invalid');
+ }
+});
+test('bounded Leadership inventory counts other owned embeds without exposing contents or certifying them',async()=>{
+ const {inventoryOwnedEmbeds}=require('../discord-leadership-content-audit');
+ const guide='1500000000000000010',other='1500000000000000020',external='1500000000000000030';
+ const calls=[];
+ const rows=await inventoryOwnedEmbeds(async(url,init)=>{
+  calls.push(init.method);assert.equal(init.method,'GET');
+  if(url.endsWith('/users/@me'))return new Response(JSON.stringify({id:botId}));
+  const def=CONTRACTS.find(d=>url.includes('/channels/'+d.channel+'/messages?'));
+  assert.ok(def);
+  const old=msg(def,other);old.embeds[0].description='PRIVATE EVENT NAME';
+  const foreign=msg(def,external);foreign.author.id='1500000000000000040';
+  const messages=[foreign,old];
+  if(def.key==='event')messages.push(msg(def,guide));
+  messages.push(msg(def));
+  return new Response(JSON.stringify(messages));
+ },{...ids,eventGuide:guide});
+ assert.equal(rows.length,5);assert.ok(rows.every(r=>r.status==='VERIFIED'&&r.otherOwnedMessages===1&&r.duplicateDashboardCandidates===1));
+ assert.equal(rows.find(r=>r.key==='event').ownedEmbeds,3);
+ assert.doesNotMatch(JSON.stringify(rows),/PRIVATE EVENT NAME|1500000000000000020/);
+ assert.equal(calls.length,6);
+});
+
+test('operational Event contract never accepts the restricted review-code fields',()=>{
+ const def=CONTRACTS.find(d=>d.key==='event'),message=msg(def);
+ assert.equal(verifyEmbed(message,def,botId,ids.event),null);
+ message.embeds[0].fields.push({name:'Event Operations — Private Review Codes',value:'restricted'});
+ assert.equal(verifyEmbed(message,def,botId,ids.event),'restricted-event-field-present');
 });

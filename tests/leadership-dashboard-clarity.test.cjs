@@ -223,3 +223,38 @@ test('Event operational permission denial does not freeze independently authoriz
  assert.deepEqual(calls,['private']);
  assert.doesNotMatch(logs.join(' '),/SECRET_/);
 });
+
+test('active Driver card extends the existing Discord-only view without private identifiers, false tenure or new authority',()=>{
+ const sb=sandbox('leadership-dashboard.js');
+ const now=Date.parse('2026-12-27T20:00:00Z'),at=new Date(now-60000).toISOString();
+ const data=fixture();
+ data.driver={version:4,source:'discord-kings-driver-role',updatedAt:at,drivers:[
+  {discordId:'777777777777777771',current:true,joinDate:'2024-12-26T00:00:00Z'},
+  {discordId:'777777777777777772',current:true,joinDate:'2026-12-01T00:00:00Z'},
+  {discordId:'777777777777777773',current:true,joinDate:null}]};
+ data.driverSummary={version:4,source:data.driver.source,updatedAt:at,currentDrivers:3,trialOnly:1,registeredKingsDates:2,unregisteredDrivers:1};
+ data.driverLoyaltySummary={version:4,source:'management-private-kings-date-register',registrationChannelActive:true,updatedAt:at,
+  identitySourceCoverage:{status:'incomplete',authority:'management-approved-private-discord',activeDrivers:3,registered:2,missing:1},
+  currentDrivers:3,registeredKingsDates:2,unregisteredDrivers:1,fullDiscordMemberListAvailable:true,
+  mode:'dry-run',planStatus:'WITHIN_REMOVAL_LIMIT',reviewRequired:false,eligibleForLoyaltyTier:1,returnStartReview:1,remainingRoleAdditions:0,remainingRoleRemovals:0};
+ data.awardsCatalog=require('../data/awards-catalog.json');
+ sb.context.data=data;sb.context.now=now;
+ const card=()=>sb.run('buildDriver(data,now)');
+ const field=(name)=>card().fields.find(f=>f.name.includes(name)).value;
+ const plain=JSON.stringify(card());
+ assert.equal(card().color,0x182dff);
+ assert.match(field('Original Membership Duration'),/<1m \*\*1\*\*/);
+ assert.match(field('Original Membership Duration'),/2y\+ \*\*1\*\* · Unknown \*\*1\*\*/);
+ assert.match(field('Original Membership Duration'),/not uninterrupted membership or current Loyalty time/);
+ assert.match(field('Loyalty — Role Review'),/Return evidence review \*\*1\*\*.*\n.*Review required/);
+ assert.match(field('Driver Awards — Manual Review'),/Driver of the Month.*2026-11 UTC/);
+ assert.match(field('Driver Awards — Manual Review'),/No mileage requirement or automatic winner/);
+ assert.doesNotMatch(plain,/77777777777777777|TruckersMP|\bLOA\b|Driver Excellence/);
+ data.driverLoyaltySummary.currentDrivers=4;
+ assert.match(field('Loyalty — Role Review'),/^Unavailable/);
+ data.driver.drivers[0].joinDate='2099-01-01T00:00:00Z';
+ assert.match(field('Current Drivers'),/^Unavailable/);
+ assert.match(field('Original Membership Duration'),/^Unavailable/);
+ data.awardsCatalog=null;
+ assert.match(field('Driver Awards — Manual Review'),/^Unavailable/);
+});
