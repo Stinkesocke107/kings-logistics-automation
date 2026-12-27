@@ -7,6 +7,15 @@ const ID=/^\d{17,22}$/;
 const eventId=value=>typeof value==='string'&&/^\d{1,12}$/.test(value)&&BigInt(value)>0n?String(BigInt(value)):null;
 const order=(a,b)=>BigInt(a.id)<BigInt(b.id)?-1:BigInt(a.id)>BigInt(b.id)?1:0;
 const unique=values=>[...new Set(values.filter(Boolean))];
+// Discord Channel objects can omit applied_tags when the forum thread has
+// no tags (the field is optional). Normalize only absence; reject malformed
+// or duplicate tag IDs instead of treating them as empty.
+function forumTagIds(tags){
+  if(tags===undefined)return [];
+  if(!Array.isArray(tags)||tags.length>5||tags.some(id=>typeof id!=='string'||!/^\d+$/.test(id))||new Set(tags).size!==tags.length)
+    throw Error('CONVOY_FORUM_TAGS_INVALID');
+  return [...tags].sort();
+}
 function humanMessages(messages,threadId){
   if(!Array.isArray(messages)||!ID.test(String(threadId||'')))throw Error('Convoy source messages unavailable');
   const seen=new Set(),human=[];
@@ -190,6 +199,6 @@ function summarizeConvoyFields(items){
   }
   return {version:1,advisoryOnly:true,reviewed,notReviewed,fields,categoryCompatibility:{previousCategories,previousCategoriesLost,explicitCategoryClears}};
 }
-module.exports={resolveIdentity,fingerprint,assertSameSource,assertTruckersMpIdentity,explicitIds,
+module.exports={resolveIdentity,fingerprint,assertSameSource,assertTruckersMpIdentity,explicitIds,forumTagIds,
   readLabeledField,slotReview,normalizeEventType,previousCategoryObserved,inspectConvoyFields,summarizeConvoyFields,FIELD_NAMES};
 

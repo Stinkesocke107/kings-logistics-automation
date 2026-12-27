@@ -2,7 +2,7 @@ require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const { archivedThreads: readArchivedThreads, combineThreads, threadMessages: readThreadMessages } = require('./event-original-source-pagination');
 
-const {resolveIdentity,readLabeledField,slotReview,normalizeEventType}=require('./convoy-center-source');
+const {resolveIdentity,readLabeledField,slotReview,normalizeEventType,forumTagIds}=require('./convoy-center-source');
 const {inspect:inspectCompleteness}=require('./convoy-completeness');
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -525,6 +525,7 @@ async function main() {
     }
 
     try {
+      const tags=forumTagIds(thread.applied_tags);
       const messages = await getThreadMessages(thread.id);
       messagesByThreadId.set(thread.id, messages);
 
@@ -559,8 +560,8 @@ async function main() {
           (count, message) => count + (message.attachments || []).length,
           0
         ),
-        appliedTagIds: [...(thread.applied_tags || [])],
-        tagNames: (thread.applied_tags || [])
+        appliedTagIds: tags,
+        tagNames: tags
           .map((tagId) => tagNamesById.get(tagId))
           .filter(Boolean),
         staffStatus,
