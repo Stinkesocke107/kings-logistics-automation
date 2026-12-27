@@ -10,29 +10,29 @@
   "source": "management-private-kings-date-register",
   "registrationChannelActive": true,
   "eligibility": "Kings Driver role only (not Trial, Staff-only, Partners or bots)",
-  "updatedAt": "2026-12-26T15:45:07.882Z",
-  "guildMembers": 653,
-  "currentDrivers": 71,
+  "updatedAt": "2026-12-27T16:20:11.925Z",
+  "guildMembers": 656,
+  "currentDrivers": 72,
   "eligibleForLoyaltyTier": 71,
   "missingJoinDate": 0,
-  "excludedNonDrivers": 564,
+  "excludedNonDrivers": 566,
   "nonDriverCleanupCandidates": 0,
   "roleAdditions": 0,
   "roleRemovals": 0,
-  "alreadyCorrect": 71,
-  "registeredKingsDates": 71,
+  "alreadyCorrect": 72,
+  "registeredKingsDates": 72,
   "unregisteredDrivers": 0,
   "verifiedReturnStarts": 0,
   "returnStartReview": 0,
   "identitySourceCoverage": {
     "status": "complete",
-    "activeDrivers": 71,
-    "registered": 71,
+    "activeDrivers": 72,
+    "registered": 72,
     "missing": 0,
     "platformLinksPresent": 71,
     "authority": "management-approved-private-discord"
   },
-  "matchedCurrentDrivers": 71,
+  "matchedCurrentDrivers": 72,
   "newMappings": 0,
   "nameFallbackMappings": 0,
   "noLinkedDiscord": 0,
@@ -98,7 +98,7 @@
   "safety": {
     "fullDiscordRosterRequired": true,
     "safeJoinDateRequired": true,
-    "authorizedManagementRecordsOnly": true,
+    "authorizedManagementRecordsOnly": false,
     "authorizedManagementOrVerifiedBotRecordsOnly": true,
     "unregisteredDriversPreserved": true,
     "verifiedKingsDriverRoleRequired": true,
@@ -109,6 +109,6 @@
   },
   "privateReviewDelivery": {
     "status": "verified",
-    "checkedAt": "2026-12-26T15:45:11.160Z"
+    "checkedAt": "2026-12-27T16:20:16.271Z"
   }
 }
