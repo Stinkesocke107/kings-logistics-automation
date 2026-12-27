@@ -288,13 +288,14 @@ function renderStaffAccessReview(review){
   const a=review.alignment;
   const label=r=>r.status==='verified'?String(r.count):r.status;
   const lines=[
-    'Access: H = other human viewers, B = other bots, D = eligible denied, G = other explicit grants.',
+    'Check access exceptions (no automatic changes).',
     'Recognized position without hierarchy: **'+a.recognizedPositionOutsideHierarchy+'**.',
     'Advisor outside Leadership: **'+label(a.advisorOutsideLeadership)+'** · External above Staff: **'+label(a.externalAboveStaff)+'** · Trial above Staff: **'+label(a.trialAboveStaff)+'**.',
     ...review.departments.map(r=>{
       if(!['review','matches-observed-policy'].includes(r.status))return '**'+r.department+':** '+r.status.replaceAll('-',' ')+'.';
-      return '**'+r.department+':** '+(r.status==='review'?'Review':'Observed match')+
-        ' · H '+r.unexpectedHumanViewers+' / B '+r.unexpectedBotViewers+' / D '+r.eligibleWithoutAccess+' / G '+r.explicitOtherGrants+
+      if(r.status==='matches-observed-policy')return '**'+r.department+':** OK.';
+      const issues=[['other people',r.unexpectedHumanViewers],['bots',r.unexpectedBotViewers],['missing access',r.eligibleWithoutAccess],['extra grants',r.explicitOtherGrants]].filter(([,n])=>n>0).map(([label,n])=>n+' '+label);
+      return '**'+r.department+':** Review'+(issues.length?' · '+issues.join(', '):'')+
         (!r.everyoneDenied?' · everyone deny missing':'')+(!r.departmentRoleCount?' · roles unresolved':'')+(!r.botCanView?' · bot view missing':'')+'.';
     }),
     'Counts may overlap. No appointment source or automatic grants/revocations.'

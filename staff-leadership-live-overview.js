@@ -103,7 +103,7 @@ function renderStaffTrial(trial,organization,nowMs){
     return 'Unavailable — fresh matching Trial Staff evidence not verified.';
   const gate=trial.deliveryGate==='verified'?'HR delivery gate verified':'HR delivery requires review';
   return '**'+trial.trialMembers+'** Trial Staff · **'+trial.inProgress+'** in progress · **'+trial.due+'** due\n'+
-    'Settling '+trial.settling+' · unverified '+trial.unverified+' · conflicts '+trial.conflict+
+    'Settling '+trial.settling+' · Missing proof '+trial.unverified+' · Conflicts '+trial.conflict+
     ' · pending notices '+trial.pending+'\n'+gate+' · <t:'+Math.floor(at/1000)+':R>.';
 }
 function renderStaffAward(catalog,nowMs){
@@ -127,22 +127,21 @@ function makeEmbed(members, roles, organization=currentStaffOrganizationSnapshot
       (r.teamWithoutGeneral||r.generalWithoutTeam?' · Review team/general role mismatch '+(r.teamWithoutGeneral+r.generalWithoutTeam):'');
   }).join('\n');
   const embed={title:'👔 '+MARKER,
-    description:'Current Discord Staff hierarchy roles only. A role does NOT prove an HR-approved Staff appointment. Role and department counts can overlap.',
+    description:'Current Discord Staff hierarchy roles only. A role does NOT prove an HR-approved Staff appointment. Counts can overlap.',
     color:0x182DFF,
     fields:[
+      field('Staff review priorities',renderStaffWorklist(review)),
       field('Total unique Staff hierarchy members','**'+snapshot.uniqueStaffRoleHolders+'**',true),
-      field('Position / department coverage','Positions **'+organization.staffWithConcretePosition+'/'+organization.hierarchyStaff+'** · Departments **'+organization.staffWithKnownDepartment+'/'+organization.hierarchyStaff+'**',true),
       field('Staff hierarchy',counts(snapshot.roleCounts)),
       ...(snapshot.hierarchyIdentityAdvisories.length?[field('Hierarchy identity review',snapshot.hierarchyIdentityAdvisories.map(row=>row.label+': '+row.additionalSameNameRoles+' additional same-name role(s), '+row.additionalRoleHolders+' human holder(s). Only confirmed IDs count.').join('\n'))]:[]),
-      field('Department assignments (hierarchy Staff)',counts(organization.departmentCounts)),
+      field('Department assignments (hierarchy Staff)',counts(organization.departmentCounts)+'\nAssigned position **'+organization.staffWithConcretePosition+'/'+organization.hierarchyStaff+'** · Department **'+organization.staffWithKnownDepartment+'/'+organization.hierarchyStaff+'**.'),
       field('Additional Staff roles',supplemental),
       field('14-day Staff Trial',renderStaffTrial(sources.trial,organization,nowMs)),
       field('Staff statistics (UTC)',renderStaffStatistics(sources.statistics,organization,nowMs)),
-      field('Staff review priorities',renderStaffWorklist(review)),
       field('Role and department access review',renderStaffAccessReview(accessReview)),
       field('Department responsibility routing',renderResponsibilityRouting()),
       field('Staff awards — manual monthly review',renderStaffAward(sources.awards,nowMs)),
-      field('Staff appointment / HR authorization','**Not verified** by the bot; CEO/HR personnel decisions remain manual. No additional Staff register.')
+      field('Staff appointment / HR authorization','Not verified by the bot; CEO/HR decisions remain manual.')
     ],
     footer:{text:'Kings Logistics • Verified Discord role snapshot • Advisory only'},
     timestamp:snapshot.observedAt

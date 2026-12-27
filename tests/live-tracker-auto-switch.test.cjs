@@ -130,7 +130,7 @@ test('Discord monitoring switches live-map/restored and official-fallback messag
   const s=sandbox('system-monitor-discord.js',{files:{
     'data/system-health.json':JSON.stringify({})
   }});
-  const base={status:'UNHEALTHY',
+  const base={checkedAt:new Date().toISOString(),status:'UNHEALTHY',
     operationalReadiness:{status:'UNHEALTHY',diagnosticsCount:0},
     workflows:[{file:'live-tracker.yml',area:'Live Data',ok:true}]};
   const fullState={...base,data:{officialTracker:{mode:'map-live',status:'verified'}}};
@@ -138,7 +138,7 @@ test('Discord monitoring switches live-map/restored and official-fallback messag
   assert.match(fullLine,/player map restored automatically/);
   assert.match(fullLine,/current Kings online data/);
   assert.ok(s.run('buildMessage('+JSON.stringify(fullState)+')').includes('UNHEALTHY'));
-  const fallback={...base,data:{officialTracker:{mode:'map-independent',status:'verified'}}};
+  const fallback={...base,data:{officialTracker:{mode:'map-independent',status:'verified',source:'official-vtc-and-servers',allTruckersMpPlayers:500}}};
   const fallbackLine=s.run('liveMapAvailabilityLine('+JSON.stringify(fallback)+')');
   assert.match(fallbackLine,/Official membership/);
   assert.match(fallbackLine,/Unavailable \(not 0\)/);

@@ -136,8 +136,11 @@ function liveMapAvailabilityLine(health) {
     return '🔴 🗺️ **Kings Live Tracker:** Full player-map coverage or 3-display delivery is not verified.';
   }
   if(official?.mode==='map-independent'){
-    if(official.status==='verified'&&liveRunOk){
+    if(official.status==='verified'&&liveRunOk&&official.source==='official-vtc-and-servers'&&Number.isSafeInteger(official.allTruckersMpPlayers)&&official.allTruckersMpPlayers>=0){
       return '🟢 📡 **Kings Live Tracker (no map):** Official membership and TruckersMP server totals verified on all 3 displays. Kings Drivers online: **Unavailable (not 0)**.';
+    }
+    if(official.status==='verified'&&liveRunOk&&official.source==='official-vtc-only'&&official.allTruckersMpPlayers===null){
+      return '🟡 📡 **Kings Live Tracker (no map):** Official membership verified on all 3 displays; server totals unavailable. Kings Drivers online: **Unavailable (not 0)**.';
     }
     return '🔴 📡 **Kings Live Tracker (no map):** Official data or 3-display delivery is unverified. Kings Drivers online: **Unavailable (not 0)**.';
   }
@@ -183,17 +186,27 @@ function recoveryLine() {
 }
 
 function technicalIssueLines(health) {
-  const issues = Array.isArray(health.issues) ? health.issues : [];
-  if (!issues.length) return ['✅ **Active technical issues:** 0'];
-
-  const lines = [`⚠️ **Active technical issues:** ${issues.length}`];
-  for (const item of issues.slice(0, 4)) {
-    const marker = item.severity === 'critical' ? '🔴' : '🟡';
-    const system = String(item.system || 'Technical').slice(0, 60);
-    const message = String(item.message || 'Review required.').replace(/\s+/g, ' ').slice(0, 180);
-    lines.push(`${marker} ${system} — ${message}`);
+  if(!Array.isArray(health.issues))return ['⚪ **Active technical issues:** Unverified'];
+  const issues=health.issues;
+  if(!issues.length)return ['✅ **Active technical issues:** 0'];
+  const critical=issues.filter(x=>x.severity==='critical').length;
+  const warnings=issues.filter(x=>x.severity==='warning').length;
+  const lines=[`⚠️ **Active technical issues:** ${issues.length} (${critical} critical · ${warnings} warnings)`];
+  const groups=new Map();
+  for(const item of [...issues].sort((a,b)=>Number(b.severity==='critical')-Number(a.severity==='critical'))){
+    const system=String(item.system||'Technical').replace(/\s+/g,' ').slice(0,60);
+    const message=String(item.message||'Review required.').replace(/\s+/g,' ').slice(0,180);
+    const group=groups.get(system)||{system,critical:false,messages:[]};
+    group.critical ||= item.severity==='critical';
+    if(!group.messages.includes(message))group.messages.push(message);
+    groups.set(system,group);
   }
-  if (issues.length > 4) lines.push(`…and ${issues.length - 4} more technical issue(s).`);
+  const rows=[...groups.values()];
+  for(const row of rows.slice(0,4)){
+    const shown=row.messages[0];
+    lines.push(`${row.critical?'🔴':'🟡'} ${row.system} — ${shown}${row.messages.length>1?' (+'+(row.messages.length-1)+' related findings)':''}`);
+  }
+  if(rows.length>4)lines.push(`… ${rows.length-4} more affected systems; see Kings System Monitoring.`);
   return lines;
 }
 
@@ -207,21 +220,23 @@ function workflowGroupLine(health, area, label) {
 }
 
 function buildMessage(health) {
-  const checkedAt = health.checkedAt || health.updatedAt || new Date().toISOString();
+  const checkedAt = health.checkedAt || health.updatedAt;
   const checkedUnix = Math.floor(new Date(checkedAt).getTime() / 1000);
-  const safeUnix = Number.isFinite(checkedUnix) ? checkedUnix : Math.floor(Date.now() / 1000);
+  const safeUnix = Number.isFinite(checkedUnix)&&checkedUnix>0&&checkedUnix<=Math.floor(Date.now()/1000)+300 ? checkedUnix : null;
   const summary = health.summary || {};
   const coverage = health.workflowRegistry || {};
   const lines = [
     MARKER,
     '',
-    `${statusIcon(health.status)} **Overall Status:** \`${health.status || 'UNKNOWN'}\``,
+    `${statusIcon(safeUnix?health.status:null)} **Overall Status:** \`${safeUnix?(health.status||'UNKNOWN'):'UNKNOWN'}\``,
     `🏗️ **Production Readiness:** \`${health.operationalReadiness?.status || 'UNKNOWN'}\` · ${health.operationalReadiness?.diagnosticsCount || 0} historic quality-gate finding(s) shown separately`,
     `🔎 **Automation Coverage:** ${summary.workflowsHealthy ?? 0}/${summary.workflowsChecked ?? 0} scheduled healthy · ${coverage.registered ?? 'unknown'} total workflows (${coverage.onDemand ?? '?'} on-demand)`,
     '',
+    ...technicalIssueLines(health),
+    liveMapAvailabilityLine(health),
+    '',
     '**All Kings Automation Areas**',
     workflowGroupLine(health, 'Live Data', 'Live Tracker & Statistics'),
-    liveMapAvailabilityLine(health),
     workflowGroupLine(health, 'Drivers', 'Drivers, Probation & Awards'),
     workflowGroupLine(health, 'HR & Staff', 'HR & Staff Systems'),
     workflowGroupLine(health, 'Convoys', 'Convoy Center & Events'),
@@ -240,9 +255,7 @@ function buildMessage(health) {
       (health.discordPermissionAudit?.approvedGlobalPermissions?.includes('MANAGE_ROLES')?' · MANAGE_ROLES (CEO-approved)':''),
     recoveryLine(),
     '',
-    ...technicalIssueLines(health),
-    '',
-    `🕒 **Last Check:** <t:${safeUnix}:F> · <t:${safeUnix}:R>`,
+    safeUnix?`🕒 **Last Check:** <t:${safeUnix}:F> · <t:${safeUnix}:R>`:'🕒 **Last Check:** Unavailable',
     '🛡️ Read-only monitoring. No automatic personnel, role or disciplinary changes.'
   ];
   const content = lines.join('\n');
@@ -343,3 +356,4 @@ main().catch((error) => {
   console.error('Kings System Monitor failed:', error.message);
   process.exit(1);
 });
+

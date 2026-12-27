@@ -243,7 +243,9 @@ test('named Leadership category is uniquely bound to known channels; extra text 
   return new Response(JSON.stringify([{id:'1800000000000000010',channel_id:cid,author:{id:botId},embeds:[{title:'PRIVATE TITLE',color:1}]},{id:'1800000000000000009',channel_id:cid,author:{id:unknown},embeds:[{title:'FOREIGN PRIVATE'}]}]));
  };
  const info=await discoverLeadershipCategory(transport);
- assert.equal(info.mapped,5);assert.equal(info.children,8);assert.equal(info.extra,3);assert.equal(info.unsupported,1);
+ assert.equal(info.mapped,5);
+ const decorated=channels.map(c=>c.id===cat?{...c,name:'👑 𝓛𝓮𝓪𝓭𝓮𝓻𝓼𝓱𝓲𝓹'}:c);
+ assert.equal((await discoverLeadershipCategory(async()=>new Response(JSON.stringify(decorated)))).mapped,5);assert.equal(info.children,8);assert.equal(info.extra,3);assert.equal(info.unsupported,1);
  assert.deepEqual(info.defs.map(d=>d.key),['development-leadership','additional-channel-2']);
  const rows=await inventoryOwnedEmbeds(transport,ids,3,info.defs);
  assert.ok(rows.every(r=>r.otherOwnedMessages===1&&r.otherOwnedStyleReview===1&&r.foreignEmbedMessages===1));
