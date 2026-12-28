@@ -34,3 +34,13 @@ test('retry timing accepts fractional Discord seconds, never treats missing data
  assert.equal(await discordRetryWait(limited(undefined)),null);
  assert.equal(await discordRetryWait(limited(0)),250);
 });
+test('health tracking records only the actual queued operation, not blocked follow-up requests',async()=>{
+ let tracked=0,calls=0;
+ const get=createDiscordGet({token:'synthetic',userAgent:'test',trackOperation:async op=>{tracked++;return op();},transport:async()=>{calls++;return limited(60);}});
+ await Promise.allSettled([get('/guilds/123/roles'),get('/guilds/123/members')]);
+ assert.equal(tracked,1);assert.equal(calls,1);
+});
+test('provider response parsing failures do not expose private content to health logs',async()=>{
+ const get=createDiscordGet({token:'synthetic',userAgent:'test',transport:async()=>new Response('PRIVATE-RESPONSE',{status:200})});
+ await assert.rejects(get('/guilds/123/roles'),e=>e.message==='Discord GET response invalid; source unverified.');
+});

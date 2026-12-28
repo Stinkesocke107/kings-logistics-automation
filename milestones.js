@@ -1,4 +1,6 @@
 'use strict';
+require('./kings-branding').installDiscordBranding();
+const {trackApiOperation}=require('./api-resilience');
 const fs=require('node:fs'),path=require('node:path');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {createDiscordGet}=require('./kings-discord-read');
@@ -14,7 +16,7 @@ const USER_AGENT='Kings Discord Milestones/3.0';
 function read(f){try{return JSON.parse(fs.readFileSync(f,'utf8'));}catch{throw Error('Required milestone source or journal unreadable; refusing reset.');}}
 function write(f,s){const tmp=f+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s,null,2)+'\n');fs.renameSync(tmp,f);}
 function makeGet(token,transport=fetch){
- return createDiscordGet({token,userAgent:USER_AGENT,transport});
+ return createDiscordGet({token,userAgent:USER_AGENT,transport,trackOperation:operation=>trackApiOperation('Discord Milestones',operation)});
 }
 function project({roles,members,summary,at}){
  const {driverRole,trialRole}=resolveDriverMembershipRoles(roles,{requireTrial:true});

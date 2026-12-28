@@ -244,6 +244,20 @@ function assertCircuitClosed(label) {
   }
 }
 
+// Observe a bounded operation which already owns its retry policy. Keep the
+// same persistent circuit and health accounting without replaying the operation.
+async function trackApiOperation(label, operation) {
+  assertCircuitClosed(label);
+  try {
+    const result = await operation();
+    recordSuccess(label);
+    return result;
+  } catch (error) {
+    recordFailure(label, error);
+    throw error;
+  }
+}
+
 async function resilientFetch(url, options = {}) {
   const {
     label = 'external-api',
@@ -401,6 +415,7 @@ module.exports = {
   isRetryableStatus,
   isRetryableError,
   canRetryRequest,
+  trackApiOperation,
   resilientFetch,
   resilientFetchJson
 };
