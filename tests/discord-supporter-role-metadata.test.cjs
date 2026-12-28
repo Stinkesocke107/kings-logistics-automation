@@ -1,0 +1,41 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {DEFAULT_GUILD}=require('../kings-discord-channel-source');
+const {discoverSupporterRoleMetadata,PERMISSIONS}=require('../discord-permission-audit');
+const id=n=>String(100000000000000000n+BigInt(n));
+const role=(n,name,extra={})=>({id:id(n),name,managed:false,permissions:'0',...extra});
+const everyone={...role(0,'@everyone'),id:DEFAULT_GUILD};
+const native=role(1,'💙 Kings Booster',{managed:true,tags:{premium_subscriber:null}});
+const supporter=role(2,'Kings Supporter');
+const channel=(n,ow=[])=>({id:id(200+n),guild_id:DEFAULT_GUILD,permission_overwrites:ow});
+const audit=(roles,channels=[channel(1)])=>Object.fromEntries(discoverSupporterRoleMetadata(roles,channels,DEFAULT_GUILD).map(({key,...rest})=>[key,rest]));
+test('native managed tag and same-named role are distinguished from separate supporter and product candidates',()=>{
+ const roles=[everyone,native,supporter,role(3,'Kings Merch')];
+ const channels=[channel(1)];const input=JSON.stringify({roles,channels});const result=audit(roles,channels);
+ assert.equal(result['native-booster'].status,'NATIVE_SOURCE_FOUND');
+ assert.equal(result['kings-booster'].status,'MATCHES_NATIVE_ROLE');
+ assert.equal(result['kings-supporter'].status,'CANDIDATE_ONLY');
+ assert.equal(result['kings-merch'].status,'CANDIDATE_ONLY');
+ assert.equal(result['kings-wear'].status,'NOT_FOUND_BY_NAME');
+ assert.equal(result['kings-supporter'].permissionStatus,'NO_ELEVATED_DIRECT_GRANTS_OBSERVED');
+ assert.equal(input,JSON.stringify({roles,channels}));
+ assert.ok(roles.every(r=>!JSON.stringify(result).includes(r.id)));
+});
+test('ambiguous and malformed native or custom role sources remain unverified',()=>{
+ assert.equal(audit([everyone,native,role(5,'Kings Booster')])['kings-booster'].status,'AMBIGUOUS');
+ assert.equal(audit([everyone,native,role(4,'Other',{managed:true,tags:{premium_subscriber:null}})])['native-booster'].status,'AMBIGUOUS');
+ assert.equal(audit([everyone,{...native,managed:false}])['native-booster'].status,'NATIVE_SOURCE_UNVERIFIED');
+ assert.ok(Object.values(audit([everyone,native,native])).every(x=>x.status==='INVENTORY_UNVERIFIED'));
+ assert.ok(Object.values(audit([native,supporter])).every(x=>x.status==='INVENTORY_UNVERIFIED'));
+ assert.ok(discoverSupporterRoleMetadata([everyone,native],[],'200000000000000000').every(x=>x.status==='INVENTORY_UNVERIFIED'));
+});
+test('observed role or channel elevation is reported without exposing grants, absent metadata fails closed',()=>{
+ const elevated={...supporter,permissions:String(PERMISSIONS.MANAGE_ROLES)};
+ assert.equal(audit([everyone,native,elevated])['kings-supporter'].permissionStatus,'ELEVATED_DIRECT_GRANT_OBSERVED');
+ const direct={id:supporter.id,type:0,allow:String(PERMISSIONS.MANAGE_MESSAGES),deny:'0'};
+ assert.equal(audit([everyone,native,supporter],[channel(1,[direct])])['kings-supporter'].permissionStatus,'ELEVATED_DIRECT_GRANT_OBSERVED');
+ assert.equal(audit([everyone,native,supporter],[channel(1,[{...direct,allow:'unknown'}])])['kings-supporter'].permissionStatus,'PERMISSION_METADATA_UNVERIFIED');
+ assert.equal(audit([everyone,native,supporter],[{id:id(201)}])['kings-supporter'].permissionStatus,'PERMISSION_METADATA_UNVERIFIED');
+ assert.equal(audit([everyone,native,supporter],[])['kings-supporter'].permissionStatus,'PERMISSION_METADATA_UNVERIFIED');
+});

@@ -10,6 +10,8 @@ The executable contract in kings-non-event-contracts.js defines eight non-Event 
 - Acceptance: confirm actual Galaxy bot ID/guild, role/channel permission matrix including admin bypass, opening message, all form limits, real authorized test ticket, transcript access/retention, close/reopen and independent negative permission test. No public private ticket data.
 
 ## Kings Supporter
+Current Discord-only rollout and owner-confirmation checklist (29 December 2026): [Kings Booster & Supporter](KINGS-SUPPORTER-DISCORD-ROLLOUT-2026-12-29.md). This supplements the original design; future Circle/Shop remains inactive.
+
 Kings Supporter umbrella for verified financial support (boost, Circle, purchase). Distinct purchase categories: Kings Merch, Kings Wear, Kings Collectibles, Kings Plushie, Kings Digital Pack. Supporter Wall and Supporter Benefits are separate. No new benefits, payment product, prices or financial commitments assumed.
 Use authoritative Discord Boost data; future Circle and shop evidence only from verified provider. Deduplicate purchases; unavailable or incomplete source never justifies removing a role. Refunds/chargebacks, boost expiry and entitlement duration require explicit approved policy. Preview helper performs no network or writes; input evidence flags must be verified by a future adapter, not self-asserted in production. Private reconciliation, human approval, bounded changes, before/after role readback, rollback plan and audit required before live use.
 
