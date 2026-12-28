@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {EXPECTED,STAGES,assertCatalog,monthBounds,monthlyAwardsReview,renderReview}
   =require('../kings-monthly-awards-review');
 test('award process uses the four fixed monthly categories and no retired awards',()=>{
-  const cycle=monthlyAwardsReview('2026-11');
+  const cycle=monthlyAwardsReview('2026-11',undefined,'2026-12-01T00:00:00Z');
   assert.deepEqual(cycle.awards.map(x=>x.id),[...EXPECTED]);
   assert.equal(cycle.awards.length,4);
   assert.equal(cycle.mode,'MANUAL_REVIEW_ONLY');
@@ -56,4 +56,28 @@ test('current award evidence has no inactive-driver quota and counts only confir
  const review=monthlyAwardsReview('2026-11');
  assert.match(review.awards[0].evidenceToReview,/no mileage or inactivity quota/);
  assert.match(review.awards[2].evidenceToReview,/first Driver admission only; exclude returning Drivers/);
+});
+
+test('current month is preparation only until exact UTC closing boundary; future month has no review',()=>{
+ const open=monthlyAwardsReview('2026-12',undefined,'2026-12-31T23:59:59.999Z');
+ assert.equal(open.periodStatus,'OPEN');assert.equal(open.reviewStatus,'PREPARATION_ONLY');
+ assert.equal(open.publicationGate,'UTC_MONTH_NOT_CLOSED');assert.equal(open.publicationAuthorized,false);
+ for(const a of open.awards){
+  assert.ok(a.steps.slice(0,3).every(x=>x.status==='PENDING_AUTHORIZED_PREPARATION'));
+  assert.ok(a.steps.slice(3).every(x=>x.status==='BLOCKED_UNTIL_UTC_MONTH_CLOSED'));
+ }
+ const future=monthlyAwardsReview('2027-01',undefined,'2026-12-31T23:59:59.999Z');
+ assert.equal(future.periodStatus,'NOT_STARTED');assert.ok(future.awards.every(a=>a.steps.every(x=>x.status==='BLOCKED_UNTIL_UTC_MONTH_START')));
+ const closed=monthlyAwardsReview('2026-12',undefined,'2027-01-01T00:00:00.000Z');
+ assert.equal(closed.periodStatus,'CLOSED');assert.equal(closed.publicationGate,'AUTHORIZED_HUMAN_REVIEW_REQUIRED');
+ assert.equal(closed.publicationAuthorized,false);assert.equal(closed.winnersSelected,false);
+ assert.ok(closed.awards.every(a=>a.steps.every(x=>x.status==='PENDING_AUTHORIZED_REVIEW')));
+ assert.throws(()=>monthlyAwardsReview('2026-12',undefined,'invalid'));
+ assert.match(renderReview('2026-12','2026-12-29T00:00:00Z'),/Do not select a final winner or publish before the UTC month closes/);
+});
+test('Recruiter private evidence requires distinct original first admissions and authorized HR review',()=>{
+ const a=monthlyAwardsReview('2026-12',undefined,'2027-01-01T00:00:00Z').awards[2];
+ assert.match(a.privateSourceReview,/unique original decision in private HR Leadership evidence/);
+ assert.match(a.privateSourceReview,/Exclude returners, duplicate grants/);
+ assert.match(a.privateSourceReview,/Founder & CEO, Head of HR and HR Manager/);
 });
