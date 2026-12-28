@@ -1,8 +1,16 @@
 name: Kings Driver Register Onboarding Check
+# The exact trusted run title is used by the scheduler to distinguish full
+# recovery from manual previews. The job still independently enforces the gate.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.recover_scheduled_registration == true && github.actor == 'github-actions[bot]' && github.triggering_actor == 'github-actions[bot]' && 'Kings Driver Register Onboarding Check (scheduled recovery)' || 'Kings Driver Register Onboarding Check' }}
 
 on:
   workflow_dispatch:
     inputs:
+      recover_scheduled_registration:
+        description: 'Trusted Kings scheduler only: recover the approved two-hour registration and checkpoint update; no role writes.'
+        type: boolean
+        required: false
+        default: false
       initialize_membership_history:
         description: 'One-time initialization of encrypted private membership history (no role or original date changes). Never use to replace a lost checkpoint.'
         type: boolean
@@ -40,6 +48,7 @@ on:
       - 'driver-membership-checkpoint.js'
       - 'driver-membership-checkpoint-sync.js'
       - 'driver-discord-auto-register.js'
+      - 'driver-registration-recovery-policy.js'
       - '.github/workflows/driver-register-onboarding.yml'
       - 'driver-tmp-vtc-register-review.js'
       - 'driver-welcome-register-review.js'
@@ -56,6 +65,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # Share the register-audit lock to avoid competing private Leadership edits.
 concurrency:
@@ -74,6 +84,25 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
+      - name: Authorize only overdue trusted scheduler recovery
+        id: recovery_mode
+        if: github.event_name == 'workflow_dispatch' && inputs.recover_scheduled_registration == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_TRUSTED: ${{ github.actor == 'github-actions[bot]' && github.triggering_actor == 'github-actions[bot]' && github.run_attempt == 1 }}
+          RECOVERY_CONFLICT: ${{ inputs.initialize_membership_history == true || inputs.compare_all_register_memberships == true || inputs.sync_driver_register == true || inputs.publish_private_hr_case_view == true }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RECOVERY_TRUSTED" = true
+          test "$RECOVERY_CONFLICT" = false
+          test "$GITHUB_REF" = refs/heads/main
+          # Recheck under the existing single-writer concurrency lock, so a
+          # native completion while queued does not cause a second live sync.
+          snapshot="$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/driver-register-onboarding.yml/runs" -f per_page=50 -f branch=main)"
+          printf '%s' "$snapshot" | node driver-registration-recovery-policy.js "$GITHUB_RUN_ID"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
       - name: Validate private Kings Driver registration workflow
         run: |
           node --check driver-identity-register.js
@@ -97,6 +126,7 @@ jobs:
           node --check driver-membership-checkpoint-sync.js
           node --check driver-discord-register-publisher.js
           node --check driver-discord-auto-register.js
+          node --check driver-registration-recovery-policy.js
 
       # Push/manual-default are read-only preflight. The two-hour scheduled run
       # applies only the CEO-approved verified-new-grant policy; HR decisions
@@ -109,8 +139,8 @@ jobs:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
-          KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
-          KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
+          KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true) || steps.recovery_mode.outputs.enabled == 'true') && 'live' || 'preview' }}
+          KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true) || steps.recovery_mode.outputs.enabled == 'true') && 'confirmed' || '' }}
         run: node driver-discord-auto-register.js
       # Explicit initialization only; the two-hour writer may update but never
       # silently recreate a missing checkpoint. Push and default manual preview.
@@ -120,8 +150,8 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          KINGS_MEMBERSHIP_HISTORY_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) && 'initialize' || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') && 'update' || 'preview' }}
-          KINGS_MEMBERSHIP_HISTORY_AUTHORIZATION: ${{ ((github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *')) && 'confirmed' || '' }}
+          KINGS_MEMBERSHIP_HISTORY_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) && 'initialize' || ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || steps.recovery_mode.outputs.enabled == 'true') && 'update' || 'preview' }}
+          KINGS_MEMBERSHIP_HISTORY_AUTHORIZATION: ${{ ((github.event_name == 'workflow_dispatch' && inputs.initialize_membership_history == true) || (github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || steps.recovery_mode.outputs.enabled == 'true') && 'confirmed' || '' }}
         run: node driver-membership-checkpoint-sync.js
 
       - name: Refresh private pending registrations for active Kings Drivers
@@ -153,8 +183,8 @@ jobs:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KINGS_HR_DECISIONS_CHANNEL_ID: ${{ secrets.KINGS_HR_DECISIONS_CHANNEL_ID }}
-          KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'live' || 'preview' }}
-          KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true)) && 'confirmed' || '' }}
+          KINGS_AUTO_REGISTER_MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true) || steps.recovery_mode.outputs.enabled == 'true') && 'live' || 'preview' }}
+          KINGS_AUTO_REGISTER_AUTHORIZATION: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 1-23/2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.sync_driver_register == true) || steps.recovery_mode.outputs.enabled == 'true') && 'confirmed' || '' }}
         run: node driver-loyalty-return-sync.js
 
       # Keep the existing private audits operational even when the new source

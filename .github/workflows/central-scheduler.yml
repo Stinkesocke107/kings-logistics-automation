@@ -102,7 +102,12 @@ jobs:
             jq -r --arg workflow "$2" '
                   [
                     .workflow_runs[]
-                    | select(.event == "schedule" or (.event == "workflow_dispatch" and ($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)")) or (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
+                    | select(.event == "schedule" or (.event == "workflow_dispatch" and
+                      ($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)") and
+                      ($workflow != "driver-register-onboarding.yml" or
+                        (.display_title == "Kings Driver Register Onboarding Check (scheduled recovery)" and
+                         .actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1))) or
+                      (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
                     | select(.status == "completed" and .conclusion == "success")
                   ][0].updated_at // ""
                 ' <<< "$snapshot"
@@ -113,7 +118,12 @@ jobs:
             jq -r --arg workflow "$2" '
                 [
                   .workflow_runs[]
-                  | select(.event == "schedule" or (.event == "workflow_dispatch" and ($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)")) or (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
+                  | select(.event == "schedule" or (.event == "workflow_dispatch" and
+                      ($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)") and
+                      ($workflow != "driver-register-onboarding.yml" or
+                        (.display_title == "Kings Driver Register Onboarding Check (scheduled recovery)" and
+                         .actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1))) or
+                      (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
                   | select(.status == "completed" and .conclusion != "skipped")
                 ][0].updated_at // ""
               ' <<< "$snapshot"
@@ -204,14 +214,18 @@ jobs:
               echo "${workflow}: active run appeared during recovery decision; no duplicate dispatch."
               return 0
             fi
-            if [ "$workflow" = "live-tracker.yml" ] && [ "$max_success_age_seconds" -gt 0 ]; then
-              # A competing watchdog may have completed the common refresh
+            if [ "$max_success_age_seconds" -gt 0 ]; then
+              # A competing watchdog may have completed a managed producer
               # between the first and second read. Do not start it again.
               latest_success="$(latest_successful_run "$snapshot" "$workflow")"
               latest_completed="$(latest_completed_run "$snapshot" "$workflow")"
               now="$(date -u +%s)"
               if [ -n "$latest_success" ]; then
                 latest_epoch="$(date -u -d "$latest_success" +%s)"
+                if [ $(( now - latest_epoch )) -lt -300 ]; then
+                  echo "::warning::${workflow}: future-dated success (>5 min); recovery deferred for operator review."
+                  return 0
+                fi
                 if [ $(( now - latest_epoch )) -lt "$max_success_age_seconds" ]; then
                   echo "${workflow}: a fresh success appeared during recovery decision; no duplicate dispatch."
                   return 0
@@ -219,6 +233,10 @@ jobs:
               fi
               if [ -n "$latest_completed" ]; then
                 completed_epoch="$(date -u -d "$latest_completed" +%s)"
+                if [ $(( now - completed_epoch )) -lt -300 ]; then
+                  echo "::warning::${workflow}: future-dated completion (>5 min); recovery deferred for operator review."
+                  return 0
+                fi
                 if [ $(( now - completed_epoch )) -lt "$cooldown_seconds" ]; then
                   echo "${workflow}: a recent completion appeared during recovery decision; no duplicate dispatch."
                   return 0
@@ -231,6 +249,12 @@ jobs:
                 "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
                 -f ref=main \
                 -f "inputs[mode]=${mode:-live}"
+            elif [ "$workflow" = "driver-register-onboarding.yml" ]; then
+              # No manual registration/initialization/HR flags. The existing
+              # protected workflow independently checks bot identity and freshness.
+              gh api --method POST \
+                "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
+                -f ref=main -f "inputs[recover_scheduled_registration]=true"
             else
               gh api --method POST \
                 "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
@@ -291,7 +315,9 @@ jobs:
             # bounded technical Self-Healing. Native clocks stay preferred.
             dispatch_if_due staff-leadership-live-overview.yml 2700
             dispatch_if_due convoy-announcement-verifier.yml 7200
-            dispatch_if_due self-healing.yml 5400
+            # Failed health gates do not justify repeated extra recovery runs.
+            # Native fifteen-minute checks remain unchanged; fallback cooldown 30 min.
+            dispatch_if_due self-healing.yml 5400 '' 1200 1800
             # This script is restricted to HR advisory messages. It does NOT
             # change Discord roles or personnel status. Recovery only after
             # missing >= 3 hours, with one-hour attempt spacing.
@@ -304,10 +330,11 @@ jobs:
             # delayed workflow_run callback must not make news verification
             # disappear while the News fetcher continues successfully.
             dispatch_if_due news-production-verification.yml 4500
-            # Daily private registration audit: recover only after 26 hours.
-            # Manual default is read-only personnel review with summary update;
-            # weekly full VTC and private case publication remain separate.
-            dispatch_if_due driver-register-onboarding.yml 10800 '' 1200 3600
+            # Two-hour verified registration: recover only after 150 minutes
+            # without a full native/authorized bot recovery success. A manual
+            # preview is not a full registration run. Never initialize history
+            # or publish a private HR case through scheduler inputs.
+            dispatch_if_due driver-register-onboarding.yml 9000 '' 1200 3600
             # A missed 10-minute Discord Staff Review cron may be recovered
             # ONLY when the owner already activated the protected source
             # through its private GitHub Actions mode secret. Disabled means
@@ -351,7 +378,7 @@ jobs:
             echo "- Staff recovery threshold: **20 minutes**"
             echo "- Leadership Overview recovery threshold: **13 hours**"
             echo "- Shared safe recovery covers Driver Updates, News, Changelog, Staff Role Overview, Convoy Announcement Verification and bounded technical Self-Healing." 
-            echo "- Failed jobs have a five-minute default retry cooldown; the advisory-only Probation job waits one hour between recovery attempts." 
+            echo "- Failed jobs have a five-minute default retry cooldown; Self-Healing waits 30 minutes between extra attempts; advisory Probation and verified registration wait one hour." 
             echo "- Code pushes never force mass producer dispatch; only explicit force_all does." 
             echo "- Native producer crons remain preferred and staggered for safety."
           } >> "$GITHUB_STEP_SUMMARY"
