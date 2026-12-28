@@ -125,6 +125,8 @@ test('actual publisher fallback embeds satisfy the independent content audit wit
   const {verifyOfficialFallback}=require('../discord-publication-content-audit');
   const s=sandbox('live-outage-notice.js',{env:{KINGS_TRACKER_SOURCE_MODE:'auto'}});
   const now=Date.now(),at=new Date(now-30000).toISOString(),observedAt=new Date(now-15000).toISOString();
+  const milestoneState=require('../discord-milestone-state').initialize({version:2,memberCountAtLastUpdate:110,reachedMilestones:[]},{at,registerAt:at,community:636,drivers:72,trials:0,bots:18});
+  s.files.set('data/milestones.json',JSON.stringify(milestoneState));
   const day=at.slice(0,10),series={version:1,source:'truckersmp-official-v2',days:[{date:day,firstAt:at,lastAt:at,firstCount:110,lastCount:110}]};
   const source={version:1,source:'truckersmp-official-v2',sourceMode:'map-independent',updatedAt:at,vtcMemberCount:110,kingsOnline:null,allTruckersMpPlayers:500,ets2AllPlayers:450,atsAllPlayers:50,activeTruckersMpServers:10,membershipObservations:series};
   s.context.official={observedAt:at,vtcMemberCount:110,totalAllPlayers:500,ets2AllPlayers:450,atsAllPlayers:50,activeServers:10};
@@ -134,5 +136,6 @@ test('actual publisher fallback embeds satisfy the independent content audit wit
   const proof={checkedAt:new Date(now).toISOString(),observedMapDisplay:{status:'observed-only',complete:false,observedAt,displayedLinks:posted.displayed}};
   assert.equal(verifyOfficialFallback(posted,'Live Tracker',source,proof,now),null);
   const stats=s.run("outageEmbed(SETTINGS[1],null,official,null,series)");
-  assert.equal(verifyOfficialFallback({embeds:[stats]},'Advanced Statistics',source,proof,now),null);
+  assert.match(stats.fields.find(f=>f.name==='Next Milestone').value,/636\/700.*72\/100/);
+  assert.equal(verifyOfficialFallback({embeds:[stats]},'Advanced Statistics',source,proof,now,milestoneState),null);
 });

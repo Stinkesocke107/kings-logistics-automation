@@ -151,7 +151,7 @@ function verifiedObservedMapDisplay(delivery,official,now=Date.now()){
     Date.parse(evidence.observedAt)>Date.parse(delivery.checkedAt))return null;
  return evidence;
 }
-function verifyOfficialFallback(message,label,official,delivery=null,now=Date.now()){
+function verifyOfficialFallback(message,label,official,delivery=null,now=Date.now(),milestoneState=undefined){
  const observed=label==='Live Tracker'&&delivery?.observedMapDisplay!=null;
  const observation=observed?verifiedObservedMapDisplay(delivery,official,now):null;
  if(observed&&!observation)return 'observed-map-proof-unverified';
@@ -221,7 +221,7 @@ function verifyOfficialFallback(message,label,official,delivery=null,now=Date.no
    const last=series.days.at(-1);
    if(last.lastAt!==official.updatedAt||last.lastCount!==official.vtcMemberCount)
      return 'official-membership-history-unverified';
-   for(const expected of [membershipChangeField(series),milestoneField(official.vtcMemberCount,official.updatedAt)]){
+   for(const expected of [membershipChangeField(series),milestoneField(official.vtcMemberCount,official.updatedAt,milestoneState)]){
      if(find(expected.name)?.value!==expected.value)return 'official-membership-statistics-mismatch';
    }
  }
