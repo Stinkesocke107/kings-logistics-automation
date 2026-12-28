@@ -17,7 +17,9 @@ const COMMUNITY_HINTS=Object.freeze({
 const SUPPORTER_HINTS=Object.freeze({
   'supporter-wall':['supporter-wall','kings-supporter-wall','supporters-wall','supporters'],
   'supporter-benefits':['supporter-benefits','kings-supporter-benefits','supporter-perks'],
-  'boost-thanks':['boost-thanks','boost-notifications','server-boosts','server-boost','booster-thanks']
+  'boost-thanks':['supporter-thanks','boost-thanks','boost-notifications','server-boosts','server-boost','booster-thanks'],
+  'supporter-lounge':['supporter-lounge','kings-supporter-lounge'],
+  'supporter-suggestions':['supporter-suggestions','kings-supporter-suggestions']
 });
 function discoverNamedChannels(channels,guildId,hints){
   const entries=Object.entries(hints);
@@ -27,7 +29,7 @@ function discoverNamedChannels(channels,guildId,hints){
     new Set(channels.map(c=>String(c.id))).size===channels.length;
   if(!valid)return entries.map(([key])=>({key,status:'INVENTORY_UNVERIFIED'}));
   return entries.map(([key,aliases])=>{
-    const types=key==='suggestions'?[0,5,15,16]:[0,5];
+    const types=['suggestions','supporter-suggestions'].includes(key)?[0,5,15,16]:[0,5];
     const matches=channels.filter(c=>types.includes(c.type)&&aliases.includes(normalizeChannelName(c.name)));
     return {key,status:matches.length===1?'CANDIDATE_ONLY':matches.length>1?'AMBIGUOUS':'NOT_FOUND_BY_NAME'};
   });

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
 const path = require('path');
-const {DEFAULT_GUILD,confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
+const {DEFAULT_GUILD,confirmedChannelTarget,resolveChannelReference,normalizeChannelName}=require('./kings-discord-channel-source');
 // CEO decision 2026-12-22: this one authenticated bot may retain MANAGE_ROLES.
 // The identity was verified from the previous production read-only permission audit.
 const APPROVED_ROLE_MANAGEMENT_BOT_ID='1404524559214051499';
@@ -118,6 +118,57 @@ function permissionNames(value) {
 // Guild-wide critical rights must be reported independently of channel-scoped advisories.
 function globalHighRiskPermissions(value) {
   return permissionNames(value).filter(name => CRITICAL.has(name) || GLOBAL_WARNING.has(name));
+}
+// Advisory supporter metadata only. Reuse the current guild role/channel
+// inventory; never read members, grant/remove roles, print IDs, or infer
+// effective Staff access from a role's own permission bits.
+const SUPPORTER_ROLE_HINTS=Object.freeze({
+  'kings-booster':'kings-booster',
+  'kings-supporter':'kings-supporter',
+  'kings-merch':'kings-merch',
+  'kings-wear':'kings-wear',
+  'kings-collectibles':'kings-collectibles',
+  'kings-plushie':'kings-plushie',
+  'kings-digital-pack':'kings-digital-pack'
+});
+function discoverSupporterRoleMetadata(roles,channels,guildId){
+  const keys=['native-booster',...Object.keys(SUPPORTER_ROLE_HINTS)];
+  const missing=(key,status)=>({key,status,permissionStatus:'NOT_EVALUATED'});
+  const idOk=value=>typeof value==='string'&&/^[1-9]\d{16,19}$/.test(value);
+  const permissionOk=value=>typeof value==='string'&&/^\d+$/.test(value);
+  const valid=guildId===DEFAULT_GUILD&&Array.isArray(roles)&&roles.length>0&&
+    roles.some(r=>r?.id===guildId)&&roles.every(r=>r&&idOk(r.id)&&typeof r.name==='string'&&
+      typeof r.managed==='boolean'&&permissionOk(r.permissions))&&new Set(roles.map(r=>r.id)).size===roles.length;
+  if(!valid)return keys.map(key=>missing(key,'INVENTORY_UNVERIFIED'));
+  const tagged=roles.filter(r=>r.tags&&Object.hasOwn(r.tags,'premium_subscriber'));
+  const native=tagged.length===1&&tagged[0].managed===true&&tagged[0].tags.premium_subscriber===null&&
+    !Object.hasOwn(tagged[0].tags,'bot_id')&&!Object.hasOwn(tagged[0].tags,'integration_id')?tagged[0]:null;
+  function directGrantStatus(role){
+    if(globalHighRiskPermissions(role.permissions).length)return 'ELEVATED_DIRECT_GRANT_OBSERVED';
+    let complete=Array.isArray(channels)&&channels.length>0;
+    if(complete){
+      complete=channels.every(c=>c&&idOk(c.id)&&(c.guild_id==null||c.guild_id===guildId)&&
+        Array.isArray(c.permission_overwrites))&&new Set(channels.map(c=>c?.id)).size===channels.length;
+      for(const c of channels){
+        if(!Array.isArray(c?.permission_overwrites)){complete=false;continue;}
+        const matched=c.permission_overwrites.filter(o=>o?.id===role.id);
+        if(matched.length>1)complete=false;
+        for(const o of matched){
+          if(o.type!==0||!permissionOk(o.allow)||!permissionOk(o.deny)){complete=false;continue;}
+          if(globalHighRiskPermissions(o.allow).length)return 'ELEVATED_DIRECT_GRANT_OBSERVED';
+        }
+      }
+    }
+    return complete?'NO_ELEVATED_DIRECT_GRANTS_OBSERVED':'PERMISSION_METADATA_UNVERIFIED';
+  }
+  const describe=(key,status,role)=>({key,status,permissionStatus:directGrantStatus(role)});
+  return [native?describe('native-booster','NATIVE_SOURCE_FOUND',native):missing('native-booster',tagged.length>1?'AMBIGUOUS':'NATIVE_SOURCE_UNVERIFIED'),
+    ...Object.entries(SUPPORTER_ROLE_HINTS).map(([key,hint])=>{
+      const candidates=roles.filter(r=>normalizeChannelName(r.name)===hint);
+      if(candidates.length!==1)return missing(key,candidates.length?'AMBIGUOUS':'NOT_FOUND_BY_NAME');
+      const role=candidates[0];
+      return describe(key,native&&role.id===native.id?'MATCHES_NATIVE_ROLE':'CANDIDATE_ONLY',role);
+    })];
 }
 // Keep observed high-risk rights visible. Accept only the narrowly authorized bot
 // and permission; an @everyone grant or incomplete identity/role metadata is
@@ -427,7 +478,8 @@ async function main() {
     acceptedScopedAdvisories: scopedFindings.length,
     roleMentionPolicy
   };
-  const result = { version: 3, generatedAt: nowISO(), summary, checks, issues, approvedGlobalExceptions:globalAssessment.approved, scopedFindings };
+  const supporterRoleDiscovery=discoverSupporterRoleMetadata(roles,channels,String(guild?.id||'')===DISCORD_GUILD_ID?DISCORD_GUILD_ID:'');
+  const result = { version: 3, generatedAt: nowISO(), summary, checks, issues, approvedGlobalExceptions:globalAssessment.approved, scopedFindings, supporterRoleDiscovery };
   writeJson(OUTPUT_FILE, result);
   const merged = mergeIntoHealth(result);
 
@@ -439,6 +491,8 @@ async function main() {
   console.log(`Global critical: ${summary.globalCritical}; global warnings: ${summary.globalWarnings}; accepted scoped advisories: ${summary.acceptedScopedAdvisories}`);
   console.log(`CEO-approved global exceptions: ${summary.acceptedGlobalExceptions} (${summary.approvedGlobalPermissions.join(', ')||'none'}). Role mutation authority is unchanged.`);
   console.log(`Role mention policy: ${JSON.stringify(roleMentionPolicy)}`);
+  for(const item of supporterRoleDiscovery)console.log('[Kings Supporter Roles] '+item.key+': '+item.status+'; '+item.permissionStatus);
+  console.log('Supporter role metadata is advisory only; no holder, effective Staff access, entitlement, consent or role mutation verified.');
   console.log(`Merged into System Health: ${merged ? 'yes' : 'no'}`);
 
   if (STEP_SUMMARY) {
@@ -459,6 +513,7 @@ module.exports = {
   PERMISSIONS,
   basePermissions,
   globalHighRiskPermissions,
+  discoverSupporterRoleMetadata,
   assessGlobalPermissions,
   effectiveChannelPermissions,
   resolveTarget,
