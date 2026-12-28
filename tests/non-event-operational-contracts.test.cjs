@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {routes,supportRoute,supporterPreview,discordBoosterCount,socialDeliveryPreview,previousClosedUtcMonth}=require('../kings-non-event-contracts');
 const {assessDailyUtcSchedule}=require('../scheduled-cadence-health');
 test('support routes are private and ticket-only with at most five fields',()=>{
-  assert.equal(Object.keys(routes).length,8);
+  assert.equal(Object.keys(routes).length,7);
   for(const id of Object.keys(routes)){
     const r=supportRoute(id);
     assert.ok(r.fields.length<=5);
@@ -14,7 +14,7 @@ test('support routes are private and ticket-only with at most five fields',()=>{
     assert.equal(r.automaticDecision,false);
     assert.equal(r.configured,false);
   }
-  for(const id of ['events','__proto__','constructor'])assert.throws(()=>supportRoute(id));
+  for(const id of ['events','verification-roles','role-requests','help-questions','__proto__','constructor'])assert.throws(()=>supportRoute(id));
 });
 test('supporter evidence fails closed and any verified support gets umbrella role',()=>{
   assert.equal(supporterPreview({verified:true}).desiredRoles,null);

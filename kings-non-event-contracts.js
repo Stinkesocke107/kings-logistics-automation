@@ -7,10 +7,21 @@ const routes=Object.freeze({
   'management-application': {owner:'Authorized leadership',fields:['department','position','experience','motivation','eligibility-confirmation']},
   'partnerships': {owner:'Authorized partnership team',fields:['organization','contact-reference','platform','proposal']},
   'driver-support': {owner:'HR Support & Community; relevant authorized technical team',fields:['support-type','platform','subject','description']},
-  'external-application': {owner:'Authorized external-role team',fields:['requested-role','platform','portfolio-reference','motivation']},
-  'verification-roles': {owner:'HR Support & Community',fields:['requested-role','platform','verification-reference']}
+  'external-application': {owner:'Authorized external-role team',fields:['requested-role','platform','portfolio-reference','motivation']}
 });
 for(const route of Object.values(routes)){Object.freeze(route.fields);Object.freeze(route);}
+// The current Ticket Center uses six panel links and two direct non-ticket
+// links. Event Support remains owned by the separate Event workstream.
+const ticketCenterLayout=Object.freeze([
+  {id:'driver-application',title:'Driver Application',kind:'ticket-panel',routes:['driver-application']},
+  {id:'staff-community-applications',title:'Staff & Community Applications',kind:'ticket-panel',routes:['staff-application','external-application']},
+  {id:'support-center',title:'Support Center',kind:'ticket-panel',routes:['private-support-complaint','management-application']},
+  {id:'driver-support',title:'Driver Support',kind:'ticket-panel',routes:['driver-support']},
+  {id:'event-support',title:'Event Support',kind:'existing-event-panel',routes:[]},
+  {id:'partnerships',title:'Partnerships',kind:'ticket-panel',routes:['partnerships']},
+  {id:'role-requests',title:'Role Requests',kind:'direct-no-ticket',routes:[]},
+  {id:'help-questions',title:'Help & Questions',kind:'direct-no-ticket',routes:[]}
+].map(item=>Object.freeze({...item,routes:Object.freeze(item.routes)})));
 const externalRoles=Object.freeze(['External Event','Official Streamer','External Media']);
 const driverSupportTypes=Object.freeze(['Add-On','Save Edit','Other']);
 function supportRoute(id){
@@ -80,4 +91,4 @@ function previousClosedUtcMonth(now=new Date()){
   if(!Number.isFinite(d.getTime()))throw Error('Invalid UTC clock');
   return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-1,1)).toISOString().slice(0,7);
 }
-module.exports={routes,supportRoute,externalRoles,driverSupportTypes,supporterCategories,discordBoosterCount,supporterPreview,socialAccounts,socialDeliveryPreview,previousClosedUtcMonth};
+module.exports={routes,supportRoute,ticketCenterLayout,externalRoles,driverSupportTypes,supporterCategories,discordBoosterCount,supporterPreview,socialAccounts,socialDeliveryPreview,previousClosedUtcMonth};

@@ -1,6 +1,6 @@
 'use strict';
 // Deployment-neutral Galaxy setup preview. No ticket, channel, role or API writes.
-const {routes,supportRoute,externalRoles,driverSupportTypes}=require('./kings-non-event-contracts');
+const {routes,supportRoute,ticketCenterLayout,externalRoles,driverSupportTypes}=require('./kings-non-event-contracts');
 const fields={
  'platform':['Platform','TruckersMP, HaulMP, or another supported platform','short',100,true],
  'profile-reference':['Profile reference','Link or platform ID; never share your password.','short',200,true],
@@ -20,8 +20,7 @@ const fields={
  'proposal':['Partnership proposal','Briefly describe the proposed partnership.','paragraph',800,true],
  'support-type':['Support type','Add-On, Save Edit or Other.','short',100,true],
  'requested-role':['Requested role','Enter the role you are requesting.','short',100,true],
- 'portfolio-reference':['Portfolio or reference','Relevant public examples, if available.','short',300,false],
- 'verification-reference':['Verification reference','Only an official reference; do not share passwords or payment details.','short',200,true]
+ 'portfolio-reference':['Portfolio or reference','Relevant public examples, if available.','short',300,false]
 };
 const copy={
  'driver-application':['Driver Application','Apply to become an official Kings Driver.','Welcome to your Driver Application. Our HR Team will review your application and confirm the next steps here. Please do not open duplicate applications.'],
@@ -30,10 +29,16 @@ const copy={
  'management-application':['Management / Leadership Application','Apply for an available Management or Leadership position.','Thank you for your interest in Kings Leadership. Authorized Leadership will review your application here.'],
  'partnerships':['Partnerships','Submit a partnership inquiry.','Thank you for contacting Kings Logistics. The authorized partnership team will review your proposal and respond in this ticket.'],
  'driver-support':['Driver Support','Get help with Add-On, Save Edit or other Driver matters.','Welcome to Driver Support. HR Support & Community will direct your request to the authorized team. Please describe the issue and provide only relevant information.'],
- 'external-application':['External Applications','Apply for an approved external role.','Thank you for your interest in supporting Kings Logistics. The responsible team will review your external role application here.'],
- 'verification-roles':['Verification / Roles','Request a verification or eligible role.','Welcome to your verification ticket. An authorized team member will verify your request here. No role is guaranteed or automatically assigned.']
+ 'external-application':['External Applications','Apply for an approved external role.','Thank you for your interest in supporting Kings Logistics. The responsible team will review your external role application here. Official Streamer applications require current Kings Driver membership.']
 };
-const panel={title:'Kings Support Center',description:'Choose the category that best matches your request. Please use one ticket per issue, be respectful and keep private information in the ticket. Do not share passwords, payment details or unnecessary personal information. Our team will respond when available.'};
+const panel={title:'Kings Ticket Center',description:'Choose the area that best matches your request. Use Role Requests or Help & Questions directly without opening a ticket. For private matters, use one ticket per issue and be respectful. Do not share passwords, payment details or unnecessary personal information. Our team will respond when available.'};
+const panelDescription={
+ 'driver-application':'Apply to become an official Kings Driver.',
+ 'staff-community-applications':'Apply for an open internal Staff or approved external role.',
+ 'support-center':'Contact authorized HR Support & Community or Leadership for a private matter.',
+ 'driver-support':'Get assistance from the relevant authorized Driver Support team.',
+ 'partnerships':'Contact our authorized partnership team.'
+};
 function buildPanel(){
  const items=Object.keys(routes).map(id=>{
   const r=supportRoute(id), c=copy[id];
@@ -46,17 +51,28 @@ function buildPanel(){
    return {id:key,label,placeholder:tailored,style,maxLength,required};
   });
   if(form.length>5||new Set(form.map(x=>x.id)).size!==form.length)throw Error('Invalid support modal');
-  return {id,title:c[0],description:c[1],openingMessage:c[2]+' Please keep further details and all decisions in this ticket.',
+  const target=ticketCenterLayout.find(p=>p.routes.includes(id));
+  if(!target||target.kind!=='ticket-panel')throw Error('Missing current ticket panel');
+  const openingMessage=c[2]+' Please keep further details and all decisions in this ticket.';
+  return {id,panelId:target.id,title:c[0],description:c[1],openingMessage,welcomeEmbed:{title:c[0],description:openingMessage},
    owner:r.owner,private:true,form,automaticDecision:false,configured:false};
  });
- return {status:'SETUP_PREVIEW_ONLY',...panel,items,liveVerified:false,eventRoutesIncluded:false,discordWrites:0};
+ const entries=ticketCenterLayout.map(({id,title,kind})=>({id,title,kind,url:null,destinationVerified:false}));
+ const panels=ticketCenterLayout.filter(p=>p.kind==='ticket-panel').map(p=>({id:p.id,title:p.title,description:panelDescription[p.id],routeIds:[...p.routes],configured:false}));
+ if(panels.flatMap(p=>p.routeIds).length!==items.length||new Set(panels.flatMap(p=>p.routeIds)).size!==items.length)throw Error('Duplicate or missing ticket panel route');
+ return {status:'SETUP_PREVIEW_ONLY',...panel,entries,panels,items,liveVerified:false,eventRoutesIncluded:false,discordWrites:0};
 }
 function renderPanel(){
- const p=buildPanel(),lines=['# '+p.title,p.description,'','**Offline setup preview. Not a Galaxy import or live configuration.**',''];
- for(const i of p.items){
-  lines.push('## '+i.title,i.description,'Owner: '+i.owner,'Opening message: '+i.openingMessage,'','Form:');
-  for(const f of i.form)lines.push('- '+f.label+' ('+f.style+', '+(f.required?'required':'optional')+', max '+f.maxLength+' characters): '+f.placeholder);
-  lines.push('');
+ const p=buildPanel(),lines=['# '+p.title,p.description,'','**Offline setup preview. Not a Galaxy import or live configuration.**','','## Ticket Center link buttons (all destinations require confirmation)'];
+ for(const e of p.entries)lines.push('- '+e.title+(e.kind==='direct-no-ticket'?' — direct link, no ticket':e.kind==='existing-event-panel'?' — existing Event panel, unchanged':' — ticket panel'));
+ lines.push('');
+ for(const panel of p.panels){
+  lines.push('## '+panel.title,panel.description,'');
+  for(const i of p.items.filter(item=>item.panelId===panel.id)){
+   lines.push('### '+i.title,i.description,'Owner: '+i.owner,'Welcome embed: '+i.welcomeEmbed.description,'','Form:');
+   for(const f of i.form)lines.push('- '+f.label+' ('+f.style+', '+(f.required?'required':'optional')+', max '+f.maxLength+' characters): '+f.placeholder);
+   lines.push('');
+  }
  }
  return lines.join('\n')+'\n';
 }
