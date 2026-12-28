@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {TITLE,buildRegistrationEmbed,publishRegistrationOverview,consolidatedRegistration,isRegistrationOverviewCandidate}=require('../driver-registration-overview');
+const {TITLE,buildRegistrationEmbed,publishRegistrationOverview,consolidatedRegistration,isRegistrationOverviewCandidate,canonicalRegistrationMatches,retireRegistrationOverview}=require('../driver-registration-overview');
 const now=new Date('2026-12-02T08:03:00.000Z');
 const earlier=new Date('2026-11-21T01:21:00.000Z');
 const daily={type:'audit-driver-only',counts:{currentDrivers:74,registered:74,missingRecords:0,platformLinksPresent:74}};
@@ -99,4 +99,77 @@ test('only the exact registration overview shape is identifiable, not a title or
  const m={id:Q,channel_id:CHANNEL,author:{id:BOT},content:'',embeds:[buildRegistrationEmbed(daily,null,now)],attachments:[],components:[]};
  assert.equal(isRegistrationOverviewCandidate(m,BOT,CHANNEL),true);
  for(const patch of [{author:{id:H}},{channel_id:H},{content:'other'},{attachments:[{}]},{webhook_id:H},{embeds:[{...m.embeds[0],fields:m.embeds[0].fields.slice(0,3)}]}])assert.equal(isRegistrationOverviewCandidate({...m,...patch},BOT,CHANNEL),false);
+});
+
+const LIVE_CHANNEL='1551675577226887229',CANONICAL='100000000000000010',LEGACY='100000000000000011',HISTORICAL='100000000000000012';
+const membership={totalRecords:79,currentDrivers:74,activeRegistered:74,missingActive:0,withoutDriverRole:5,stillOnGuild:3,notOnGuild:2,currentTrialOnly:2,registeredTrialOnly:1,unregisteredTrialOnly:1,stillOnGuildWithoutDriverOrTrial:2};
+const audited={...daily,membership};
+function retirementFixture({alterOld,alterCanonical,secondCandidate=false,failDelete=false,missing=false,alterLast=false}={}){
+ const observed=now.getTime()-60000,comparison={version:1,source:'discord-private-register-comparison',observedAt:new Date(observed).toISOString(),counts:membership};
+ const view={drivers:74,trials:2,registered:74,missing:0,at:observed};
+ const canonical={id:CANONICAL,channel_id:LIVE_CHANNEL,author:{id:BOT},content:'',embeds:[{
+  title:'🚛 Kings Driver Leadership Dashboard',color:0x182dff,footer:{text:'Kings Logistics • Driver Leadership • Advisory only'},timestamp:new Date(observed+1000).toISOString(),
+  fields:[{name:'🔵 Current Drivers',value:'Discord Kings Drivers **74** • Trials **2** • Original records **74/74**\nSource <t:'+Math.floor(observed/1000)+':R>.'},{name:'🎯 Register Review',value:consolidatedRegistration(comparison,view)}]
+ }]};
+ if(alterCanonical)alterCanonical(canonical);
+ const legacy={id:LEGACY,channel_id:LIVE_CHANNEL,author:{id:BOT},content:'',attachments:[],components:[],embeds:[buildRegistrationEmbed(audited,null,earlier)]};
+ if(alterOld)alterOld(legacy);
+ const historical={id:HISTORICAL,channel_id:LIVE_CHANNEL,author:{id:BOT},content:'historical text',embeds:[]};
+ const messages=new Map([[CANONICAL,canonical],[HISTORICAL,historical]]);
+ if(!missing)messages.set(LEGACY,legacy);
+ if(secondCandidate)messages.set('100000000000000013',{...legacy,id:'100000000000000013'});
+ const actions=[];
+ const transport=async(url,o)=>{
+  const path=new URL(url).pathname,id=path.split('/').at(-1);actions.push([o.method,id]);
+  if(path.endsWith('/users/@me'))return new Response(JSON.stringify({id:BOT}));
+  if(o.method==='GET'&&id==='messages')return new Response(JSON.stringify([...messages.values()].sort((a,b)=>a.id>b.id?-1:1)));
+  if(o.method==='DELETE'){
+   assert.equal(id,LEGACY);
+   if(!failDelete)messages.delete(id);
+   return new Response(null,{status:204});
+  }
+  if(messages.has(id)){
+   const m=messages.get(id);
+   return new Response(JSON.stringify(alterLast&&id===LEGACY?{...m,content:'changed'}:m));
+  }
+  return new Response(JSON.stringify({code:10008}),{status:404});
+ };
+ return {actions,messages,transport,canonical};
+}
+const retirementArgs={token:'test-only',channelId:LIVE_CHANNEL,canonicalId:CANONICAL,result:audited,now:now.getTime()};
+test('exact canonical field and current independent register audit permit only a single redundant registration deletion',async()=>{
+ const f=retirementFixture();
+ assert.equal(canonicalRegistrationMatches(f.canonical,CANONICAL,BOT,audited,now.getTime()),true);
+ const result=await retireRegistrationOverview({...retirementArgs,transport:f.transport});
+ assert.deepEqual(result,{status:'removed',removed:1});
+ assert.deepEqual(f.actions.filter(a=>a[0]!=='GET'),[['DELETE',LEGACY]]);
+ assert.equal(f.messages.has(CANONICAL),true);assert.equal(f.messages.has(HISTORICAL),true);
+ assert.equal((await retireRegistrationOverview({...retirementArgs,transport:f.transport})).status,'already-absent');
+ assert.equal(f.actions.filter(a=>a[0]!=='GET').length,1);
+});
+test('retirement never edits, creates or deletes on stale, mismatched, foreign or ambiguous evidence',async()=>{
+ const variants=[
+  {alterCanonical:m=>m.embeds[0].fields[1].value='Unavailable'},
+  {alterCanonical:m=>m.embeds[0].timestamp='2026-01-01T00:00:00Z'},
+  {alterOld:m=>m.author.id=H},{alterOld:m=>m.content='other'},
+  {alterOld:m=>m.embeds[0].fields[2].value+=' other'},
+  {secondCandidate:true},{alterLast:true}
+ ];
+ for(const opts of variants){
+  const f=retirementFixture(opts);
+  const r=await retireRegistrationOverview({...retirementArgs,transport:f.transport});
+  assert.match(r.status,/^deferred-/);
+  assert.ok(f.actions.every(a=>a[0]==='GET'));
+ }
+ const f=retirementFixture({missing:true,alterCanonical:m=>m.embeds[0].fields[1].value='Unavailable'});
+ assert.equal((await retireRegistrationOverview({...retirementArgs,transport:f.transport})).status,'deferred-canonical-readback');
+ assert.ok(f.actions.every(a=>a[0]==='GET'));
+});
+test('unverified source never deletes; ambiguous delete response is not repeated',async()=>{
+ const f=retirementFixture();
+ assert.equal((await retireRegistrationOverview({...retirementArgs,result:{type:'audit-diagnostics'},transport:f.transport})).status,'deferred-unverified-source');
+ assert.deepEqual(f.actions,[]);
+ const uncertain=retirementFixture({failDelete:true});
+ await assert.rejects(retireRegistrationOverview({...retirementArgs,transport:uncertain.transport}),/not confirmed/);
+ assert.equal(uncertain.actions.filter(a=>a[0]==='DELETE').length,1);
 });
