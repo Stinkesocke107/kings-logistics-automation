@@ -10,6 +10,7 @@ on:
       - 'milestones.js'
       - 'discord-milestone-state.js'
       - 'kings-discord-member-pagination.js'
+      - 'kings-non-event-contracts.js'
       - 'scripts/git-safe-push.sh'
       - '.github/workflows/milestones.yml'
 
