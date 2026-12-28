@@ -33,6 +33,7 @@ const CHANNELS = {
 };
 
 const {assessHrDriverRegistration}=require('./hr-driver-register-status');
+const {consolidatedRegistration}=require('./driver-registration-overview');
 const DATA = path.join(__dirname, 'data');
 const FILES = {
   driverState: path.join(DATA, 'driver-management.json'),
@@ -310,7 +311,7 @@ function buildDiscordDriver(data,now){
     description:'Discord membership and original registration only. No platform or inactivity monitoring.',
     color:KINGS_BLUE,fields:[
       field('🔵 Current Drivers',discordManagementOverview(data,now)),
-      field('🎯 Register Review',driverRegisterOverview(assessHrDriverRegistration(data.driverLoyaltySummary,now))),
+      field('🎯 Register Review',consolidatedRegistration(data.driver?.registrationComparison,discordManagementView(data,now))||'Unavailable — current verified register comparison missing or stale. HR / Management review required; no joining date inferred.'),
       field('📅 Original Membership Duration',originalMembershipDuration(data,now)),
       field('🏅 Loyalty — Role Review',driverLoyaltyOverview(data,now)),
       field('👑 Driver Awards — Manual Review',renderDriverAward(data.awardsCatalog,now)),
@@ -318,11 +319,13 @@ function buildDiscordDriver(data,now){
     ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'},timestamp:nowISO()};
 }
 function buildDiscordHr(data,now,recruiting){
+  const view=discordManagementView(data,now);
+  const register=view?{status:view.missing?'incomplete':'complete',registered:view.registered,activeDrivers:view.drivers,missing:view.missing,sourceAt:new Date(view.at).toISOString()}:{status:'unavailable'};
   return {title:'👥 Kings HR Leadership Dashboard',
     description:'Discord-only membership. GalaxyBot HR tickets and authorized human decisions; no reply, reaction or command is required here.',
     color:KINGS_BLUE,fields:[
       field('🔵 Discord Driver & HR Overview',discordManagementOverview(data,now)),
-      field('🗂️ Kings Driver Registration — HR Review',driverRegisterOverview(assessHrDriverRegistration(data.driverLoyaltySummary,now))+
+      field('🗂️ Kings Driver Registration — HR Review',driverRegisterOverview(register)+
         ' Original Kings dates and rejoin decisions require human Management confirmation.'),
       field('📋 Confirmed Recruiting — HR Only',renderPrivateRecruiting(recruiting))
     ],footer:{text:'Kings Logistics • HR Leadership • Information only'},timestamp:nowISO()};
@@ -833,6 +836,7 @@ async function publishPersonnelRefresh({data,state,botId,now=Date.now(),publish=
   try{
     await publish(state,botId,buildDriver(data,now),'driver');
     results.driver=true;
+    if(consolidatedRegistration(data.driver?.registrationComparison,discordManagementView(data,now)))log('DRIVER_CONSOLIDATED_REGISTRATION_READBACK_VERIFIED');
   }catch{log('PERSONNEL_DRIVER_READBACK_UNVERIFIED');}
   try{
     results.hr=await publishHr({channelId:process.env.KINGS_HR_DECISIONS_CHANNEL_ID,botId,
@@ -931,6 +935,7 @@ async function main() {
     // Driver and Management use the same fixed-message delivery in full
     // and personnel-only runs. Never recreate or sweep historical messages.
     await syncFixedLeadershipDashboard(state,self.id,dashboards[key],key);
+    if(key==='driver'&&consolidatedRegistration(data.driver?.registrationComparison,discordManagementView(data,Date.now())))console.log('DRIVER_CONSOLIDATED_REGISTRATION_READBACK_VERIFIED');
     console.log(key+': updated existing owned message; exact Discord embed readback verified; no replacement or cleanup.');
   }
 

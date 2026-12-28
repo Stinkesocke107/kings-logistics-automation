@@ -8,6 +8,7 @@ const API='https://discord.com/api/v10';
 const TOKEN=process.env.DISCORD_BOT_TOKEN || '';
 const ID=/^\d{17,22}$/;
 const {DEFAULT_GUILD,TARGETS,normalizeChannelName}=require('./kings-discord-channel-source');
+const {isRegistrationOverviewCandidate}=require('./driver-registration-overview');
 const CONTRACTS=Object.freeze([
  {key:'driver',channel:'1551675577226887229',title:'Kings Driver Leadership Dashboard',
   description:['Discord membership and original registration only','No platform or inactivity monitoring'],
@@ -160,7 +161,7 @@ async function inventoryOwnedEmbeds(transport=fetch,ids=stateIds(),maxPages=3,co
  if(!validId(bot?.id))throw Error('bot-identity-unverified');
  const rows=[];
  for(const def of contracts){
-  const row={key:def.key,status:'VERIFIED',coverage:'complete',ownedEmbeds:0,otherOwnedMessages:0,duplicateDashboardCandidates:0,otherOwnedStyleReview:0,foreignEmbedMessages:0,technicalAlertHistory:0,protectedReviewCandidates:0,monitorMessageCandidates:0,unclassifiedOwnedMessages:0};
+  const row={key:def.key,status:'VERIFIED',coverage:'complete',ownedEmbeds:0,otherOwnedMessages:0,duplicateDashboardCandidates:0,otherOwnedStyleReview:0,foreignEmbedMessages:0,technicalAlertHistory:0,protectedReviewCandidates:0,monitorMessageCandidates:0,unclassifiedOwnedMessages:0,registrationOverviewCandidates:0};
   const seen=new Set();let before=null;
   try{
    for(let page=0;page<maxPages;page++){
@@ -183,7 +184,8 @@ async function inventoryOwnedEmbeds(transport=fetch,ids=stateIds(),maxPages=3,co
      if(m.embeds.length===1&&def.key==='system-alerts'&&isTechnicalAlert(m.embeds[0])){
       row.technicalAlertHistory++;continue;
      }
-     if(m.embeds.length===1&&isProtectedReviewCandidate(m.embeds[0]))row.protectedReviewCandidates++;
+     if(def.key==='driver'&&isRegistrationOverviewCandidate(m,bot.id,def.channel))row.registrationOverviewCandidates++;
+     else if(m.embeds.length===1&&isProtectedReviewCandidate(m.embeds[0]))row.protectedReviewCandidates++;
      else row.unclassifiedOwnedMessages++;
      if(m.embeds.length!==1||m.embeds.some(e=>!basicBrandLayout(e)))row.otherOwnedStyleReview++;
     }
@@ -255,7 +257,7 @@ async function main(){
  console.log('Only fixed current dashboards received content-contract checks; old reports and private personnel decisions remain unverified.');
  if(scope==='all'){
   const inventory=await inventoryOwnedEmbeds(fetch,ids);
-  for(const row of inventory)console.log('[Kings Leadership Embed Inventory] '+row.key+': '+row.status+' coverage='+row.coverage+' ownedEmbeds='+row.ownedEmbeds+' otherOwnedMessages='+row.otherOwnedMessages+' duplicateDashboardCandidates='+row.duplicateDashboardCandidates+' otherOwnedStyleReview='+row.otherOwnedStyleReview+' foreignEmbedMessages='+row.foreignEmbedMessages+' technicalAlertHistory='+row.technicalAlertHistory+' protectedReviewCandidates='+row.protectedReviewCandidates+' unclassifiedOwnedMessages='+row.unclassifiedOwnedMessages);
+  for(const row of inventory)console.log('[Kings Leadership Embed Inventory] '+row.key+': '+row.status+' coverage='+row.coverage+' ownedEmbeds='+row.ownedEmbeds+' otherOwnedMessages='+row.otherOwnedMessages+' duplicateDashboardCandidates='+row.duplicateDashboardCandidates+' otherOwnedStyleReview='+row.otherOwnedStyleReview+' foreignEmbedMessages='+row.foreignEmbedMessages+' technicalAlertHistory='+row.technicalAlertHistory+' protectedReviewCandidates='+row.protectedReviewCandidates+' unclassifiedOwnedMessages='+row.unclassifiedOwnedMessages+' registrationOverviewCandidates='+row.registrationOverviewCandidates);
   console.log('Inventory up to 300 recent messages per mapped channel. Other owned messages require review; no historic content certified or changed.');
   if(inventory.some(row=>row.status!=='VERIFIED'))throw Error('Leadership embed inventory incomplete');
   try{

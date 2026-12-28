@@ -7,7 +7,10 @@ const {decodeState}=require('../driver-management-discord-migration');
 const now=new Date('2026-12-23T12:00:00Z'),D='123456789012345678',H='123456789012345679';
 const secret='x'.repeat(40),domain='kings-driver-management-v1';
 const old={version:3,drivers:[{tmpId:123,current:true,joinDate:'2020-01-01'}]};
-const scope={current:[{user:{id:D}}],trials:[{user:{id:H}}],register:{records:new Map([[D,new Date('2023-01-01T00:00:00Z')]])}};
+const X='123456789012345680',Y='123456789012345681';
+const driver={user:{id:D},roles:[]},trial={user:{id:H},roles:[]},former={user:{id:X},roles:[]};
+const registrationRows=new Map([[D,new Date('2023-01-01T00:00:00Z')],[X,new Date('2024-01-01T00:00:00Z')],[Y,new Date('2023-02-01T00:00:00Z')]]);
+const scope={current:[driver],trials:[trial],members:[driver,trial,former],register:{enabled:true,channelId:'1572736232969084948',records:registrationRows,identities:new Map([...registrationRows].map(([id])=>[id,{}]))}};
 test('membership cutover preserves complete encrypted historical Driver state without LOA input',()=>{
  const before=JSON.stringify(old);
  const next=migrateMembership(old,now);
@@ -31,10 +34,16 @@ test('Discord role roster and original register are the only Driver aggregates; 
  assert.deepEqual(s.activity,{approvedLeave:0,unknown:1});
  assert.equal(s.onlineNow,null);
  assert.ok(!JSON.stringify(s).includes(D));assert.ok(!JSON.stringify(s).includes('tmpId'));
+ assert.equal(n.management.registrationComparison.counts.totalRecords,3);
+ assert.equal(n.management.registrationComparison.counts.withoutDriverRole,2);
+ assert.equal(n.management.registrationComparison.counts.stillOnGuildWithoutDriverOrTrial,1);
+ assert.equal(n.management.registrationComparison.counts.notOnGuild,1);
+ assert.ok(!JSON.stringify(n.management.registrationComparison).includes(X));
+ assert.equal(s.registrationComparison,undefined,'private counts must remain encrypted');
 });
 test('missing original date remains unknown; invalid duplicate and Trial overlap stop publication',()=>{
  const n=migrateMembership(old,now);
- const s=projectMembership(n.management,{...scope,register:{records:new Map()}},now);
+ const s=projectMembership(n.management,{...scope,register:{...scope.register,records:new Map(),identities:new Map()}},now);
  assert.equal(s.unregisteredDrivers,1);assert.equal(n.management.drivers[0].joinDate,null);
  assert.throws(()=>projectMembership(n.management,{...scope,trials:scope.current},now),/state invalid/);
 });
@@ -65,6 +74,7 @@ test('fixed Discord Driver and HR dashboards require no LOA state and advertise 
  for(const name of ['buildDriver','buildHr']){
    const view=JSON.stringify(sb.run(name+'('+JSON.stringify(data)+','+now.getTime()+')'));
    assert.match(view,/Discord Kings Drivers \*\*1\*\*/);
+   if(name==='buildDriver')assert.match(view,/Stored original records: \*\*3\*\*/);
    assert.doesNotMatch(view,/\bLOA\b|approved leave|!loa|VTC Drivers|Activity: Active/i);
    const stale=JSON.stringify(sb.run(name+'('+JSON.stringify(data)+','+(now.getTime()+4*3600000)+')'));
    assert.match(stale,/Discord Driver Management source not fresh and verified/);
@@ -88,4 +98,10 @@ test('legacy Driver/HR report entrypoints no longer open leave archives on Disco
    assert.ok(main.indexOf("source==='discord-kings-driver-role'")<main.indexOf(file.startsWith('hr-')?'const loaState = loadEncrypted':'const loaState = readLoaState'));
    assert.match(main,/retired for Discord-only membership/);
  }
+});
+
+test('complete private roster and matching identities are required; no false historical zeros',()=>{
+ const n=migrateMembership(old,now);
+ assert.throws(()=>projectMembership(n.management,{...scope,members:undefined},now),/Complete private register/);
+ assert.throws(()=>projectMembership(n.management,{...scope,register:{...scope.register,identities:new Map()}},now),/state invalid/);
 });
