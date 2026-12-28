@@ -18,18 +18,18 @@ const fields={
  'organization':['Organization name','Your official organization name.','short',100,true],
  'contact-reference':['Official contact','Official website, Discord invite, or other public contact reference.','short',200,true],
  'proposal':['Partnership proposal','Briefly describe the proposed partnership.','paragraph',800,true],
- 'support-type':['Support type','Trucky, Add-On, Save Edit or Other.','short',100,true],
+ 'support-type':['Support type','Add-On, Save Edit or Other.','short',100,true],
  'requested-role':['Requested role','Enter the role you are requesting.','short',100,true],
  'portfolio-reference':['Portfolio or reference','Relevant public examples, if available.','short',300,false],
  'verification-reference':['Verification reference','Only an official reference; do not share passwords or payment details.','short',200,true]
 };
 const copy={
  'driver-application':['Driver Application','Apply to become an official Kings Driver.','Welcome to your Driver Application. Our HR Team will review your application and confirm the next steps here. Please do not open duplicate applications.'],
- 'private-support-complaint':['Private Support / Complaint','Confidential support or a private complaint.','Welcome to your private support ticket. An authorized member of the support leadership will review your concern. If a team member is involved in the concern, request an uninvolved reviewer here.'],
+ 'private-support-complaint':['Private Support / Complaint','Confidential support or a private complaint.','Welcome to your private support ticket. An uninvolved authorized adult member of HR leadership will review your concern. If a team member is involved in the concern, request an uninvolved reviewer here.'],
  'staff-application':['Staff / High Staff Application','Apply for an available Staff or High Staff position.','Thank you for your interest in joining our Staff Team. HR will review your application and discuss the next steps in this ticket.'],
- 'management-application':['Management / Head Management Application','Apply for an available Management or Head Management position.','Thank you for your interest in Kings Leadership. Authorized Leadership will review your application here.'],
+ 'management-application':['Management / Leadership Application','Apply for an available Management or Leadership position.','Thank you for your interest in Kings Leadership. Authorized Leadership will review your application here.'],
  'partnerships':['Partnerships','Submit a partnership inquiry.','Thank you for contacting Kings Logistics. The authorized partnership team will review your proposal and respond in this ticket.'],
- 'driver-support':['Driver Support','Get help with Trucky, Add-On, Save Edit or other Driver matters.','Welcome to Driver Support. Driver Services will review your request. Please describe the issue and provide only relevant information.'],
+ 'driver-support':['Driver Support','Get help with Add-On, Save Edit or other Driver matters.','Welcome to Driver Support. HR Support & Community will direct your request to the authorized team. Please describe the issue and provide only relevant information.'],
  'external-application':['External Applications','Apply for an approved external role.','Thank you for your interest in supporting Kings Logistics. The responsible team will review your external role application here.'],
  'verification-roles':['Verification / Roles','Request a verification or eligible role.','Welcome to your verification ticket. An authorized team member will verify your request here. No role is guaranteed or automatically assigned.']
 };

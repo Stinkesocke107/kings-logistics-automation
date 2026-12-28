@@ -243,7 +243,7 @@ const WORKFLOW_REGISTRY = Object.freeze(
     },
     {
       "file": "milestones.yml",
-      "label": "VTC Milestones",
+      "label": "Discord Community & Driver Milestones",
       "mode": "scheduled",
       "area": "Drivers",
       "maxAgeMinutes": 30,

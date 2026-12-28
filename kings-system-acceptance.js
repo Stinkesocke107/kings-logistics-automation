@@ -550,17 +550,18 @@ const namedOperationalSystems=Object.freeze([
       'Recurring daily, weekly and monthly report delivery with direct Discord readback is still not independently accepted',
       'Operator recovery and formal CEO final approval remain open'
     ]},
-  {id:'VTC_MILESTONES',name:'VTC Milestones — genuine threshold detection',
+  {id:'VTC_MILESTONES',name:'Discord Community & Driver Milestones — genuine threshold detection',
     workflow:'milestones.yml',gates:fullGateList(),
     capabilities:Object.freeze([
       item('real_member_threshold_poll',
-        'Actual production fetched the current Kings VTC membership threshold and evaluated the next milestone',VERIFIED,
+        'Historical pre-cutover production fetched the Kings VTC membership threshold; does not establish Discord cutover acceptance',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45911512791']),
       item('real_no_event_dedupe',
-        'No new milestone was due; production correctly published no fabricated celebration and made no unnecessary state write',VERIFIED,
+        'Historical pre-cutover production correctly published no fabricated celebration or unnecessary state write',VERIFIED,
         [EVIDENCE_ROOT+'actions/runs/45911512791']),
       item('real_milestone_publication',
-        'A genuinely reached new VTC milestone is posted once in the approved Discord channel and independently read back'),
+        'A genuinely reached Discord community or registered Kings Driver milestone is posted once in the existing approved Discord channel and independently read back'),
+      item('discord_milestone_cutover','Complete Discord human roster and registered Kings Driver count, no retroactive announcement; real Discord cutover evidence required'),
       item('milestone_operator_recovery',
         'Source change, retry, dedupe and operator/CEO signoff are accepted')
     ]),

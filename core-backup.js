@@ -72,6 +72,7 @@ const CRITICAL_FILES = [
 
   "news.js",
   "milestones.js",
+  "discord-milestone-state.js",
   "changelog.js",
   "add-changelog-entry.js",
   "monthly-report-v2.js",

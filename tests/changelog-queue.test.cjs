@@ -8,6 +8,8 @@ const { test } = require('node:test');
 // No real webhook, repository data, or network request is used.
 const root = path.resolve(__dirname, '..');
 const existing = { category: 'Kings Systems', text: 'Existing entry', source: 'manual-test' };
+const {projectChangelogQueue}=require('../milestones');
+const receipt={cohort:'drivers',threshold:150,status:'published',messageId:'123456789012345678',publishedAt:'2026-12-28T07:00:00.000Z'};
 function sandbox(script, queue, failSend = false, overrides = {}) {
   const files = new Map();
   if (queue !== undefined) files.set('changelog-queue.json', queue);
@@ -83,13 +85,19 @@ for (const [label, value] of [
     assert.equal(JSON.parse(s.files.get('changelog-state.json')).nextNumber, 7);
   });
   test(`milestone survives serialization and preserves ${label} entries`, () => {
-    const s = sandbox('milestones.js', JSON.stringify(value));
-    s.run('addMilestoneToChangelog(150)');
-    s.run('addMilestoneToChangelog(150)');
-    const queue = JSON.parse(s.files.get('changelog-queue.json'));
-    assert.equal(queue.length, 2);
-    assert.deepEqual(queue[0], existing);
-    assert.equal(queue[1].source, 'milestone-150');
+    const first=projectChangelogQueue(value,receipt);
+    assert.equal(first.changed,true);
+    const second=projectChangelogQueue(JSON.parse(JSON.stringify(first.entries)),receipt);
+    assert.equal(second.changed,false);
+    const queue=second.entries;
+    assert.equal(queue.length,2);
+    assert.deepEqual(queue[0],existing);
+    assert.equal(queue[1].source,'discord-milestone-drivers:150');
+    assert.match(queue[1].text,/confirmed Kings Drivers/);
+    const community=projectChangelogQueue(queue,{...receipt,cohort:'community',threshold:600});
+    assert.equal(community.entries.length,3);
+    assert.equal(community.entries[2].source,'discord-milestone-community:600');
+    assert.equal(projectChangelogQueue([],receipt,{changelogs:[{entries:[queue[1]]}]}).changed,false);
     const publisher = sandbox('changelog.js', JSON.stringify(queue));
     assert.equal(publisher.run('loadQueue().entries.length'), 2);
   });
@@ -102,12 +110,11 @@ test('failed Discord send keeps queue, history and numbering unchanged', async (
 });
 for (const value of ['{broken', 'null', '{"unexpected":true}']) {
   test(`invalid queue is rejected without overwriting: ${value}`, () => {
-    for (const script of ['changelog.js', 'milestones.js']) {
-      const s = sandbox(script, value);
-      assert.throws(() => s.run(script === 'changelog.js' ? 'loadQueue()' : 'addMilestoneToChangelog(150)'));
-      assert.equal(s.files.get('changelog-queue.json'), value);
-      assert.equal(s.sent.length, 0);
-    }
+    const s=sandbox('changelog.js',value);
+    assert.throws(()=>s.run('loadQueue()'));
+    assert.equal(s.files.get('changelog-queue.json'),value);
+    assert.equal(s.sent.length,0);
+    assert.throws(()=>projectChangelogQueue(JSON.parse(value),receipt));
   });
 }
 test('empty or missing queue sends nothing; first milestone can be added', async () => {
@@ -115,9 +122,9 @@ test('empty or missing queue sends nothing; first milestone can be added', async
     const s = sandbox('changelog.js', value);
     await s.run('publishChangelog()');
     assert.equal(s.sent.length, 0);
-    const m = sandbox('milestones.js', value);
-    m.run('addMilestoneToChangelog(150)');
-    assert.equal(JSON.parse(m.files.get('changelog-queue.json')).length, 1);
+    const q=projectChangelogQueue(value===undefined?undefined:JSON.parse(value),receipt);
+    assert.equal(q.entries.length,1);
+    assert.equal(q.changed,true);
   }
 });
 

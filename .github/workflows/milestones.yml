@@ -8,7 +8,8 @@ on:
       - main
     paths:
       - 'milestones.js'
-      - 'api-resilience.js'
+      - 'discord-milestone-state.js'
+      - 'kings-discord-member-pagination.js'
       - 'scripts/git-safe-push.sh'
       - '.github/workflows/milestones.yml'
 
@@ -29,41 +30,56 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      KINGS_API_HEALTH_NAMESPACE: 'milestones'
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      MILESTONE_DISCORD_WEBHOOK_URL: ${{ secrets.MILESTONE_DISCORD_WEBHOOK_URL }}
+      NEWS_NOTIFICATIONS_ROLE_ID: ${{ secrets.NEWS_NOTIFICATIONS_ROLE_ID }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          ref: main
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
 
-      - name: Check Kings Milestones
+      - name: Observe Discord community and registered Drivers
         env:
-          MILESTONE_DISCORD_WEBHOOK_URL: ${{ secrets.MILESTONE_DISCORD_WEBHOOK_URL }}
-          NEWS_NOTIFICATIONS_ROLE_ID: ${{ secrets.NEWS_NOTIFICATIONS_ROLE_ID }}
+          KINGS_MILESTONE_MODE: prepare
         run: node milestones.js
 
-      - name: Save Milestone, Changelog and API Health State
-        if: always()
+      # A claim MUST be persisted before the sole allowed public POST.
+      - name: Persist observation and publication claim
         run: |
-          if [ -z "$(git status --porcelain -- data/milestones.json data/changelog-queue.json data/api-health)" ]; then
-            echo "No Milestone, Changelog Queue, or API health changes to save."
-            exit 0
-          fi
-
           git config user.name "Kings Logistics Automation"
           git config user.email "actions@users.noreply.github.com"
-          git add -A -- data/milestones.json data/changelog-queue.json data/api-health
+          git add -A -- data/milestones.json data/changelog-queue.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Kings Discord milestone observation and claim"
+            bash scripts/git-safe-push.sh main
+          fi
+          git fetch origin main
+          git show origin/main:data/milestones.json > "${RUNNER_TEMP}/milestone-persisted.json"
+          cmp --silent data/milestones.json "${RUNNER_TEMP}/milestone-persisted.json"
 
+      - name: Deliver only a claim persisted by this run
+        id: deliver
+        env:
+          KINGS_MILESTONE_MODE: deliver
+        run: node milestones.js
+
+      - name: Save verified milestone and changelog receipt
+        if: always() && (steps.deliver.outcome == 'success' || steps.deliver.outcome == 'failure')
+        run: |
+          git config user.name "Kings Logistics Automation"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A -- data/milestones.json data/changelog-queue.json
           if git diff --cached --quiet; then
-            echo "No Milestone state changes staged."
+            echo "No milestone receipt changes to save."
             exit 0
           fi
-
-          git commit -m "Update Kings Milestone state"
+          git commit -m "Save Kings Discord milestone receipt"
           bash scripts/git-safe-push.sh main

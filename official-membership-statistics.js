@@ -90,18 +90,15 @@ function membershipChangeField(series){
   return {name:'Observed VTC membership change (UTC)',value:lines.join('\n')+
     '\nNet count difference only; missing intervals are not reconstructed.',inline:false};
 }
-function nextMilestone(members){
-  for(let milestone=150;milestone<=1000;milestone+=50){
-    if(members<milestone)return {milestone,remaining:milestone-members,completion:Math.floor(members/milestone*100)};
+// The existing statistics field now projects the shared Discord milestone
+// state, never the official TruckersMP membership count. The card's own
+// timestamp is distinct from the milestone source timestamp.
+function milestoneField(_vtcMembers,at,state){
+  const {progressText}=require('./discord-milestone-state');
+  if(state===undefined){
+    try{state=JSON.parse(fs.readFileSync(path.join(__dirname,'data','milestones.json'),'utf8'));}
+    catch{state=null;}
   }
-  return null;
-}
-function milestoneField(members,at){
-  const milestone=nextMilestone(members);
-  const value=milestone?'**'+members+' / '+milestone.milestone+'** members\n'+
-    '█'.repeat(Math.round(milestone.completion/10))+'░'.repeat(10-Math.round(milestone.completion/10))+
-    ' **'+milestone.completion+'%**\n**'+milestone.remaining+'** remaining':
-    'All configured milestones up to **1,000 members** reached. 👑';
-  return {name:'Next Milestone',value:value+'\n\nLast updated <t:'+Math.floor(Date.parse(at)/1000)+':R>',inline:false};
+  return {name:'Next Milestone',value:progressText(state,Date.parse(at))+'\n\nLast updated <t:'+Math.floor(Date.parse(at)/1000)+':R>',inline:false};
 }
 module.exports={recordMembershipObservation,prepareMembershipObservation,saveMembershipObservation,membershipChangeField,milestoneField,readOfficialState,validateSeries};

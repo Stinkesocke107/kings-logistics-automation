@@ -34,6 +34,7 @@ const CRITICAL_FILES = [
   'staff-management.js',
   'management-overview.js',
   'milestones.js',
+  'discord-milestone-state.js',
   'driver-achievements.js',
   'core-backup.js',
   'core-recovery.js',
@@ -259,10 +260,16 @@ function checkApiHealth(issues) {
     };
   }
 
+  // Preserve the frozen TMP milestone API history. Retire only that exact
+  // service after the new Discord journal has actually initialized.
+  let discordMilestones=false;
+  try { const state=JSON.parse(fs.readFileSync(path.join(DATA_DIR,'milestones.json'),'utf8'));
+    require('./discord-milestone-state').validateState(state);discordMilestones=true; } catch {}
   const files = fs.readdirSync(directory)
     .filter((name) => name.toLowerCase().endsWith('.json'))
     // These frozen API files are retained as historical evidence, not current services.
     .filter(name=>!['staff-management--truckersmp-vtc-members.json','staff-management--truckersmp-vtc-roles.json'].includes(name))
+    .filter(name=>!(discordMilestones&&name==='milestones--truckersmp-vtc-members.json'))
     .sort();
 
   const services = [];
