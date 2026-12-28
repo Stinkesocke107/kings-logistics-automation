@@ -45,7 +45,8 @@ test('probation API error does not expose private payload or channel ID',async()
 });
 test('awards CLI selects last closed UTC month by default; explicit month still supported',()=>{
   const source=fs.readFileSync(path.join(__dirname,'../kings-monthly-awards-review.js'),'utf8');
-  assert.match(source,/process\.argv\[2\]\|\|previousClosedUtcMonth\(\)/);
+  // One captured UTC clock is used for both the default month and review.
+  assert.match(source,/const now=new Date\(\);process\.stdout\.write\(renderReview\(process\.argv\[2\]\|\|previousClosedUtcMonth\(now\),now\)\)/);
 });
 
 test('probation rejects empty, duplicate, malformed and error-envelope VTC sources without persisting or notifying',async()=>{
