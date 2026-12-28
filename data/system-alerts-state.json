@@ -130,5 +130,13 @@
       "firstAlertedAt": "2026-12-28T00:00:50.030Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-overdue:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-28T02:31:50.742Z",
+      "lastSeenAt": "2026-12-28T02:31:50.742Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding has not run within the expected time window."
+    }
+  }
 }
