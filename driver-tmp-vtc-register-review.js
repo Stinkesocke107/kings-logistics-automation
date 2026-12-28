@@ -2,7 +2,7 @@
 const { selectChannel,assertPrivateLeadershipChannel,currentDrivers } =
   require('./driver-welcome-register-review');
 const { syncTextMessage } = require('./leadership-message-sync');
-const {publishRegistrationOverview}=require('./driver-registration-overview');
+const {retireRegistrationOverview}=require('./driver-registration-overview');
 const {VTC_ID,parseRoster,readPublicProfile,matchProfiles,attachManualNameHints,reportPages} =
   require('./kings-vtc-register-contract');
 const {loadVerifiedLegacyMappings}=require('./driver-legacy-verified-mappings');
@@ -327,8 +327,15 @@ async function main(){
   }
   const consolidated=['audit','audit-diagnostics','audit-driver-only'].includes(result.type);
   if(consolidated){
-    const confirmed=await publishRegistrationOverview({token,channelId:result.channelId,result});
-    console.log('Combined private Driver Registration & Verification embed read-back verified; '+confirmed.removed+' obsolete summary messages removed.');
+    // Exact current canonical pointer only; the old overview can no longer be
+    // created by onboarding. Other protected audit detail pages remain separate.
+    const state=JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'data','leadership-dashboard-state.json'),'utf8'));
+    const canonicalId=state?.messageIds?.driver;
+    if(state?.version!==1||Object.values(state.messageIds||{}).filter(id=>id===canonicalId).length!==1)
+      throw Error('Driver dashboard pointer unverified.');
+    const retired=await retireRegistrationOverview({token,channelId:result.channelId,result,canonicalId});
+    console.log('DRIVER_REGISTRATION_OVERVIEW_CONSOLIDATION: '+retired.status+'; redundant registration embeds removed='+retired.removed+'. No original records, roles or other embed mutations.');
+    if(retired.status.startsWith('deferred'))console.warn('Driver registration consolidation pending verified current dashboard or source; no redundant embed was recreated.');
   }
   const detailPages=consolidated?result.pages.slice(1):result.pages;
   for(const page of detailPages){

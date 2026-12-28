@@ -136,5 +136,86 @@ async function publishRegistrationOverview({token,channelId,result,transport=fet
   }
   return {messageId:id,removed,deliveryVerified:true};
 }
-module.exports={TITLE,buildRegistrationEmbed,publishRegistrationOverview,consolidatedRegistration,isRegistrationOverviewCandidate};
+const DRIVER_LEADERSHIP='1551675577226887229';
+const CANONICAL_TITLE='🚛 Kings Driver Leadership Dashboard';
+function matchesRegistrationEmbed(actual,wanted){
+  return actual?.title===wanted.title&&actual?.description===wanted.description&&actual?.color===wanted.color&&
+    actual?.footer?.text===wanted.footer.text&&actual?.fields?.length===wanted.fields.length&&
+    wanted.fields.every((f,i)=>actual.fields[i]?.name===f.name&&actual.fields[i]?.value===f.value&&Boolean(actual.fields[i].inline)===Boolean(f.inline));
+}
+function canonicalRegistrationMatches(message,canonicalId,bot,result,now){
+  const e=message?.embeds?.[0];
+  if(message?.id!==canonicalId||message.channel_id!==DRIVER_LEADERSHIP||message.author?.id!==bot||message.webhook_id||
+    message.embeds?.length!==1||e?.title!==CANONICAL_TITLE||e.color!==0x182dff||e.footer?.text!==FOOTER||
+    !Array.isArray(e.fields)||new Set(e.fields.map(f=>f.name)).size!==e.fields.length||
+    result?.type!=='audit-driver-only'||!result.membership)return false;
+  const stamp=Date.parse(e.timestamp||'');
+  const current=e.fields.find(f=>f.name==='🔵 Current Drivers')?.value;
+  const match=typeof current==='string'&&current.match(/^Discord Kings Drivers \*\*(\d+)\*\* • Trials \*\*(\d+)\*\* • Original records \*\*(\d+)\/(\d+)\*\*\nSource <t:(\d+):R>\.$/);
+  const c=result.counts||{},m=result.membership;
+  if(!match||!Number.isFinite(stamp)||stamp>now||now-stamp>3*3600000||
+    Number(match[1])!==c.currentDrivers||Number(match[2])!==m.currentTrialOnly||
+    Number(match[3])!==c.registered||Number(match[4])!==c.currentDrivers||
+    c.currentDrivers-c.registered!==c.missingRecords)return false;
+  const at=Number(match[5])*1000;
+  if(!Number.isSafeInteger(at)||at<=0||at>stamp||now-at>3*3600000)return false;
+  const expected=consolidatedRegistration({version:1,source:'discord-private-register-comparison',observedAt:new Date(at).toISOString(),counts:m},
+    {drivers:c.currentDrivers,trials:m.currentTrialOnly,registered:c.registered,missing:c.missingRecords,at});
+  return Boolean(expected&&e.fields.find(f=>f.name==='🎯 Register Review')?.value===expected);
+}
+// CEO-authorized retirement only after the current independent registration
+// audit and the existing, exact canonical dashboard agree. This producer never
+// recreates a secondary overview; diagnostics and original register are separate.
+async function retireRegistrationOverview({token,channelId,result,canonicalId,transport=fetch,now=Date.now()}){
+  if(!token||channelId!==DRIVER_LEADERSHIP||!ID.test(String(canonicalId))||!Number.isFinite(now))
+    throw Error('Registration consolidation destination or pointer unverified.');
+  if(result?.type!=='audit-driver-only'||!result.membership)return {status:'deferred-unverified-source',removed:0};
+  const headers={Authorization:'Bot '+token,Accept:'application/json','User-Agent':'Kings Driver Register Consolidation/1.0'};
+  async function request(route,method='GET'){
+    const response=await transport(API+route,{method,headers,signal:AbortSignal.timeout(15000),redirect:'error'});
+    let body=null;try{body=await response.json();}catch{}
+    return {status:response.status,body};
+  }
+  const who=await request('/users/@me'),bot=who.body?.id;
+  if(who.status!==200||!ID.test(String(bot)))throw Error('Registration consolidation bot identity unverified.');
+  const route='/channels/'+channelId+'/messages',byId=id=>route+'/'+id;
+  async function canonicalVerified(){
+    const r=await request(byId(canonicalId));
+    return r.status===200&&canonicalRegistrationMatches(r.body,canonicalId,bot,result,now);
+  }
+  if(!await canonicalVerified())return {status:'deferred-canonical-readback',removed:0};
+  const seen=new Set(),candidates=[];let before=null,complete=false;
+  for(let page=0;page<3;page++){
+    const r=await request(route+'?limit=100'+(before?'&before='+before:''));
+    if(r.status!==200||!Array.isArray(r.body)||r.body.length>100)throw Error('Registration consolidation history unverified.');
+    for(const m of r.body){
+      if(!ID.test(String(m?.id))||m.channel_id!==channelId||!ID.test(String(m.author?.id))||seen.has(m.id)||
+        (before!==null&&BigInt(m.id)>=BigInt(before)))throw Error('Registration consolidation history identity unverified.');
+      seen.add(m.id);before=m.id;
+      if(m.embeds?.some(e=>e?.title===TITLE))candidates.push(m);
+    }
+    if(r.body.length<100){complete=true;break;}
+  }
+  if(!complete||!seen.has(canonicalId)||candidates.length>1)return {status:'deferred-history-or-identity',removed:0};
+  if(!candidates.length)return {status:'already-absent',removed:0};
+  const old=candidates[0],id=old.id;
+  const exact=m=>{
+    if(id===canonicalId||m?.id!==id||!isRegistrationOverviewCandidate(m,bot,channelId))return false;
+    const at=new Date(m.embeds[0].fields[3].value);
+    if(!Number.isFinite(at.getTime())||at.getTime()>now)return false;
+    try{return matchesRegistrationEmbed(m.embeds[0],buildRegistrationEmbed(result,null,at));}catch{return false;}
+  };
+  if(!exact(old))return {status:'deferred-old-content-mismatch',removed:0};
+  // Re-read both messages before the sole destructive action. Refuse on drift,
+  // attachments, other author, ambiguity or a mismatch with the live audit.
+  const reread=await request(byId(id));
+  if(reread.status!==200||!exact(reread.body)||!await canonicalVerified())
+    return {status:'deferred-last-identity-check',removed:0};
+  try{await request(byId(id),'DELETE');}catch{}
+  const gone=await request(byId(id));
+  if(gone.status!==404||gone.body?.code!==10008)throw Error('Registration overview retirement not confirmed; no second DELETE.');
+  if(!await canonicalVerified())throw Error('Canonical registration readback changed after verified retirement.');
+  return {status:'removed',removed:1};
+}
+module.exports={TITLE,buildRegistrationEmbed,publishRegistrationOverview,consolidatedRegistration,isRegistrationOverviewCandidate,canonicalRegistrationMatches,retireRegistrationOverview};
 
