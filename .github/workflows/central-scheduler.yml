@@ -214,8 +214,8 @@ jobs:
               fi
             fi
 
-            # This job is the sole automatic producer dispatch authority. Recheck
-            # immediately before POST: native or manual runs can still appear.
+            # Recheck immediately before POST: native or manual runs can still appear.
+            # This job is the sole automatic producer dispatch authority.
             snapshot="$(managed_run_snapshot "$workflow")"
             if [ -n "$(active_managed_run "$snapshot")" ]; then
               echo "${workflow}: active run appeared during recovery decision; no duplicate dispatch."
