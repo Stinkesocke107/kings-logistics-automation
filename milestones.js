@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {createDiscordGet}=require('./kings-discord-read');
 const {discordBoosterCount}=require('./kings-non-event-contracts');
 const {resolveDriverMembershipRoles}=require('./driver-welcome-register-review');
 const {readScope}=require('./driver-management-discord-migration');
@@ -8,18 +9,12 @@ const {endpoint,verifyDestination}=require('./discord-webhook-destination-audit'
 const {validateSnapshot,validateState,initialize,transition,acknowledge,key}=require('./discord-milestone-state');
 const {GUILD_ID}=require('./driver-register-completeness');
 const ID=/^[1-9]\d{16,19}$/;
-const API='https://discord.com/api/v10';
 const FILE=path.join(__dirname,'data','milestones.json'),QUEUE=path.join(__dirname,'data','changelog-queue.json'),DRIVER=path.join(__dirname,'data','driver-management-summary.json');
 const USER_AGENT='Kings Discord Milestones/3.0';
 function read(f){try{return JSON.parse(fs.readFileSync(f,'utf8'));}catch{throw Error('Required milestone source or journal unreadable; refusing reset.');}}
 function write(f,s){const tmp=f+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s,null,2)+'\n');fs.renameSync(tmp,f);}
 function makeGet(token,transport=fetch){
- if(!token)throw Error('Discord bot credential missing.');
- return async route=>{
-   const r=await transport(API+route,{method:'GET',headers:{Authorization:'Bot '+token,Accept:'application/json','User-Agent':USER_AGENT},signal:AbortSignal.timeout(15000),redirect:'error'});
-   if(!r.ok)throw Error('Discord milestone source HTTP '+Number(r.status)+'.');
-   return r.json();
- };
+ return createDiscordGet({token,userAgent:USER_AGENT,transport});
 }
 function project({roles,members,summary,at}){
  const {driverRole,trialRole}=resolveDriverMembershipRoles(roles,{requireTrial:true});
@@ -132,6 +127,13 @@ function requiresDelivery(state,claim){
  if(state.pending.claim!==claim)throw Error('Prior pending claim requires independent readback; no POST.');
  return true;
 }
+async function prepareObservation(state,snapshot,claim,verifyDestinationForClaim){
+ const next=state.version!==3?initialize(state,snapshot):transition(state,snapshot,claim);
+ // A new claim needs a verified destination before it can become durable.
+ // A no-event observation never needs webhook or channel metadata.
+ if(next.pending)await verifyDestinationForClaim();
+ return next;
+}
 async function main(){
  const token=process.env.DISCORD_BOT_TOKEN,newsRole=process.env.NEWS_NOTIFICATIONS_ROLE_ID;
  const claim=process.env.GITHUB_RUN_ID+':'+process.env.GITHUB_RUN_ATTEMPT;
@@ -147,25 +149,26 @@ async function main(){
   const actual=scope.current.filter(m=>scope.register.records.has(m.user.id)).length;
   return project({roles:scope.roles,members:scope.members,at,summary:{version:4,source:'discord-kings-driver-role',loaRetired:true,currentDrivers:scope.current.length,trialOnly:scope.trials.length,registeredKingsDates:actual,unregisteredDrivers:scope.current.length-actual,updatedAt:at}});
  };
- const dest=await destination({get,webhookUrl:process.env.MILESTONE_DISCORD_WEBHOOK_URL});
  if(mode==='prepare'){
   if(state.version===3&&validateState(state).pending){
    // Previous run was interrupted or receipt ambiguous. GET-only recovery,
    // never another POST even if no message was found.
+   const dest=await destination({get,webhookUrl:process.env.MILESTONE_DISCORD_WEBHOOK_URL});
    state=await recover(state,{get,...dest,newsRole});queuePublished(state);
    write(FILE,state);
   }
   const snapshot=await observe({get,summary:read(DRIVER)});
   const first=state.version!==3;
-  state=first?initialize(state,snapshot):transition(state,snapshot,claim);
+  state=await prepareObservation(state,snapshot,claim,()=>destination({get,webhookUrl:process.env.MILESTONE_DISCORD_WEBHOOK_URL}));
   const previous=read(FILE);
   const changed=first||state.pending||previous.version!==3||['community','drivers','trials','bots','boosterMembers'].some(k=>previous.snapshot[k]!==state.snapshot[k])||Date.parse(state.snapshot.at)-Date.parse(previous.snapshot.at)>=20*60000;
   if(changed)write(FILE,state);
   console.log('Discord milestones: '+JSON.stringify(snapshot)+'; '+(first?'baseline initialized, no retroactive posts':state.pending?'one durable claim prepared':'no milestone due')+'.');
  }else{
+  const dest=await destination({get,webhookUrl:process.env.MILESTONE_DISCORD_WEBHOOK_URL});
   state=await deliver(state,{get,dest,newsRole,claim,verifyLive});queuePublished(state);write(FILE,state);
   console.log('Discord milestone publication exact readback verified.');
  }
 }
 if(require.main===module)main().catch(e=>{console.error('Discord milestone check failed: '+(e.message||'unknown failure').replace(/https?:\/\/\S+/g,'[redacted]'));process.exitCode=1;});
-module.exports={project,observe,payload,isExact,recover,deliver,destination,projectChangelogQueue,requiresDelivery};
+module.exports={project,observe,payload,isExact,recover,deliver,destination,projectChangelogQueue,requiresDelivery,prepareObservation};

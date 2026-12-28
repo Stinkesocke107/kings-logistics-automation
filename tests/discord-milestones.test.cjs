@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const S=require('../discord-milestone-state');
-const {project,observe,payload,isExact,deliver,recover,requiresDelivery}=require('../milestones');
+const {project,observe,payload,isExact,deliver,recover,requiresDelivery,prepareObservation}=require('../milestones');
 const a='2026-12-28T07:00:00.000Z',b='2026-12-28T07:05:00.000Z',c='2026-12-28T07:10:00.000Z';
 const old={version:2,memberCountAtLastUpdate:110,reachedMilestones:[]};
 const snap=(at,community=599,drivers=99)=>({at,registerAt:at,community,drivers,trials:2,bots:12});
@@ -91,4 +91,17 @@ test('old snapshots stay valid; current booster count has its own freshness and 
  assert.equal(next.pending,null);
  assert.deepEqual(S.readBoosterCount(S.transition(next,{...snap(c),boosterMembers:0},'100:1'),Date.parse(c)),{members:0,at:c});
  for(const value of [-1,600,1.2,'1',{members:1}])assert.throws(()=>S.validateSnapshot({...snap(a),boosterMembers:value}));
+});
+
+test('no-event prepare does not read webhook or channels; new claim verifies destination before persistence',async()=>{
+ let checks=0;
+ const verify=async()=>{checks++;};
+ const baseline=await prepareObservation(old,snap(a,636,99),'99:1',verify);
+ assert.equal(checks,0);assert.equal(baseline.pending,null);
+ const ordinary=await prepareObservation(baseline,snap(b,637,99),'100:1',verify);
+ assert.equal(checks,0);assert.equal(ordinary.pending,null);
+ const due=await prepareObservation(ordinary,snap(c,637,100),'101:1',verify);
+ assert.equal(checks,1);assert.equal(due.pending.cohort,'drivers');
+ await assert.rejects(prepareObservation(ordinary,snap(c,637,100),'101:1',async()=>{throw Error('destination blocked');}),/destination blocked/);
+ assert.equal(ordinary.pending,null);
 });
