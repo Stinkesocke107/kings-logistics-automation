@@ -566,10 +566,9 @@ async function checkWorkflow(config, issues) {
       scheduleCadence
     ));
   }
-  // Count genuine full-production push runs for the three protected
-  // personnel producers too: a successful post-fix main push must supersede
-  // an older failed manual run. All CI-only push events and Convoy dry-runs
-  // remain excluded by the fail-closed, file-specific classifier.
+  // Count only explicitly reviewed full main-branch producer/check runs.
+  // CI, monthly previews, previous-month checks and Convoy dry-runs do not
+  // certify current production. Native cadence remains a separate check.
   const runs = allRuns.filter((run) => isOperationalWorkflowRun(run, config.file));
 
   if (!runs.length) {
@@ -609,7 +608,7 @@ async function checkWorkflow(config, issues) {
   const newerRecoveryActive = Boolean(
     latestCompleted &&
     latestCompleted.conclusion !== 'success' &&
-    latestActive &&
+    recentActiveRun &&
     Number.isFinite(latestActiveAt) &&
     latestActiveAt > latestCompletedAt
   );
@@ -645,8 +644,9 @@ async function checkWorkflow(config, issues) {
         config.label,
         impossibleFutureSuccess
           ? `${config.label} has a successful run timestamp more than five minutes in the future.`
-          : `${config.label} has not run within the expected time window.`,
-        { latestActivityAt: activityAt || null, ageMinutes: Number.isFinite(age) ? age : null, maxAgeMinutes: config.maxAgeMinutes }
+          : `${config.label} has no verified successful run within the expected time window.`,
+        { latestActivityAt: activityAt || null, ageMinutes: Number.isFinite(age) ? age : null, maxAgeMinutes: config.maxAgeMinutes,
+          latestCompletedAt: latestCompleted?.updated_at || null, latestCompletedConclusion: latestCompleted?.conclusion || null }
       ));
     }
   }

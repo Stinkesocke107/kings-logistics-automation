@@ -1,4 +1,5 @@
 name: Kings Monthly Report
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'publish' && 'Kings Monthly Report (publish)' || github.event_name == 'workflow_dispatch' && 'Kings Monthly Report (preview)' || 'Kings Monthly Report (scheduled)' }}
 
 on:
   workflow_dispatch:
