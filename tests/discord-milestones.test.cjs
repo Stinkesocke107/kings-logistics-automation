@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const S=require('../discord-milestone-state');
-const {project,payload,isExact,deliver,recover}=require('../milestones');
+const {project,payload,isExact,deliver,recover,requiresDelivery}=require('../milestones');
 const a='2026-12-28T07:00:00.000Z',b='2026-12-28T07:05:00.000Z',c='2026-12-28T07:10:00.000Z';
 const old={version:2,memberCountAtLastUpdate:110,reachedMilestones:[]};
 const snap=(at,community=599,drivers=99)=>({at,registerAt:at,community,drivers,trials:2,bots:12});
@@ -57,4 +57,10 @@ test('ambiguous prior claim recovered GET-only; missing/unowned or duplicate rec
  const recovered=await recover(q,opts);assert.equal(recovered.reached.at(-1).messageId,id);
  await assert.rejects(recover(q,{...opts,get:async()=>[]}),/no unique/);
  await assert.rejects(recover(q,{...opts,get:async()=>[{...m,webhook_id:id}]}),/conflicting/);
+});
+
+test('no-event persisted state skips the entire delivery network phase; wrong run cannot send',()=>{
+ assert.equal(requiresDelivery(initial(),'100:1'),false);
+ assert.equal(requiresDelivery(claimed(),'100:1'),true);
+ assert.throws(()=>requiresDelivery(claimed(),'100:2'),/Prior pending claim/);
 });

@@ -122,12 +122,22 @@ function queuePublished(state){
  const q=projectChangelogQueue(raw,entry,history);
  if(q.changed)write(QUEUE,q.entries);
 }
+function requiresDelivery(state,claim){
+ validateState(state);
+ if(!state.pending)return false;
+ if(state.pending.claim!==claim)throw Error('Prior pending claim requires independent readback; no POST.');
+ return true;
+}
 async function main(){
  const token=process.env.DISCORD_BOT_TOKEN,newsRole=process.env.NEWS_NOTIFICATIONS_ROLE_ID;
- const get=makeGet(token),claim=process.env.GITHUB_RUN_ID+':'+process.env.GITHUB_RUN_ATTEMPT;
+ const claim=process.env.GITHUB_RUN_ID+':'+process.env.GITHUB_RUN_ATTEMPT;
  const mode=process.env.KINGS_MILESTONE_MODE;
  if(!['prepare','deliver'].includes(mode)||!/^\d+:\d+$/.test(claim))throw Error('Milestone run mode or identity unverified.');
  let state=read(FILE);
+ // A persisted no-event baseline is already fully verified by prepare. Do not
+ // repeat any Discord GET, identity lookup or webhook request in this phase.
+ if(mode==='deliver'&&!requiresDelivery(state,claim)){console.log('No announcement due.');return;}
+ const get=makeGet(token);
  const verifyLive=async()=>{
   const scope=await readScope(token),at=new Date().toISOString();
   const actual=scope.current.filter(m=>scope.register.records.has(m.user.id)).length;
@@ -149,12 +159,9 @@ async function main(){
   if(changed)write(FILE,state);
   console.log('Discord milestones: '+JSON.stringify(snapshot)+'; '+(first?'baseline initialized, no retroactive posts':state.pending?'one durable claim prepared':'no milestone due')+'.');
  }else{
-  validateState(state);
-  if(!state.pending){console.log('No announcement due.');return;}
-  if(state.pending.claim!==claim)throw Error('Prior pending claim requires independent readback; no POST.');
   state=await deliver(state,{get,dest,newsRole,claim,verifyLive});queuePublished(state);write(FILE,state);
   console.log('Discord milestone publication exact readback verified.');
  }
 }
 if(require.main===module)main().catch(e=>{console.error('Discord milestone check failed: '+(e.message||'unknown failure').replace(/https?:\/\/\S+/g,'[redacted]'));process.exitCode=1;});
-module.exports={project,observe,payload,isExact,recover,deliver,destination,projectChangelogQueue};
+module.exports={project,observe,payload,isExact,recover,deliver,destination,projectChangelogQueue,requiresDelivery};
