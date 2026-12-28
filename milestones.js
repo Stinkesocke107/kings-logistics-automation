@@ -10,7 +10,7 @@ const ID=/^[1-9]\d{16,19}$/;
 const API='https://discord.com/api/v10';
 const FILE=path.join(__dirname,'data','milestones.json'),QUEUE=path.join(__dirname,'data','changelog-queue.json'),DRIVER=path.join(__dirname,'data','driver-management-summary.json');
 const USER_AGENT='Kings Discord Milestones/3.0';
-const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
+function read(f){try{return JSON.parse(fs.readFileSync(f,'utf8'));}catch{throw Error('Required milestone source or journal unreadable; refusing reset.');}}
 function write(f,s){const tmp=f+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s,null,2)+'\n');fs.renameSync(tmp,f);}
 function makeGet(token,transport=fetch){
  if(!token)throw Error('Discord bot credential missing.');
@@ -102,17 +102,25 @@ async function deliver(state,{get,transport=fetch,dest,newsRole,claim,verifyLive
  if(!isExact(stored,{...dest,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone readback unverified; hold claim.');
  return acknowledge(state,stored.id,new Date(stored.timestamp).toISOString());
 }
-function queuePublished(state){
- const raw=read(QUEUE),arr=Array.isArray(raw)?raw:raw?.entries;
+function projectChangelogQueue(raw,entry,history){
+ const arr=raw===undefined?[]:Array.isArray(raw)?raw:raw?.entries;
  if(!Array.isArray(arr))throw Error('Changelog queue format invalid.');
- let changed=false;
- for(const x of state.reached.slice(-1).filter(x=>x.status==='published')){
-   const source='discord-milestone-'+key(x.cohort,x.threshold);
-   if(!arr.some(e=>e?.source===source)){
-    arr.push({category:'Kings Milestones',source,text:'Kings Logistics reached '+x.threshold.toLocaleString('en-US')+(x.cohort==='community'?' Discord community members (excluding bots).':' confirmed Kings Drivers.'),addedAt:x.publishedAt});changed=true;
-   }
- }
- if(changed)write(QUEUE,raw);
+ if(arr.some(e=>!e||typeof e.category!=='string'||typeof e.text!=='string'||!e.text.trim()))throw Error('Changelog queue contains an invalid entry.');
+ if(!entry||entry.status!=='published'||!ID.test(String(entry.messageId)))throw Error('Milestone must have an exact stored receipt before changelog.');
+ const source='discord-milestone-'+key(entry.cohort,entry.threshold);
+ const releases=history===undefined?[]:history?.changelogs;
+ if(!Array.isArray(releases)||releases.some(r=>!Array.isArray(r?.entries)))throw Error('Changelog archive format invalid.');
+ // If Git state was lost after the changelog queue was consumed, the original
+ // release entry also provides an idempotency check.
+ if(arr.some(e=>e.source===source)||releases.some(r=>r.entries.some(e=>e?.source===source)))return {changed:false,entries:arr};
+ return {changed:true,entries:[...arr,{category:'Kings Milestones',source,text:'Kings Logistics reached '+entry.threshold.toLocaleString('en-US')+(entry.cohort==='community'?' Discord community members (excluding bots).':' confirmed Kings Drivers.'),addedAt:entry.publishedAt}]};
+}
+function queuePublished(state){
+ const entry=state.reached.at(-1),raw=fs.existsSync(QUEUE)?read(QUEUE):undefined;
+ const historyFile=path.join(__dirname,'data','changelog-history.json');
+ const history=fs.existsSync(historyFile)?read(historyFile):undefined;
+ const q=projectChangelogQueue(raw,entry,history);
+ if(q.changed)write(QUEUE,q.entries);
 }
 async function main(){
  const token=process.env.DISCORD_BOT_TOKEN,newsRole=process.env.NEWS_NOTIFICATIONS_ROLE_ID;
@@ -149,4 +157,4 @@ async function main(){
  }
 }
 if(require.main===module)main().catch(e=>{console.error('Discord milestone check failed: '+(e.message||'unknown failure').replace(/https?:\/\/\S+/g,'[redacted]'));process.exitCode=1;});
-module.exports={project,observe,payload,isExact,recover,deliver,destination};
+module.exports={project,observe,payload,isExact,recover,deliver,destination,projectChangelogQueue};
