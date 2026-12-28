@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {buildPanel,renderPanel}=require('../kings-support-center-preview');
 const {routes}=require('../kings-non-event-contracts');
-test('all eight non-Event routes have deployable human copy and bounded fields',()=>{
+test('all seven current non-Event ticket forms have deployable human copy and bounded fields',()=>{
  const p=buildPanel();
  assert.deepEqual(p.items.map(i=>i.id),Object.keys(routes));
  assert.equal(p.eventRoutesIncluded,false);assert.equal(p.discordWrites,0);
@@ -30,4 +30,18 @@ test('setup guide is clearly not a Galaxy import and excludes Event ticket route
  const text=renderPanel();assert.match(text,/Not a Galaxy import or live configuration/);
  assert.doesNotMatch(text,/## (Event Question|Slot Request|Invite Kings)/);
  assert.match(text,/Management \/ Leadership Application/);
+});
+
+test('current Ticket Center has exactly six ticket panel links and two direct non-ticket links',()=>{
+ const p=buildPanel();
+ assert.deepEqual(p.entries.map(e=>e.title),['Driver Application','Staff & Community Applications','Support Center','Driver Support','Event Support','Partnerships','Role Requests','Help & Questions']);
+ assert.equal(p.entries.filter(e=>e.kind==='ticket-panel'||e.kind==='existing-event-panel').length,6);
+ assert.deepEqual(p.entries.filter(e=>e.kind==='direct-no-ticket').map(e=>e.id),['role-requests','help-questions']);
+ assert.ok(p.entries.every(e=>e.url===null&&e.destinationVerified===false));
+ assert.equal(p.panels.length,5);
+ assert.ok(!p.items.some(i=>['verification-roles','role-requests','help-questions','event-support'].includes(i.id)));
+ assert.equal(p.items.find(i=>i.id==='management-application').panelId,'support-center');
+ assert.equal(p.items.find(i=>i.id==='external-application').panelId,'staff-community-applications');
+ assert.ok(p.items.every(i=>i.welcomeEmbed.title&&i.welcomeEmbed.description===i.openingMessage));
+ assert.match(renderPanel(),/Role Requests — direct link, no ticket/);
 });
