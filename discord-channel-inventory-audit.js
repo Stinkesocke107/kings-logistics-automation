@@ -2,7 +2,31 @@
 // READ ONLY. Verify channel destinations, guild binding and channel types.
 // This is intentionally NOT a claim that every event-driven post is fresh.
 const API='https://discord.com/api/v10';
-const {DEFAULT_GUILD,TARGETS,resolveChannelReference}=require('./kings-discord-channel-source');
+const {DEFAULT_GUILD,TARGETS,resolveChannelReference,normalizeChannelName}=require('./kings-discord-channel-source');
+// Exact conventional names are discovery hints, not confirmed destinations.
+// No channel IDs, actual names, members, permissions or messages are emitted.
+const COMMUNITY_HINTS=Object.freeze({
+  'welcome':['welcome','welcome-messages','welcome-leave','welcome-and-leave','join-leave'],
+  'leave':['leave','goodbye','leave-messages','welcome-leave','welcome-and-leave','join-leave'],
+  'verification':['verification','verify','member-verification','community-verification'],
+  'suggestions':['suggestions','feedback','suggestions-feedback','suggestions-and-feedback'],
+  'moderation-logs':['moderation-logs','mod-logs','moderation-log','mod-log'],
+  'blacklist':['blacklist','black-list','blacklist-records'],
+  'ticket-entry':['tickets','ticket-panel','ticket-support','support-center','open-a-ticket','create-a-ticket','support-tickets']
+});
+function discoverCommunityChannels(channels,guildId){
+  const entries=Object.entries(COMMUNITY_HINTS);
+  const valid=String(guildId)===DEFAULT_GUILD&&Array.isArray(channels)&&channels.length>0&&
+    channels.every(c=>c&&/^\d{17,22}$/.test(String(c.id||''))&&typeof c.name==='string'&&
+      Number.isInteger(c.type)&&(c.guild_id==null||String(c.guild_id)===String(guildId)))&&
+    new Set(channels.map(c=>String(c.id))).size===channels.length;
+  if(!valid)return entries.map(([key])=>({key,status:'INVENTORY_UNVERIFIED'}));
+  return entries.map(([key,aliases])=>{
+    const types=key==='suggestions'?[0,5,15,16]:[0,5];
+    const matches=channels.filter(c=>types.includes(c.type)&&aliases.includes(normalizeChannelName(c.name)));
+    return {key,status:matches.length===1?'CANDIDATE_ONLY':matches.length>1?'AMBIGUOUS':'NOT_FOUND_BY_NAME'};
+  });
+}
 function verifyChannels(channels,guildId,targets=TARGETS){
   if(!Array.isArray(channels) || !channels.length) throw new Error('Incomplete Discord channel inventory');
   const seen=new Set();
@@ -43,6 +67,10 @@ async function main(){
   for(const group of renderSummary(checks)){
     console.log('[Kings Channel Audit] '+group.group+': '+group.verified+'/'+group.total+' destination mappings verified');
   }
+  for(const item of discoverCommunityChannels(channels,guildId)){
+    console.log('[Kings Community Discovery] '+item.key+': '+item.status);
+  }
+  console.log('Community discovery is advisory only: exact conventional name hints, no confirmed GalaxyBot destinations, publisher, access, configuration or case proof.');
   console.log('Note: channel existence does not prove publisher freshness, content correctness, permissions, or unconfigured webhook destinations.');
   if(checks.some(x=>x.status!=='VERIFIED'))throw new Error('Kings configured Discord channel mapping audit incomplete');
 }
@@ -50,4 +78,4 @@ if(require.main===module)main().catch(()=>{
   console.error('Kings read-only channel inventory check incomplete; private details withheld.');
   process.exitCode=1;
 });
-module.exports={TARGETS,verifyChannels,renderSummary};
+module.exports={TARGETS,verifyChannels,renderSummary,discoverCommunityChannels};
