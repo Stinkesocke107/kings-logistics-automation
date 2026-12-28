@@ -10,7 +10,7 @@ const channel='123456789123456789',webhook='123456789123456788',id='123456789123
 const period={label:'November 2026',end:new Date('2026-12-01T00:00:00Z')};
 const content='👑📊 **Kings Logistics — November 2026 Monthly Report**\nActual report';
 const stored={id,channel_id:channel,webhook_id:webhook,content:branding.brandMessageContent(content)};
-function setup(history, message=stored){
+function setup(history, message=stored, extra={}){
   const calls=[];
   const script=source.slice(0,source.lastIndexOf('\ncreateMonthlyReport().then'));
   const ctx=vm.createContext({
@@ -18,6 +18,7 @@ function setup(history, message=stored){
       if(name==='./kings-branding')return {...branding,installDiscordBranding(){}};
       if(name==='path')return path;
       if(name==='./monthly-report-verifier')return require('../monthly-report-verifier');
+      if(name==='./official-membership-statistics')return {...require('../official-membership-statistics'),readOfficialState:()=>({membershipObservations:extra.series})};
       return {};
     },
     __dirname:'/isolated',
@@ -26,7 +27,7 @@ function setup(history, message=stored){
     async fetch(url,options){
       calls.push({url:String(url),method:options.method});
       const p=new URL(url).pathname;
-      const body=p.includes('/webhooks/')?{id:webhook,channel_id:channel}:p.endsWith('/messages')?history:message;
+      const body=options.method==='POST' ? (extra.onPost?.(JSON.parse(options.body)) ?? stored) : p.includes('/webhooks/')?{id:webhook,channel_id:channel}:p.endsWith('/messages')?history:typeof message==='function'?message():message;
       return {ok:true,text:async()=>JSON.stringify(body)};
     }
   });
@@ -83,4 +84,97 @@ test('December cutover preserves historical months and requires every new report
  const s=setup([]);
  const result=s.run("verifyCalendarCoverage([{date:'2026-12-19'}],statisticsPeriod({start:new Date('2026-12-01'),end:new Date('2027-01-01')}))");
  assert.equal(result.complete,false);assert.equal(result.expectedDays,13);assert.equal(result.missingDates[0],'2026-12-20');
+});
+
+const dec={start:'2026-12-01T00:00:00.000Z',end:'2027-01-01T00:00:00.000Z',key:'2026-12',label:'December 2026'};
+const series={version:1,source:'truckersmp-official-v2',days:[
+ {date:'2026-12-18',firstAt:'2026-12-18T12:00:00.000Z',lastAt:'2026-12-18T12:00:00.000Z',firstCount:99,lastCount:99},
+ {date:'2026-12-21',firstAt:'2026-12-21T12:00:00.000Z',lastAt:'2026-12-21T20:00:00.000Z',firstCount:110,lastCount:111},
+ {date:'2026-12-30',firstAt:'2026-12-30T12:00:00.000Z',lastAt:'2026-12-30T20:00:00.000Z',firstCount:115,lastCount:116},
+ {date:'2027-01-01',firstAt:'2027-01-01T12:00:00.000Z',lastAt:'2027-01-01T12:00:00.000Z',firstCount:120,lastCount:120}
+]};
+const decExpr=`({...${JSON.stringify(dec)},start:new Date('${dec.start}'),end:new Date('${dec.end}')})`;
+function configureLimited(s, days, existing=[]){
+  s.run(`getPreviousMonth=()=>${decExpr};loadStatistics=()=>${JSON.stringify(days)};loadReportState=()=>({publishedMonths:${JSON.stringify(existing)}});loadDriverHistory=()=>({initializedAt:'2026-09-01',events:[{type:'join',occurredAt:'2026-12-21'},{type:'leave',occurredAt:'2026-12-22'}]});getMilestones=()=>[];loadConvoyParticipation=()=>({count:3,confirmedSlotCount:2,source:'retained-verified'});var saved;saveReportState=(value)=>{saved=value}`);
+}
+test('prospective limited report uses only verified official observations inside the reporting period',()=>{
+ const s=setup([],stored,{series});
+ const out=s.run(`var p=statisticsPeriod(${decExpr});var c=verifyCalendarCoverage([{date:'2026-12-19'},{date:'2026-12-27'}],p);buildLimitedStatistics(c,p,${JSON.stringify(series)})`);
+ assert.equal(out.publicationQuality,'limited');assert.equal(out.recordedDays,2);assert.equal(out.expectedDays,13);
+ assert.equal(out.memberObservationDays,2);assert.equal(out.startMembers,110);assert.equal(out.endMembers,116);assert.equal(out.growth,6);
+ for(const key of ['peakOnline','peakETS2','peakATS'])assert.equal(out[key],null);
+ const no=s.run('buildLimitedStatistics(c,p,undefined)');
+ assert.equal(no.startMembers,null);assert.equal(no.endMembers,null);assert.equal(no.growth,null);
+ const one=s.run(`buildLimitedStatistics(c,p,${JSON.stringify({...series,days:[{...series.days[1],lastAt:series.days[1].firstAt,lastCount:110}]})})`);
+ assert.equal(one.growth,null);
+ assert.throws(()=>s.run(`buildLimitedStatistics(c,p,${JSON.stringify({...series,source:'unverified'})})`));
+});
+test('limited December publication is one normal identity, read back before durable state, no fabricated peaks',async()=>{
+ let sent;
+ const post=(p)=>{sent={...stored,content:branding.brandMessageContent(p.content)};return sent;};
+ const s=setup([],()=>sent,{series,onPost:post});
+ configureLimited(s,[{date:'2026-12-19'},{date:'2026-12-27'}]);
+ await s.run('createMonthlyReport()');
+ assert.match(sent.content,/LIMITED REPORT — incomplete map data/);
+ assert.match(sent.content,/First observation: \*\*110\*\*/);
+ assert.match(sent.content,/Latest observation: \*\*116\*\*/);
+ assert.match(sent.content,/Verified map days: \*\*2\/13\*\*/);
+ assert.match(sent.content,/Online peaks, activity and server ranking: \*\*Unavailable/);
+ assert.match(sent.content,/Convoys Participated: \*\*3\*\*/);
+ assert.doesNotMatch(sent.content,/Highest Online:|End of Month:|Monthly Growth:/);
+ assert.ok(sent.content.length<2000);
+ const state=s.run('saved.publishedMonths[0]');
+ assert.equal(state.publicationQuality,'limited');
+ assert.equal(state.mapExpectedDays,13);assert.equal(state.mapRecordedDays,2);
+ assert.equal(state.peakOnline,null);assert.equal(state.mostUsedServer,null);
+ assert.equal(state.discordMessageId,id);assert.equal(state.driverHistoryComplete,false);
+ assert.equal(state.joined,null);assert.equal(state.recordedDriverMovement.joined,1);
+ assert.deepEqual(s.calls.map(c=>c.method),['GET','GET','POST','GET']);
+});
+test('limited report no-map case permits independently verified sections, existing journal prevents repost, failed readback prevents state',async()=>{
+ let sent;
+ const post=p=>{sent={...stored,content:branding.brandMessageContent(p.content)};return sent;};
+ const s=setup([],()=>sent,{onPost:post});
+ configureLimited(s,[]);
+ await s.run('createMonthlyReport()');
+ assert.match(sent.content,/No verified membership observations available/);
+ assert.match(sent.content,/Verified map days: \*\*0\/13\*\*/);
+ assert.equal(s.run('saved.publishedMonths[0].growth'),null);
+ const repeat=setup([],stored,{series});
+ configureLimited(repeat,[],[{key:'2026-12',publicationQuality:'limited'}]);
+ await repeat.run('createMonthlyReport()');assert.equal(repeat.calls.length,0);
+ const wrong=setup([], {...stored,content:'wrong'},{series,onPost:post});
+ configureLimited(wrong,[]);
+ await assert.rejects(wrong.run('createMonthlyReport()'),/readback mismatch/);
+ assert.equal(wrong.run('saved'),undefined);
+});
+test('limited policy is prospective and the verifier never calls it full acceptance',()=>{
+ const {supportsLimitedReport,LIMITED_REPORT_MARKER}=require('../monthly-report-verifier');
+ assert.equal(supportsLimitedReport({start:new Date('2026-11-01')}),false);
+ assert.equal(supportsLimitedReport({start:new Date('2026-12-01')}),true);
+ assert.match(LIMITED_REPORT_MARKER,/LIMITED REPORT/);
+ const verifier=fs.readFileSync(path.join(__dirname,'../monthly-report-verifier.js'),'utf8');
+ assert.match(verifier,/Limited Monthly Report: full statistics acceptance remains open/);
+ assert.match(verifier,/healthy: issues.length === 0/);
+});
+test('a later retry recovers an exact existing limited message without repost',async()=>{
+ let sent;
+ const post=p=>{sent={...stored,content:branding.brandMessageContent(p.content)};return sent;};
+ const first=setup([],()=>sent,{series,onPost:post});
+ configureLimited(first,[]);await first.run('createMonthlyReport()');
+ const retry=setup([sent],sent,{series});
+ configureLimited(retry,[]);await retry.run('createMonthlyReport()');
+ assert.ok(retry.calls.every(c=>c.method==='GET'));
+ assert.equal(retry.run('saved.publishedMonths[0].recoveredFromDiscord'),true);
+ assert.equal(retry.run('saved.publishedMonths[0].publicationQuality'),'limited');
+});
+test('fully covered December retains standard report path',async()=>{
+ let sent;
+ const post=p=>{sent={...stored,content:branding.brandMessageContent(p.content)};return sent;};
+ const full=setup([],()=>sent,{series,onPost:post});
+ const days=Array.from({length:13},(_,i)=>({date:'2026-12-'+(19+i),startMembers:110,members:111,peakOnline:4,peakETS2:4,peakATS:0,activitySamples:1,ets2PlayerSamples:4,atsPlayerSamples:0,serverPlayerSamples:{'Simulation 1':4}}));
+ configureLimited(full,days);await full.run('createMonthlyReport()');
+ assert.doesNotMatch(sent.content,/LIMITED REPORT/);
+ assert.match(sent.content,/Highest Online: \*\*4\*\*/);
+ assert.equal(full.run('saved.publishedMonths[0].peakOnline'),4);
 });
