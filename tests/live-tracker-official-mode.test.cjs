@@ -93,7 +93,7 @@ test('map-free Tracker updates all three existing dashboards using ONLY public o
   assert.equal(saved.membershipObservations.days[0].firstCount,116);
   const stats=patches[1].embeds[0].fields;
   assert.match(stats.find(f=>f.name==='Observed VTC membership change (UTC)').value,/Collecting data/);
-  assert.match(stats.find(f=>f.name==='Next Milestone').value,/116 \/ 150/);
+  assert.match(stats.find(f=>f.name==='Next Milestone').value,/verified observation pending/);
   assert.equal(calls.filter(x=>x.url.includes('stats-test-token')&&x.method==='GET').length,2);
   assert.doesNotMatch(JSON.stringify(saved),/username|discordMessageId|tmpId|position|coordinates|token/i);
   assert.equal(s.files.get('data/live-tracker-snapshot.json'),files['data/live-tracker-snapshot.json'],

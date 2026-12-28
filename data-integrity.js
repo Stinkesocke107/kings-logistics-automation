@@ -138,7 +138,7 @@ function checkMemberConsensus(data, issues, checks) {
   if(isDiscordDriver(data.driver)){
     const result=discordDriverConsensus(data.driver,data.driverUpdates,data.loyalty);
     checks.push(...result.checks);issues.push(...result.issues);
-    addCountComparison({checks,issues,id:'integrity-milestone-driver-count',label:'VTC Milestones vs Live Tracker',baselineLabel:'VTC Live Tracker',baseline:liveCount,sourceLabel:'VTC Milestones',source:milestoneCount});
+    if(data.milestones?.version!==3)addCountComparison({checks,issues,id:'integrity-milestone-driver-count',label:'VTC Milestones vs Live Tracker',baselineLabel:'VTC Live Tracker',baseline:liveCount,sourceLabel:'VTC Milestones',source:milestoneCount});
     addCountComparison({checks,issues,id:'integrity-statistics-driver-count',label:'VTC Statistics vs Live Tracker',baselineLabel:'VTC Live Tracker',baseline:liveCount,sourceLabel:'VTC Statistics',source:statsCount});
   }else{
     // TruckersMP/VTC operational systems intentionally share one cohort.
@@ -148,7 +148,7 @@ function checkMemberConsensus(data, issues, checks) {
     addCountComparison({ checks, issues, id: 'driver-count-mismatch', label: 'Live Tracker vs Driver Management', baselineLabel, baseline, sourceLabel: 'Live Tracker', source: liveCount });
     addCountComparison({ checks, issues, id: 'integrity-achievement-driver-count', label: 'Achievements vs Driver Management', baselineLabel, baseline, sourceLabel: 'Driver Achievements', source: achievementCount });
     addCountComparison({ checks, issues, id: 'integrity-achievement-tracked-count', label: 'Achievement tracked drivers vs Driver Management', baselineLabel, baseline, sourceLabel: 'Achievement Tracked Drivers', source: achievementTracked });
-    addCountComparison({ checks, issues, id: 'integrity-milestone-driver-count', label: 'Milestones vs Driver Management', baselineLabel, baseline, sourceLabel: 'Milestones', source: milestoneCount });
+    if(data.milestones?.version!==3)addCountComparison({ checks, issues, id: 'integrity-milestone-driver-count', label: 'Milestones vs Driver Management', baselineLabel, baseline, sourceLabel: 'Milestones', source: milestoneCount });
     addCountComparison({ checks, issues, id: 'integrity-statistics-driver-count', label: 'Statistics vs Driver Management', baselineLabel, baseline, sourceLabel: 'Statistics', source: statsCount });
   }
 
@@ -306,6 +306,22 @@ function checkStaffSummary(data, issues, checks) {
 function checkMilestones(data, issues, checks) {
   const milestones = data.milestones;
   if (!milestones) return;
+  if(milestones.version===3){
+    const {validateState,readProgress}=require('./discord-milestone-state');
+    let valid=false;try{validateState(milestones);valid=true;}catch{}
+    checks.push(check('discord-milestone-state',valid,{}));
+    if(!valid){issues.push(issue('integrity-discord-milestone-state','critical','Discord Milestones','Discord milestone journal invalid.',{}));return;}
+    const current=readProgress(milestones);
+    checks.push(check('discord-milestone-freshness',!!current,{}));
+    if(!current)issues.push(issue('integrity-discord-milestone-source','warning','Discord Milestones','Verified Discord milestone observation is stale.',{}));
+    if(milestones.pending)issues.push(issue('integrity-discord-milestone-pending','warning','Discord Milestones','Pending milestone claim requires verified stored receipt.',{}));
+    // Compare only contemporaneous verified Discord observations, never VTC.
+    const d=data.driver,at=Date.parse(milestones.snapshot.at),dt=Date.parse(d?.updatedAt||'');
+    if(current&&isDiscordDriver(d)&&Number.isFinite(dt)&&Math.abs(at-dt)<=5*60000){
+      addCountComparison({checks,issues,id:'integrity-discord-milestone-driver-count',label:'Discord Milestones vs Driver Register',baselineLabel:'Discord Driver Management',baseline:d.registeredKingsDates,sourceLabel:'Discord Milestones',source:milestones.snapshot.drivers});
+    }
+    return;
+  }
 
   const count = number(milestones.memberCountAtLastUpdate);
   const countValid = count !== null && Number.isInteger(count) && count >= 0;
@@ -416,7 +432,7 @@ function checkTimestamps(data, issues, checks) {
     ['Driver Management', data.driver?.updatedAt],
     ['Staff Management', data.staff?.updatedAt],
     ['Driver Achievements', data.achievements?.updatedAt],
-    ['VTC Milestones', data.milestones?.updatedAt],
+    ['Milestones', data.milestones?.updatedAt],
     ['Statistics', data.statistics?.updatedAt],
     ['Driver Updates', data.driverUpdates?.updatedAt],
     ['Driver History', data.driverHistory?.updatedAt]

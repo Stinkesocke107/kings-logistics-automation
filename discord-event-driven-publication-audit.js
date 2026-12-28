@@ -151,12 +151,32 @@ async function changelogAudit(){
   return status('latest-changelog',issue?'UNVERIFIED':'VERIFIED',issue||'release-parts-match-history');
 }
 function milestoneExpectation(state){
+  if(state?.version===3){
+    const {validateState,readProgress,thresholds,key,COHORTS}=require('./discord-milestone-state');
+    try{validateState(state);}catch{return status('milestones','UNVERIFIED','discord-milestone-source-invalid');}
+    if(!readProgress(state)||state.pending)return status('milestones','UNVERIFIED','discord-milestone-source-or-receipt-pending');
+    const reached=new Set(state.reached.map(x=>key(x.cohort,x.threshold)));
+    if(COHORTS.some(c=>thresholds(c,state.snapshot[c]).some(n=>!reached.has(key(c,n)))))return status('milestones','UNVERIFIED','discord-milestone-due');
+    if(state.reached.some(x=>x.status==='published'))return status('milestones','UNVERIFIED','published-milestone-message-evidence-required');
+    return status('milestones','NO_EVENT','discord-baseline-or-no-new-milestone');
+  }
   if(!state||!Array.isArray(state.reachedMilestones)||
      !Number.isSafeInteger(state.memberCountAtLastUpdate)||state.memberCountAtLastUpdate<1)
     return status('milestones','UNVERIFIED','milestone-source-invalid');
   if(state.memberCountAtLastUpdate<150&&state.reachedMilestones.length===0)
     return status('milestones','NO_EVENT','no-milestone-due-below-first-threshold');
   return status('milestones','UNVERIFIED','published-milestone-message-evidence-required');
+}
+async function milestoneAudit(){
+  const state=read('milestones.json'),expected=milestoneExpectation(state);
+  if(state?.version!==3||expected.reason!=='published-milestone-message-evidence-required')return expected;
+  const {isExact}=require('./milestones');
+  const info=await webhookMetadata('MILESTONE_DISCORD_WEBHOOK_URL');
+  const latest=state.reached.filter(x=>x.status==='published').at(-1);
+  const message=await getDiscordMessage(info.channel_id,latest.messageId);
+  if(message?.id!==latest.messageId||!isExact(message,{webhook:info.id,channel:info.channel_id,cohort:latest.cohort,n:latest.threshold,newsRole:process.env.NEWS_NOTIFICATIONS_ROLE_ID}))
+    return status('milestones','UNVERIFIED','discord-milestone-stored-content-mismatch');
+  return status('milestones','VERIFIED','latest-discord-milestone-exact-readback');
 }
 function staffExpectation(summary){
   if(!summary||summary.mode!=='live'||!Number.isSafeInteger(summary.published)||summary.published<0)
@@ -211,7 +231,7 @@ async function main(){
   const results=[
     await safely('monthly-reports',monthlyAudit),
     await safely('latest-changelog',changelogAudit),
-    milestoneExpectation(read('milestones.json')),
+    await safely('milestones',milestoneAudit),
     staffExpectation(read('staff-discord-updates-summary.json')),
     await safely('system-alerts',alertsAudit)
   ];

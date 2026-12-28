@@ -8,8 +8,10 @@ test('official member history starts at real first observation and never calcula
   const first=record(undefined,110,a);
   assert.match(field(first).value,/Today: \*Collecting data\*/);
   assert.doesNotMatch(field(first).value,/\*\*0\*\*/);
-  assert.match(milestoneField(110,a).value,/110 \/ 150/);
-  assert.match(milestoneField(110,a).value,/40\*\* remaining/);
+  const state=require('../discord-milestone-state').initialize({version:2,memberCountAtLastUpdate:110,reachedMilestones:[]},{at:a,registerAt:a,community:590,drivers:72,trials:0,bots:12});
+  assert.match(milestoneField(110,a,state).value,/590\/600/);
+  assert.match(milestoneField(110,a,state).value,/72\/100/);
+  assert.doesNotMatch(milestoneField(110,a,state).value,/110 \/ 150/);
   assert.deepEqual(record(first,110,a),first);
   const second=record(first,111,b);
   assert.match(field(second).value,/Today: \*\*\+1\*\* since/);
@@ -71,7 +73,7 @@ test('verified full-map run updates the same independent series and independentl
   s.run("loadStatistics=()=>{const raw=readJson(STATE_FILE);return {...raw,history:raw.history.map(normalizeDay)};}");
   await s.run('main()');
   assert.deepEqual(s.calls.map(call=>call.options.method),['PATCH','GET']);
-  assert.match(message.embeds[0].fields.find(f=>f.name==='Next Milestone').value,/111 \/ 150/);
+  assert.match(message.embeds[0].fields.find(f=>f.name==='Next Milestone').value,/verified observation pending/);
   const updated=JSON.parse(s.files.get('data/live-tracker-official.json'));
   assert.equal(updated.updatedAt,before);
   assert.equal(updated.membershipObservations.days.at(-1).lastCount,111);

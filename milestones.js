@@ -1,265 +1,152 @@
-require('./kings-branding').installDiscordBranding();
-const { resilientFetchJson } = require('./api-resilience');
-const fs = require('fs');
-const path = require('path');
-
-const KINGS_VTC_ID = 64284;
-const MEMBERS_URL = `https://api.truckersmp.com/v2/vtc/${KINGS_VTC_ID}/members`;
-const DISCORD_WEBHOOK_URL = process.env.MILESTONE_DISCORD_WEBHOOK_URL || null;
-const NEWS_ROLE_ID = process.env.NEWS_NOTIFICATIONS_ROLE_ID || null;
-
-const STATE_FILE = path.join(__dirname, 'data', 'milestones.json');
-const CHANGELOG_QUEUE_FILE = path.join(__dirname, 'data', 'changelog-queue.json');
-
-const MILESTONES = [];
-for (let milestone = 150; milestone <= 1000; milestone += 50) {
-  MILESTONES.push(milestone);
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {resolveDriverMembershipRoles}=require('./driver-welcome-register-review');
+const {readScope}=require('./driver-management-discord-migration');
+const {endpoint,verifyDestination}=require('./discord-webhook-destination-audit');
+const {validateSnapshot,validateState,initialize,transition,acknowledge,key}=require('./discord-milestone-state');
+const {GUILD_ID}=require('./driver-register-completeness');
+const ID=/^[1-9]\d{16,19}$/;
+const API='https://discord.com/api/v10';
+const FILE=path.join(__dirname,'data','milestones.json'),QUEUE=path.join(__dirname,'data','changelog-queue.json'),DRIVER=path.join(__dirname,'data','driver-management-summary.json');
+const USER_AGENT='Kings Discord Milestones/3.0';
+const read=f=>JSON.parse(fs.readFileSync(f,'utf8'));
+function write(f,s){const tmp=f+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s,null,2)+'\n');fs.renameSync(tmp,f);}
+function makeGet(token,transport=fetch){
+ if(!token)throw Error('Discord bot credential missing.');
+ return async route=>{
+   const r=await transport(API+route,{method:'GET',headers:{Authorization:'Bot '+token,Accept:'application/json','User-Agent':USER_AGENT},signal:AbortSignal.timeout(15000),redirect:'error'});
+   if(!r.ok)throw Error('Discord milestone source HTTP '+Number(r.status)+'.');
+   return r.json();
+ };
 }
-
-function nowISO() {
-  return new Date().toISOString();
+function project({roles,members,summary,at}){
+ const {driverRole,trialRole}=resolveDriverMembershipRoles(roles,{requireTrial:true});
+ let community=0,drivers=0,trials=0,bots=0;const ids=new Set();
+ for(const m of members){
+   if(!ID.test(String(m?.user?.id))||ids.has(m.user.id)||!Array.isArray(m.roles)||
+      m.roles.some(role=>!ID.test(String(role)))||
+      (m.user.bot!==undefined&&typeof m.user.bot!=='boolean'))throw Error('Discord milestone roster incomplete.');
+   ids.add(m.user.id);
+   if(m.user.bot===true){bots++;continue;}
+   community++;
+   if(m.roles.includes(driverRole.id))drivers++;
+   else if(m.roles.includes(trialRole.id))trials++;
+ }
+ if(summary?.version!==4||summary.source!=='discord-kings-driver-role'||summary.loaRetired!==true||
+    summary.currentDrivers!==drivers||summary.trialOnly!==trials||summary.registeredKingsDates!==drivers||
+    summary.unregisteredDrivers!==0)throw Error('Driver register and current Discord cohort disagree; hold milestones.');
+ return validateSnapshot({at,registerAt:summary.updatedAt,community,drivers,trials,bots});
 }
-
-function ensureDataDirectory() {
-  fs.mkdirSync(path.join(__dirname, 'data'), { recursive: true });
+async function observe({get,summary,now=new Date()}){
+ const [roles,members]=await Promise.all([get('/guilds/'+GUILD_ID+'/roles'),readCompleteGuildMembers(get,GUILD_ID)]);
+ return project({roles,members,summary,at:now.toISOString()});
 }
-
-function readJson(file, fallback) {
-  if (!fs.existsSync(file)) return fallback;
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (error) {
-    console.warn(`Could not read ${path.basename(file)}: ${error.message}`);
-    return fallback;
+function payload(cohort,n,newsRole){
+ if(!ID.test(String(newsRole)))throw Error('Existing milestone notification role unavailable.');
+ const label=cohort==='community'?'DISCORD COMMUNITY MEMBERS':'KINGS DRIVERS';
+ const pretty=n.toLocaleString('en-US');
+ return {content:'<@&'+newsRole+'>',allowed_mentions:{parse:[],roles:[newsRole]},
+  embeds:[{title:'👑 '+pretty+' '+label,color:0x182DFF,
+   description:(cohort==='community'?'Our Kings Logistics Discord community has reached **'+pretty+' members** (excluding bots)!':'Kings Logistics has reached **'+pretty+' confirmed Kings Drivers**!')+
+   '\n\nThank you for being part of the Kings Family and for helping our community grow.\n\n**Connecting the world, creating friendships.** <:kings_heart:1500949819110326352>',
+   footer:{text:'Kings Logistics • Milestone '+key(cohort,n)}}]};
+}
+function isExact(m,{webhook,channel,cohort,n,newsRole}){
+ const p=payload(cohort,n,newsRole),e=m?.embeds?.[0],wanted=p.embeds[0];
+ return !!(ID.test(String(m?.id))&&m.channel_id===channel&&m.webhook_id===webhook&&m.content===p.content&&
+  m.embeds?.length===1&&e?.title===wanted.title&&e.description===wanted.description&&e.color===wanted.color&&
+  e.footer?.text===wanted.footer.text&&!m.attachments?.length&&!m.components?.length);
+}
+async function destination({get,webhookUrl,transport=fetch}){
+ const conf=endpoint(webhookUrl);
+ if(!conf)throw Error('Existing milestone webhook configuration invalid.');
+ const [r,channels]=await Promise.all([transport(conf.url,{method:'GET',signal:AbortSignal.timeout(15000),redirect:'error'}),get('/guilds/'+GUILD_ID+'/channels')]);
+ if(!r.ok)throw Error('Existing milestone webhook metadata unavailable.');
+ const meta=await r.json();if(!Array.isArray(channels)||verifyDestination(meta,conf,channels,GUILD_ID))throw Error('Existing milestone webhook destination unverified.');
+ return {url:conf.url,webhook:conf.id,channel:meta.channel_id};
+}
+async function recover(state,{get,webhook,channel,newsRole}){
+ const p=state.pending,seen=new Set(),matches=[];let before=null,complete=false;
+ for(let page=0;page<3;page++){
+  const rows=await get('/channels/'+channel+'/messages?limit=100'+(before?'&before='+before:''));
+  if(!Array.isArray(rows)||rows.length>100)throw Error('Milestone history incomplete.');
+  for(const m of rows){
+   if(!ID.test(String(m?.id))||m.channel_id!==channel||seen.has(m.id)||(before&&BigInt(m.id)>=BigInt(before)))throw Error('Milestone history inconsistent.');
+   seen.add(m.id);before=m.id;
+   if(m.embeds?.some(e=>e.footer?.text==='Kings Logistics • Milestone '+key(p.cohort,p.threshold))){
+    if(!isExact(m,{webhook,channel,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone marker has conflicting identity/content.');
+    matches.push(m);
+   }
   }
+  if(rows.length<100||rows.some(m=>Date.parse(m.timestamp)<Date.parse(p.at)-60000)){complete=true;break;}
+ }
+ if(!complete||matches.length!==1)throw Error('Pending milestone: no unique stored receipt; do not retry publication.');
+ const m=await get('/channels/'+channel+'/messages/'+matches[0].id);
+ if(!isExact(m,{webhook,channel,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone receipt changed.');
+ return acknowledge(state,m.id,new Date(m.timestamp).toISOString());
 }
-
-function writeJson(file, data) {
-  ensureDataDirectory();
-  fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+async function deliver(state,{get,transport=fetch,dest,newsRole,claim,verifyLive}){
+ validateState(state);const p=state.pending;
+ if(!p||p.claim!==claim)throw Error('Milestone not claimed by this exact persisted run; no POST.');
+ // The source is reverified after the durable claim. Exact original register
+ // coverage is checked through the existing protected read-only source.
+ const current=await verifyLive();
+ if(current[p.cohort]<p.threshold)throw Error('Milestone threshold no longer reached; keep claim for review.');
+ const body=payload(p.cohort,p.threshold,newsRole);
+ const res=await transport(dest.url+'?wait=true',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(15000),redirect:'error'});
+ if(!res.ok)throw Error('Milestone publication unconfirmed; never retry the POST automatically.');
+ const m=await res.json();
+ if(!isExact(m,{...dest,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone response not exact; hold claim for readback.');
+ const stored=await get('/channels/'+dest.channel+'/messages/'+m.id);
+ if(!isExact(stored,{...dest,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone readback unverified; hold claim.');
+ return acknowledge(state,stored.id,new Date(stored.timestamp).toISOString());
 }
-
-async function getMemberCount() {
-  const data = await resilientFetchJson(MEMBERS_URL, {
-    label: 'TruckersMP VTC members',
-    retries: 3,
-    timeoutMs: 15000,
-    fetchOptions: {
-      headers: {
-        Accept: 'application/json',
-        'User-Agent': 'Kings Logistics Milestone Detector/2.0'
-      }
-    },
-    validateJson: (payload) => Array.isArray(payload?.response?.members)
-  });
-
-  const count = data.response.members.length;
-  if (!Number.isFinite(count) || count < 1) {
-    throw new Error(`Invalid Kings member count: ${count}`);
+function queuePublished(state){
+ const raw=read(QUEUE),arr=Array.isArray(raw)?raw:raw?.entries;
+ if(!Array.isArray(arr))throw Error('Changelog queue format invalid.');
+ let changed=false;
+ for(const x of state.reached.slice(-1).filter(x=>x.status==='published')){
+   const source='discord-milestone-'+key(x.cohort,x.threshold);
+   if(!arr.some(e=>e?.source===source)){
+    arr.push({category:'Kings Milestones',source,text:'Kings Logistics reached '+x.threshold.toLocaleString('en-US')+(x.cohort==='community'?' Discord community members (excluding bots).':' confirmed Kings Drivers.'),addedAt:x.publishedAt});changed=true;
+   }
+ }
+ if(changed)write(QUEUE,raw);
+}
+async function main(){
+ const token=process.env.DISCORD_BOT_TOKEN,newsRole=process.env.NEWS_NOTIFICATIONS_ROLE_ID;
+ const get=makeGet(token),claim=process.env.GITHUB_RUN_ID+':'+process.env.GITHUB_RUN_ATTEMPT;
+ const mode=process.env.KINGS_MILESTONE_MODE;
+ if(!['prepare','deliver'].includes(mode)||!/^\d+:\d+$/.test(claim))throw Error('Milestone run mode or identity unverified.');
+ let state=read(FILE);
+ const verifyLive=async()=>{
+  const scope=await readScope(token),at=new Date().toISOString();
+  const actual=scope.current.filter(m=>scope.register.records.has(m.user.id)).length;
+  return project({roles:scope.roles,members:scope.members,at,summary:{version:4,source:'discord-kings-driver-role',loaRetired:true,currentDrivers:scope.current.length,trialOnly:scope.trials.length,registeredKingsDates:actual,unregisteredDrivers:scope.current.length-actual,updatedAt:at}});
+ };
+ const dest=await destination({get,webhookUrl:process.env.MILESTONE_DISCORD_WEBHOOK_URL});
+ if(mode==='prepare'){
+  if(state.version===3&&validateState(state).pending){
+   // Previous run was interrupted or receipt ambiguous. GET-only recovery,
+   // never another POST even if no message was found.
+   state=await recover(state,{get,...dest,newsRole});queuePublished(state);
+   write(FILE,state);
   }
-
-  return count;
+  const snapshot=await observe({get,summary:read(DRIVER)});
+  const first=state.version!==3;
+  state=first?initialize(state,snapshot):transition(state,snapshot,claim);
+  const previous=read(FILE);
+  const changed=first||state.pending||previous.version!==3||['community','drivers','trials','bots'].some(k=>previous.snapshot[k]!==state.snapshot[k])||Date.parse(state.snapshot.at)-Date.parse(previous.snapshot.at)>=20*60000;
+  if(changed)write(FILE,state);
+  console.log('Discord milestones: '+JSON.stringify(snapshot)+'; '+(first?'baseline initialized, no retroactive posts':state.pending?'one durable claim prepared':'no milestone due')+'.');
+ }else{
+  validateState(state);
+  if(!state.pending){console.log('No announcement due.');return;}
+  if(state.pending.claim!==claim)throw Error('Prior pending claim requires independent readback; no POST.');
+  state=await deliver(state,{get,dest,newsRole,claim,verifyLive});queuePublished(state);write(FILE,state);
+  console.log('Discord milestone publication exact readback verified.');
+ }
 }
-
-function loadState() {
-  const state = readJson(STATE_FILE, null);
-  if (!state || !Array.isArray(state.reachedMilestones)) return null;
-
-  return {
-    version: Number(state.version) || 1,
-    initializedAt: state.initializedAt || null,
-    updatedAt: state.updatedAt || state.initializedAt || null,
-    lastMilestoneUpdate: state.lastMilestoneUpdate || null,
-    memberCountAtLastUpdate: Number(state.memberCountAtLastUpdate) || 0,
-    reachedMilestones: [...new Set(state.reachedMilestones.map(Number).filter(Number.isFinite))].sort((a, b) => a - b)
-  };
-}
-
-function saveState(state) {
-  writeJson(STATE_FILE, {
-    version: 2,
-    initializedAt: state.initializedAt || nowISO(),
-    updatedAt: nowISO(),
-    lastMilestoneUpdate: state.lastMilestoneUpdate || null,
-    memberCountAtLastUpdate: Number(state.memberCountAtLastUpdate) || 0,
-    reachedMilestones: [...new Set((state.reachedMilestones || []).map(Number).filter(Number.isFinite))].sort((a, b) => a - b)
-  });
-  console.log('Milestone state saved.');
-}
-
-function validateCountTransition(previousCount, currentCount) {
-  if (!Number.isFinite(previousCount) || previousCount < 20) return;
-
-  const lowerLimit = Math.floor(previousCount * 0.5);
-  const upperLimit = previousCount + Math.max(50, Math.ceil(previousCount * 0.5));
-
-  if (currentCount < lowerLimit) {
-    throw new Error(
-      `Milestone safety stop: member count fell from ${previousCount} to ${currentCount}. ` +
-      'No milestone state or announcement was changed.'
-    );
-  }
-
-  if (currentCount > upperLimit) {
-    throw new Error(
-      `Milestone safety stop: implausible member jump from ${previousCount} to ${currentCount}. ` +
-      'No milestone announcement was posted.'
-    );
-  }
-}
-
-function addMilestoneToChangelog(milestone) {
-  const raw = readJson(CHANGELOG_QUEUE_FILE, []);
-  const queue = Array.isArray(raw)
-    ? raw
-    : raw && Array.isArray(raw.entries)
-      ? raw.entries
-      : null;
-
-  if (!queue) throw new Error('Changelog Queue has an unsupported format.');
-
-  const source = `milestone-${milestone}`;
-  if (queue.some((entry) => entry?.source === source)) {
-    console.log(`Milestone ${milestone} is already in the Changelog queue.`);
-    return;
-  }
-
-  queue.push({
-    category: 'Kings Milestones',
-    text: `Kings Logistics reached ${milestone.toLocaleString('en-US')} members on TruckersMP.`,
-    source,
-    addedAt: nowISO()
-  });
-
-  writeJson(CHANGELOG_QUEUE_FILE, queue);
-  console.log(`Milestone ${milestone} added to the Changelog queue.`);
-}
-
-function buildMilestoneMessage(milestone) {
-  return (
-    `<@&${NEWS_ROLE_ID}>\n\n` +
-    `👑🎉 **${milestone.toLocaleString('en-US')} KINGS LOGISTICS MEMBERS**\n\n` +
-    `We have officially reached another major milestone — **${milestone.toLocaleString('en-US')} members on TruckersMP!**\n\n` +
-    'Thank you to every member of the **Kings Logistics Family** for being part of our journey and helping Kings continue to grow. 🌍🚛\n\n' +
-    'This is another important step forward — and there is still much more ahead of us.\n\n' +
-    'Thank you for being part of Kings. 👑\n\n' +
-    '**Kings Logistics — Connecting the world, creating friendships.** <:kings_heart:1500949819110326352>'
-  );
-}
-
-function build1000Message() {
-  return (
-    `<@&${NEWS_ROLE_ID}>\n\n` +
-    '👑🎉 **1,000 KINGS LOGISTICS MEMBERS** 🎉👑\n\n' +
-    'Today, Kings Logistics has reached an extraordinary milestone — **1,000 members on TruckersMP.**\n\n' +
-    'What started as a community has continued to grow into a worldwide Kings Family built around trucking, friendship, community and unforgettable moments. 🌍🚛\n\n' +
-    'A huge thank you to every Driver, Staff member, partner, friend and community member who has been part of this journey.\n\n' +
-    '**1,000 members is not simply another number — it is a major chapter in the history of Kings Logistics.**\n\n' +
-    'And our journey is far from over. 👑\n\n' +
-    '**Kings Logistics — Connecting the world, creating friendships.** <:kings_heart:1500949819110326352>'
-  );
-}
-
-async function sendMilestone(milestone) {
-  if (!DISCORD_WEBHOOK_URL) throw new Error('MILESTONE_DISCORD_WEBHOOK_URL is missing.');
-  if (!NEWS_ROLE_ID) throw new Error('NEWS_NOTIFICATIONS_ROLE_ID is missing.');
-
-  const content = milestone === 1000 ? build1000Message() : buildMilestoneMessage(milestone);
-  const response = await fetch(DISCORD_WEBHOOK_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      content,
-      allowed_mentions: { parse: [], roles: [NEWS_ROLE_ID] }
-    }),
-    signal: AbortSignal.timeout(15000)
-  });
-
-  if (!response.ok) {
-    throw new Error(`Discord milestone post failed: HTTP ${response.status} - ${await response.text()}`);
-  }
-
-  console.log(`Milestone ${milestone} announcement posted successfully.`);
-}
-
-function nextMilestone(memberCount) {
-  return MILESTONES.find((milestone) => milestone > memberCount) || null;
-}
-
-async function checkMilestones() {
-  const memberCount = await getMemberCount();
-  console.log(`Current Kings members: ${memberCount}`);
-
-  let state = loadState();
-
-  if (!state) {
-    const alreadyReached = MILESTONES.filter((milestone) => milestone <= memberCount);
-    state = {
-      version: 2,
-      initializedAt: nowISO(),
-      updatedAt: nowISO(),
-      lastMilestoneUpdate: null,
-      memberCountAtLastUpdate: memberCount,
-      reachedMilestones: alreadyReached
-    };
-    saveState(state);
-    console.log(`First run initialized. ${alreadyReached.length} previous milestone(s) marked as already reached.`);
-    console.log('No old milestone announcements were posted.');
-    return;
-  }
-
-  validateCountTransition(state.memberCountAtLastUpdate, memberCount);
-
-  const reached = new Set(state.reachedMilestones.map(Number));
-  const newMilestones = MILESTONES.filter(
-    (milestone) => memberCount >= milestone && !reached.has(milestone)
-  );
-
-  console.log(`New milestones detected: ${newMilestones.length}`);
-
-  for (const milestone of newMilestones) {
-    console.log(`New milestone reached: ${milestone}`);
-
-    // Public output remains a one-way webhook by design. Do not retry this POST
-    // automatically because an ambiguous network timeout could otherwise duplicate it.
-    await sendMilestone(milestone);
-    addMilestoneToChangelog(milestone);
-
-    reached.add(milestone);
-    state.reachedMilestones = [...reached];
-    state.memberCountAtLastUpdate = memberCount;
-    state.lastMilestoneUpdate = nowISO();
-
-    // Persist after each successful public post so a later milestone can retry safely.
-    saveState(state);
-  }
-
-  if (newMilestones.length === 0 && state.memberCountAtLastUpdate !== memberCount) {
-    state.memberCountAtLastUpdate = memberCount;
-    saveState(state);
-  }
-
-  const next = nextMilestone(memberCount);
-  if (next) {
-    console.log(`Next Kings milestone: ${memberCount}/${next} (${next - memberCount} remaining).`);
-  } else {
-    console.log('All configured Kings milestones up to 1,000 members have been reached.');
-  }
-
-  if (newMilestones.length === 0) {
-    console.log('No new Kings Logistics milestone reached.');
-  }
-}
-
-async function start() {
-  console.log('==================================');
-  console.log('Kings Logistics Milestone Detector');
-  console.log('==================================');
-  await checkMilestones();
-  console.log('Kings Milestone check completed successfully.');
-}
-
-start().catch((error) => {
-  console.error('Kings Milestone Detector failed:', error.message);
-  process.exit(1);
-});
+if(require.main===module)main().catch(e=>{console.error('Discord milestone check failed: '+(e.message||'unknown failure').replace(/https?:\/\/\S+/g,'[redacted]'));process.exitCode=1;});
+module.exports={project,observe,payload,isExact,recover,deliver,destination};

@@ -24,10 +24,10 @@ test('support form remains privacy aware and does not request credentials or exa
 test('external and Driver support options use established roles and categories',()=>{
  const p=buildPanel();
  assert.equal(p.items.find(i=>i.id==='external-application').form.find(f=>f.id==='requested-role').placeholder,'External Event, Official Streamer, External Media');
- assert.equal(p.items.find(i=>i.id==='driver-support').form.find(f=>f.id==='support-type').placeholder,'Trucky, Add-On, Save Edit, Other');
+ assert.equal(p.items.find(i=>i.id==='driver-support').form.find(f=>f.id==='support-type').placeholder,'Add-On, Save Edit, Other');
 });
 test('setup guide is clearly not a Galaxy import and excludes Event ticket routes',()=>{
  const text=renderPanel();assert.match(text,/Not a Galaxy import or live configuration/);
  assert.doesNotMatch(text,/## (Event Question|Slot Request|Invite Kings)/);
- assert.match(text,/Management \/ Head Management Application/);
+ assert.match(text,/Management \/ Leadership Application/);
 });

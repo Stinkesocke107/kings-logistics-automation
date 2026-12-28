@@ -110,14 +110,7 @@ function reportingStatus(statistics, monthlyReportState) {
 }
 
 function recognitionStatus(milestones, loyalty, awardsCatalog, fallbackMembers) {
-  const members = number(milestones?.memberCountAtLastUpdate, fallbackMembers);
-  let nextMilestone = null;
-  for (let milestone = 150; milestone <= 1000; milestone += 50) {
-    if (members < milestone) {
-      nextMilestone = milestone;
-      break;
-    }
-  }
+  const milestoneText=require('./discord-milestone-state').progressText(milestones);
   const awardTypes = Array.isArray(awardsCatalog?.awards) ? awardsCatalog.awards.length : 0;
   // The historical TMP achievements file uses VTC membership and historical
   // estimates. Current Kings Loyalty is exclusively the private, verified
@@ -133,10 +126,7 @@ function recognitionStatus(milestones, loyalty, awardsCatalog, fallbackMembers) 
     loyalty.registeredKingsDates <= loyalty.currentDrivers &&
     freshness(loyalty.updatedAt, 2400).ok;
   return {
-    members,
-    reachedMilestones: Array.isArray(milestones?.reachedMilestones) ? milestones.reachedMilestones.length : 0,
-    nextMilestone,
-    remaining: nextMilestone ? Math.max(0, nextMilestone - members) : 0,
+    milestoneText,
     loyalty: valid ? {
       currentDrivers: loyalty.currentDrivers,
       eligible: loyalty.eligibleForLoyaltyTier,
@@ -309,9 +299,7 @@ function buildEmbed(driver, live, statistics, hr, events, reports, recognition, 
   let overall = '✅ No current management attention flags';
   if (managementAttention > 0) overall = `⚠️ **${managementAttention}** item${managementAttention === 1 ? '' : 's'} currently need management/leadership attention`;
 
-  const nextMilestoneText = recognition.nextMilestone
-    ? `Next VTC Milestone: **${recognition.members}/${recognition.nextMilestone}** • **${recognition.remaining} remaining**`
-    : `VTC Milestones: **all configured milestones up to 1,000 reached**`;
+  const nextMilestoneText = recognition.milestoneText;
 
   const departmentText = staff.departments.length
     ? staff.departments.map(([name, count]) => `${name} **${count}**`).join(' • ')

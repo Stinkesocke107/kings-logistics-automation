@@ -2,17 +2,17 @@
 // Offline contracts only. No network, persistence, role writes or candidate data.
 const routes=Object.freeze({
   'driver-application': {owner:'HR', fields:['platform','profile-reference','age-eligibility','english-eligibility','rules-confirmation']},
-  'private-support-complaint': {owner:'Authorized support leadership',fields:['subject','category','description']},
+  'private-support-complaint': {owner:'Authorized adult HR leadership (uninvolved)',fields:['subject','category','description']},
   'staff-application': {owner:'HR',fields:['department','position','experience','motivation','eligibility-confirmation']},
   'management-application': {owner:'Authorized leadership',fields:['department','position','experience','motivation','eligibility-confirmation']},
   'partnerships': {owner:'Authorized partnership team',fields:['organization','contact-reference','platform','proposal']},
-  'driver-support': {owner:'Driver Services',fields:['support-type','platform','subject','description']},
+  'driver-support': {owner:'HR Support & Community; relevant authorized technical team',fields:['support-type','platform','subject','description']},
   'external-application': {owner:'Authorized external-role team',fields:['requested-role','platform','portfolio-reference','motivation']},
-  'verification-roles': {owner:'Authorized support team',fields:['requested-role','platform','verification-reference']}
+  'verification-roles': {owner:'HR Support & Community',fields:['requested-role','platform','verification-reference']}
 });
 for(const route of Object.values(routes)){Object.freeze(route.fields);Object.freeze(route);}
 const externalRoles=Object.freeze(['External Event','Official Streamer','External Media']);
-const driverSupportTypes=Object.freeze(['Trucky','Add-On','Save Edit','Other']);
+const driverSupportTypes=Object.freeze(['Add-On','Save Edit','Other']);
 function supportRoute(id){
   if(typeof id!=='string'||!Object.hasOwn(routes,id))throw Error('Unsupported non-event ticket route');
   const route=routes[id];
