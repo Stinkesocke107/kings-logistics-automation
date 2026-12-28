@@ -98,3 +98,25 @@ test('five-minute Convoy recovery uses live success only and ignores completed d
  assert.match(source,/dispatch_if_due convoy-checker\.yml 300 live/);
  assert.doesNotMatch(source,/dispatch_if_due convoy-checker\.yml 900 live/);
 });
+
+test('registration catch-up distinguishes preview from trusted native/recovery runs and passes only the dedicated recovery input',()=>{
+ const {spawnSync}=require('node:child_process');
+ const from=source.indexOf('latest_successful_run()');
+ const to=source.indexOf('# No scheduler-driven Loyalty LIVE role sync',from);
+ const funcs=source.slice(from,to);
+ const old=new Date(Date.now()-180*60000).toISOString(),fresh=new Date(Date.now()-60*1000).toISOString();
+ const actor={login:'github-actions[bot]'};
+ const base={event:'schedule',status:'completed',conclusion:'success',updated_at:old};
+ const preview={...base,event:'workflow_dispatch',display_title:'Kings Driver Register Onboarding Check',updated_at:fresh,actor,triggering_actor:actor,run_attempt:1};
+ const recovered={...preview,display_title:'Kings Driver Register Onboarding Check (scheduled recovery)'};
+ const run=(runs,second)=>spawnSync('bash',['-c',funcs+'\nmanaged_run_snapshot(){ if [ -f "$TEST_FLAG" ]; then printf "%s" "$SECOND"; else touch "$TEST_FLAG"; printf "%s" "$FIRST"; fi; }\nactive_managed_run(){ :; }\ngh(){ echo "MUTATION: $*"; }\ndispatch_if_due driver-register-onboarding.yml 9000 "" 1200 3600'],{encoding:'utf8',env:{...process.env,GITHUB_REPOSITORY:'test/kings',FIRST:JSON.stringify({workflow_runs:runs}),SECOND:JSON.stringify({workflow_runs:second||runs}),TEST_FLAG:require('node:path').join(require('node:os').tmpdir(),'ksched-'+require('node:crypto').randomUUID())}});
+ const overdue=run([preview,base]);
+ assert.equal(overdue.status,0,overdue.stderr);
+ assert.match(overdue.stdout,/MUTATION:.*driver-register-onboarding\.yml\/dispatches.*inputs\[recover_scheduled_registration\]=true/);
+ assert.doesNotMatch(overdue.stdout,/inputs\[(initialize_membership_history|sync_driver_register|publish_private_hr_case_view)\]/);
+ const race=run([preview,base],[recovered,base]);
+ assert.equal(race.status,0,race.stderr);
+ assert.match(race.stdout,/fresh success appeared/);
+ assert.doesNotMatch(race.stdout,/MUTATION/);
+ assert.match(source,/dispatch_if_due self-healing\.yml 5400 '' 1200 1800/);
+});

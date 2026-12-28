@@ -48,3 +48,16 @@ test('personnel callback success never substitutes for the full consolidated run
   assert.equal(isOperationalWorkflowRun(run,'staff-leadership-live-overview.yml'),true);
   assert.equal(isOperationalWorkflowRun({event:'schedule'},'leadership-dashboard.yml'),true);
 });
+
+test('only actual native onboarding and trusted bot recovery count as full registration, never manual preview',()=>{
+ const base={event:'workflow_dispatch',head_branch:'main',status:'completed',conclusion:'success',run_attempt:1};
+ const actor={login:'github-actions[bot]'};
+ const recovered={...base,display_title:'Kings Driver Register Onboarding Check (scheduled recovery)',actor,triggering_actor:actor};
+ const file='driver-register-onboarding.yml';
+ assert.equal(isOperationalWorkflowRun({...base,event:'schedule'},file),true);
+ assert.equal(isOperationalWorkflowRun(base,file),false);
+ assert.equal(isOperationalWorkflowRun({...base,event:'push'},file),false);
+ assert.equal(isOperationalWorkflowRun(recovered,file),true);
+ assert.equal(isOperationalWorkflowRun({...recovered,triggering_actor:{login:'human'}},file),false);
+ assert.equal(isOperationalWorkflowRun({...recovered,run_attempt:2},file),false);
+});

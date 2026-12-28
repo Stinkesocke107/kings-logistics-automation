@@ -1,4 +1,5 @@
 'use strict';
+const {fullRun: fullRegistrationRun}=require('./driver-registration-recovery-policy');
 
 // Only these two protected producers execute the SAME real synchronization
 // on a main code-push as on their schedule/manual trigger. Most Kings push
@@ -13,6 +14,10 @@ function isOperationalWorkflowRun(run, workflowFile) {
   if (!run || typeof run !== 'object') return false;
   // Retired HR command processing is now a manual diagnostic, not a producer.
   if (workflowFile === 'hr-leadership.yml') return false;
+  // Ordinary manual onboarding is preview-only and cannot certify either the
+  // automatic register or its encrypted checkpoint. Only full native or
+  // authorized scheduler recovery counts as a production registration run.
+  if (workflowFile === 'driver-register-onboarding.yml') return fullRegistrationRun(run);
   if (run.event === 'schedule') return true;
   if (run.event === 'workflow_run') {
     // Personnel-only callbacks cannot prove the full Event/HR dashboard run.

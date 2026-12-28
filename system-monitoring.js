@@ -581,7 +581,8 @@ async function checkWorkflow(config, issues) {
         `${config.label} has no workflow runs.`
       ));
     }
-    return { ...config, exists: true, ok: Boolean(config.optionalUntilFirstRun) && (!scheduleCadence || scheduleCadence.status === 'on-time'), latestRun: null, noRunsYet: true, scheduleCadence };
+    return { ...config, exists: true, ok: Boolean(config.optionalUntilFirstRun) && (!scheduleCadence || scheduleCadence.status === 'on-time'), latestRun: null, noRunsYet: true, scheduleCadence,
+      reasons: scheduleCadence && scheduleCadence.status !== 'on-time' ? ['schedule-'+scheduleCadence.status] : [] };
   }
 
   const latest = runs[0];
