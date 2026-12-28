@@ -1,4 +1,5 @@
 name: Kings Monthly Report Verification
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_month == 'previous' && 'Kings Monthly Report Verification (previous)' || 'Kings Monthly Report Verification (current)' }}
 
 on:
   workflow_dispatch:

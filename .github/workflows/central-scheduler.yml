@@ -107,7 +107,8 @@ jobs:
                       ($workflow != "driver-register-onboarding.yml" or
                         (.display_title == "Kings Driver Register Onboarding Check (scheduled recovery)" and
                          .actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1))) or
-                      (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
+                      (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml") or
+                      (.event == "push" and .head_branch == "main" and $workflow == "self-healing.yml"))
                     | select(.status == "completed" and .conclusion == "success")
                   ][0].updated_at // ""
                 ' <<< "$snapshot"
@@ -123,7 +124,8 @@ jobs:
                       ($workflow != "driver-register-onboarding.yml" or
                         (.display_title == "Kings Driver Register Onboarding Check (scheduled recovery)" and
                          .actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1))) or
-                      (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml"))
+                      (.event == "workflow_run" and $workflow == "staff-leadership-live-overview.yml") or
+                      (.event == "push" and .head_branch == "main" and $workflow == "self-healing.yml"))
                   | select(.status == "completed" and .conclusion != "skipped")
                 ][0].updated_at // ""
               ' <<< "$snapshot"

@@ -120,3 +120,20 @@ test('registration catch-up distinguishes preview from trusted native/recovery r
  assert.doesNotMatch(race.stdout,/MUTATION/);
  assert.match(source,/dispatch_if_due self-healing\.yml 5400 '' 1200 1800/);
 });
+
+test('scheduler counts only reviewed main Self-Healing push proof, including failed attempts for cooldown',()=>{
+ const {spawnSync}=require('node:child_process');
+ const from=source.indexOf('latest_successful_run()');
+ const to=source.indexOf('dispatch_if_due()',from);
+ const funcs=source.slice(from,to);
+ const base={event:'schedule',status:'completed',conclusion:'success',updated_at:'native'};
+ const push={event:'push',head_branch:'main',status:'completed',conclusion:'success',updated_at:'reviewed'};
+ const run=(workflow,runs)=>spawnSync('bash',['-c',funcs+'\nlatest_successful_run "$SNAPSHOT" "$WORKFLOW"; latest_completed_run "$SNAPSHOT" "$WORKFLOW"'],{encoding:'utf8',env:{...process.env,SNAPSHOT:JSON.stringify({workflow_runs:runs}),WORKFLOW:workflow}});
+ const success=run('self-healing.yml',[push,base]);
+ assert.equal(success.status,0,success.stderr);assert.deepEqual(success.stdout.trim().split('\n'),['reviewed','reviewed']);
+ const failure=run('self-healing.yml',[{...push,conclusion:'failure'},base]);
+ assert.equal(failure.status,0,failure.stderr);assert.deepEqual(failure.stdout.trim().split('\n'),['native','reviewed']);
+ for(const [file,r] of [['live-tracker.yml',push],['driver-updates.yml',push],['self-healing.yml',{...push,head_branch:'test'}],['self-healing.yml',{...push,conclusion:'skipped'}]]){
+  const check=run(file,[r,base]);assert.equal(check.status,0,check.stderr);assert.deepEqual(check.stdout.trim().split('\n'),['native','native']);
+ }
+});
