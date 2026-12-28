@@ -17,7 +17,9 @@ function validateSnapshot(s){
  if(!s||!instant(s.at)||!instant(s.registerAt)||Date.parse(s.registerAt)>Date.parse(s.at)||
     Date.parse(s.at)-Date.parse(s.registerAt)>3*3600000||
     !['community','drivers','trials','bots'].every(k=>count(s[k]))||
-    s.community<1||s.drivers+s.trials>s.community||s.community+s.bots>20000)
+    s.community<1||s.drivers+s.trials>s.community||s.community+s.bots>20000||
+    (Object.hasOwn(s,'boosterMembers')&&s.boosterMembers!==null&&
+      (!count(s.boosterMembers)||s.boosterMembers>s.community)))
    throw Error('Discord milestone observation invalid or register source stale.');
  return s;
 }
@@ -87,9 +89,19 @@ function readProgress(state,now=Date.now()){
      nextCommunity:next('community'),nextDrivers:next('drivers')};
  }catch{return null;}
 }
+// No fallback to a previous count after an unverified latest observation.
+// The journal persists unchanged observations at most every 20 minutes in
+// normal operation; stale observations are not current Booster evidence.
+function readBoosterCount(state,now=Date.now()){
+ try{
+   validateState(state);const s=state.snapshot,at=Date.parse(s.at);
+   if(!Number.isFinite(now)||at>now||now-at>30*60000||!count(s.boosterMembers))return null;
+   return {members:s.boosterMembers,at:s.at};
+ }catch{return null;}
+}
 function progressText(state,now=Date.now()){
  const p=readProgress(state,now);
  return p?'Discord community **'+p.community+'/'+p.nextCommunity+'** • Kings Drivers **'+p.drivers+'/'+p.nextDrivers+'**\nTrials **'+p.trials+'** • Bots excluded (**'+p.bots+'**)\nMilestone source <t:'+Math.floor(Date.parse(p.at)/1000)+':R>.':
   'Discord community / Kings Driver milestones: **Unavailable — verified observation pending.**';
 }
-module.exports={SOURCE,COHORTS,FIRST,STEP,key,threshold,thresholds,nextThreshold,validateSnapshot,validateLegacy,validateState,initialize,transition,acknowledge,readProgress,progressText};
+module.exports={SOURCE,COHORTS,FIRST,STEP,key,threshold,thresholds,nextThreshold,validateSnapshot,validateLegacy,validateState,initialize,transition,acknowledge,readProgress,readBoosterCount,progressText};

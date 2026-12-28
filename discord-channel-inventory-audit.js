@@ -14,8 +14,13 @@ const COMMUNITY_HINTS=Object.freeze({
   'blacklist':['blacklist','black-list','blacklist-records'],
   'ticket-entry':['tickets','ticket-panel','ticket-support','support-center','open-a-ticket','create-a-ticket','support-tickets']
 });
-function discoverCommunityChannels(channels,guildId){
-  const entries=Object.entries(COMMUNITY_HINTS);
+const SUPPORTER_HINTS=Object.freeze({
+  'supporter-wall':['supporter-wall','kings-supporter-wall','supporters-wall','supporters'],
+  'supporter-benefits':['supporter-benefits','kings-supporter-benefits','supporter-perks'],
+  'boost-thanks':['boost-thanks','boost-notifications','server-boosts','server-boost','booster-thanks']
+});
+function discoverNamedChannels(channels,guildId,hints){
+  const entries=Object.entries(hints);
   const valid=String(guildId)===DEFAULT_GUILD&&Array.isArray(channels)&&channels.length>0&&
     channels.every(c=>c&&/^\d{17,22}$/.test(String(c.id||''))&&typeof c.name==='string'&&
       Number.isInteger(c.type)&&(c.guild_id==null||String(c.guild_id)===String(guildId)))&&
@@ -27,6 +32,8 @@ function discoverCommunityChannels(channels,guildId){
     return {key,status:matches.length===1?'CANDIDATE_ONLY':matches.length>1?'AMBIGUOUS':'NOT_FOUND_BY_NAME'};
   });
 }
+function discoverCommunityChannels(channels,guildId){return discoverNamedChannels(channels,guildId,COMMUNITY_HINTS);}
+function discoverSupporterChannels(channels,guildId){return discoverNamedChannels(channels,guildId,SUPPORTER_HINTS);}
 function verifyChannels(channels,guildId,targets=TARGETS){
   if(!Array.isArray(channels) || !channels.length) throw new Error('Incomplete Discord channel inventory');
   const seen=new Set();
@@ -70,6 +77,10 @@ async function main(){
   for(const item of discoverCommunityChannels(channels,guildId)){
     console.log('[Kings Community Discovery] '+item.key+': '+item.status);
   }
+  for(const item of discoverSupporterChannels(channels,guildId)){
+    console.log('[Kings Supporter Discovery] '+item.key+': '+item.status);
+  }
+  console.log('Supporter discovery is advisory only: no authorized destination, existing publisher, permission or consent proof.');
   console.log('Community discovery is advisory only: exact conventional name hints, no confirmed GalaxyBot destinations, publisher, access, configuration or case proof.');
   console.log('Note: channel existence does not prove publisher freshness, content correctness, permissions, or unconfigured webhook destinations.');
   if(checks.some(x=>x.status!=='VERIFIED'))throw new Error('Kings configured Discord channel mapping audit incomplete');
@@ -78,4 +89,4 @@ if(require.main===module)main().catch(()=>{
   console.error('Kings read-only channel inventory check incomplete; private details withheld.');
   process.exitCode=1;
 });
-module.exports={TARGETS,verifyChannels,renderSummary,discoverCommunityChannels};
+module.exports={TARGETS,verifyChannels,renderSummary,discoverCommunityChannels,discoverSupporterChannels};

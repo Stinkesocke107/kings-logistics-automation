@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {discordBoosterCount}=require('./kings-non-event-contracts');
 const {resolveDriverMembershipRoles}=require('./driver-welcome-register-review');
 const {readScope}=require('./driver-management-discord-migration');
 const {endpoint,verifyDestination}=require('./discord-webhook-destination-audit');
@@ -40,7 +41,10 @@ function project({roles,members,summary,at}){
 }
 async function observe({get,summary,now=new Date()}){
  const [roles,members]=await Promise.all([get('/guilds/'+GUILD_ID+'/roles'),readCompleteGuildMembers(get,GUILD_ID)]);
- return project({roles,members,summary,at:now.toISOString()});
+ const at=now.toISOString(),snapshot=project({roles,members,summary,at});
+ // Use the same verified roster. No extra Discord requests or separate
+ // subscriber journal; the optional aggregate is not a milestone cohort.
+ return validateSnapshot({...snapshot,boosterMembers:discordBoosterCount(roles,members,at)});
 }
 function payload(cohort,n,newsRole){
  if(!ID.test(String(newsRole)))throw Error('Existing milestone notification role unavailable.');
@@ -155,7 +159,7 @@ async function main(){
   const first=state.version!==3;
   state=first?initialize(state,snapshot):transition(state,snapshot,claim);
   const previous=read(FILE);
-  const changed=first||state.pending||previous.version!==3||['community','drivers','trials','bots'].some(k=>previous.snapshot[k]!==state.snapshot[k])||Date.parse(state.snapshot.at)-Date.parse(previous.snapshot.at)>=20*60000;
+  const changed=first||state.pending||previous.version!==3||['community','drivers','trials','bots','boosterMembers'].some(k=>previous.snapshot[k]!==state.snapshot[k])||Date.parse(state.snapshot.at)-Date.parse(previous.snapshot.at)>=20*60000;
   if(changed)write(FILE,state);
   console.log('Discord milestones: '+JSON.stringify(snapshot)+'; '+(first?'baseline initialized, no retroactive posts':state.pending?'one durable claim prepared':'no milestone due')+'.');
  }else{

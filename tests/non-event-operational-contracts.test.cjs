@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {routes,supportRoute,supporterPreview,socialDeliveryPreview,previousClosedUtcMonth}=require('../kings-non-event-contracts');
+const {routes,supportRoute,supporterPreview,discordBoosterCount,socialDeliveryPreview,previousClosedUtcMonth}=require('../kings-non-event-contracts');
 const {assessDailyUtcSchedule}=require('../scheduled-cadence-health');
 test('support routes are private and ticket-only with at most five fields',()=>{
   assert.equal(Object.keys(routes).length,8);
@@ -25,6 +25,29 @@ test('supporter evidence fails closed and any verified support gets umbrella rol
   assert.deepEqual(supporterPreview({...base,purchases:['Kings Wear','Kings Wear']}).desiredRoles,['Kings Supporter','Kings Wear']);
   assert.equal(supporterPreview({...base,purchases:['CEO']}).desiredRoles,null);
   assert.equal(supporterPreview({...base,activeBoost:true}).roleWrites,0);
+});
+const boostDate='2026-12-28T07:00:00.000Z',boostAt='2026-12-28T08:00:00.000Z';
+const boostId='123456789012345690',fakeId='123456789012345691';
+const boostRoles=[{id:boostId,name:'Renamed native role',managed:true,tags:{premium_subscriber:null}},
+  {id:fakeId,name:'Server Booster',managed:false}];
+const boostMember=(n,roles=[],extra={},bot=false)=>({user:{id:String(100000000000000000n+BigInt(n)),bot},roles,...extra});
+test('native managed role counts distinct humans, not custom roles, bots or boost units',()=>{
+  const members=[boostMember(1,[boostId],{premium_since:boostDate}),
+    boostMember(2,[boostId]),boostMember(3,[fakeId],{premium_since:null}),boostMember(4,[],{},true)];
+  assert.equal(discordBoosterCount(boostRoles,members,boostAt),2);
+  assert.equal(discordBoosterCount(boostRoles,[boostMember(1,[fakeId])],boostAt),0);
+  assert.equal(discordBoosterCount([boostRoles[1]],members,boostAt),null);
+  assert.equal(discordBoosterCount([{...boostRoles[0],managed:false},boostRoles[1]],members,boostAt),null);
+  assert.equal(discordBoosterCount([...boostRoles,{id:'123456789012345692',managed:true,tags:{premium_subscriber:null}}],members,boostAt),null);
+});
+test('booster anomalies are unavailable: contradictory/invalid dates, invalid roles, duplicate IDs, bot holders',()=>{
+  for(const ms of [
+    [],[boostMember(1,[boostId],{premium_since:null})],[boostMember(1,[],{premium_since:boostDate})],
+    [boostMember(1,[boostId],{premium_since:'bad'})],[boostMember(1,[boostId],{premium_since:'2026-12-29T00:00:00Z'})],
+    [boostMember(1,[boostId],{},true)],[boostMember(1,[boostId,boostId])],[boostMember(1,['123456789012345699'])],
+    [boostMember(1),boostMember(1)]
+  ])assert.equal(discordBoosterCount(boostRoles,ms,boostAt),null);
+  assert.equal(discordBoosterCount([...boostRoles,boostRoles[0]],[boostMember(1)],boostAt),null);
 });
 test('PostPing requires exact account and complete human observation, never self-certifies',()=>{
   const base={platform:'tiktok',account:'@kings__logistics',sourceVerified:true,storedDeliveryVerified:true,uniqueDeliveryVerified:true};

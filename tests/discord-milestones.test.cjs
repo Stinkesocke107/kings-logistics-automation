@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const S=require('../discord-milestone-state');
-const {project,payload,isExact,deliver,recover,requiresDelivery}=require('../milestones');
+const {project,observe,payload,isExact,deliver,recover,requiresDelivery}=require('../milestones');
 const a='2026-12-28T07:00:00.000Z',b='2026-12-28T07:05:00.000Z',c='2026-12-28T07:10:00.000Z';
 const old={version:2,memberCountAtLastUpdate:110,reachedMilestones:[]};
 const snap=(at,community=599,drivers=99)=>({at,registerAt:at,community,drivers,trials:2,bots:12});
@@ -63,4 +63,32 @@ test('no-event persisted state skips the entire delivery network phase; wrong ru
  assert.equal(requiresDelivery(initial(),'100:1'),false);
  assert.equal(requiresDelivery(claimed(),'100:1'),true);
  assert.throws(()=>requiresDelivery(claimed(),'100:2'),/Prior pending claim/);
+});
+test('existing two-read roster observation projects anonymous booster count without new network requests',async()=>{
+ const d='1204836048845410405',t='123456789012345684',boost='123456789012345687';
+ const roles=[{id:d,name:'Kings Driver'},{id:t,name:'Kings Trial'},
+  {id:boost,name:'Native Booster role',managed:true,tags:{premium_subscriber:null}}];
+ const members=[{user:{id},roles:[d,boost],premium_since:a},{user:{id:channel},roles:[t]},{user:{id:webhook,bot:true},roles:[]}];
+ const summary={version:4,source:'discord-kings-driver-role',loaRetired:true,currentDrivers:1,trialOnly:1,registeredKingsDates:1,unregisteredDrivers:0,updatedAt:a};
+ const routes=[];
+ const result=await observe({get:async route=>{routes.push(route);return route.endsWith('/roles')?roles:members;},summary,now:new Date(a)});
+ assert.equal(routes.length,2);
+ assert.deepEqual(result,{at:a,registerAt:a,community:2,drivers:1,trials:1,bots:1,boosterMembers:1});
+ assert.equal(JSON.stringify(result).includes(id),false);
+ assert.equal(JSON.stringify(result).includes(boost),false);
+ const conflict=await observe({get:async route=>route.endsWith('/roles')?roles:[{...members[0],premium_since:null},...members.slice(1)],summary,now:new Date(a)});
+ assert.equal(conflict.boosterMembers,null);
+ assert.equal(conflict.drivers,1);
+});
+test('old snapshots stay valid; current booster count has its own freshness and never falls back to known old count',()=>{
+ assert.equal(S.readBoosterCount(initial(),Date.parse(a)),null);
+ const start=S.initialize(old,{...snap(a),boosterMembers:2});
+ assert.deepEqual(S.readBoosterCount(start,Date.parse(a)),{members:2,at:a});
+ assert.equal(S.readBoosterCount(start,Date.parse(a)+31*60000),null);
+ assert.equal(S.readBoosterCount(start,Date.parse(a)-1),null);
+ const next=S.transition(start,{...snap(b),boosterMembers:null},'100:1');
+ assert.equal(S.readBoosterCount(next,Date.parse(b)),null);
+ assert.equal(next.pending,null);
+ assert.deepEqual(S.readBoosterCount(S.transition(next,{...snap(c),boosterMembers:0},'100:1'),Date.parse(c)),{members:0,at:c});
+ for(const value of [-1,600,1.2,'1',{members:1}])assert.throws(()=>S.validateSnapshot({...snap(a),boosterMembers:value}));
 });
