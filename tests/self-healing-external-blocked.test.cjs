@@ -78,3 +78,98 @@ test('No provider outage means an unrelated failure cannot use external-blocked 
  assert.equal(result.exitCode,1);
  assert.equal(result.evidence.externalProviderBlocked,false);
 });
+
+function coverageHealth(now=Date.now()){
+ const deliveryAt=new Date(now-60000).toISOString();
+ const sourceAt=new Date(now-65000).toISOString();
+ const completedAt=new Date(now-30000).toISOString();
+ const incidents=[
+  {id:'live-map-coverage-unverified',severity:'critical'},
+  {id:'stale-data:data/live-tracker-snapshot.json',severity:'critical'},
+  {id:'stale-data:data/statistics.json',severity:'critical'},
+  {id:'workflow-failed:monthly-report-verification.yml',severity:'warning'}
+ ];
+ return {
+  status:'UNHEALTHY',healthy:false,checkedAt:new Date(now).toISOString(),
+  issues:incidents,summary:{criticalIssues:3,warnings:1},
+  workflows:[{file:'live-tracker.yml',ok:true,latestCompleted:{id:123,conclusion:'success',updatedAt:completedAt}}],
+  data:{
+   officialTracker:{mode:'map-independent',status:'verified',source:'official-vtc-and-servers',updatedAt:sourceAt,kingsOnline:null},
+   liveDelivery:{version:1,mode:'fallback-delivered',source:'official-vtc-and-servers',checkedAt:deliveryAt,currentSourceAt:sourceAt,allDisplaysVerified:true,
+    displaysVerified:['Live Tracker','Advanced Statistics','Central Overview'],livePlayerCountsAvailable:false,
+    mapCoverage:{version:1,reason:'population-mismatch',checkedAt:sourceAt,serversChecked:8,serversExpected:11,
+     population:{officialBefore:374,mapCount:371,officialAfter:374}}}
+  }
+ };
+}
+function suppressedReport(){
+ const r=report();
+ r.planning={planned:[],suppressed:[{workflow:'live-tracker.yml',suppressionReason:'map-coverage-unverified-scheduled-retry'}]};
+ r.results=[];
+ return r;
+}
+test('incomplete map with verified official fallback and no futile repair is an external coverage blocker, not full acceptance',()=>{
+ const result=verify(suppressedReport(),coverageHealth());
+ assert.equal(result.exitCode,0);
+ assert.equal(result.evidence.status,'EXTERNAL-LIVE-DATA-BLOCKED');
+ assert.equal(result.evidence.blockerKind,'incomplete-map-coverage');
+ assert.equal(result.evidence.healthy,false);
+ assert.equal(result.evidence.technicalVerifierPassed,true);
+ assert.equal(result.evidence.summary.criticalIssues,3);
+ assert.equal(result.evidence.summary.warnings,1);
+});
+test('successful exact live repair with stale original map and independently verified fallback can remain externally blocked',()=>{
+ const h=coverageHealth();
+ const r=report();
+ r.results[0]={workflow:'live-tracker.yml',status:'verification-failed',verification:'tracker-snapshot-freshness',action:'dispatched',runId:123,conclusion:'success',completedAt:h.workflows[0].latestCompleted.updatedAt};
+ const outcome=verify(r,h);
+ assert.equal(outcome.exitCode,0);
+ assert.equal(outcome.evidence.healthy,false);
+ assert.equal(outcome.evidence.blockerKind,'incomplete-map-coverage');
+ for(const patch of [{runId:124},{status:'failed'},{status:'pending-timeout'},{conclusion:'failure'},{verification:'other'},{completedAt:new Date(Date.now()-120000).toISOString()}]){
+  const different={...r,results:[{...r.results[0],...patch}]};
+  assert.equal(verify(different,h).exitCode,1,JSON.stringify(patch));
+ }
+});
+test('coverage blocker never hides missing, old, partial, unrelated or failed delivery evidence',()=>{
+ const cases=[
+  h=>{h.data.liveDelivery.allDisplaysVerified=false;},
+  h=>{h.data.liveDelivery.displaysVerified.pop();},
+  h=>{h.data.liveDelivery.checkedAt=new Date(Date.now()-26*60000).toISOString();},
+  h=>{h.data.liveDelivery.mapCoverage.population=null;},
+  h=>{h.data.liveDelivery.mapCoverage.reason='provider-timeout';},
+  h=>{h.data.officialTracker.status='not-verified';},
+  h=>{h.data.officialTracker.updatedAt=new Date(Date.now()-600000).toISOString();},
+  h=>{h.workflows[0].ok=false;},
+  h=>{h.workflows[0].latestCompleted.conclusion='failure';},
+  h=>{h.issues.push({id:'workflow-overdue:live-tracker.yml',severity:'critical'});h.summary.criticalIssues++;},
+  h=>{h.issues.push({id:'workflow-failed:driver-updates.yml',severity:'critical'});h.summary.criticalIssues++;},
+  h=>{h.summary.criticalIssues=4;},
+  h=>{h.healthy=true;},
+  h=>{h.data.liveDelivery.source='status-only';}
+ ];
+ for(const change of cases){
+  const h=coverageHealth();change(h);
+  const result=verify(suppressedReport(),h);
+  assert.equal(result.exitCode,1,change.toString());
+  assert.equal(result.evidence.externalProviderBlocked,false);
+ }
+});
+test('coverage blocker cannot bypass non-map safety, missing repair result, or another failed repair',()=>{
+ const h=coverageHealth();
+ const r=suppressedReport();
+ r.safety.automaticRestoreAllowed=true;
+ assert.equal(verify(r,h).exitCode,1);
+ const missing=report();missing.results=[];
+ assert.equal(verify(missing,h).exitCode,1);
+ assert.equal(verify(report('driver-updates.yml'),h).exitCode,1);
+});
+test('fresh identity mismatch is also a coverage blocker, not verified full source',()=>{
+ const h=coverageHealth();
+ h.data.liveDelivery.mapCoverage.reason='identity-unverified';
+ delete h.data.liveDelivery.mapCoverage.population;
+ const result=verify(suppressedReport(),h);
+ assert.equal(result.exitCode,0);
+ assert.equal(result.evidence.healthy,false);
+ assert.equal(result.evidence.blockerKind,'incomplete-map-coverage');
+});
