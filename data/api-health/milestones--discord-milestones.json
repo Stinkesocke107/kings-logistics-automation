@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "namespace": "milestones",
+  "service": "Discord Milestones",
+  "healthKey": "milestones--discord-milestones",
+  "status": "healthy",
+  "consecutiveFailures": 0,
+  "lastSuccessAt": "2026-12-28T23:25:19.609Z",
+  "recoveredAt": null,
+  "lastError": null,
+  "lastErrorCode": null,
+  "circuitOpenUntil": null,
+  "updatedAt": "2026-12-28T23:25:19.609Z"
+}
