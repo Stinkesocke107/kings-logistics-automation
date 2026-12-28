@@ -233,7 +233,7 @@ jobs:
           const r = require('./output/self-healing.json');
           console.log(`- Self-Healing engine result: **${r.status || 'UNKNOWN'}**`);
           console.log(`- Planned repairs: **${r.planning?.planned?.length || 0}**`);
-          console.log(`- Suppressed by cooldown/budget: **${r.planning?.suppressed?.length || 0}**`);
+          console.log(`- Suppressed by safe retry policy or cooldown/budget: **${r.planning?.suppressed?.length || 0}**`);
           console.log(`- Manual-only findings: **${r.planning?.unsafeOrManualOnlyIssues?.length || 0}**`);
           NODE
           fi

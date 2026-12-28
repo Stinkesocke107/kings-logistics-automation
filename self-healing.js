@@ -590,7 +590,8 @@ async function main() {
   console.log('Kings Self-Healing — Point 21');
   console.log(`Initial health: ${report.initialHealth.status}; Critical=${report.initialHealth.criticalIssues}; Warnings=${report.initialHealth.warnings}`);
   console.log(`Planned safe repairs: ${cycle.plan.plans.length}`);
-  console.log(`Suppressed by safety budget/cooldown: ${cycle.plan.suppressed.length}`);
+  console.log(`Suppressed by safe retry policy or budget/cooldown: ${cycle.plan.suppressed.length}`);
+  for(const item of cycle.plan.suppressed) console.log(`[SELF-HEAL] ${item.label}: no extra dispatch (${item.suppressionReason || item.budget.reason || 'unknown'})`);
   console.log(`Manual-only/unrepairable issues: ${cycle.plan.unresolvedUnsafe.length}`);
   for (const result of cycle.results) {
     console.log(`[SELF-HEAL] ${result.label}: ${result.status} (${result.action})${result.runId ? ` run=${result.runId}` : ''}`);

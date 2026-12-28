@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SAFE_REPAIRS, FORBIDDEN_WORKFLOW_PATTERN } = require('./self-healing');
+const {fallbackCoverage}=require('./live-map-coverage');
 
 const ROOT = __dirname;
 const REPORT_FILE = path.join(ROOT, 'output', 'self-healing.json');
@@ -69,6 +70,63 @@ function externalLiveBlocker(health, results, unresolvedSafeIds, checks) {
     failuresOnlyLive && unresolvedOnlyLive && allOtherVerificationPassed;
 }
 
+// An HTTP-successful map can still be incomplete. Require the exact recent
+// official fallback readback, not just an API status or an old successful run.
+// This classification changes the repair-engine verdict ONLY; no production
+// health check, alert, or full-statistics acceptance is waived.
+const COVERAGE_ONLY_CRITICAL_IDS = new Set([
+  'live-map-coverage-unverified',
+  'stale-data:data/live-tracker-snapshot.json',
+  'stale-data:data/statistics.json'
+]);
+function verifiedCoverageBlocker(health, planned, results, unresolvedSafeIds, checks, now=Date.now()) {
+  const critical=(Array.isArray(health?.issues)?health.issues:[]).filter(item=>item?.severity==='critical');
+  if(health?.status!=='UNHEALTHY'||health?.healthy!==false||
+     Number(health.summary?.criticalIssues)!==critical.length||
+     !critical.some(item=>item.id==='live-map-coverage-unverified')||
+     critical.some(item=>!COVERAGE_ONLY_CRITICAL_IDS.has(item.id)))return false;
+  const delivery=health.data?.liveDelivery;
+  const coverage=fallbackCoverage(delivery,now);
+  const official=health.data?.officialTracker;
+  if(!coverage||!['population-mismatch','identity-unverified'].includes(coverage.reason)||
+     official?.mode!=='map-independent'||official.status!=='verified'||
+     official.kingsOnline!==null||
+     !['official-vtc-and-servers','official-vtc-only'].includes(delivery.source)||
+     official.source!==delivery.source||official.updatedAt!==delivery.currentSourceAt)
+    return false;
+  if(coverage.reason==='population-mismatch'){
+    const population=coverage.population;
+    if(!population||!Number.isSafeInteger(population.officialBefore)||
+       !Number.isSafeInteger(population.officialAfter)||population.mapCount===population.officialAfter)
+      return false;
+  }
+  const dated=Date.parse(delivery.checkedAt);
+  const observed=Date.parse(official.updatedAt);
+  const checked=Date.parse(health.checkedAt);
+  if(!Number.isFinite(observed)||Math.abs(dated-observed)>25*60000||
+     !Number.isFinite(checked)||checked<dated-5000||checked>now+5*60000||now-checked>25*60000)return false;
+  const liveWorkflows=(Array.isArray(health.workflows)?health.workflows:[]).filter(item=>item.file==='live-tracker.yml');
+  if(liveWorkflows.length!==1||liveWorkflows[0].ok!==true)return false;
+  const completed=liveWorkflows[0].latestCompleted;
+  const completedAt=Date.parse(completed?.updatedAt||'');
+  if(completed?.conclusion!=='success'||!Number.isSafeInteger(completed.id)||completed.id<=0||
+     !Number.isFinite(completedAt)||completedAt<dated-15000||
+     completedAt-dated>15*60000||completedAt>now+5*60000||now-completedAt>25*60000)return false;
+  if(!unresolvedSafeIds.every(id=>COVERAGE_ONLY_CRITICAL_IDS.has(id))||
+     !checks.every(item=>item.ok||BLOCKABLE_RECOVERY_CHECKS.has(item.name)))return false;
+  // Do not turn a failed/timeout/unknown repair into a green engine verdict.
+  // A successful exact workflow that could not refresh the map snapshot can
+  // be externally blocked ONLY when the matching final run and delivery prove it.
+  if(planned.length!==results.length||
+     planned.some(plan=>results.filter(item=>item.workflow===plan.workflow).length!==1))return false;
+  return results.every(item=>item.status==='recovered'||(
+    item.workflow==='live-tracker.yml'&&item.status==='verification-failed'&&
+    item.verification==='tracker-snapshot-freshness'&&item.conclusion==='success'&&
+    ['dispatched','wait-existing'].includes(item.action)&&item.runId===completed.id&&
+    Date.parse(item.completedAt||'')===completedAt
+  ));
+}
+
 function main() {
   const report = readJson(REPORT_FILE);
   const state = readJson(STATE_FILE);
@@ -126,9 +184,14 @@ function main() {
   check('All allowlisted repair targets are healthy', unresolvedSafeIds.length === 0, unresolvedSafeIds);
 
   const healthy = issues.length === 0;
-  const providerBlocked = !healthy && externalLiveBlocker(
+  const coverageBlocked = !healthy && verifiedCoverageBlocker(
+    health, planned, results, unresolvedSafeIds, checks
+  );
+  const transportBlocked = !healthy && externalLiveBlocker(
     health, results, unresolvedSafeIds, checks
   );
+  const providerBlocked = coverageBlocked || transportBlocked;
+  const blockerKind = coverageBlocked ? 'incomplete-map-coverage' : transportBlocked ? 'provider-outage' : null;
   const output = {
     version: 1,
     point: 21,
@@ -144,12 +207,14 @@ function main() {
       criticalIssues: Number(health.summary?.criticalIssues || 0),
       warnings: Number(health.summary?.warnings || 0),
       externalProviderBlocked: providerBlocked,
+      blockerKind,
       technicalVerifierPassed: healthy || providerBlocked
     },
     checks,
     issues,
     healthy,
     externalProviderBlocked: providerBlocked,
+    blockerKind,
     technicalVerifierPassed: healthy || providerBlocked
   };
 
@@ -162,7 +227,8 @@ function main() {
   console.log(`Executed repairs this run: ${output.summary.executedRepairs}`);
   console.log(`Final Health: ${output.summary.finalHealth}; Critical=${output.summary.criticalIssues}; Warnings=${output.summary.warnings}`);
   console.log(`Status: ${output.status}`);
-  if (providerBlocked) console.warn('Self-Healing safety verified; real Live Tracker recovery remains blocked by the external player-map provider. Monitoring stays UNHEALTHY and all incidents remain visible.');
+  if (coverageBlocked) console.warn('Self-Healing technical safety verified; incomplete player-map coverage remains unresolved. Official fallback readback verified. Production remains UNHEALTHY; no full statistics acceptance.');
+  else if (transportBlocked) console.warn('Self-Healing safety verified; real Live Tracker recovery remains blocked by the external player-map provider. Monitoring stays UNHEALTHY and all incidents remain visible.');
   for (const issue of issues) console.error(`- ${issue}`);
 
   if (!healthy && !providerBlocked) process.exitCode = 1;
