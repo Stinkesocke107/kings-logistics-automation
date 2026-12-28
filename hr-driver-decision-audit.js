@@ -7,6 +7,7 @@
 const {loadRegister}=require('./driver-loyalty-register');
 const {DEPARTMENTS,verifyHrLeadershipDecisionAccess}=require('./kings-staff-access-review');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {createDiscordGet}=require('./kings-discord-read');
 const {currentDrivers}=require('./driver-welcome-register-review');
 const {REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {buildPrivateHrCaseView,privateHrCasePages}=require('./hr-driver-case-view');
@@ -17,7 +18,6 @@ const {
 }=require('./hr-driver-decision-source');
 
 const GUILD='1114967437788577792';
-const API='https://discord.com/api/v10';
 const ID=/^\d{17,20}$/;
 const APPROVED_HR_CHANNEL=DEPARTMENTS.find(d=>d.label==='Human Resources').id;
 
@@ -45,23 +45,7 @@ async function auditHrDecisions({
     throw new Error('Kings HR decision source configuration is invalid.');
   }
   if(!token)throw new Error('Private Kings HR decision audit requires Discord bot read credentials.');
-  const headers={
-    Authorization:'Bot '+token,Accept:'application/json',
-    'User-Agent':'Kings Logistics HR Decision Audit/1.0'
-  };
-  const discord=async pathname=>{
-    if(!/^\/(guilds|channels|users)\//.test(pathname)) {
-      throw new Error('Private HR audit cannot request this API endpoint.');
-    }
-    const response=await transport(API+pathname,{
-      method:'GET',headers,signal:AbortSignal.timeout(12000),redirect:'error'
-    });
-    if(!response?.ok) {
-      throw new Error('Private Kings HR decision read failed (HTTP '+response?.status+
-        '; response data withheld).');
-    }
-    return response.json();
-  };
+  const discord=createDiscordGet({token,transport,userAgent:'Kings Logistics HR Decision Audit/1.0',timeoutMs:12000});
 
   const [roles,memberships,channel,guild,bot]=await Promise.all([
     discord('/guilds/'+GUILD+'/roles'),

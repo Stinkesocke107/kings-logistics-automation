@@ -585,7 +585,13 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   };
 }
 
+const {createDiscordGet}=require('./kings-discord-read');
+let leadershipGet;
 async function discord(pathname, options = {}) {
+  if(!options.method||options.method==='GET'){
+    leadershipGet??=createDiscordGet({token:DISCORD_BOT_TOKEN,userAgent:'Kings Consolidated Leadership Dashboard/1.0'});
+    return leadershipGet(pathname);
+  }
   let lastError;
   const attempts=options.method==='POST'?1:3;
   for (let attempt = 1; attempt <= attempts; attempt++) {
