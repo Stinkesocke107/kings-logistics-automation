@@ -17,7 +17,7 @@ async function discordRetryWait(response){
   // Honor the longer credible server instruction; never clamp it down.
   return values.length?Math.max(...values)+250:null;
 }
-function createDiscordGet({token,userAgent,transport=fetch,wait=sleep,timeoutMs=DEFAULT_TIMEOUT_MS,maxRetryWaitMs=MAX_RETRY_WAIT_MS}={}){
+function createDiscordGet({token,userAgent,transport=fetch,wait=sleep,timeoutMs=DEFAULT_TIMEOUT_MS,maxRetryWaitMs=MAX_RETRY_WAIT_MS,trackOperation=operation=>operation()}={}){
   if(typeof token!=='string'||!token||typeof userAgent!=='string'||!userAgent)throw Error('Discord GET credential or client unavailable.');
   let tail=Promise.resolve(),blocked=false;
   async function get(route){
@@ -31,7 +31,9 @@ function createDiscordGet({token,userAgent,transport=fetch,wait=sleep,timeoutMs=
         if(attempt!==0)throw Error('Discord GET transport unavailable; source unverified.');
         await wait(1000);continue;
       }
-      if(response.ok)return response.json();
+      if(response.ok){
+        try{return await response.json();}catch{throw Error('Discord GET response invalid; source unverified.');}
+      }
       if(response.status!==429){
         if(attempt===0&&([408,425].includes(response.status)||response.status>=500)){await wait(1000);continue;}
         throw Error('Discord GET HTTP '+Number(response.status)+'; source unverified.');
@@ -44,7 +46,10 @@ function createDiscordGet({token,userAgent,transport=fetch,wait=sleep,timeoutMs=
   // Serialize all GETs in this reader, including Promise.all callers. A terminal
   // rate-limit blocks queued and subsequent requests rather than sending a burst.
   return route=>{
-    const task=tail.then(()=>get(route));
+    const task=tail.then(()=>{
+      if(blocked)throw Error('Discord GET deferred after rate limit; source unverified.');
+      return trackOperation(()=>get(route));
+    });
     tail=task.catch(()=>{});
     return task;
   };

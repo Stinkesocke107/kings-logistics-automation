@@ -33,3 +33,11 @@ test('non-Discord explicit long Retry-After also defers within existing budget',
  await assert.rejects(s.run("require('./api-resilience').resilientFetch('https://invalid.test',{label:'long'})"),/HTTP 503/);
  assert.equal(s.calls.length,1);
 });
+test('tracked caller-owned retry operations maintain real health and circuit without extra replay',async()=>{
+ const s=isolated();
+ await assert.rejects(s.run("require('./api-resilience').trackApiOperation('observed',async()=>{throw Error('Discord GET rate limit deferred; source unverified.');})"),/deferred/);
+ assert.ok([...s.files.values()].some(v=>String(v).includes('degraded')));
+ const result=await s.run("require('./api-resilience').trackApiOperation('observed',async()=>42)");
+ assert.equal(result,42);assert.ok([...s.files.values()].some(v=>String(v).includes('healthy')));
+ assert.equal(s.calls.length,0);
+});

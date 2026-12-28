@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
+      KINGS_API_HEALTH_NAMESPACE: milestones
       DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
       MILESTONE_DISCORD_WEBHOOK_URL: ${{ secrets.MILESTONE_DISCORD_WEBHOOK_URL }}
       NEWS_NOTIFICATIONS_ROLE_ID: ${{ secrets.NEWS_NOTIFICATIONS_ROLE_ID }}
@@ -84,3 +85,16 @@ jobs:
           fi
           git commit -m "Save Kings Discord milestone receipt"
           bash scripts/git-safe-push.sh main
+
+      - name: Save dedicated milestone API health evidence
+        if: always()
+        run: |
+          file=data/api-health/milestones--discord-milestones.json
+          if [ ! -f "$file" ]; then exit 0; fi
+          git config user.name "Kings Logistics Automation"
+          git config user.email "actions@users.noreply.github.com"
+          git add -- "$file"
+          if ! git diff --cached --quiet; then
+            git commit -m "Save Kings milestone API health"
+            bash scripts/git-safe-push.sh main
+          fi
