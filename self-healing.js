@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const {fallbackCoverage}=require('./live-map-coverage');
+const {recoveryEvidence}=require('./workflow-recovery');
 
 const ROOT = __dirname;
 const DEFAULT_STATE_FILE = path.join(ROOT, 'data', 'self-healing-state.json');
@@ -381,8 +382,8 @@ async function dispatchWorkflow(repo, token, config) {
   if (FORBIDDEN_WORKFLOW_PATTERN.test(config.workflow)) {
     throw new Error(`Safety guard blocked non-allowlisted workflow dispatch: ${config.workflow}`);
   }
-  if (!SAFE_REPAIRS.some((item) => item.workflow === config.workflow)) {
-    throw new Error(`Safety guard blocked unknown workflow dispatch: ${config.workflow}`);
+  if (config !== SAFE_REPAIRS.find(item=>item.id==='core-backup')) {
+    throw new Error(`Safety guard: only normal Core Backup may be dispatched directly: ${config.workflow}`);
   }
 
   const encoded = encodeURIComponent(config.workflow);
@@ -391,10 +392,16 @@ async function dispatchWorkflow(repo, token, config) {
   await githubJson(repo, token, `/actions/workflows/${encoded}/dispatches`, { method: 'POST', body });
 }
 
-async function waitForResult(repo, token, workflow, notBeforeMs, waitMs, pollMs, expectedRunId = null) {
+async function waitForResult(repo, token, workflow, notBeforeMs, waitMs, pollMs, expectedRunId = null, observation = null) {
   const deadline = Date.now() + waitMs;
   while (Date.now() < deadline) {
     const runs = await getRuns(repo, token, workflow);
+    if(observation){
+      const evidence=recoveryEvidence(runs,{runId:expectedRunId,notBeforeMs,existingIds:observation.existingIds,observeManaged:true,requireBotDispatch:true});
+      if(evidence.status!=='pending')return {...evidence,status:evidence.status==='observed-producer-success'?'recovered':evidence.status};
+      await sleep(pollMs);
+      continue;
+    }
     const relevant = runs.filter((run) => {
       // With an existing active run, only its exact immutable GitHub ID
       // counts. Never borrow success from a concurrent or newer unrelated job.
@@ -419,14 +426,16 @@ async function waitForResult(repo, token, workflow, notBeforeMs, waitMs, pollMs,
 
 async function executeRepair(repo, token, config, waitMs, pollMs) {
   const runs = await getRuns(repo, token, config.workflow);
-  const active = runs.find(isManagedActiveRun);
+  const activeRuns=runs.filter(isManagedActiveRun);
+  const active = activeRuns[0];
+  const delegated=config===SAFE_REPAIRS[0]||config===SAFE_REPAIRS[1];
   let action = 'wait-existing';
   let notBeforeMs = Date.now();
 
   if (active) {
     const timestamp = active.created_at || active.run_started_at;
     const created = Date.parse(timestamp || '');
-    if (!isRecentActiveRun(active) || !Number.isFinite(created) ||
+    if (activeRuns.length!==1||active.head_branch!=='main'||!isRecentActiveRun(active) || !Number.isFinite(created) ||
         !Number.isSafeInteger(Number(active.id)) || Number(active.id) <= 0) {
       // Never create a second run while any first run remains active.
       // GitHub may be delayed, or its clock/run metadata may be unreliable.
@@ -440,6 +449,9 @@ async function executeRepair(repo, token, config, waitMs, pollMs) {
     }
     notBeforeMs = created;
     console.log(`[SELF-HEAL] ${config.label}: recent run already ${active.status}; waiting instead of dispatching a duplicate.`);
+  } else if(delegated){
+    action='wait-scheduler';
+    console.log(`[SELF-HEAL] ${config.label}: observing native/central recovery; no producer dispatch.`);
   } else {
     await dispatchWorkflow(repo, token, config);
     action = 'dispatched';
@@ -447,7 +459,7 @@ async function executeRepair(repo, token, config, waitMs, pollMs) {
   }
 
   const waited = await waitForResult(repo, token, config.workflow, notBeforeMs, waitMs, pollMs,
-    active ? active.id : null);
+    active ? active.id : null, delegated?{existingIds:runs.map(run=>String(run.id))}:null);
   if (waited.status === 'recovered' && config.id === 'live-tracker') {
     const latest = await githubJson(repo, token, '/commits?path=data/live-tracker-snapshot.json&per_page=1');
     const changed = Date.parse(latest?.[0]?.commit?.committer?.date || '');
@@ -567,6 +579,7 @@ async function main() {
     },
     safety: {
       allowlistedWorkflows: SAFE_REPAIRS.map((item) => item.workflow),
+      directDispatchWorkflows: ['core-backup.yml'],
       forbiddenPattern: FORBIDDEN_WORKFLOW_PATTERN.source,
       convoyLiveDispatchAllowed: false,
       personnelWorkflowDispatchAllowed: false,
@@ -597,7 +610,7 @@ async function main() {
     console.log(`[SELF-HEAL] ${result.label}: ${result.status} (${result.action})${result.runId ? ` run=${result.runId}` : ''}`);
   }
   console.log(`Self-Healing status: ${cycle.status}`);
-  console.log('Safety: only Live Tracker, Driver Updates and normal Core Backup may be dispatched. No Convoy live, HR, Staff, Management, personnel, Discord role/member, restore or force-push actions are permitted.');
+  console.log('Safety: only normal Core Backup may be dispatched directly. Live Tracker and Driver Updates are observed; central scheduler owns their recovery. No Convoy live, HR, Staff, Management, personnel, Discord role/member, restore or force-push actions are permitted.');
 
   if (!canExecute && cycle.plan.plans.length) {
     console.error('Safe repairs were required but GITHUB_REPOSITORY/GITHUB_TOKEN is unavailable.');

@@ -122,7 +122,7 @@ function verifiedCoverageBlocker(health, planned, results, unresolvedSafeIds, ch
   return results.every(item=>item.status==='recovered'||(
     item.workflow==='live-tracker.yml'&&item.status==='verification-failed'&&
     item.verification==='tracker-snapshot-freshness'&&item.conclusion==='success'&&
-    ['dispatched','wait-existing'].includes(item.action)&&item.runId===completed.id&&
+    ['dispatched','wait-existing','wait-scheduler'].includes(item.action)&&item.runId===completed.id&&
     Date.parse(item.completedAt||'')===completedAt
   ));
 }

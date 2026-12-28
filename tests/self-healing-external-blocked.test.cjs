@@ -173,3 +173,13 @@ test('fresh identity mismatch is also a coverage blocker, not verified full sour
  assert.equal(result.evidence.healthy,false);
  assert.equal(result.evidence.blockerKind,'incomplete-map-coverage');
 });
+
+test('delegated recovery is an external blocker only with the same exact successful run and verified fallback',()=>{
+ const h=coverageHealth();
+ const r=report();
+ r.results[0]={workflow:'live-tracker.yml',status:'verification-failed',verification:'tracker-snapshot-freshness',action:'wait-scheduler',runId:123,conclusion:'success',completedAt:h.workflows[0].latestCompleted.updatedAt};
+ const exact=verify(r,h);
+ assert.equal(exact.exitCode,0);assert.equal(exact.evidence.healthy,false);
+ r.results[0].runId=124;
+ assert.equal(verify(r,h).exitCode,1);
+});

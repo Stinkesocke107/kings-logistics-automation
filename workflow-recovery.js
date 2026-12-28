@@ -100,7 +100,7 @@ function latestSuccessfulRun(runs) {
 }
 
 async function dispatchWorkflow(repo, token, config) {
-  if (!SAFE_WORKFLOWS.includes(config)) throw new Error('Recovery workflow is not allowlisted.');
+  if (config !== SAFE_WORKFLOWS[0]) throw new Error('Only the Central Scheduler may be woken; producer dispatch belongs to the scheduler.');
   const encoded = encodeURIComponent(config.file);
   const body = { ref: 'main' };
   if (config.inputs) body.inputs = { ...config.inputs };
@@ -113,7 +113,7 @@ async function dispatchWorkflow(repo, token, config) {
 
 // Existing active jobs always take precedence, even if stale or malformed.
 // A fresh CI/push success or unrelated scheduled run is not recovery proof.
-function recoveryPlan(runs,config,nowMs=Date.now()){
+function recoveryPlan(runs,config,nowMs=Date.now(),allowSchedulerWake=false){
   if(!Array.isArray(runs)||!Number.isFinite(nowMs))throw new Error('Invalid recovery planning source.');
   const active=runs.filter(run=>ACTIVE_STATUSES.has(run?.status));
   if(active.length){
@@ -128,19 +128,29 @@ function recoveryPlan(runs,config,nowMs=Date.now()){
     const at=Date.parse(run.updated_at||'');
     return !Number.isFinite(at)||at>nowMs+MAX_FUTURE_MS;
   }))return {action:'operator-review',status:'blocked-run-metadata'};
-  const last=latestSuccessfulRun(managed);
+  const eligible=config===SAFE_WORKFLOWS[0]?managed:managed.filter(run=>run.event==='schedule'||(run.event==='workflow_dispatch'&&
+    run.actor?.login==='github-actions[bot]'&&run.triggering_actor?.login==='github-actions[bot]'&&run.run_attempt===1));
+  const last=latestSuccessfulRun(eligible);
   const at=last?.updated_at||null;
   if(!needsRecovery(at,config.recoverAfterMinutes,nowMs))return {action:'none',status:'fresh',lastSuccessAt:at};
   if(managed.some(run=>nowMs-Date.parse(run.updated_at)<MIN_RETRY_COOLDOWN_MS))
     return {action:'none',status:'cooldown',lastSuccessAt:at};
-  return {action:'dispatched',status:'pending',lastSuccessAt:at};
+  return {action:config===SAFE_WORKFLOWS[0]&&allowSchedulerWake?'dispatched':'wait-scheduler',status:'pending',lastSuccessAt:at};
 }
-function recoveryEvidence(runs,{runId=null,notBeforeMs,existingIds=[]},nowMs=Date.now()){
+function recoveryEvidence(runs,{runId=null,notBeforeMs,existingIds=[],observeManaged=false,allowWorkflowRun=false,requireBotDispatch=false},nowMs=Date.now()){
   const relevant=runs.filter(run=>{
     if(run?.head_branch!=='main')return false;
+    if(!Number.isSafeInteger(Number(run.id))||Number(run.id)<=0)return false;
+    // A delegate observes actual managed executions, not a feature push or a
+    // human-triggered driver test. A non-managed active run still blocks POST.
+    if(observeManaged){
+      if(!['schedule','workflow_dispatch',...(allowWorkflowRun?['workflow_run']:[])].includes(run.event))return false;
+      if(requireBotDispatch&&run.event==='workflow_dispatch'&&
+         (run.actor?.login!=='github-actions[bot]'||run.triggering_actor?.login!=='github-actions[bot]'||run.run_attempt!==1))return false;
+    }
     if(runId!==null)return String(run.id)===String(runId);
     const created=Date.parse(run.created_at||'');
-    return run.event==='workflow_dispatch'&&!existingIds.includes(String(run.id))&&
+    return (run.event==='workflow_dispatch'||(observeManaged&&(run.event==='schedule'||(allowWorkflowRun&&run.event==='workflow_run'))))&&!existingIds.includes(String(run.id))&&
       Number.isFinite(created)&&created>=Math.floor(notBeforeMs/1000)*1000&&created<=nowMs+MAX_FUTURE_MS;
   });
   // When the dispatch API does not return a run ID, competing candidate
@@ -152,7 +162,7 @@ function recoveryEvidence(runs,{runId=null,notBeforeMs,existingIds=[]},nowMs=Dat
   const completed=Date.parse(run.updated_at||'');
   if(!Number.isFinite(completed)||completed<notBeforeMs-10_000||completed>nowMs+MAX_FUTURE_MS)
     return {status:'invalid-completion',run:null};
-  return {status:runId===null?'observed-dispatch-success':'recovered',run};
+  return {status:runId!==null?'recovered':observeManaged?'observed-producer-success':'observed-dispatch-success',run};
 }
 async function waitForFreshSuccess(repo,token,file,criteria,waitMs,pollMs){
   const deadline=Date.now()+waitMs;
@@ -163,16 +173,25 @@ async function waitForFreshSuccess(repo,token,file,criteria,waitMs,pollMs){
   }
   return {status:'pending-timeout',run:null};
 }
-async function recoverWorkflow(repo,token,config,waitMs,pollMs){
+async function recoverWorkflow(repo,token,config,waitMs,pollMs,allowSchedulerWake=false){
   const checkedAt=new Date().toISOString();
   const initialRuns=await getRuns(repo,token,config.file);
-  const plan=recoveryPlan(initialRuns,config);
+  let plan=recoveryPlan(initialRuns,config,Date.now(),allowSchedulerWake);
+  // Monitoring alone may wake a stale scheduler. Re-read immediately before
+  // POST; verification callers never dispatch any workflow.
+  let baseline=initialRuns;
+  if(plan.action==='dispatched'){
+    baseline=await getRuns(repo,token,config.file);
+    plan=recoveryPlan(baseline,config,Date.now(),allowSchedulerWake);
+  }
   const result={file:config.file,label:config.label,checkedAt,...plan};
   if(plan.status!=='pending')return result;
-  const criteria={runId:plan.runId??null,notBeforeMs:Date.now(),existingIds:initialRuns.map(r=>String(r.id))};
+  const criteria={runId:plan.runId??null,notBeforeMs:Date.now(),existingIds:baseline.map(r=>String(r.id)),observeManaged:plan.action!=='dispatched',allowWorkflowRun:config===SAFE_WORKFLOWS[0],requireBotDispatch:config!==SAFE_WORKFLOWS[0]};
   if(plan.action==='dispatched'){
     await dispatchWorkflow(repo,token,config);
-    console.log('[RECOVERY] '+config.label+': dispatched bounded recovery.');
+    console.log('[RECOVERY] '+config.label+': dispatched bounded scheduler wake-up.');
+  }else if(plan.action==='wait-scheduler'){
+    console.log('[RECOVERY] '+config.label+': observing native/central recovery; no producer dispatch.');
   }
   const observed=await waitForFreshSuccess(repo,token,config.file,criteria,waitMs,pollMs);
   return {...result,status:observed.status,runId:observed.run?.id||plan.runId||null,
@@ -190,12 +209,15 @@ async function main() {
     return;
   }
 
+  const allowSchedulerWake=process.env.KINGS_RECOVERY_SCHEDULER_WAKE==='true'&&
+    process.env.GITHUB_WORKFLOW==='Kings System Monitoring';
   const report = {
     version: 1,
     generatedAt: new Date().toISOString(),
     safety: {
       allowlistedWorkflows: SAFE_WORKFLOWS.map((item) => item.file),
-      schedulerDispatchAllowed: true,
+      schedulerDispatchAllowed: allowSchedulerWake,
+      producerDispatchAllowed: false,
       convoyLiveDispatchAllowed: false,
       personnelWorkflowDispatchAllowed: false
     },
@@ -204,7 +226,7 @@ async function main() {
 
   const results = await Promise.all(SAFE_WORKFLOWS.map(async (config) => {
     try {
-      return await recoverWorkflow(repo, token, config, waitMs, pollMs);
+      return await recoverWorkflow(repo, token, config, waitMs, pollMs, allowSchedulerWake);
     } catch (error) {
       console.error(`[RECOVERY] ${config.label}: ${error.message}`);
       return {
@@ -229,12 +251,12 @@ async function main() {
 
   for (const result of results) {
     console.log(`[RECOVERY] ${result.label}: ${result.status} (${result.action}).`);
-    if (!['fresh','recovered','observed-dispatch-success','cooldown'].includes(result.status)) {
+    if (!['fresh','recovered','observed-dispatch-success','observed-producer-success','cooldown'].includes(result.status)) {
       console.warn('::warning::Technical recovery requires follow-up: '+result.label+' ('+result.status+').');
     }
   }
 
-  console.log('Safety: Monitoring may recover only the Central Scheduler, Driver Updates, and Live Tracker. Convoy live and personnel workflows are never dispatched directly by Monitoring.');
+  console.log('Safety: only Monitoring may wake the stale Central Scheduler; Driver Updates and Live Tracker are observed without direct dispatch. Convoy and personnel workflows are never dispatched by verification.');
 }
 
 if (require.main === module) {
@@ -251,5 +273,7 @@ module.exports = {
   isRecentActiveRun,
   parsePositiveInt,
   recoveryPlan,
-  recoveryEvidence
+  recoveryEvidence,
+  recoverWorkflow,
+  waitForFreshSuccess
 };

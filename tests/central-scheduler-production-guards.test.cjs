@@ -137,3 +137,31 @@ test('scheduler counts only reviewed main Self-Healing push proof, including fai
   const check=run(file,[r,base]);assert.equal(check.status,0,check.stderr);assert.deepEqual(check.stdout.trim().split('\n'),['native','native']);
  }
 });
+
+test('one existing dispatch-owner job is serialized without canceling a running pass',()=>{
+ const job=source.slice(source.indexOf('  scheduler-engine:'),source.indexOf('    steps:',source.indexOf('  scheduler-engine:')));
+ assert.match(job,/concurrency:\s+group: kings-central-scheduler-recovery-owner\s+cancel-in-progress: false/);
+ assert.match(source,/schedule:\s+- cron: '3-58\/5/);
+ assert.match(source,/workflow_run:\s+workflows:/);
+ assert.doesNotMatch(source,/^concurrency:/m,'Do not introduce a workflow-level lock.');
+});
+test('sole scheduler POST is not retried if the new run is delayed or ambiguous',()=>{
+ const {spawnSync}=require('node:child_process');
+ const from=source.indexOf('managed_run_snapshot()');
+ const to=source.indexOf('# No scheduler-driven Loyalty LIVE role sync',from);
+ const funcs=source.slice(from,to);
+ const past=new Date(Date.now()-40*60*1000).toISOString();
+ const created=new Date(Date.now()+10000).toISOString().replace(/\.\d+Z$/,'Z');
+ const old={id:100,head_branch:'main',event:'schedule',status:'completed',conclusion:'success',updated_at:past};
+ const newRun={id:101,head_branch:'main',event:'workflow_dispatch',status:'queued',created_at:created,actor:{login:'github-actions[bot]'},triggering_actor:{login:'github-actions[bot]'},run_attempt:1};
+ const testScript=funcs+'\nmanaged_run_snapshot(){ if [ -f "$TEST_FLAG" ]; then printf "%s" "$AFTER"; else printf "%s" "$BEFORE"; fi; }\ngh(){ echo "POST: $*"; touch "$TEST_FLAG"; }\nsleep(){ :; }\ndispatch_if_due live-tracker.yml 300';
+ for(const [label,after] of [['visible',[newRun,old]],['ambiguous',[newRun,{...newRun,id:102},old]],['delayed',[old]]]){
+  const flag=path.join(require('node:os').tmpdir(),'ksched-post-'+require('node:crypto').randomUUID());
+  try{
+   const r=spawnSync('bash',['-c',testScript],{encoding:'utf8',env:{...process.env,GITHUB_REPOSITORY:'test/kings',TEST_FLAG:flag,BEFORE:JSON.stringify({workflow_runs:[old]}),AFTER:JSON.stringify({workflow_runs:after})}});
+   assert.equal(r.status,0,r.stderr);assert.equal((r.stdout.match(/POST:/g)||[]).length,1);
+   if(label==='visible')assert.match(r.stdout,/single scheduler recovery visible \(run 101\)/);
+   else assert.match(r.stdout,/no repeat POST in this pass/);
+  }finally{fs.rmSync(flag,{force:true});}
+ }
+});
