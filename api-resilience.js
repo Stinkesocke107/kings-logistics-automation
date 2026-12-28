@@ -43,16 +43,16 @@ function clampDelay(ms) {
 }
 
 function parseRetryAfter(value) {
-  if (!value) return null;
+  if (value === undefined || value === null || (typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return null;
 
   const seconds = Number(value);
-  if (Number.isFinite(seconds) && seconds >= 0) {
-    return clampDelay(seconds * 1000);
+  if (Number.isFinite(seconds)) {
+    return seconds >= 0 ? Math.ceil(seconds * 1000) : null;
   }
 
   const timestamp = Date.parse(value);
   if (Number.isFinite(timestamp)) {
-    return clampDelay(timestamp - Date.now());
+    return Math.max(0, timestamp - Date.now());
   }
 
   return null;
@@ -60,7 +60,9 @@ function parseRetryAfter(value) {
 
 function retryDelay(attempt, retryAfter, baseDelayMs = DEFAULT_BASE_DELAY_MS) {
   if (retryAfter !== null && retryAfter !== undefined) {
-    return clampDelay(retryAfter);
+    // A provider's explicit delay is a minimum, not a suggestion to shorten.
+    // Defer this request rather than exceed the existing per-attempt budget.
+    return Number.isFinite(retryAfter) && retryAfter >= 0 && retryAfter <= MAX_DELAY_MS ? retryAfter : null;
   }
 
   const exponential = baseDelayMs * (2 ** Math.max(0, attempt - 1));
@@ -274,6 +276,8 @@ async function resilientFetch(url, options = {}) {
       try {
         response = await fetch(url, {
           ...fetchOptions,
+          // Our own retry budget is authoritative for Discord GETs.
+          ...(method==='GET'?{[Symbol.for('kings.discord.get-once')]:true}:{}),
           signal: controller.signal
         });
 
@@ -281,6 +285,15 @@ async function resilientFetch(url, options = {}) {
           const error = new Error(`${label}: HTTP ${response.status}`);
           error.status = response.status;
           error.retryAfterMs = parseRetryAfter(response.headers.get('retry-after'));
+          if (response.status === 429 && new URL(url).hostname === 'discord.com') {
+            // Discord documents retry_after in seconds in its JSON response.
+            // Use the longer valid instruction, without exposing response data.
+            let bodyDelay = null;
+            try { bodyDelay = parseRetryAfter((await response.json())?.retry_after); } catch {}
+            const delays = [error.retryAfterMs, bodyDelay].filter(v => v !== null);
+            error.retryAfterMs = delays.length ? Math.max(...delays) : null;
+            error.rateLimitDeferred = !delays.length;
+          }
           throw error;
         }
 
@@ -301,6 +314,10 @@ async function resilientFetch(url, options = {}) {
       }
 
       const delay = retryDelay(attempt, error?.retryAfterMs, baseDelayMs);
+      if (delay === null || error?.rateLimitDeferred === true) {
+        console.warn(`${label}: provider retry delay unknown or exceeds request budget; deferring retry.`);
+        break;
+      }
       const code = errorCode(error);
       const reason =
         error?.name === 'AbortError' || error?.name === 'TimeoutError'

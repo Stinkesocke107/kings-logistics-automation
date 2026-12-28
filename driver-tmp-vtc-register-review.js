@@ -8,6 +8,7 @@ const {VTC_ID,parseRoster,readPublicProfile,matchProfiles,attachManualNameHints,
 const {loadVerifiedLegacyMappings}=require('./driver-legacy-verified-mappings');
 const {loadRegister,MAX_MESSAGES}=require('./driver-loyalty-register');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
+const {createDiscordGet}=require('./kings-discord-read');
 const {activeDriverSourceCoverage}=require('./kings-data-sources');
 const {pendingHrDriverIntake}=require('./hr-driver-intake-review');
 const {compareRegister,auditPages,compareRegisterMembership,membershipComparisonPages,REPORT_PREFIX,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
@@ -116,11 +117,7 @@ function driverOnlyAuditPages(drivers, register, checkedAt=new Date()){
 
 async function review({token,transport=fetch,mode='preview'}) {
   if(!token)throw Error('DISCORD_BOT_TOKEN is missing.');
-  const botHeaders={
-    Authorization:'Bot '+token,
-    'User-Agent':'Kings Logistics Private VTC Date Review/1.0'
-  };
-  const getDiscord=path=>getJson(DISCORD_API+path,botHeaders,transport);
+  const getDiscord=createDiscordGet({token,userAgent:'Kings Logistics Private VTC Date Review/1.0',transport});
   const [channels,roles]=await Promise.all([
     getDiscord('/guilds/'+GUILD+'/channels'),
     getDiscord('/guilds/'+GUILD+'/roles')
@@ -247,15 +244,15 @@ async function cleanupObsoleteAuditPages({token,channelId,markers,transport=fetc
     throw Error('Unrecognized private Kings audit cleanup scope.');
   }
   const headers={Authorization:'Bot '+token,'User-Agent':'Kings Driver Register Audit/1.0'};
-  const me=await getJson(DISCORD_API+'/users/@me',headers,transport);
+  const getDiscord=createDiscordGet({token,userAgent:headers['User-Agent'],transport});
+  const me=await getDiscord('/users/@me');
   if(!/^\d{17,20}$/.test(String(me?.id||'')))throw Error('Cannot validate audit publisher identity.');
   let before='';
   let removed=0;
   for(let page=0;page<10;page++){
     const qs=new URLSearchParams({limit:'100'});
     if(before)qs.set('before',before);
-    const messages=await getJson(DISCORD_API+'/channels/'+channelId+'/messages?'+qs,
-      headers,transport);
+    const messages=await getDiscord('/channels/'+channelId+'/messages?'+qs);
     if(!Array.isArray(messages))throw Error('Cannot verify private Leadership audit history.');
     for(const message of messages){
       const text=String(message?.content||'');
@@ -338,6 +335,7 @@ async function main(){
     if(retired.status.startsWith('deferred'))console.warn('Driver registration consolidation pending verified current dashboard or source; no redundant embed was recreated.');
   }
   const detailPages=consolidated?result.pages.slice(1):result.pages;
+  const getReadback=createDiscordGet({token,userAgent:'Kings Driver Register Membership Comparison/1.0'});
   for(const page of detailPages){
     const sync=await syncTextMessage({
       token,channelId:result.channelId,marker:page.marker,
@@ -347,8 +345,7 @@ async function main(){
     if(sync.action==='suppressed')throw Error('Leadership report publication disabled.');
     if(result.type==='audit-membership-only'){
       if(!/^\d{17,20}$/.test(String(sync.messageId||'')))throw Error('Private comparison delivery unconfirmed.');
-      const stored=await getJson(DISCORD_API+'/channels/'+REGISTER_CHANNEL_ID+'/messages/'+sync.messageId,
-        {Authorization:'Bot '+token,'User-Agent':'Kings Driver Register Membership Comparison/1.0'});
+      const stored=await getReadback('/channels/'+REGISTER_CHANNEL_ID+'/messages/'+sync.messageId);
       if(stored?.author?.id!==result.botId||stored.webhook_id||stored.channel_id!==REGISTER_CHANNEL_ID||stored.content!==page.content)
         throw Error('Private membership comparison readback mismatch.');
     }

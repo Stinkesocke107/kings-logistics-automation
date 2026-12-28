@@ -4,7 +4,7 @@
 const DEFAULT_TIMEOUT_MS=15000, MAX_RETRY_WAIT_MS=45000;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function retryMillis(value){
-  if(value===undefined||value===null||value==='')return null;
+  if(value===undefined||value===null||(typeof value==='string'&&value.trim()===''))return null;
   if(typeof value!=='number'&&typeof value!=='string')return null;
   const seconds=Number(value);
   return Number.isFinite(seconds)&&seconds>=0?Math.ceil(seconds*1000):null;
@@ -26,7 +26,7 @@ function createDiscordGet({token,userAgent,transport=fetch,wait=sleep,timeoutMs=
     for(let attempt=0;attempt<2;attempt++){
       let response;
       try{response=await transport('https://discord.com/api/v10'+route,{
-        method:'GET',headers:{Authorization:'Bot '+token,Accept:'application/json','User-Agent':userAgent},signal:AbortSignal.timeout(timeoutMs),redirect:'error'
+        method:'GET',[Symbol.for('kings.discord.get-once')]:true,headers:{Authorization:'Bot '+token,Accept:'application/json','User-Agent':userAgent},signal:AbortSignal.timeout(timeoutMs),redirect:'error'
       });}catch{
         if(attempt!==0)throw Error('Discord GET transport unavailable; source unverified.');
         await wait(1000);continue;

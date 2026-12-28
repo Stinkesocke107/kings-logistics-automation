@@ -8,6 +8,7 @@ const KINGS_HEART = '<:kings_heart:1500949819110326352>';
 const DISCORD_MAX_RETRIES = 3;
 const DISCORD_BASE_DELAY_MS = 750;
 const DISCORD_MAX_DELAY_MS = 15000;
+const DISCORD_GET_ONCE = Symbol.for('kings.discord.get-once');
 // Do not replay ambiguous Discord mutations, including edits and role changes.
 // A caller that owns a fixed message or role must reconcile the actual outcome.
 const DISCORD_IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -189,22 +190,26 @@ function clampDiscordDelay(ms) {
   return Math.max(0, Math.min(DISCORD_MAX_DELAY_MS, Number(ms) || 0));
 }
 
-function discordRetryAfter(response) {
-  const header = response?.headers?.get?.('retry-after');
-  if (header) {
-    const seconds = Number(header);
-    if (Number.isFinite(seconds) && seconds >= 0) return clampDiscordDelay(seconds * 1000);
-    const timestamp = Date.parse(header);
-    if (Number.isFinite(timestamp)) return clampDiscordDelay(timestamp - Date.now());
-  }
-
-  return null;
+function discordRetryAfterValue(value) {
+  if (value === undefined || value === null || (typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return seconds >= 0 ? Math.ceil(seconds * 1000) : null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? Math.max(0, timestamp - Date.now()) : null;
 }
 
-function discordBackoff(attempt, response = null) {
-  const retryAfter = discordRetryAfter(response);
-  if (retryAfter !== null) return retryAfter;
+async function discordRetryAfter(response) {
+  const header = discordRetryAfterValue(response?.headers?.get?.('retry-after'));
+  let body = null;
+  if (response?.status === 429) {
+    // Clone: callers still need the original response when a retry is deferred.
+    try { body = discordRetryAfterValue((await response.clone().json())?.retry_after); } catch {}
+  }
+  const delays = [header, body].filter(v => v !== null);
+  return delays.length ? Math.max(...delays) : null;
+}
 
+function discordBackoff(attempt) {
   const exponential = DISCORD_BASE_DELAY_MS * (2 ** Math.max(0, attempt - 1));
   const jitter = Math.floor(Math.random() * DISCORD_BASE_DELAY_MS);
   return clampDiscordDelay(exponential + jitter);
@@ -270,14 +275,24 @@ async function discordResilientFetch(originalFetch, input, init) {
         return response;
       }
 
-      const delay = discordBackoff(attempt, response);
+      const requestedDelay = await discordRetryAfter(response);
+      if ((response.status === 429 && requestedDelay === null) ||
+          (requestedDelay !== null && (!Number.isFinite(requestedDelay) || requestedDelay > DISCORD_MAX_DELAY_MS)) ||
+          init?.signal?.aborted) {
+        console.warn(`Discord ${method}: HTTP ${response.status}; retry deferred within request budget.`);
+        return response;
+      }
+      const delay = requestedDelay ?? discordBackoff(attempt);
       console.warn(
         `Discord ${method}: HTTP ${response.status}; retry ${attempt}/${DISCORD_MAX_RETRIES} in ${delay}ms.`
       );
-      await discardResponse(response);
       await sleep(delay);
+      // A caller-supplied signal is the whole request budget, not a new
+      // deadline on each retry. Never repeatedly fetch using an aborted signal.
+      if (init?.signal?.aborted) return response;
+      await discardResponse(response);
     } catch (error) {
-      if (!canRetryDiscordError(method, error) || attempt >= attempts) throw error;
+      if (init?.signal?.aborted || !canRetryDiscordError(method, error) || attempt >= attempts) throw error;
 
       const delay = discordBackoff(attempt);
       const code = discordErrorCode(error);
@@ -286,6 +301,7 @@ async function discordResilientFetch(originalFetch, input, init) {
         `retry ${attempt}/${DISCORD_MAX_RETRIES} in ${delay}ms.`
       );
       await sleep(delay);
+      if (init?.signal?.aborted) throw error;
     }
   }
 
@@ -316,6 +332,12 @@ function installDiscordBranding() {
         }
       : init;
 
+    // A GET-only caller with its own bounded rate-limit budget must not
+    // multiply our retries. Keep branding for all writes; strip private flag.
+    if (nextInit?.[DISCORD_GET_ONCE] === true && discordMethod(input,nextInit) === 'GET') {
+      delete nextInit[DISCORD_GET_ONCE];
+      return originalFetch(input,nextInit);
+    }
     return discordResilientFetch(originalFetch, input, nextInit);
   };
 }
