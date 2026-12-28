@@ -9,6 +9,11 @@ const DISCORD_API = 'https://discord.com/api/v10';
 const TIMEOUT_MS = 15000;
 const DATA = path.join(__dirname, 'data');
 const OUTPUT = path.join(__dirname, 'output', 'monthly-report-verification.json');
+const LIMITED_REPORT_MARKER = 'LIMITED REPORT — incomplete map data';
+// CEO-approved prospective policy. Do not retroactively relax older months.
+function supportsLimitedReport(period) {
+  return period.start >= new Date('2026-12-01T00:00:00Z');
+}
 
 function readJson(name, fallback = null) {
   const file = path.join(DATA, name);
@@ -64,8 +69,8 @@ function expectedDates(period, now, fullMonth) {
   return dates;
 }
 
-function loadHistory() {
-  const raw=readStatisticsDocument(path.join(DATA,'statistics.json'));
+function loadHistory(allowMissing = false) {
+  const raw=readStatisticsDocument(path.join(DATA,'statistics.json'),{allowMissing});
   return Array.isArray(raw)?raw:(Array.isArray(raw.history)?raw.history:raw.days);
 }
 
@@ -102,10 +107,13 @@ async function main() {
   const now = new Date();
   const period = periodForVerificationTarget(process.env.KINGS_MONTHLY_VERIFICATION_TARGET || 'current',now);
   const fullMonthExpected = period.phase !== 'readiness';
-  const history = loadHistory();
+  const history = loadHistory(supportsLimitedReport(period));
   const observed = new Set(history.map((day) => String(day.date)));
   const expected = expectedDates(period, now, fullMonthExpected);
   const missingDates = expected.filter((date) => !observed.has(date));
+  const today = now.toISOString().slice(0,10);
+  const completedDates = expected.filter(date=>date < today);
+  const missingCompletedDates = missingDates.filter(date=>date < today);
 
   const driverHistory = readJson('driver-history.json', null);
   const driverInitialized = driverHistory?.initializedAt ? new Date(driverHistory.initializedAt) : null;
@@ -129,7 +137,25 @@ async function main() {
     issues.push('Discord history does not cover month close; uniqueness is unverified.');
   }
 
+  const limitedState = stateEntry?.publicationQuality === 'limited';
+  const limitedMessage = String(matchingMessages[0]?.content || '').includes(LIMITED_REPORT_MARKER);
+  const publicationIdentityVerified = period.phase === 'post-publish' && Boolean(stateEntry) &&
+    matchingMessages.length === 1 &&
+    /^\d{17,22}$/.test(String(stateEntry.discordMessageId || '')) &&
+    String(stateEntry.discordChannelId || '') === target.channelId &&
+    String(matchingMessages[0]?.id || '') === String(stateEntry.discordMessageId) &&
+    String(matchingMessages[0]?.channel_id || '') === target.channelId &&
+    !(messages.length === 100 && !messages.some(m=>Number.isFinite(Date.parse(m.timestamp)) && Date.parse(m.timestamp) < period.end.getTime()));
   if (period.phase === 'post-publish') {
+    if (limitedState || limitedMessage) {
+      if (!supportsLimitedReport(period) || !limitedState || !limitedMessage ||
+          !['peakOnline','peakETS2','peakATS','mostUsedServer'].every(key=>stateEntry?.[key]===null)) {
+        issues.push('Limited Monthly Report evidence or labeling mismatch.');
+      }
+      // A correctly delivered limited report is not a full statistics pass,
+      // even if original data is subsequently recovered.
+      issues.push('Limited Monthly Report: full statistics acceptance remains open.');
+    }
     if (!stateEntry) issues.push(`Monthly Report state missing ${period.key}.`);
     if (stateEntry && (!/^\d{17,22}$/.test(String(stateEntry.discordMessageId || '')) || String(stateEntry.discordChannelId || '') !== target.channelId)) {
       issues.push('Monthly Report state message/channel identity is missing or mismatched.');
@@ -166,6 +192,9 @@ async function main() {
       reportingStart: statisticsPeriod(period).start.toISOString(),
       historicalPartialMonth: statisticsPeriod(period).start > period.start,
       expectedDatesChecked: expected.length,
+      completedDatesChecked: completedDates.length,
+      missingCompletedDates,
+      currentDayPending: period.phase === 'readiness' && missingDates.includes(today),
       missingDates,
       coverageHealthy: missingDates.length === 0,
       monthClosed: now >= period.end
@@ -179,10 +208,12 @@ async function main() {
       webhookId: target.webhookId,
       channelId: target.channelId,
       officialReportMatches: matchingMessages.length,
-      messageId: matchingMessages[0]?.id || null
+      messageId: matchingMessages[0]?.id || null,
+      publicationIdentityVerified
     },
     state: {
       published: Boolean(stateEntry),
+      publicationQuality: limitedState ? 'limited' : stateEntry ? 'standard' : null,
       entry: stateEntry
     },
     readyForScheduledPublish: period.phase === 'awaiting-publish' && issues.length === 0 && !stateEntry && matchingMessages.length === 0,
@@ -195,9 +226,11 @@ async function main() {
 
   console.log(`Monthly Report Verification — ${period.label} (${period.phase})`);
   console.log(`Statistics coverage: ${expected.length - missingDates.length}/${expected.length}`);
+  console.log(`Completed UTC day coverage: ${completedDates.length - missingCompletedDates.length}/${completedDates.length}; current day pending: ${report.statistics.currentDayPending}`);
   console.log(`Driver History complete: ${driverHistoryComplete}`);
   console.log(`Discord official matches: ${matchingMessages.length}`);
   console.log(`State published: ${Boolean(stateEntry)}`);
+  console.log(`Publication quality: ${report.state.publicationQuality ?? 'not published'}; publication identity verified: ${publicationIdentityVerified}`);
   console.log(`Ready for scheduled publish: ${report.readyForScheduledPublish}`);
   console.log(`Issues: ${issues.length}`);
   for (const issue of issues) console.error(`- ${issue}`);
@@ -211,4 +244,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { periodForVerification, periodForPreviousMonth, periodForVerificationTarget, expectedDates, statisticsPeriod };
+module.exports = { periodForVerification, periodForPreviousMonth, periodForVerificationTarget, expectedDates, statisticsPeriod, supportsLimitedReport, LIMITED_REPORT_MARKER };

@@ -1,4 +1,5 @@
-const { statisticsPeriod } = require('./monthly-report-verifier');
+const { statisticsPeriod, supportsLimitedReport, LIMITED_REPORT_MARKER } = require('./monthly-report-verifier');
+const {readOfficialState,validateSeries}=require('./official-membership-statistics');
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
 const {readStatisticsDocument} = require('./statistics-source-provenance');
@@ -142,8 +143,8 @@ function eachUtcDate(period) {
   return dates;
 }
 
-function loadStatistics() {
-  const raw=readStatisticsDocument(STATISTICS_FILE);
+function loadStatistics(allowMissing = false) {
+  const raw=readStatisticsDocument(STATISTICS_FILE,{allowMissing});
   const history=Array.isArray(raw)?raw:(Array.isArray(raw.history)?raw.history:raw.days);
   return history.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 }
@@ -184,6 +185,33 @@ function buildStatistics(days) {
     peakETS2: Math.max(0, ...days.map((day) => number(day.peakETS2))),
     peakATS: Math.max(0, ...days.map((day) => number(day.peakATS)))
   };
+}
+
+// The map and official membership observations are different evidence streams.
+// Never infer peaks, month boundaries, or individual joins from a missing map.
+function buildLimitedStatistics(coverage, period, series) {
+  const days = series ? validateSeries(series).days.filter(day =>
+    Date.parse(day.firstAt) >= period.start.getTime() &&
+    Date.parse(day.lastAt) < period.end.getTime()) : [];
+  const first = days[0], last = days.at(-1);
+  const hasInterval = first && last && first.firstAt < last.lastAt;
+  return {
+    publicationQuality: 'limited',
+    expectedDays: coverage.expectedDays,
+    recordedDays: coverage.recordedDays,
+    missingDates: coverage.missingDates.slice(),
+    memberObservationDays: days.length,
+    memberFirstAt: first?.firstAt ?? null,
+    memberLastAt: last?.lastAt ?? null,
+    startMembers: first?.firstCount ?? null,
+    endMembers: last?.lastCount ?? null,
+    growth: hasInterval ? last.lastCount - first.firstCount : null,
+    peakOnline: null, peakETS2: null, peakATS: null
+  };
+}
+
+function utcObservation(at) {
+  return at.slice(0,16).replace('T',' ') + ' UTC';
 }
 
 function buildActivityAnalytics(days) {
@@ -306,15 +334,32 @@ function buildReport(period, statistics, activity, movement, milestones, convoys
   if (!PREVIEW_MODE && NEWS_ROLE_ID) lines.push(`<@&${NEWS_ROLE_ID}>`, '');
   lines.push(`👑📊 **${reportMarker(period)}**`, '');
   if (PREVIEW_MODE) lines.push('**PREVIEW — this is not an official monthly publication.**', '');
-  lines.push('Another month of Kings Logistics activity, growth and community is behind us. Here is the monthly overview.', '');
+  const limited = statistics.publicationQuality === 'limited';
+  if (limited) lines.push('**' + LIMITED_REPORT_MARKER + '**', 'TruckersMP map data is incomplete. Only verified information is shown.', '');
+  else lines.push('Another month of Kings Logistics activity, growth and community is behind us. Here is the monthly overview.', '');
   const partial = statisticsPeriod(period).start > period.start;
-  if (partial) lines.push('*Member and TruckersMP statistics cover 19 December onward (UTC); earlier data is outside this reporting period. Other sections retain their own monthly coverage.*', '');
+  if (partial) lines.push(limited ? '*Member and TruckersMP reporting starts 19 December (UTC); earlier data is outside this reporting period.*' : '*Member and TruckersMP statistics cover 19 December onward (UTC); earlier data is outside this reporting period. Other sections retain their own monthly coverage.*', '');
   lines.push('**Members**');
-  lines.push(`${partial ? 'Start of Reporting Period' : 'Start of Month'}: **${statistics.startMembers}**`);
-  lines.push(`End of Month: **${statistics.endMembers}**`);
-  lines.push(`${partial ? 'Reporting Period Growth' : 'Monthly Growth'}: **${formatSigned(statistics.growth)}**`, '');
+  if (limited) {
+    if (statistics.memberFirstAt) {
+      lines.push(`First observation: **${statistics.startMembers}** (${utcObservation(statistics.memberFirstAt)})`);
+      lines.push(`Latest observation: **${statistics.endMembers}** (${utcObservation(statistics.memberLastAt)})`);
+      if (statistics.growth !== null) lines.push(`Observed net change: **${formatSigned(statistics.growth)}**`);
+      lines.push(`Official VTC data: ${statistics.memberObservationDays} observed UTC days; not a full-month count.`, '');
+    } else lines.push('*No verified membership observations available.*', '');
+  } else {
+    lines.push(`${partial ? 'Start of Reporting Period' : 'Start of Month'}: **${statistics.startMembers}**`);
+    lines.push(`End of Month: **${statistics.endMembers}**`);
+    lines.push(`${partial ? 'Reporting Period Growth' : 'Monthly Growth'}: **${formatSigned(statistics.growth)}**`, '');
+  }
   lines.push('**Driver Movement**');
-  if (movement.complete) {
+  if (limited) {
+    if (movement.complete) {
+      lines.push(`Recorded joins: **${movement.joined}** • recorded departures: **${movement.left}**`);
+      lines.push(`Recorded net change: **${formatSigned(movement.net)}**`);
+      lines.push('*Recorded Discord roster changes only; full-month coverage is not certified.*');
+    } else lines.push('*Full-month Driver Movement is not verified.*');
+  } else if (movement.complete) {
     lines.push(`Joined: **${movement.joined}**`);
     lines.push(`Left: **${movement.left}**`);
     lines.push(`Net Growth: **${formatSigned(movement.net)}**`);
@@ -323,10 +368,15 @@ function buildReport(period, statistics, activity, movement, milestones, convoys
     lines.push('*Driver History did not cover the complete month, so monthly movement totals are intentionally omitted.*');
   }
   lines.push('', '**TruckersMP Activity**');
-  lines.push(`Highest Online: **${statistics.peakOnline}**`);
-  lines.push(`ETS2 Peak: **${statistics.peakETS2}**`);
-  lines.push(`ATS Peak: **${statistics.peakATS}**`);
-  if (activity.totalActivity > 0) {
+  if (limited) {
+    lines.push(`Verified map days: **${statistics.recordedDays}/${statistics.expectedDays}** (UTC).`);
+    lines.push('Online peaks, activity and server ranking: **Unavailable — incomplete map data.**');
+  } else {
+    lines.push(`Highest Online: **${statistics.peakOnline}**`);
+    lines.push(`ETS2 Peak: **${statistics.peakETS2}**`);
+    lines.push(`ATS Peak: **${statistics.peakATS}**`);
+  }
+  if (!limited && activity.totalActivity > 0) {
     lines.push(`Activity Distribution: **ETS2 ${activity.ets2Percent}% • ATS ${activity.atsPercent}%**`);
     if (activity.mostUsedServer) lines.push(`Most Used Server: **${activity.mostUsedServer}** (${activity.mostUsedPercent}%)`);
   }
@@ -336,7 +386,7 @@ function buildReport(period, statistics, activity, movement, milestones, convoys
   else lines.push(`With Confirmed Kings Slot: **${convoys.confirmedSlotCount}**`);
   if(convoys.source==='ceo-confirmed-november-convoy-list') lines.push('*Participation confirmed by Kings leadership from the November convoy list.*');
   lines.push('', '**Milestones**');
-  if (!milestones.length) lines.push('No new 50-member milestone was reached this month.');
+  if (!milestones.length) lines.push(limited ? 'No verified new 50-member milestone recorded.' : 'No new 50-member milestone was reached this month.');
   else for (const milestone of milestones) lines.push(`👑 **${milestone} TruckersMP Members reached**`);
   lines.push('', 'Thank you to everyone who continues to be part of the Kings Family and contributes to Kings Logistics.', '');
   lines.push('*Kings Logistics — Connecting the world, creating friendships.*');
@@ -452,16 +502,23 @@ function makeStateEntry(period, statistics, activity, movement, milestones, disc
     startMembers: statistics.startMembers,
     endMembers: statistics.endMembers,
     growth: statistics.growth,
-    joined: movement.complete ? movement.joined : null,
-    left: movement.complete ? movement.left : null,
-    netDriverGrowth: movement.complete ? movement.net : null,
-    nameChanges: movement.complete ? movement.nameChanges : null,
-    driverHistoryComplete: movement.complete,
+    joined: movement.complete && statistics.publicationQuality !== 'limited' ? movement.joined : null,
+    left: movement.complete && statistics.publicationQuality !== 'limited' ? movement.left : null,
+    netDriverGrowth: movement.complete && statistics.publicationQuality !== 'limited' ? movement.net : null,
+    nameChanges: movement.complete && statistics.publicationQuality !== 'limited' ? movement.nameChanges : null,
+    driverHistoryComplete: movement.complete && statistics.publicationQuality !== 'limited',
     driverHistoryInitializedAt: movement.initializedAt,
     peakOnline: statistics.peakOnline,
     peakETS2: statistics.peakETS2,
     peakATS: statistics.peakATS,
     mostUsedServer: activity.mostUsedServer,
+    ...(statistics.publicationQuality === 'limited' ? {
+      publicationQuality: 'limited', mapExpectedDays: statistics.expectedDays,
+      mapRecordedDays: statistics.recordedDays, mapMissingDates: statistics.missingDates,
+      membershipSource: 'truckersmp-official-v2', memberObservationDays: statistics.memberObservationDays,
+      memberFirstAt: statistics.memberFirstAt, memberLastAt: statistics.memberLastAt,
+      recordedDriverMovement: movement.complete ? {joined: movement.joined, left: movement.left, net: movement.net} : null
+    } : {}),
     milestones,
     convoysParticipated: extra.convoysParticipated ?? null,
     convoysWithConfirmedSlot: extra.convoysWithConfirmedSlot ?? null,
@@ -557,22 +614,24 @@ async function createMonthlyReport() {
   console.log(`Preparing Monthly Report for ${period.label}...`);
   if (PREVIEW_MODE) console.log('Preview mode enabled.');
 
-  const history = loadStatistics();
+  const limitedAllowed = supportsLimitedReport(period);
+  const history = loadStatistics(limitedAllowed);
   const reportingPeriod = statisticsPeriod(period);
   const monthDays = getMonthStatistics(history, reportingPeriod);
-  if (!monthDays.length) {
-    console.log(`No Statistics data exists for ${period.label}. No Monthly Report will be posted.`);
-    if (!PREVIEW_MODE) throw new Error('MONTHLY_REPORT_SOURCE_UNAVAILABLE');
-    return;
-  }
-
-  if (!PREVIEW_MODE) {
-    const coverage = verifyCalendarCoverage(monthDays, reportingPeriod);
-    console.log(`Calendar coverage: ${coverage.recordedDays}/${coverage.expectedDays} days.`);
-    if (!coverage.complete) {
-      console.log(`Missing dates: ${coverage.missingDates.join(', ') || 'unknown'}`);
-      console.log('No Monthly Report will be posted.');
-      throw new Error('MONTHLY_REPORT_INCOMPLETE_UTC_COVERAGE');
+  const coverage = verifyCalendarCoverage(monthDays, reportingPeriod);
+  const limited = !coverage.complete || !monthDays.length;
+  console.log(`Calendar coverage: ${coverage.recordedDays}/${coverage.expectedDays} days.`);
+  if (limited) {
+    console.log(`Missing dates: ${coverage.missingDates.join(', ') || 'unknown'}`);
+    if (!limitedAllowed) {
+      if (!monthDays.length) {
+        console.log('No verified Statistics data. No Monthly Report will be posted.');
+        if (!PREVIEW_MODE) throw new Error('MONTHLY_REPORT_SOURCE_UNAVAILABLE');
+        return;
+      }
+      if (!PREVIEW_MODE) throw new Error('MONTHLY_REPORT_INCOMPLETE_UTC_COVERAGE');
+    } else {
+      console.log('MONTHLY_REPORT_LIMITED_MAP_COVERAGE: only verified independent sections; full acceptance remains open.');
     }
   }
 
@@ -582,8 +641,11 @@ async function createMonthlyReport() {
     return;
   }
 
-  const statistics = buildStatistics(monthDays);
-  const activity = buildActivityAnalytics(monthDays);
+  const statistics = limited && limitedAllowed
+    ? buildLimitedStatistics(coverage, reportingPeriod, readOfficialState().membershipObservations)
+    : buildStatistics(monthDays);
+  const activity = statistics.publicationQuality === 'limited'
+    ? {totalActivity: null, mostUsedServer: null} : buildActivityAnalytics(monthDays);
   const movement = getDriverMovement(loadDriverHistory(), period);
   const milestones = getMilestones(period);
   const convoys = loadConvoyParticipation(period);
@@ -591,10 +653,10 @@ async function createMonthlyReport() {
   if (content.length > 2000) throw new Error(`Monthly Report is too long for Discord: ${content.length} characters.`);
 
   console.log(`Recorded days: ${statistics.recordedDays}`);
-  console.log(`Members: ${statistics.startMembers} -> ${statistics.endMembers}`);
-  console.log(`Growth: ${formatSigned(statistics.growth)}`);
-  console.log(`Peak Online: ${statistics.peakOnline}`);
-  console.log(`Driver Movement complete: ${movement.complete}`);
+  console.log(`Members: ${statistics.startMembers ?? 'unavailable'} -> ${statistics.endMembers ?? 'unavailable'}`);
+  console.log(`Growth: ${statistics.growth === null ? 'unavailable' : formatSigned(statistics.growth)}`);
+  console.log(`Peak Online: ${statistics.peakOnline ?? 'unavailable'}`);
+  console.log(`Driver Movement complete: ${movement.complete && statistics.publicationQuality !== 'limited'}`);
   console.log(`Milestones: ${milestones.length ? milestones.join(', ') : 'none'}`);
 
   let discordState = null;
