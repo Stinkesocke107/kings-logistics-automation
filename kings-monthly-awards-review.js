@@ -8,21 +8,22 @@ const EXPECTED=Object.freeze([
   'driver-of-the-month','staff-of-the-month',
   'recruiter-of-the-month','photo-of-the-month'
 ]);
+const CATALOG_CONTRACT=Object.freeze([['Driver of the Month','driver'],['Staff of the Month','staff'],['Recruiter of the Month','recruiter'],['Photo of the Month','photo']]);
 const STAGES=Object.freeze([
   'REVIEW_ORIGINAL_SOURCES','REVIEW_NOMINATIONS',
   'CHECK_CONFLICTS_AND_ELIGIBILITY','HUMAN_LEADERSHIP_DECISION',
   'VERIFY_PUBLIC_ANNOUNCEMENT','PRIVATE_ARCHIVE_AND_HANDOVER'
 ]);
 const EVIDENCE=Object.freeze({
-  'driver-of-the-month':'Verified Driver activity and contributions; authorized leave must not be treated as misconduct.',
+  'driver-of-the-month':'Verified Driver contributions and engagement; no mileage or inactivity quota.',
   'staff-of-the-month':'Verified team contributions across Staff and every Leadership level; no retired High Staff category.',
-  'recruiter-of-the-month':'Verified genuine completed Driver onboarding, not unverified invites or spam.',
+  'recruiter-of-the-month':'Verified confirmed first Driver admission only; exclude returning Drivers, unverified invites and spam.',
   'photo-of-the-month':'Original photo eligibility, consent/usage rights and recognition of the selected winning livery.'
 });
 function assertCatalog(value=defaultCatalog()){
   if(!value||value.mode!=='manual-recognition-only'||
      !Array.isArray(value.awards)||value.awards.length!==4||
-     value.awards.some((a,i)=>a.id!==EXPECTED[i]||
+     value.awards.some((a,i)=>a?.id!==EXPECTED[i]||a.name!==CATALOG_CONTRACT[i][0]||a.scope!==CATALOG_CONTRACT[i][1]||
        a.cadence!=='monthly'||a.assignment!=='human-leadership-only')||
      value.awards[1].includesLeadership!==true||
      value.awards[3].winningLiveryRecognition!==true)

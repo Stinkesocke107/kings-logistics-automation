@@ -35,7 +35,9 @@ test('monthly UTC boundaries are deterministic; invalid dates and catalog mutati
     {...cat,mode:'automatic'},
     {...cat,awards:cat.awards.slice(1)},
     {...cat,awards:cat.awards.map((x,i)=>i===1?{...x,includesLeadership:false}:x)},
-    {...cat,awards:cat.awards.map((x,i)=>i===3?{...x,winningLiveryRecognition:false}:x)}
+    {...cat,awards:cat.awards.map((x,i)=>i===3?{...x,winningLiveryRecognition:false}:x)},
+    {...cat,awards:cat.awards.map((x,i)=>i===0?{...x,name:'Driver Excellence Award'}:x)},
+    {...cat,awards:cat.awards.map((x,i)=>i===2?{...x,scope:'returning'}:x)}
   ])assert.throws(()=>assertCatalog(altered));
 });
 test('staff checklist remains candidate-free, human-controlled and side-effect-free',()=>{
@@ -48,4 +50,10 @@ test('staff checklist remains candidate-free, human-controlled and side-effect-f
   const source=fs.readFileSync(path.join(__dirname,'../kings-monthly-awards-review.js'),'utf8');
   assert.doesNotMatch(source,/fetch\(|writeFileSync|appendFileSync|POST|PATCH|DELETE|DISCORD_BOT_TOKEN|grantRole/);
   assert.doesNotMatch(text,/\<@\d+\>|https:\/\/discord\.com\/api/);
+});
+
+test('current award evidence has no inactive-driver quota and counts only confirmed first admissions',()=>{
+ const review=monthlyAwardsReview('2026-11');
+ assert.match(review.awards[0].evidenceToReview,/no mileage or inactivity quota/);
+ assert.match(review.awards[2].evidenceToReview,/first Driver admission only; exclude returning Drivers/);
 });

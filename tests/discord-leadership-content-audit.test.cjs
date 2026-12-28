@@ -284,3 +284,19 @@ test('pinned technical alert history is not a duplicate-dashboard style fault; u
  assert.equal(rows[1].otherOwnedStyleReview,1);
  assert.doesNotMatch(JSON.stringify(rows),/PRIVATE DETAILS|1800000000000000012/);
 });
+test('Driver inventory identifies the registration overview without exposing historical details or treating it as a title duplicate',async()=>{
+ const {inventoryOwnedEmbeds}=require('../discord-leadership-content-audit');
+ const {buildRegistrationEmbed}=require('../driver-registration-overview');
+ const def=CONTRACTS.find(d=>d.key==='driver');
+ const extra='1590000000000000001';
+ const card={id:extra,channel_id:def.channel,author:{id:botId},content:'',embeds:[buildRegistrationEmbed({type:'audit-driver-only',counts:{currentDrivers:72,registered:72,missingRecords:0}},null,new Date())]};
+ const rows=await inventoryOwnedEmbeds(async(url,init)=>{
+  assert.equal(init.method,'GET');
+  if(url.endsWith('/users/@me'))return new Response(JSON.stringify({id:botId}));
+  return new Response(JSON.stringify([card,msg(def)]));
+ },ids,3,[def]);
+ assert.equal(rows[0].registrationOverviewCandidates,1);
+ assert.equal(rows[0].duplicateDashboardCandidates,0);
+ assert.equal(rows[0].unclassifiedOwnedMessages,0);
+ assert.doesNotMatch(JSON.stringify(rows),/1590000000000000001|Driver Identity Register/);
+});

@@ -2,6 +2,9 @@
 // A single private fixed Discord message, independently refreshed by the
 // existing Discord-only registration audit. No person/role writes.
 const TITLE='👑 Kings Driver Registration & Verification';
+const DESCRIPTION='Private Driver Leadership overview. Discord Kings Driver roles and the protected Kings register are the only membership sources. Trials are excluded from active Driver registration; historical status is aggregate only.';
+const FOOTER='Kings Logistics • Driver Leadership • Advisory only';
+const FIELDS=['Driver Registration','HR Registration Review','Driver Identity Register','Last Registration Check'];
 const QUEUE='👑 **Kings Driver Registration Queue | Summary**';
 const AUDIT='👑 **Kings Driver Register Audit | Summary**';
 const ID=/^[1-9]\d{16,19}$/;
@@ -37,7 +40,7 @@ function buildRegistrationEmbed(result,previous=null,now=new Date()){
       c.currentDrivers===0||c.registered+c.missingRecords!==c.currentDrivers))
     throw Error('Invalid registration overview counts.');
   return {title:TITLE,color:0x182DFF,
-    description:'Private Driver Leadership overview. Discord Kings Driver roles and the protected Kings register are the only membership sources. Trials are excluded from active Driver registration; historical status is aggregate only.',
+    description:DESCRIPTION,
     fields:[
       {name:'Driver Registration',value:diagnostic?'**Unavailable — register requires correction.** Invalid entries: **'+c.invalidMessages+'**':
         'Active Kings Drivers: **'+c.currentDrivers+'**\nRegistered: **'+c.registered+'/'+c.currentDrivers+'**\nMissing registrations: **'+c.missingRecords+'**\nCoverage: **'+(c.missingRecords===0?'COMPLETE':'REVIEW REQUIRED')+'**',inline:false},
@@ -46,7 +49,34 @@ function buildRegistrationEmbed(result,previous=null,now=new Date()){
       {name:'Driver Identity Register',value:(diagnostic?'Membership status: Unavailable — correct the private register first.':membershipStatus(result.membership,c))+
         '\nOriginal joining date: Management-approved private register. No automatic personnel or role changes.',inline:false},
       {name:'Last Registration Check',value:now.toISOString(),inline:false}
-    ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'}};
+    ],footer:{text:FOOTER}};
+}
+// Canonical Driver Dashboard consumes only the partition stored alongside the
+// existing encrypted Driver Management observation. The active count is from
+// that same observation; no old/stale or unrelated role totals are combined.
+function consolidatedRegistration(comparison,view){
+  if(!view||comparison?.version!==1||comparison.source!=='discord-private-register-comparison'||
+     Date.parse(comparison.observedAt||'')!==view.at)return null;
+  const m=comparison.counts;
+  if(!m||m.currentTrialOnly!==view.trials)return null;
+  const c={currentDrivers:view.drivers,registered:view.registered,missingRecords:view.missing};
+  try{
+    if(![c.currentDrivers,c.registered,c.missingRecords].every(int)||c.registered+c.missingRecords!==c.currentDrivers)return null;
+    const historical=membershipStatus(m,c);
+    return 'Missing registrations **'+c.missingRecords+'** · '+(c.missingRecords?'Review required':'Complete')+'\n'+
+      historical+'\nOriginal joining date: Management-approved private register. No automatic personnel or role changes.\n'+
+      'Registration check <t:'+Math.floor(view.at/1000)+':R>.';
+  }catch{return null;}
+}
+// Classification is identity and structure only, never permission to delete.
+// An exact result and canonical replacement are separately required.
+function isRegistrationOverviewCandidate(message,bot,channel){
+  const e=message?.embeds?.[0];
+  return ID.test(String(message?.id||''))&&message?.channel_id===channel&&message?.author?.id===bot&&!message.webhook_id&&
+    message.embeds?.length===1&&!String(message.content||'').trim()&&!message.attachments?.length&&!message.components?.length&&
+    e?.title===TITLE&&e.description===DESCRIPTION&&e.color===0x182dff&&e.footer?.text===FOOTER&&
+    e.fields?.length===FIELDS.length&&FIELDS.every((name,i)=>e.fields[i]?.name===name&&typeof e.fields[i].value==='string'&&e.fields[i].value.trim()&&e.fields[i].inline!==true)&&
+    Number.isFinite(Date.parse(e.fields[3].value));
 }
 function isLegacy(m){return [QUEUE,AUDIT].includes(String(m.content||'').split('\n')[0]);}
 function isOverview(m){return Array.isArray(m.embeds)&&m.embeds.some(e=>e.title===TITLE);}
@@ -106,5 +136,5 @@ async function publishRegistrationOverview({token,channelId,result,transport=fet
   }
   return {messageId:id,removed,deliveryVerified:true};
 }
-module.exports={TITLE,buildRegistrationEmbed,publishRegistrationOverview};
+module.exports={TITLE,buildRegistrationEmbed,publishRegistrationOverview,consolidatedRegistration,isRegistrationOverviewCandidate};
 

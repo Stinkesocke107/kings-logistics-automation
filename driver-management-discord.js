@@ -4,6 +4,7 @@
 // rewrite, or interpret it here. No command channel or Discord message writes.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {decodeState,readScope}=require('./driver-management-discord-migration');
+const {compareRegisterMembership}=require('./driver-register-completeness');
 const ID=/^[1-9]\d{16,19}$/;
 const SOURCE='discord-kings-driver-role';
 const DOMAIN='kings-driver-management-v1';
@@ -42,6 +43,17 @@ function projectMembership(management,scope,now){
     return {discordId:m.user.id,current:true,joinDate:d?d.toISOString():null};
   }).sort((a,b)=>a.discordId.localeCompare(b.discordId));
   const registered=management.drivers.filter(d=>d.joinDate!==null).length;
+  // Same verified full roster and private register used by registration review.
+  // Persist only the existing aggregate partition in the encrypted Driver state;
+  // do not append historical identities to the public aggregate.
+  requireState(records.size===scope.register.identities?.size&&[...records.keys()].every(id=>scope.register.identities.has(id)));
+  const comparison=compareRegisterMembership({drivers:[
+    ...scope.current.map(m=>({discordId:m.user.id,role:'Driver'})),
+    ...scope.trials.map(m=>({discordId:m.user.id,role:'Trial'}))
+  ],members:scope.members,register:scope.register,checkedAt:now}).counts;
+  requireState(comparison.activeRegistered===registered&&comparison.missingActive===active.size-registered&&comparison.currentTrialOnly===trials.size);
+  management.registrationComparison={version:1,observedAt:management.updatedAt,
+    source:'discord-private-register-comparison',counts:comparison};
   return {version:4,source:SOURCE,mode:'advisory-only',updatedAt:now.toISOString(),
     currentDrivers:active.size,trialOnly:trials.size,registeredKingsDates:registered,
     unregisteredDrivers:active.size-registered,
