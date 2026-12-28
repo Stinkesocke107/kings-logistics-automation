@@ -20,7 +20,7 @@ on:
 
 permissions:
   contents: write
-  actions: write
+  actions: read
 
 concurrency:
   group: kings-final-freeze-verification
@@ -55,7 +55,7 @@ jobs:
           test -z "$(git status --porcelain)" || { git status --short; exit 1; }
           echo "Point 23 candidate: $(git rev-parse HEAD)"
 
-      - name: Recover only stale safe technical producers
+      - name: Observe stale safe technical producers
         env:
           GITHUB_TOKEN: ${{ github.token }}
           KINGS_RECOVERY_WAIT_MS: '90000'

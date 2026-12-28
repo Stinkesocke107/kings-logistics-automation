@@ -408,3 +408,39 @@ test('Self-Healing recognizes a real recent main workflow_dispatch as candidate 
     assert.equal(result.run.id,102);
   } finally {global.fetch=original;}
 });
+
+test('Self-Healing delegates Live Tracker and Driver Updates to the existing scheduler',async()=>{
+  const {executeRepair}=require('../self-healing.js');
+  const old=global.fetch;const reads=new Map();const posts=[];
+  global.fetch=async(url,options)=>{
+    if(options.method==='POST'){posts.push(String(url));throw Error('producer POST is forbidden');}
+    if(String(url).includes('/commits?'))return new Response(JSON.stringify([{commit:{committer:{date:new Date().toISOString()}}}]),{status:200});
+    if(String(url).includes('/contents/'))return new Response(JSON.stringify({sha:'abc',size:200}),{status:200});
+    const count=(reads.get(url)||0)+1;reads.set(url,count);
+    const stamp=new Date().toISOString();
+    return new Response(JSON.stringify({workflow_runs:count>1?[{id:123,head_branch:'main',event:'schedule',status:'completed',conclusion:'success',created_at:stamp,updated_at:stamp}]:[]}),{status:200});
+  };
+  try{
+    for(const config of SAFE_REPAIRS.slice(0,2)){
+      const result=await executeRepair('test/kings','test-token',config,100,5);
+      assert.equal(result.action,'wait-scheduler');
+      assert.equal(result.status,'recovered');
+      assert.equal(result.runId,123);
+    }
+    assert.deepEqual(posts,[]);
+  }finally{global.fetch=old;}
+});
+test('normal Core Backup remains a separately allowlisted direct repair',async()=>{
+  const {executeRepair}=require('../self-healing.js');
+  const old=global.fetch;const posts=[];let checks=0;
+  global.fetch=async(url,options)=>{
+    if(options.method==='POST'){posts.push(String(url));assert.deepEqual(JSON.parse(options.body),{ref:'main',inputs:{backup_type:'normal',restore_point_name:''}});return new Response(null,{status:204});}
+    if(String(url).includes('/artifacts'))return new Response(JSON.stringify({artifacts:[{expired:false,size_in_bytes:100,name:'kings-automation-backup-test'}]}),{status:200});
+    const stamp=new Date().toISOString();
+    return new Response(JSON.stringify({workflow_runs:++checks>1?[{id:124,head_branch:'main',event:'workflow_dispatch',status:'completed',conclusion:'success',created_at:stamp,updated_at:stamp}]:[]}),{status:200});
+  };
+  try{
+    const result=await executeRepair('test/kings','test-token',SAFE_REPAIRS[2],100,5);
+    assert.equal(result.action,'dispatched');assert.equal(result.status,'recovered');assert.equal(posts.length,1);assert.match(posts[0],/core-backup\.yml/);
+  }finally{global.fetch=old;}
+});

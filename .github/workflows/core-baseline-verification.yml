@@ -13,7 +13,7 @@ on:
 
 permissions:
   contents: read
-  actions: write
+  actions: read
 
 concurrency:
   group: kings-core-baseline-verification
@@ -54,7 +54,7 @@ jobs:
           echo "Baseline candidate commit: $(git rev-parse HEAD)"
           echo "Baseline candidate tree: $(git rev-parse 'HEAD^{tree}')"
 
-      - name: Recover stale safe technical producers
+      - name: Observe stale safe technical producers
         env:
           GITHUB_TOKEN: ${{ github.token }}
           KINGS_RECOVERY_WAIT_MS: '90000'

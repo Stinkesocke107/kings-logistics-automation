@@ -54,8 +54,7 @@ on:
 
 permissions:
   contents: write
-  # Required only for workflow-recovery.js to recover the Central Scheduler and
-  # the two allowlisted safe technical pollers.
+  # The sole verifier allowed to wake a stale Central Scheduler; no direct producer recovery.
   actions: write
 
 concurrency:
@@ -105,11 +104,12 @@ jobs:
 
           echo "Kings Monitoring, safe Scheduler Recovery, API Resilience, message-only Branding, Data Integrity, Final Hardening, Repository Security Audit, Discord Permission Audit, Live Monitor, System Alerts, and Safe Push are present and syntactically valid."
 
-      - name: Recover stale safe technical workflows
+      - name: Observe producers and wake stale Central Scheduler
         id: recovery
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          KINGS_RECOVERY_SCHEDULER_WAKE: 'true'
           KINGS_RECOVERY_WAIT_MS: '90000'
           KINGS_RECOVERY_POLL_MS: '5000'
         run: node workflow-recovery.js

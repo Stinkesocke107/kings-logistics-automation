@@ -8,7 +8,7 @@ const {
   ageMinutes,
   needsRecovery,
   isRecentActiveRun,
-  parsePositiveInt, recoveryPlan, recoveryEvidence
+  parsePositiveInt, recoveryPlan, recoveryEvidence, recoverWorkflow
 } = require('../workflow-recovery.js');
 
 test('recovery allowlist contains only scheduler and safe technical workflows', () => {
@@ -64,8 +64,8 @@ test('recovery never dispatches when any old or uncertain active job still exist
   assert.equal(recoveryPlan([active()],cfg,now).runId,42);
 });
 test('recovery does not borrow CI or feature branch freshness and enforces failure cooldown',()=>{
-  assert.equal(recoveryPlan([finished({event:'push'})],cfg,now).action,'dispatched');
-  assert.equal(recoveryPlan([finished({head_branch:'feature'})],cfg,now).action,'dispatched');
+  assert.equal(recoveryPlan([finished({event:'push'})],cfg,now).action,'wait-scheduler');
+  assert.equal(recoveryPlan([finished({head_branch:'feature'})],cfg,now).action,'wait-scheduler');
   assert.equal(recoveryPlan([finished()],cfg,now).status,'fresh');
   assert.equal(recoveryPlan([finished({conclusion:'failure'})],cfg,now).status,'cooldown');
   assert.equal(recoveryPlan([finished({updated_at:at(-10)})],cfg,now).status,'blocked-run-metadata');
@@ -84,4 +84,50 @@ test('new dispatch evidence excludes pre-existing, scheduled, CI and ambiguous c
   assert.equal(recoveryEvidence([d],criteria,now).status,'observed-dispatch-success');
   assert.equal(recoveryEvidence([d,{...d,id:45}],criteria,now).status,'ambiguous-recovery');
   assert.equal(recoveryEvidence([{...d,updated_at:at(-20)}],criteria,now).status,'invalid-completion');
+});
+
+test('only the monitoring-owned scheduler wake can plan a POST',()=>{
+  for(const producer of SAFE_WORKFLOWS.slice(1)){
+    assert.equal(recoveryPlan([],producer,now,true).action,'wait-scheduler');
+  }
+  assert.equal(recoveryPlan([],SAFE_WORKFLOWS[0],now,false).action,'wait-scheduler');
+  assert.equal(recoveryPlan([],SAFE_WORKFLOWS[0],now,true).action,'dispatched');
+});
+test('observer recognizes only new managed main runs and rejects manual test, old ID, push and ambiguous runs',()=>{
+  const criteria={notBeforeMs:now-120000,existingIds:['43'],observeManaged:true,requireBotDispatch:true};
+  const d=finished({event:'workflow_dispatch',id:44,actor:{login:'github-actions[bot]'},triggering_actor:{login:'github-actions[bot]'},run_attempt:1});
+  assert.equal(recoveryEvidence([d],criteria,now).status,'observed-producer-success');
+  assert.equal(recoveryEvidence([finished({id:45})],criteria,now).status,'observed-producer-success');
+  assert.equal(recoveryEvidence([finished(),finished({id:45,event:'push'}),finished({id:46,event:'workflow_dispatch'})],criteria,now).status,'pending');
+  assert.equal(recoveryEvidence([d,finished({id:45})],criteria,now).status,'ambiguous-recovery');
+  assert.equal(recoveryEvidence([{...d,head_branch:'feature'}],criteria,now).status,'pending');
+});
+test('parallel verifier calls observe without dispatch; monitor may only POST scheduler once',async()=>{
+  const old=global.fetch;
+  const posts=[];
+  const nowMs=Date.now();
+  const stamp=new Date(nowMs).toISOString();
+  const runs=new Map();
+  global.fetch=async (url,options)=>{
+    const file=String(url).match(/workflows\/([^/]+)\//)[1];
+    if(options.method==='POST'){
+      posts.push(file);
+      assert.equal(file,'central-scheduler.yml');
+      assert.deepEqual(JSON.parse(options.body),{ref:'main',inputs:{force_all:'false'}});
+      return new Response(null,{status:204});
+    }
+    const count=(runs.get(file)||0)+1;runs.set(file,count);
+    // Producer becomes visible during the observation, not through a POST.
+    const list=file==='central-scheduler.yml'?[]:count>1?[{id:91,head_branch:'main',event:'schedule',status:'completed',conclusion:'success',created_at:stamp,updated_at:stamp}]:[];
+    return new Response(JSON.stringify({workflow_runs:list}),{status:200});
+  };
+  try{
+    const [driver,tracker]=await Promise.all(SAFE_WORKFLOWS.slice(1).map(config=>recoverWorkflow('test/kings','test-token',config,50,5,true)));
+    assert.equal(driver.action,'wait-scheduler');assert.equal(tracker.status,'observed-producer-success');
+    assert.deepEqual(posts,[]);
+    const passive=await recoverWorkflow('test/kings','test-token',SAFE_WORKFLOWS[0],30,5,false);
+    assert.equal(passive.action,'wait-scheduler');assert.deepEqual(posts,[]);
+    const active=await recoverWorkflow('test/kings','test-token',SAFE_WORKFLOWS[0],30,5,true);
+    assert.equal(active.action,'dispatched');assert.deepEqual(posts,['central-scheduler.yml']);
+  }finally{global.fetch=old;}
 });

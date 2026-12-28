@@ -38,14 +38,17 @@ permissions:
   actions: write
   contents: read
 
-# Deliberately no workflow-level concurrency group here. A short idempotent
-# recovery pass must not be starved by newer cron/workflow_run events replacing
-# an older queued scheduler run before it ever receives a runner.
+# One short recovery authority. Keep all existing wake-up triggers, but never
+# interrupt a running dispatch pass. Coalesce pending redundant wake-ups at job
+# level, not producer jobs or workflow-level triggers.
 jobs:
   scheduler-engine:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    concurrency:
+      group: kings-central-scheduler-recovery-owner
+      cancel-in-progress: false
 
     steps:
       - name: Verify managed workflows are active
@@ -104,6 +107,7 @@ jobs:
                     .workflow_runs[]
                     | select(.event == "schedule" or (.event == "workflow_dispatch" and
                       ($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)") and
+                      ($workflow != "driver-updates.yml" or (.actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1)) and
                       ($workflow != "driver-register-onboarding.yml" or
                         (.display_title == "Kings Driver Register Onboarding Check (scheduled recovery)" and
                          .actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1))) or
@@ -121,6 +125,7 @@ jobs:
                   .workflow_runs[]
                   | select(.event == "schedule" or (.event == "workflow_dispatch" and
                       ($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)") and
+                      ($workflow != "driver-updates.yml" or (.actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1)) and
                       ($workflow != "driver-register-onboarding.yml" or
                         (.display_title == "Kings Driver Register Onboarding Check (scheduled recovery)" and
                          .actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1))) or
@@ -209,8 +214,8 @@ jobs:
               fi
             fi
 
-            # Recheck immediately before POST to narrow the race between overlapping
-            # watchdog passes. This is not an atomic lock; producer concurrency remains necessary.
+            # This job is the sole automatic producer dispatch authority. Recheck
+            # immediately before POST: native or manual runs can still appear.
             snapshot="$(managed_run_snapshot "$workflow")"
             if [ -n "$(active_managed_run "$snapshot")" ]; then
               echo "${workflow}: active run appeared during recovery decision; no duplicate dispatch."
@@ -245,6 +250,11 @@ jobs:
                 fi
               fi
             fi
+            local dispatch_started="" before_ids="[]"
+            if [ "$workflow" = "live-tracker.yml" ] || [ "$workflow" = "driver-updates.yml" ]; then
+              dispatch_started="$(date -u +%s)"
+              before_ids="$(jq -c '[.workflow_runs[].id]' <<< "$snapshot")"
+            fi
             echo "${workflow}: overdue with no recent active run; dispatching one safe recovery."
             if [ "$workflow" = "convoy-checker.yml" ]; then
               gh api --method POST \
@@ -261,6 +271,29 @@ jobs:
               gh api --method POST \
                 "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
                 -f ref=main
+            fi
+            # A POST may return before its run appears in the Actions list.
+            # Hold the single dispatch-owner job briefly and observe the new ID.
+            # Never repeat the POST on missing/ambiguous acknowledgement. Native
+            # schedules still run independently and producer locks remain intact.
+            if [ -n "$dispatch_started" ]; then
+              local attempt observed after
+              for attempt in 1 2 3 4 5 6; do
+                after="$(managed_run_snapshot "$workflow")"
+                observed="$(jq -r --argjson before "$before_ids" --argjson started "$dispatch_started" '
+                  [.workflow_runs[] | select(.head_branch == "main" and .event == "workflow_dispatch")
+                    | select(.actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1)
+                    | select(((.created_at | try fromdateiso8601 catch null) // 0) >= $started)
+                    | .id | select(. as $id | ($before | index($id)) == null)]
+                  | if length == 1 then .[0] else "" end
+                ' <<< "$after")"
+                if [ -n "$observed" ]; then
+                  echo "${workflow}: single scheduler recovery visible (run ${observed})."
+                  return 0
+                fi
+                sleep 2
+              done
+              echo "::warning::${workflow}: dispatch submitted, unique run not yet visible; no repeat POST in this pass."
             fi
           }
 
@@ -372,7 +405,7 @@ jobs:
             echo "- Runtime target: **well under 5 minutes**"
             echo "- Schedule: **every 5 minutes + workflow_run watchdog wake-ups**"
             echo "- Long-running 5-hour scheduler: **removed**"
-            echo "- Scheduler queue starvation protection: **no self-concurrency replacement**"
+            echo "- Scheduler recovery ownership: **single non-interruptible dispatch-owner job; redundant pending wake-ups coalesced**"
             echo "- Active-run protection: **queued / pending / in-progress runs block recovery; stuck runs require operator review**"
             echo "- Live Systems recovery threshold: **5 minutes**; native five-minute refresh remains the primary path."
             echo "- Convoy recovery threshold: **5 minutes**; HR recovery threshold: **20 minutes**"
