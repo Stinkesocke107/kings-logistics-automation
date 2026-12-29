@@ -105,5 +105,27 @@
       "firstAlertedAt": "2026-12-28T23:52:45.186Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "integrity-discord-staff-period-source": {
+      "count": 1,
+      "firstSeenAt": "2026-12-29T00:00:56.343Z",
+      "lastSeenAt": "2026-12-29T00:00:56.343Z",
+      "system": "Staff Management",
+      "message": "Discord Staff period projections are unavailable or invalid; current role count remains separately verified."
+    },
+    "workflow-failed:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-29T00:00:56.343Z",
+      "lastSeenAt": "2026-12-29T00:00:56.343Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification latest completed run ended with failure."
+    },
+    "workflow-overdue:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-29T00:00:56.343Z",
+      "lastSeenAt": "2026-12-29T00:00:56.343Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification has no verified successful run within the expected time window."
+    }
+  }
 }
