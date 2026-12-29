@@ -93,8 +93,8 @@ const REQUIREMENTS=Object.freeze(Object.fromEntries(
   [
     "driver-leadership-reports.yml",
     [
-      "Echte Mitgliederzahlen, Driver-Änderungen und LOA-Status mit Originalquellen abgleichen.",
-      "Privaten Leadership-Bericht, Zustellung und Recovery nachweisen."
+      "Historische Driver-Report-Code- und Journalprüfungen offline erhalten; keine alten Daily-/Monthly-Publisher reaktivieren.",
+      "Separate autorisierte Welcome Review mit privater Zielprüfung abnehmen; aktuelle Mitgliederzahlen nur im bestehenden Leadership-Dashboard prüfen."
     ]
   ],
   [
@@ -128,8 +128,8 @@ const REQUIREMENTS=Object.freeze(Object.fromEntries(
   [
     "driver-weekly-summary.yml",
     [
-      "Vollständigen echten Kalenderwochenzeitraum samt Driver-Aktivität und LOA-Fällen prüfen.",
-      "Fehlende Quellen, Deduplizierung und einmalige private Veröffentlichung abnehmen."
+      "Historische Driver-Wochenjournale und Konsolidierungsgrenze offline prüfen; keine Einzelpublikation.",
+      "Aktuelle Driver-Wochenquellen und Readback im bestehenden Leadership-Dashboard und unabhängigen Wochenverifier abnehmen."
     ]
   ],
   [
@@ -170,8 +170,8 @@ const REQUIREMENTS=Object.freeze(Object.fromEntries(
   [
     "hr-leadership-reports.yml",
     [
-      "Echte autorisierte HR-Entscheidungen und offene Fristen aus Originalnachweisen auswerten.",
-      "Privaten Leadership-Zugriff, Zustellung und Fehlerwiederanlauf prüfen."
+      "Historische HR-Report-Code- und Journalprüfungen offline erhalten; keine alten Daily-/Monthly-Publisher reaktivieren.",
+      "Echte HR-Entscheidungen, Zugriff und Readback ausschließlich im bestehenden privaten Leadership-Dashboard abnehmen."
     ]
   ],
   [
@@ -184,8 +184,8 @@ const REQUIREMENTS=Object.freeze(Object.fromEntries(
   [
     "hr-weekly-summary.yml",
     [
-      "Abgeschlossene und offene HR-Fälle für eine vollständige echte Woche gegen Originaldaten abgleichen.",
-      "Nur berechtigte Zustellung, Deduplizierung und Nachlaufprüfung abnehmen."
+      "Historische HR-Wochenjournale und Konsolidierungsgrenze offline prüfen; keine Einzelpublikation.",
+      "Aktuelle HR-Wochenquellen und Readback im bestehenden privaten Leadership-Dashboard und unabhängigen Wochenverifier abnehmen."
     ]
   ],
   [
