@@ -108,7 +108,9 @@ async function auditHrDecisions({
       });
       if(privateRecruitingSink)await privateRecruitingSink(Object.freeze({
         sourceChannelId:channelId,botId:bot.id,checkedAt:checkedAt.toISOString(),
-        current:verifiedRecruitingPeriod(evidence,privateIdentityRegister,checkedAt,'current'),closed:period
+        current:verifiedRecruitingPeriod(evidence,privateIdentityRegister,checkedAt,'current'),closed:period,
+        // Weekly evidence is delivered only inside the original private HR callback.
+        week:verifiedRecruitingPeriod(evidence,privateIdentityRegister,checkedAt,'closed-week')
       }));
       if(privateReturnSink)await privateReturnSink(Object.freeze({botId:bot.id,sourceChannelId:channelId,
         decisions:returnDecisionProjection(evidence)}));
