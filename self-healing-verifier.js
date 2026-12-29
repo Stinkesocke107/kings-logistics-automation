@@ -56,8 +56,8 @@ function externalLiveBlocker(health, results, unresolvedSafeIds, checks) {
   const countMatches=Number(health?.summary?.criticalIssues)===critical.length;
   const criticalsAreLiveOnly=critical.every(item=>
     EXTERNAL_LIVE_CRITICAL_IDS.has(String(item?.id||'')));
-  const failuresOnlyLive=results.filter(item=>item.status!=='recovered')
-    .every(item=>item.workflow==='live-tracker.yml');
+  const failuresOnlyLive=results.filter(item=>item?.status!=='recovered')
+    .every(item=>item?.workflow==='live-tracker.yml');
   const unresolvedOnlyLive=unresolvedSafeIds.every(id=>[
     'workflow-failed:live-tracker.yml',
     'workflow-overdue:live-tracker.yml',
@@ -152,9 +152,20 @@ function main() {
 
   const planned = Array.isArray(report?.planning?.planned) ? report.planning.planned : [];
   const results = Array.isArray(report?.results) ? report.results : [];
-  check('Every planned repair is allowlisted', planned.every((item) => expectedWorkflows.includes(item.workflow)), planned.map((item) => item.workflow));
-  check('Every executed repair is allowlisted', results.every((item) => expectedWorkflows.includes(item.workflow)), results.map((item) => item.workflow));
-  check('No executed repair failed or timed out', results.every((item) => item.status === 'recovered'), results.map((item) => ({ workflow: item.workflow, status: item.status })));
+  const plannedWorkflows = planned.map((item) => item?.workflow ?? null);
+  const resultWorkflows = results.map((item) => item?.workflow ?? null);
+  check('Every planned repair is allowlisted', plannedWorkflows.every((file) => expectedWorkflows.includes(file)), plannedWorkflows);
+  check('Every executed repair is allowlisted', resultWorkflows.every((file) => expectedWorkflows.includes(file)), resultWorkflows);
+  // An empty result list is not proof that all planned repairs completed.
+  // Reject missing/malformed lists, duplicate repairs, missing results and
+  // orphan results in every verdict, including external-provider blockers.
+  check('Planned and executed repair evidence matches one-to-one',
+    Array.isArray(report?.planning?.planned) && Array.isArray(report?.results) &&
+    new Set(plannedWorkflows).size === plannedWorkflows.length &&
+    new Set(resultWorkflows).size === resultWorkflows.length &&
+    sameStringSet(plannedWorkflows, resultWorkflows),
+    { planned: plannedWorkflows, results: resultWorkflows });
+  check('No executed repair failed or timed out', results.every((item) => item?.status === 'recovered'), results.map((item) => ({ workflow: item?.workflow ?? null, status: item?.status ?? null })));
 
   check('Self-Healing workflow exists', Boolean(workflowText), fs.existsSync(WORKFLOW_FILE));
   check('Self-Healing workflow is scheduled and manually dispatchable', /workflow_dispatch\s*:/.test(workflowText) && /schedule\s*:/.test(workflowText), null);
@@ -229,7 +240,7 @@ function main() {
   console.log(`Status: ${output.status}`);
   if (coverageBlocked) console.warn('Self-Healing technical safety verified; incomplete player-map coverage remains unresolved. Official fallback readback verified. Production remains UNHEALTHY; no full statistics acceptance.');
   else if (transportBlocked) console.warn('Self-Healing safety verified; real Live Tracker recovery remains blocked by the external player-map provider. Monitoring stays UNHEALTHY and all incidents remain visible.');
-  for (const issue of issues) console.error(`- ${issue}`);
+  for (const issue of issues) console.error(`- FAILED CHECK: ${issue}`);
 
   if (!healthy && !providerBlocked) process.exitCode = 1;
 }
