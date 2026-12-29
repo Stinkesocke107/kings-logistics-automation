@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {snapshot,classify,plans,payload,encrypt,decrypt,sync,GUILD,CHANNEL,WAIT,STAFF_ROLE_ID}=require('../member-updates');
+const {snapshot,classify,plans,payload,encrypt,decrypt,sync,auditMemberReceipts,GUILD,CHANNEL,WAIT,STAFF_ROLE_ID}=require('../member-updates');
 const {DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
 const {HIERARCHY,STAFF_HIERARCHY_ROLE_IDS,EXTERNAL_STAFF_ROLE_IDS}=require('../kings-staff-role-source');
 const id=n=>STAFF_HIERARCHY_ROLE_IDS[HIERARCHY[n-1]]||String(100000000000000000n+BigInt(n));
@@ -64,7 +64,7 @@ test('member snapshot is authenticated and encrypted; wrong key or corrupt state
 });
 const snow=()=>String((BigInt(Date.now()-1420070400000)<<22n)+1n);
 function fixture(initial){
- let current=initial,stored=null,posts=0,waits=0,history=[],failReadback=false;
+ let current=initial,stored=null,posts=0,waits=0,history=[],failReadback=false,failSave=false;
  const get=async p=>{
   if(p.endsWith('/roles'))return roles;
   if(p.includes('/members?'))return current;
@@ -83,15 +83,18 @@ function fixture(initial){
     embeds:body.embeds,mentions:[{id:A}],mention_everyone:false,mention_roles:[]};
   history.unshift(message);return message;
  };
- const run=()=>sync({get,post,key:'x'.repeat(32),load:()=>stored,save:s=>{stored=s;},wait:async ms=>{assert.equal(ms,WAIT);waits++;}});
- return {run,set:v=>{current=v;},counts:()=>({posts,waits}),getState:()=>stored,fail:v=>{failReadback=v;},history};
+ const run=()=>sync({get,post,key:'x'.repeat(32),load:()=>stored,save:s=>{if(failSave)throw Error('simulated lost state save');stored=s;},wait:async ms=>{assert.equal(ms,WAIT);waits++;}});
+ return {run,get,set:v=>{current=v;},counts:()=>({posts,waits}),getState:()=>stored,fail:v=>{failReadback=v;},failSave:v=>{failSave=v;},history};
 }
 test('initial baseline never backfills and one stable change posts once with readback',async()=>{
  const f=fixture(roster([DRIVER_ROLE_ID]));
  assert.deepEqual(await f.run(),{baseline:true,events:0,deferred:0});
  f.set(roster([DRIVER_ROLE_ID,STAFF,RECRUITER]));
  assert.equal((await f.run()).events,1);
+ const after=f.getState().publicationReceipts;
+ assert.equal(after.length,1);
  assert.equal((await f.run()).events,0);
+ assert.deepEqual(f.getState().publicationReceipts,after);
  assert.deepEqual(f.counts(),{posts:1,waits:1});
 });
 test('retries recover bot-owned message without a duplicate after a lost readback',async()=>{
@@ -102,6 +105,58 @@ test('retries recover bot-owned message without a duplicate after a lost readbac
  f.fail(true);await assert.rejects(f.run(),/lost readback/);
  assert.equal(f.getState(),before);f.fail(false);
  assert.equal((await f.run()).events,1);assert.equal(f.counts().posts,1);
+ assert.equal(f.getState().publicationReceipts.length,1);
+});
+test('real Member Update receipt is saved only with the verified baseline, survives encryption and is privately rechecked',async()=>{
+ const f=fixture(roster([DRIVER_ROLE_ID])),key='x'.repeat(32);
+ await f.run();const before=f.getState();
+ // Simulate an existing pre-receipt journal: do not infer historical posts.
+ delete before.publicationReceipts;
+ assert.deepEqual(await auditMemberReceipts({get:()=>{throw Error('unexpected GET');},key,state:before}),
+  {status:'NO_RECEIPTS',retained:0,verified:0,unverified:0});
+ f.set(roster([DRIVER_ROLE_ID,STAFF,RECRUITER]));
+ await new Promise(r=>setTimeout(r,5));
+ f.failSave(true);await assert.rejects(f.run(),/lost state save/);
+ assert.equal(f.getState(),before);assert.equal(f.counts().posts,1);
+ f.failSave(false);assert.equal((await f.run()).events,1);assert.equal(f.counts().posts,1);
+ const state=f.getState(),[r]=state.publicationReceipts;
+ assert.equal(r.eventType,'staff-welcome');assert.equal(r.channelId,CHANNEL);assert.equal(r.botId,BOT);
+ assert.equal(r.messageId,f.history[0].id);assert.match(r.reference,/^[a-f0-9]{32}$/);assert.match(r.digest,/^[a-f0-9]{64}$/);
+ assert.ok(!JSON.stringify(r).includes(A));assert.ok(!JSON.stringify(r).includes(RECRUITER));
+ assert.ok(!JSON.stringify(r).includes('Congratulations'));
+ const container=encrypt(state,key);assert.ok(!JSON.stringify(container).includes(r.messageId));
+ assert.deepEqual(decrypt(container,key),state);
+ const verify=()=>auditMemberReceipts({get:f.get,key,state});
+ assert.deepEqual(await verify(),{status:'VERIFIED_RETAINED_RECEIPTS',retained:1,verified:1,unverified:0});
+ const old=f.history[0].embeds[0].description;
+ f.history[0].embeds[0].description='changed';
+ assert.deepEqual(await verify(),{status:'UNVERIFIED_RECEIPTS',retained:1,verified:0,unverified:1});
+ f.history[0].embeds[0].description=old;
+ f.history[0].mention_everyone=true;
+ assert.equal((await verify()).unverified,1);
+ f.history[0].mention_everyone=false;
+ assert.equal((await verify()).verified,1);
+ f.history.length=0;
+ assert.equal((await verify()).unverified,1);assert.equal(f.counts().posts,1);
+ for(const receipts of [[r,r],[{...r,digest:'fake'}],[{...r,channelId:'0'}],[{...r,memberId:A}],[{...r,verifiedAt:'bad'}],null]){
+  assert.throws(()=>decrypt(encrypt({...state,publicationReceipts:receipts},key),key),/receipt journal invalid/);
+ }
+});
+test('receipt retention is bounded without replacing valid old history or exposing evidence in normal status',async()=>{
+ const f=fixture(roster([DRIVER_ROLE_ID]));
+ await f.run();const original=f.getState();
+ original.publicationReceipts=Array.from({length:256},(_,i)=>({
+  reference:i.toString(16).padStart(32,'0'),eventType:'driver-welcome',
+  messageId:String(200000000000000000n+BigInt(i)),channelId:CHANNEL,botId:BOT,
+  digest:'a'.repeat(64),verifiedAt:original.updatedAt
+ }));
+ const old=original.publicationReceipts.slice();
+ f.set(roster([DRIVER_ROLE_ID,STAFF,RECRUITER]));
+ const result=await f.run();
+ assert.deepEqual(result,{baseline:false,events:1,deferred:0});
+ assert.equal(f.getState().publicationReceipts.length,256);
+ assert.deepEqual(f.getState().publicationReceipts.slice(0,255),old.slice(1));
+ assert.equal(f.getState().publicationReceipts[255].messageId,f.history[0].id);
 });
 test('new welcome review accepts only unified Driver welcome, uses actual destination and never a Staff-only welcome',()=>{
  const {parseWelcomeMessage,buildWelcomeRows}=require('../driver-welcome-register-review');

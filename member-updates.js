@@ -15,6 +15,9 @@ const ID=/^[1-9]\d{16,19}$/;
 const LOGO='https://cdn.discordapp.com/emojis/1545254529648431124.png';
 const WAIT=30000;
 const SCHEMA='discord-member-updates-v1';
+const RECEIPT_LIMIT=256;
+const REF=/^[a-f0-9]{32}$/;
+const DIGEST=/^[a-f0-9]{64}$/;
 const empty=()=>({driver:false,staff:false,rank:null,details:[]});
 const sorted=xs=>[...xs].sort();
 function snapshot(roles,members){
@@ -156,6 +159,66 @@ function payload(event,driverId,reference,at){
 function reference(key,baseline,event){
   return crypto.createHmac('sha256',key).update(JSON.stringify([SCHEMA,baseline,event.id,event.type,sig(event.b),sig(event.a)])).digest('hex').slice(0,32);
 }
+// A receipt contains no member/role ID, names or message body. The encrypted
+// journal binds the exact initial GET readback to a keyed content digest.
+function receiptDigest(key,message){
+  const e=message?.embeds?.[0];
+  if(!ID.test(String(message?.id))||String(message.channel_id)!==CHANNEL||
+    !ID.test(String(message.author?.id))||typeof message.content!=='string'||
+    message.mention_everyone!==false||!Array.isArray(message.mention_roles)||message.mention_roles.length||
+    !Array.isArray(message.mentions)||message.mentions.some(m=>!ID.test(String(m?.id)))||
+    message.mentions.length>1||message.embeds?.length!==1||typeof e?.title!=='string'||
+    typeof e.description!=='string'||!Number.isInteger(e.color)||typeof e.footer?.text!=='string'||
+    typeof e.author?.name!=='string'||typeof e.thumbnail?.url!=='string'||
+    !Array.isArray(e.fields||[])||(e.fields||[]).some(f=>typeof f?.name!=='string'||typeof f.value!=='string'))
+    throw Error('Member receipt content unverified.');
+  return crypto.createHmac('sha256',key).update(JSON.stringify([
+    'member-update-receipt-v1',message.id,message.channel_id,message.author.id,message.content,
+    message.mention_everyone,sorted(message.mention_roles),sorted(message.mentions.map(m=>m.id)),
+    e.title,e.description,e.color,e.footer.text,e.footer.icon_url??null,
+    e.author.name,e.author.icon_url??null,e.thumbnail.url,e.image?.url??null,
+    e.url??null,e.timestamp?(new Date(e.timestamp).toISOString()):null,
+    (e.fields||[]).map(f=>[f.name,f.value,!!f.inline])
+  ])).digest('hex');
+}
+function receiptsOf(state){
+  // Legacy encrypted journals predate receipts; absence is not retrospective proof.
+  const receipts=Object.hasOwn(state,'publicationReceipts')?state.publicationReceipts:[];
+  if(!Array.isArray(receipts)||receipts.length>RECEIPT_LIMIT)throw Error('Member receipt journal invalid.');
+  const references=new Set(),messages=new Set(),keys=['botId','channelId','digest','eventType','messageId','reference','verifiedAt'];
+  for(const r of receipts){
+    if(!r||!same(sorted(Object.keys(r)),keys)||typeof r.reference!=='string'||!REF.test(r.reference)||
+      typeof r.eventType!=='string'||!Object.hasOwn(titles,r.eventType)||typeof r.messageId!=='string'||!ID.test(r.messageId)||
+      typeof r.botId!=='string'||!ID.test(r.botId)||r.channelId!==CHANNEL||typeof r.digest!=='string'||!DIGEST.test(r.digest)||
+      typeof r.verifiedAt!=='string'||!Number.isFinite(Date.parse(r.verifiedAt))||
+      new Date(r.verifiedAt).toISOString()!==r.verifiedAt||Date.parse(r.verifiedAt)>Date.parse(state.updatedAt)||
+      references.has(r.reference)||messages.has(r.messageId))
+      throw Error('Member receipt journal invalid.');
+    references.add(r.reference);messages.add(r.messageId);
+  }
+  return receipts;
+}
+async function auditMemberReceipts({get,key,state}){
+  encryptionKey(key);
+  const receipts=receiptsOf(state);
+  if(!receipts.length)return {status:'NO_RECEIPTS',retained:0,verified:0,unverified:0};
+  const [channel,bot]=await Promise.all([get('/channels/'+CHANNEL),get('/users/@me')]);
+  if(String(channel?.id)!==CHANNEL||String(channel.guild_id)!==GUILD||Number(channel.type)!==0||
+    normalizeRole(channel.name)!=='member updates'||bot?.bot!==true||!ID.test(String(bot.id)))
+    throw Error('Member receipt destination unverified.');
+  let verified=0;
+  for(const r of receipts){
+    try{
+      if(r.botId!==String(bot.id))continue;
+      const m=await get('/channels/'+CHANNEL+'/messages/'+r.messageId);
+      if(String(m?.id)===r.messageId&&String(m?.author?.id)===r.botId&&
+        m?.embeds?.[0]?.footer?.text==='Kings Logistics • '+titles[r.eventType]+' • Ref '+r.reference&&
+        m.embeds[0].title===titles[r.eventType]&&receiptDigest(key,m)===r.digest)verified++;
+    }catch{ /* Missing or modified source stays unverified; never repost. */ }
+  }
+  return {status:verified===receipts.length?'VERIFIED_RETAINED_RECEIPTS':'UNVERIFIED_RECEIPTS',
+    retained:receipts.length,verified,unverified:receipts.length-verified};
+}
 function assertDestination(channel,bot,roles,members){
   if(String(channel?.id)!==CHANNEL||String(channel.guild_id)!==GUILD||Number(channel.type)!==0||
     normalizeRole(channel.name)!=='member updates'||!Array.isArray(channel.permission_overwrites)||!ID.test(String(bot?.id))||bot.bot!==true)
@@ -179,7 +242,7 @@ function matches(message,expected,botId){
 }
 // Shared production/test send-and-readback path. The test uses a distinctly
 // marked synthetic bot example without notifications and never touches membership state.
-async function deliverMemberPayload(get,post,body,botId,history){
+async function deliverMemberPayload(get,post,body,botId,history,receiptKey=null){
   const ref=/ • Ref ([a-f0-9]{32})$/.exec(body.embeds[0].footer.text)?.[1];
   if(!ref)throw Error('Missing Member Updates delivery reference.');
   const prior=history.filter(m=>String(m.author?.id)===botId&&m.embeds?.some(e=>e.footer?.text?.endsWith(' • Ref '+ref)));
@@ -188,19 +251,22 @@ async function deliverMemberPayload(get,post,body,botId,history){
   if(!matches(sent,body,botId))throw Error('Member send acknowledgement unverified.');
   const observed=await get('/channels/'+CHANNEL+'/messages/'+sent.id);
   if(observed.id!==sent.id||!matches(observed,body,botId))throw Error('Member delivery readback unverified.');
-  return {messageId:sent.id,recovered:prior.length===1};
+  return {messageId:sent.id,recovered:prior.length===1,...(receiptKey?{digest:receiptDigest(receiptKey,observed)}:{})};
 }
-async function publish(get,post,events,key,baseline,driverId,botId,at){
-  if(!events.length)return 0;
+async function publish(get,post,events,key,baseline,driverId,botId,at,now){
+  if(!events.length)return [];
   const history=await readPublicationWindow(get,CHANNEL,baseline,Date.now(),{allowEmpty:true});
+  const receipts=[];
   for(const event of events){
     const ref=reference(key,baseline,event),body=payload(event,driverId,ref,at);
     if(history.some(m=>String(m.author?.id)===botId&&m.content===body.content&&
       m.embeds?.some(e=>e.author?.name==='Kings Logistics • Member Updates'&&!e.footer?.text?.endsWith(' • Ref '+ref))))
       throw Error('A different member event is already delivered in the uncommitted window; review required.');
-    await deliverMemberPayload(get,post,body,botId,history);
+    const delivery=await deliverMemberPayload(get,post,body,botId,history,key);
+    receipts.push({reference:ref,eventType:event.type,messageId:delivery.messageId,
+      channelId:CHANNEL,botId,digest:delivery.digest,verifiedAt:now()});
   }
-  return events.length;
+  return receipts;
 }
 function encryptionKey(key){if(typeof key!=='string'||key.length<32)throw Error('Missing encryption key.');return crypto.createHash('sha256').update(SCHEMA+'\0'+key).digest();}
 function encrypt(state,key){
@@ -220,6 +286,7 @@ function decrypt(container,key){
        (r.avatar!==undefined&&!/^https:\/\/cdn\.discordapp\.com\/(avatars\/[1-9]\d{16,19}\/(a_)?[a-f0-9]{32}\.png\?size=128|embed\/avatars\/[0-5]\.png)$/.test(r.avatar))||
        !Array.isArray(r.details)||r.details.some(x=>!ID.test(x.id)||!['department','position'].includes(x.kind)||typeof x.label!=='string'||typeof x.department!=='string')))
     throw Error('Member journal schema invalid.');
+  receiptsOf(state);
   return state;
 }
 async function sync({get,post,key,load,save,wait=ms=>new Promise(r=>setTimeout(r,ms)),now=()=>new Date().toISOString()}){
@@ -232,10 +299,11 @@ async function sync({get,post,key,load,save,wait=ms=>new Promise(r=>setTimeout(r
   const state=load(),first=await take();
   if(!state){
     // Migration never replays old public Staff/Driver posts.
-    save({schema:SCHEMA,signature:first.signature,updatedAt:now(),rows:[...first.rows]});
+    save({schema:SCHEMA,signature:first.signature,updatedAt:now(),rows:[...first.rows],publicationReceipts:[]});
     return {baseline:true,events:0,deferred:0};
   }
   if(state.signature!==first.signature)throw Error('Membership authority roles changed; review required.');
+  const previousReceipts=receiptsOf(state);
   const previous=new Map(state.rows);
   const changed=[...new Set([...previous.keys(),...first.rows.keys()])].some(id=>sig(previous.get(id)||empty())!==sig(first.rows.get(id)||empty()));
   let second=first;
@@ -243,9 +311,12 @@ async function sync({get,post,key,load,save,wait=ms=>new Promise(r=>setTimeout(r
   if(first.botId!==second.botId)throw Error('Member publisher identity changed.');
   const result=plans(state,first,second);
   const at=now();
-  const count=await publish(get,post,result.events,key,state.updatedAt,second.driverId,second.botId,at);
-  save({schema:SCHEMA,signature:second.signature,updatedAt:now(),rows:result.next});
-  return {baseline:false,events:count,deferred:result.deferred};
+  const receipts=await publish(get,post,result.events,key,state.updatedAt,second.driverId,second.botId,at,now);
+  const next={schema:SCHEMA,signature:second.signature,updatedAt:now(),rows:result.next,
+    publicationReceipts:[...previousReceipts,...receipts].slice(-RECEIPT_LIMIT)};
+  receiptsOf(next);
+  save(next);
+  return {baseline:false,events:receipts.length,deferred:result.deferred};
 }
 // Explicit, opt-in test only. Use existing live roles for display but the
 // bot itself as the example identity. Never change roles, read/write the
@@ -288,6 +359,14 @@ async function main(){
     if(!res.ok)throw Error('Member Updates Discord request failed.');
     return res.json();
   };
+  if(process.argv.includes('--verify-receipts')){
+    if(process.argv.includes('--test-delivery'))throw Error('Conflicting Member Updates modes.');
+    if(!fs.existsSync(FILE))throw Error('Member journal unavailable.');
+    const result=await auditMemberReceipts({get:p=>request(p),key,state:decrypt(JSON.parse(fs.readFileSync(FILE,'utf8')),key)});
+    console.log('MEMBER_UPDATES_RECEIPT_AUDIT '+JSON.stringify(result));
+    if(result.unverified)process.exitCode=1;
+    return;
+  }
   if(process.argv.includes('--test-delivery')){
     const result=await testDelivery({get:p=>request(p),post:(p,b)=>request(p,b),key,
       testId:process.env.MEMBER_UPDATES_TEST_ID,baseline:process.env.MEMBER_UPDATES_TEST_BASELINE});
@@ -300,5 +379,5 @@ async function main(){
   console.log('MEMBER_UPDATES_SYNC '+JSON.stringify(result));
 }
 if(require.main===module)main().catch(()=>{console.error('MEMBER_UPDATES_SOURCE_OR_DELIVERY_UNVERIFIED');process.exitCode=1;});
-module.exports={snapshot,classify,plans,payload,reference,encrypt,decrypt,sync,testDelivery,matches,assertDestination,GUILD,CHANNEL,WAIT,STAFF_ROLE_ID};
+module.exports={snapshot,classify,plans,payload,reference,encrypt,decrypt,sync,testDelivery,matches,assertDestination,auditMemberReceipts,GUILD,CHANNEL,WAIT,STAFF_ROLE_ID};
 
