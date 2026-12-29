@@ -70,7 +70,7 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 |---|---|---|
 | `driver-achievements.yml` | Automatisch | 2160 Min. (Warnung) |
 | `driver-management.yml` | Automatisch | 150 Min. (kritisch) |
-| `driver-register-onboarding.yml` | Automatisch | 2160 Min. (Warnung) |
+| `driver-register-onboarding.yml` | Automatisch | 240 Min. (Warnung) |
 | `driver-tmp-vtc-review.yml` | Nur manuell | Offline-Historientests; keine API/Discord-Schreibzugriffe |
 | `driver-updates.yml` | Automatisch | 30 Min. (kritisch) |
 | `milestones.yml` | Automatisch | 30 Min. (Warnung) |
@@ -135,6 +135,17 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 
 
 Die **Driver-Registrierung** läuft alle zwei Stunden über `driver-register-onboarding.yml` (Minute 17 ungerader UTC-Stunden). Seit CEO-Entscheidung 23.12.2026 ausschließlich Discord; kein zusätzlicher VTC-Zeitplan oder Plattformabgleich. `driver-tmp-vtc-review.yml` ist ausschließlich manueller Offline-Test alter Verträge; keine produktive API-Abfrage. Bestehende Registerdaten und History bleiben erhalten.
+
+## Interne Zuständigkeit historischer Workflows (29. Dezember 2026)
+
+Die folgenden sieben registrierten Workflows sind keine eigenständigen zeitgesteuerten Produktionssysteme. Alle bleiben vorerst erhalten; das Entfernen eines Workflows oder seiner Daten erfordert eine gesonderte Abhängigkeitsprüfung.
+
+- `driver-leadership-reports.yml`, `driver-weekly-summary.yml`, `hr-leadership-reports.yml`, `hr-weekly-summary.yml`: historische Diagnosen. Die bestehenden festen Leadership-Übersichten sind autoritativ; die alten allgemeinen Publish-Optionen sind durch die Konsolidierungsgrenze unterdrückt. Die separate, explizit manuell gestartete Driver Welcome Review bleibt als eng begrenzte Ausnahme erhalten. Diese vier Werkzeuge nicht pauschal als offline bezeichnen: historische Pfade können noch Discord-Lesezugriffe enthalten.
+- `hr-leadership.yml`, `staff-leadership-reports.yml`, `driver-tmp-vtc-review.yml`: manuelle Offline-Sicherheits-/Archivprüfungen. Ihr Testumfang bleibt auch in der bestehenden allgemeinen Offline-Test-Suite erhalten.
+- Der aktuelle Staff Leadership Live Overview besitzt die feste Staff-Übersicht. Der konsolidierte Leadership Dashboard-Workflow veröffentlicht keine zweite Staff-Übersicht; seine anderen, getrennt berechtigten Zielansichten bleiben eigenständig.
+- Keine Wiederaktivierung abgeschalteter Zeitpläne, keine zweite produktive Datenquelle, keine Änderung der Discord-Berechtigungen oder automatischen Personalentscheidungen.
+
+Die Frischegrenzen der 27 zeitgesteuerten Workflows werden aus `kings-workflow-registry.js` übernommen und mit diesem Inventar abgeglichen. Der Driver Register läuft im Zweistundentakt; seine Monitoring-Frischegrenze beträgt 240 Minuten, nicht 2160 Minuten.
 
 ## Zuständigkeitsgrenzen außerhalb von GitHub
 
