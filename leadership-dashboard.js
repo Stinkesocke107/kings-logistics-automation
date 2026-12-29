@@ -43,20 +43,10 @@ const FILES = {
   driverSummary: path.join(DATA, 'driver-management-summary.json'),
   driverHistory: path.join(DATA, 'driver-history.json'),
   driverLoyaltySummary: path.join(DATA, 'driver-loyalty-roles-summary.json'),
-  hr: path.join(DATA, 'hr-probation.json'),
-  staffState: path.join(DATA, 'staff-management.json'),
-  staffSummary: path.join(DATA, 'staff-management-summary.json'),
   staffDiscordSummary:path.join(DATA,'staff-discord-updates-summary.json'),
   staffLiveOverview:path.join(DATA,'staff-leadership-live-overview.json'),
   awardsCatalog:path.join(DATA,'awards-catalog.json'),
-  driverReports: path.join(DATA, 'driver-leadership-report-state.json'),
-  driverWeekly: path.join(DATA, 'driver-weekly-summary-state.json'),
-  hrReports: path.join(DATA, 'hr-leadership-report-state.json'),
-  hrWeekly: path.join(DATA, 'hr-weekly-summary-state.json'),
-  staffReports: path.join(DATA, 'staff-leadership-report-state.json'),
   eventReports: path.join(DATA, 'event-leadership-report-state.json'),
-  managementWeekly: path.join(DATA, 'management-weekly-overview-state.json'),
-  managementMonthly: path.join(DATA, 'management-monthly-overview-state.json'),
   dashboardState: path.join(DATA, 'leadership-dashboard-state.json')
 };
 
@@ -199,30 +189,20 @@ function readDriverObservationHistory(){
 function loadAll() {
   const driver=decryptFile(FILES.driverState, 'kings-driver-management-v1', { drivers: [] });
   const driverSummary=readJson(FILES.driverSummary, {});
-  const discordOnly=hasDiscordDriverSource({driver,driverSummary});
+  // Runtime always requires the current Discord membership source. Historical
+  // report builders below remain available to offline fixtures, but none of
+  // their retired files (including private probation/Staff state) are loaded.
+  if(!hasDiscordDriverSource({driver,driverSummary}))throw Error('Discord Driver membership source not established; legacy personnel views remain retired.');
   return {
     driver,
     driverSummary,
     driverHistory:readDriverObservationHistory(),
     driverLoyaltySummary: readJson(FILES.driverLoyaltySummary, null),
-    // Legacy fixture/report compatibility only; Discord-only dashboards never
-    // open the retired leave archive even before the next membership refresh.
-    loa: {leaves:[]},
-    hr: decryptFile(FILES.hr, 'kings-hr-probation-v1', { reviews: [] }),
-    staff: discordOnly?{staff:[],history:[]}:decryptFile(FILES.staffState, 'kings-staff-management-v1', { staff: [], history: [] }),
-    staffSummary: discordOnly?{}:readJson(FILES.staffSummary, {}),
     staffDiscordSummary:readJson(FILES.staffDiscordSummary,null),
     staffLiveOverview:readJson(FILES.staffLiveOverview,null),
     awardsCatalog:readJson(FILES.awardsCatalog,null),
-    driverReports: readJson(FILES.driverReports, {}),
-    driverWeekly: readJson(FILES.driverWeekly, {}),
-    hrReports: readJson(FILES.hrReports, {}),
-    hrWeekly: readJson(FILES.hrWeekly, {}),
-    staffReports: discordOnly?{}:readJson(FILES.staffReports, {}),
     eventReports: readPrivateEventReports(),
-    eventLivePlanning: readLive(DRIVER_STATE_KEY),
-    managementWeekly: readJson(FILES.managementWeekly, {}),
-    managementMonthly: readJson(FILES.managementMonthly, {})
+    eventLivePlanning: readLive(DRIVER_STATE_KEY)
   };
 }
 
@@ -316,6 +296,12 @@ function renderDriverAward(catalog,now){
     return '**Driver of the Month** · '+review.month+' UTC\nVerified contributions and engagement; manual nominations, evidence review and CEO approval. No mileage requirement or automatic winner.';
   }catch{return 'Unavailable — award catalog not verified.';}
 }
+// Both fixed dashboards render the same anonymous, source-qualified period fields.
+function driverPeriodFields(data,now){
+  const periods=driverObservedPeriods(data.driverHistory,now);
+  return [field('🟣 Last Completed Week — Driver role observations',periods.week),
+    field('👑 Last Completed Month — Driver role observations',periods.month)];
+}
 function buildDiscordDriver(data,now){
   return {title:'🚛 Kings Driver Leadership Dashboard',
     description:'Discord membership and original registration only. No platform or inactivity monitoring.',
@@ -325,6 +311,7 @@ function buildDiscordDriver(data,now){
       field('📅 Original Membership Duration',originalMembershipDuration(data,now)),
       field('🏅 Loyalty — Role Review',driverLoyaltyOverview(data,now)),
       field('👑 Driver Awards — Manual Review',renderDriverAward(data.awardsCatalog,now)),
+      ...driverPeriodFields(data,now),
       field('📋 Member Updates & Support','Member changes: <#1494095653096128604>. Support and personnel decisions: HR / GalaxyBot tickets.')
     ],footer:{text:'Kings Logistics • Driver Leadership • Advisory only'},timestamp:nowISO()};
 }
@@ -555,10 +542,11 @@ function buildEvent(data, now = Date.now()) {
 }
 
 function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now = Date.now()) {
-  const dw = latest(data.managementWeekly.publishedWeeks);
-  const mm = latest(data.managementMonthly.monthlyReports);
-  const ds = data.driverSummary;
-  const ss = data.staffSummary;
+  const discordOnly=hasDiscordDriverSource(data);
+  const dw = discordOnly?null:latest(data.managementWeekly?.publishedWeeks);
+  const mm = discordOnly?null:latest(data.managementMonthly?.monthlyReports);
+  const ds = data.driverSummary||{};
+  const ss = data.staffSummary||{};
   const staffProjection=coordinatedStaffProjection(data.staffLiveOverview,data.staffDiscordSummary,now);
   const discordStaff=staffProjection.current;
   const eventSource=trustedEventObservation(data.eventReports?.eventSourceObservation,now);
@@ -580,10 +568,8 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const eventReady=eventSource?.readyForApproval||0;
   // Probation ticket outcomes are not available to the dashboard. Do not
   // count historical channel-command reviews as outstanding HR actions.
-  const discordOnly=hasDiscordDriverSource(data);
   const discordDriver=discordOnly?discordManagementView(data,now):null;
   const staffStats=staffProjection.statistics;
-  const driverPeriods=discordOnly?driverObservedPeriods(data.driverHistory,now):null;
   const eventPeriods=discordOnly?eventPeriodDashboard(data.eventReports,now):null;
   const attention = (discordOnly?0:ds.activity?.attention14Days || 0) + (discordOnly?0:ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
@@ -597,7 +583,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
         (eventSource ? eventReady+eventNeeds : 'Unavailable')+'**. '+
         'Event counts require source reconciliation; no automatic personnel decisions or Event approvals.'),
       discordOnly?field('🚛 Discord Drivers — Live',discordManagementOverview(data,now)):field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
-      field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only. Confirmed recruiting and closed-month evidence: private HR Leadership only. No HR admissions inferred from role observations.':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
+      field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only. Confirmed weekly/monthly recruiting evidence: private HR Leadership only. No HR admissions inferred from role observations.':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
       field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'** · '+(staffProjection.matched?'Statistics source <t:'+Math.floor(Date.parse(staffProjection.observation.observedAt)/1000)+':R>.':'separate verified snapshot <t:'+Math.floor(Date.parse(discordStaff.observedAt)/1000)+':R>; matching refresh pending.'):'Unavailable — Discord role source not fresh and verified.'),
       discordOnly?field('🛡️ Discord Staff — Observed Changes (UTC Today)',renderStaffPeriod(staffStats?.periods.today)):field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
       ...(!discordOnly?[
@@ -614,8 +600,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
       field('🛠️ Event Operations — Staff Review', `Convoy/Calendar source: **${operations.eventSource}** · Invitation source: **${operations.invitationSource}**. Suggested next Staff review: **${nextOperationsReview?.priority||'NONE'}** · ${nextOperationsReview?WORK_LABELS[nextOperationsReview.code]:'No current source-review items'}. Manual checks recorded: **${manualProgress.valid?manualProgress.staffChecksRecorded:'Unavailable'}**; source conflicts remain advisory. Open private Event Leadership dashboard; no auto invitations, approvals or rebookings.`),
       ]),
       ...(discordOnly?[
-      field('🟣 Last Completed Week — Driver role observations',driverPeriods.week),
-      field('👑 Last Completed Month — Driver role observations',driverPeriods.month),
+      ...driverPeriodFields(data,now),
       field('🟣 Last Completed Week — Event source',eventPeriods?.week||'Unavailable — current durable Event period evidence missing or stale.'),
       field('👑 Last Completed Month — Event source',eventPeriods?.month||'Unavailable — current durable Event period evidence missing or stale.')
       ]:[]),
@@ -942,12 +927,15 @@ async function main() {
     return;
   }
 
+  // One UTC reference instant prevents inconsistent closed-period labels if
+  // a full refresh crosses a Monday/month boundary during rendering.
+  const dashboardNow=Date.now();
   const dashboards = {
-    driver: buildDriver(data),
+    driver: buildDriver(data,dashboardNow),
     hr: buildHr(data),
-    event: buildEvent(data)
+    event: buildEvent(data,dashboardNow)
   };
-  dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, null, dashboards.event);
+  dashboards.management = buildManagement(data, dashboards.driver, dashboards.hr, null, dashboards.event,dashboardNow);
   // The separately verified fixed Staff Live Role Overview now owns all Staff
   // projection delivery. Preserve the old pointer solely for historical review.
   console.log('Staff dashboard publication owned by Staff Leadership Live Overview; legacy Staff message not updated.');
