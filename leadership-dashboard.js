@@ -19,6 +19,7 @@ const {coordinatedStaffProjection,trustedStaffStatistics,verifiedDiscordStaffCou
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
 const {previousClosedUtcMonth}=require('./kings-non-event-contracts');
 const {auditHrDecisions}=require('./hr-driver-decision-audit');
+const {lastCompletedUtcRecruitingWeek}=require('./hr-driver-decision-source');
 const {observedPeriods:driverObservedPeriods}=require('./driver-role-period-observations');
 const {periodDashboard:eventPeriodDashboard}=require('./event-durable-history');
 
@@ -336,6 +337,7 @@ function buildDiscordHr(data,now,recruiting){
       field('🔵 Discord Driver & HR Overview',discordManagementOverview(data,now)),
       field('🗂️ Kings Driver Registration — HR Review',driverRegisterOverview(register)+
         ' Original Kings dates and rejoin decisions require human Management confirmation.'),
+      field('🟣 Last Completed Week — HR evidence',renderPrivateRecruitingWeek(recruiting,now)),
       field('📋 Confirmed Recruiting — HR Only',renderPrivateRecruiting(recruiting))
     ],footer:{text:'Kings Logistics • HR Leadership • Information only'},timestamp:nowISO()};
 }
@@ -399,21 +401,44 @@ function buildDriver(data, now = Date.now()) {
 
 // The attribution projection is in-memory only, never included in the shared
 // dashboard data or Management/Driver/Staff/Event embeds.
+function validatedRecruitingEntries(period){
+  if(period?.authority!=='confirmed-records-only'||!(period.byRecruiter instanceof Map))
+    throw Error('Unverified recruiting projection');
+  for(const key of ['firstAdmissions','returns','conflictingTickets','conflictingFirstIdentities',
+    'unattributedFirst','unverifiedFirstMembership','unverifiedReturnMembership','conflictingReturns'])
+    if(!Number.isSafeInteger(period[key])||period[key]<0)throw Error('Invalid recruiting evidence count');
+  const entries=[...period.byRecruiter].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  for(const [id,count] of entries)
+    if(!/^\d{17,20}$/.test(id)||!Number.isSafeInteger(count)||count<1)throw Error('Invalid recruiter attribution');
+  if(entries.reduce((sum,[,count])=>sum+count,0)!==period.firstAdmissions)
+    throw Error('Recruitment totals do not reconcile');
+  return entries;
+}
+// The weekly view is an aggregate of the same protected, reconciled HR evidence;
+// never an award leaderboard, role-derived admission count, or separate post.
+function renderPrivateRecruitingWeek(recruiting,now){
+  if(!recruiting?.week)return 'Unavailable — confirmed private HR weekly source not verified.';
+  const checkedAt=new Date(recruiting.checkedAt||'');
+  if(!Number.isFinite(checkedAt.getTime())||!Number.isFinite(now)||
+    checkedAt.getTime()>now+5*60000||now-checkedAt.getTime()>30*60000)
+    return 'Unavailable — private HR weekly source is stale or unverified.';
+  const week=recruiting.week,window=lastCompletedUtcRecruitingWeek(checkedAt);
+  if(week.period!==window.from)throw Error('Private HR weekly period does not reconcile');
+  validatedRecruitingEntries(week);
+  const pendingFirst=week.unattributedFirst+week.unverifiedFirstMembership;
+  const pendingReturns=week.unverifiedReturnMembership+week.conflictingReturns;
+  return '**'+window.from+' – '+window.lastDay+' UTC** — Confirmed first admissions **'+week.firstAdmissions+
+    '** · Confirmed returns (separate) **'+week.returns+'**\n'+
+    'Pending evidence review: first **'+pendingFirst+'** / returns **'+pendingReturns+'**.\n'+
+    'Source-wide conflicts: **'+week.conflictingTickets+'** tickets / **'+week.conflictingFirstIdentities+'** first identities.\n'+
+    'Confirmed HR records + original register only; historical coverage not guaranteed. No automatic decision or award.';
+}
 function renderPrivateRecruiting(recruiting){
   if(!recruiting)return 'Unavailable — confirmed private HR source has not been verified.';
   const lines=[];
   let closedEntries=[];
   for(const period of [recruiting.current,recruiting.closed]){
-    if(period?.authority!=='confirmed-records-only'||!(period.byRecruiter instanceof Map))
-      throw Error('Unverified recruiting projection');
-    for(const key of ['firstAdmissions','returns','conflictingTickets','conflictingFirstIdentities',
-      'unattributedFirst','unverifiedFirstMembership','unverifiedReturnMembership','conflictingReturns'])
-      if(!Number.isSafeInteger(period[key])||period[key]<0)throw Error('Invalid recruiting evidence count');
-    const entries=[...period.byRecruiter].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
-    for(const [id,count] of entries)
-      if(!/^\d{17,20}$/.test(id)||!Number.isSafeInteger(count)||count<1)throw Error('Invalid recruiter attribution');
-    if(entries.reduce((sum,[,count])=>sum+count,0)!==period.firstAdmissions)
-      throw Error('Recruitment totals do not reconcile');
+    const entries=validatedRecruitingEntries(period);
     if(period===recruiting.closed)closedEntries=entries;
     const rows=entries.slice(0,6).map(([id,count])=>'<@'+id+'> **'+count+'**');
     lines.push('**'+period.period+' UTC** — First admissions **'+period.firstAdmissions+
