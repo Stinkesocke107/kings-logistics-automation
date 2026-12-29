@@ -228,3 +228,33 @@ test('returns require an earlier original date and duplicate return tickets do n
   const good=verifiedRecruitingPeriod({events:[base]},date('2026-01-01'),now,'current');
   assert.equal(good.returns,1);assert.equal(good.firstAdmissions,0);
 });
+
+test('closed recruiting week is Monday–Sunday UTC, crosses year boundaries and never counts current-week or revoked admissions',()=>{
+  const {lastCompletedUtcRecruitingWeek}=require('../hr-driver-decision-source');
+  const now=new Date('2027-01-04T00:00:00Z');
+  assert.deepEqual(lastCompletedUtcRecruitingWeek(now),{from:'2026-12-28',to:'2027-01-04',lastDay:'2027-01-03'});
+  assert.deepEqual(lastCompletedUtcRecruitingWeek(new Date('2027-01-03T23:59:59Z')),
+    {from:'2026-12-21',to:'2026-12-28',lastDay:'2026-12-27'});
+  const recruiter='1777777777777777777';
+  const event=(id,ticket,start,overrides={})=>({discordId:id,ticketId:ticket,membershipStart:start,
+    decision:'approved',admission:'first',recruiterId:recruiter,...overrides});
+  const C='123456789012345680',D='123456789012345681',E='123456789012345682',F='123456789012345683';
+  const first=event(A,'1777777777777777770','2026-12-28');
+  const returned=event(B,'1777777777777777771','2027-01-03',{admission:'return',recruiterId:null});
+  const next=event(C,'1777777777777777772','2027-01-04');
+  const former=event(D,'1777777777777777773','2026-12-27');
+  const revoked=event(E,'1777777777777777774','2027-01-02');
+  const unverified=event(F,'1777777777777777775','2027-01-01');
+  const evidence={events:[first,returned,next,former,revoked,unverified,
+    {...revoked,decision:'revoked',membershipStart:null}]};
+  const register={enabled:true,records:new Map([[A,new Date('2026-12-28')],[B,new Date('2025-01-01')],
+    [C,new Date('2027-01-04')],[D,new Date('2026-12-27')],[E,new Date('2027-01-02')]])};
+  const result=verifiedRecruitingPeriod(evidence,register,now,'closed-week');
+  assert.equal(result.period,'2026-12-28');
+  assert.equal(result.firstAdmissions,1);
+  assert.equal(result.returns,1);
+  assert.equal(result.unverifiedFirstMembership,1);
+  assert.equal(result.byRecruiter.get(recruiter),1);
+  assert.equal(verifiedRecruitingPeriod(evidence,register,now,'current').period,'2027-01');
+  assert.equal(verifiedRecruitingPeriod(evidence,register,now,'closed').period,'2026-12');
+});
