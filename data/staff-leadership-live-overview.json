@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-29T16:49:47.492Z",
+  "updatedAt": "2026-12-29T17:45:13.862Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -16,7 +16,7 @@
     "departmentCounts": [
       {
         "label": "Human Resources",
-        "count": 3
+        "count": 2
       },
       {
         "label": "Events",
@@ -68,13 +68,13 @@
   },
   "staffStatisticsObservation": {
     "status": "matched",
-    "summaryUpdatedAt": "2026-12-29T16:49:26.961Z",
-    "observedAt": "2026-12-29T16:49:26.959Z",
+    "summaryUpdatedAt": "2026-12-29T17:11:28.297Z",
+    "observedAt": "2026-12-29T17:11:28.295Z",
     "statistics": {
       "version": 1,
       "source": "discord-staff-role-observations",
       "startedAt": "2026-12-20T04:29:56.083Z",
-      "lastObservedAt": "2026-12-29T16:49:26.959Z",
+      "lastObservedAt": "2026-12-29T17:11:28.295Z",
       "currentStaff": 12,
       "periods": {
         "today": {
@@ -87,12 +87,12 @@
             "left": 0,
             "promotions": 0,
             "positionChanges": 0,
-            "reviewRequired": 0
+            "reviewRequired": 1
           },
           "startStaff": 12,
           "endStaff": 12,
           "firstObservedAt": "2026-12-29T00:41:24.778Z",
-          "lastObservedAt": "2026-12-29T16:49:26.959Z"
+          "lastObservedAt": "2026-12-29T17:11:28.295Z"
         },
         "week": {
           "start": "2026-12-21T00:00:00.000Z",
@@ -134,7 +134,7 @@
     "coverageReviewPeople": 3,
     "unclearRoles": [],
     "changeJournalStatus": "verified",
-    "pendingStaffChangeObservations": 1,
+    "pendingStaffChangeObservations": 2,
     "items": [
       {
         "key": "position-coverage",
@@ -146,7 +146,7 @@
       {
         "key": "staff-change-journal",
         "area": "Authorized Staff leadership / HR",
-        "count": 1,
+        "count": 2,
         "status": "review",
         "action": "Review existing unresolved Staff role-change observations in authorized records."
       }
