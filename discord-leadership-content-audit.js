@@ -34,7 +34,7 @@ const CONTRACTS=Object.freeze([
  {key:'management',channel:'1492936683304517792',title:'Kings Management Leadership Dashboard',
   description:['Driver membership uses Discord only','Staff and Event sources remain separately labelled','Staff uses verified Discord role observations'],
   retiredStaff:true,
-  fields:['Discord Drivers — Live','HR — Live','Discord Staff — Current Roles','Discord Staff — Observed Changes (UTC Today)','Events — Live','Last Completed Week','Last Completed Month'],
+  fields:['Discord Drivers — Live','HR — Live','Discord Staff — Current Roles','Discord Staff — Observed Changes (UTC Today)','Events — Live','Last Completed Week — Driver role observations','Last Completed Month — Driver role observations','Last Completed Week — Event source','Last Completed Month — Event source','Last Completed Week — Discord Staff','Last Completed Month — Discord Staff'],
   retiredDriver:true,
   footer:'Kings Logistics • Management Control • One-message dashboard'}
 ]);
