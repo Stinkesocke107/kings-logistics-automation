@@ -225,21 +225,15 @@ const WORKFLOW_REGISTRY = Object.freeze(
     },
     {
       "file": "management-monthly-report.yml",
-      "label": "Management Monthly Report",
-      "mode": "scheduled",
-      "area": "Reports",
-      "maxAgeMinutes": 55000,
-      "severity": "warning",
-      "optionalUntilFirstRun": true
+      "label": "Management Monthly Archive Verification",
+      "mode": "on-change",
+      "area": "Reports"
     },
     {
       "file": "management-weekly-overview.yml",
-      "label": "Management Weekly Overview",
-      "mode": "scheduled",
-      "area": "Reports",
-      "maxAgeMinutes": 12000,
-      "severity": "warning",
-      "optionalUntilFirstRun": true
+      "label": "Management Weekly Archive Verification",
+      "mode": "manual",
+      "area": "Reports"
     },
     {
       "file": "milestones.yml",

@@ -14,8 +14,8 @@ test('all Kings workflows have explicit ownership, cadence mode, and health poli
   const registered=WORKFLOW_REGISTRY.map(w=>w.file).sort();
   assert.deepEqual(registered,files,'Every workflow file must be registered: no invisible systems');
   assert.equal(WORKFLOW_REGISTRY.length,46);
-  assert.equal(SCHEDULED_WORKFLOWS.length,27);
-  assert.equal(ON_DEMAND_WORKFLOWS.length,19);
+  assert.equal(SCHEDULED_WORKFLOWS.length,25);
+  assert.equal(ON_DEMAND_WORKFLOWS.length,21);
   for(const item of WORKFLOW_REGISTRY){
     const yaml=fs.readFileSync(path.join(dir,item.file),'utf8');
     const actuallyScheduled=/^  schedule:/m.test(yaml);
@@ -55,12 +55,12 @@ test('Discord Kings System Monitor aggregates every area without stale leadershi
   const s=sandbox('system-monitor-discord.js',{files:{'data/system-health.json':JSON.stringify(health)},
     env:{DISCORD_BOT_TOKEN:'test-only'}});
   const msg=s.run('buildMessage('+JSON.stringify(health)+')');
-  assert.match(msg,/46 total workflows \(19 on-demand\)/);
+  assert.match(msg,/46 total workflows \(21 on-demand\)/);
   for(const phrase of ['Drivers, Probation & Awards','Convoy Center & Events','HR & Staff Systems',
     'Live Tracker & Statistics','Leadership & Periodic Reports','Backup & Restore Health','News & Changelog']){
     assert.ok(msg.includes(phrase),phrase);
   }
-  assert.ok(msg.includes('27/27 scheduled healthy'),msg);
+  assert.ok(msg.includes('25/25 scheduled healthy'),msg);
   assert.ok(!msg.includes('Unknown'),msg);
   assert.ok(msg.length<1950,'Discord output exceeds the safe message limit');
   assert.match(msg,/Read-only monitoring/);
@@ -159,4 +159,21 @@ test('retired TruckersMP Staff writer and report schedule cannot run as producti
  assert.doesNotMatch(archive,/^  schedule:|^  push:|secrets\.|contents: write|git add|git-safe-push|run: node staff-leadership-reports\.js/m);
  assert.match(archive,/workflow_dispatch:/);
  assert.equal(WORKFLOW_REGISTRY.find(w=>w.file==='staff-leadership-reports.yml').mode,'manual');
+});
+
+test('retired Management reports are offline archives, not duplicate scheduled publishers',()=>{
+ const read=name=>fs.readFileSync(path.join(dir,name+'.yml'),'utf8');
+ for(const [name,mode] of [['management-weekly-overview','manual'],['management-monthly-report','on-change']]){
+   const yaml=read(name);
+   assert.match(yaml,/^  workflow_dispatch:/m);
+   assert.doesNotMatch(yaml,/^  schedule:|secrets\.|contents: write|git add|git-safe-push|^\s*- publish\s*$|run: node (?:management-weekly-overview-v3|management-monthly-report)\.js/m);
+   assert.match(yaml,/contents: read/);
+   assert.match(yaml,/LEADERSHIP_CONSOLIDATED_ONLY: 'true'/);
+   assert.match(yaml,/node --test .*tests\/report-publication-journal-guard\.test\.cjs/);
+   assert.equal(WORKFLOW_REGISTRY.find(w=>w.file===name+'.yml').mode,mode);
+   assert.doesNotMatch(read('central-scheduler'),new RegExp('dispatch_if_due '+name+'\\.yml'));
+ }
+ for(const name of ['leadership-dashboard','weekly-reports-verification','monthly-report','monthly-report-verification']){
+   assert.match(read(name),/^  schedule:/m,name+' must remain scheduled');
+ }
 });

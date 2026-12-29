@@ -66,14 +66,15 @@ test('periods require matching original publication keys, unique monthly entries
       /journal inconsistent|counts invalid|counts contradictory/);
   }
 });
-test('Management Monthly uses protected source, existing AES secret and explicit historical warning',()=>{
+test('Management Monthly archive preserves protected source validation and never receives production secrets',()=>{
   const source=fs.readFileSync(path.join(root,'management-monthly-report.js'),'utf8');
   const workflow=fs.readFileSync(path.join(root,'.github/workflows/management-monthly-report.yml'),'utf8');
   assert.match(source,/readProtectedEventMonthlyReport\(EVENT_REPORTS,period\.key/);
   assert.doesNotMatch(source,/event:\s*monthlyReport\(EVENT_REPORTS/);
   assert.match(source,/Original 24-month Event history, approvals and attendance remain unverified/);
   assert.match(source,/item\.completeCoverage === true/);
-  assert.match(workflow,/EVENT_LEADERSHIP_STATE_KEY:\s*\$\{\{\s*secrets\.DRIVER_STATE_KEY\s*\}\}/);
+  assert.doesNotMatch(workflow,/EVENT_LEADERSHIP_STATE_KEY:|secrets\.|^  schedule:|contents: write/m);
+  assert.match(workflow,/contents: read/);
   assert.match(workflow,/node --test tests\/management-monthly-encrypted-event-source\.test\.cjs/);
 });
 

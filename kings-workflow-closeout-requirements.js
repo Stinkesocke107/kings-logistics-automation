@@ -219,15 +219,15 @@ const REQUIREMENTS=Object.freeze(Object.fromEntries(
   [
     "management-monthly-report.yml",
     [
-      "Echten Monatsabschluss aus allen vorhandenen Abteilungsquellen rechnerisch und zeitlich prüfen.",
-      "Fehlende/widersprüchliche Zahlen, Berechtigungen und einmalige Veröffentlichung sicher behandeln."
+      "Historische Management-Monatsjournale und geschützte Event-Monatsquellen mit synthetischen AES-Daten offline verifizieren.",
+      "Echten vollständigen Abteilungs-Monatsabschluss und geschützten Readback im bestehenden Management-Dashboard separat abnehmen; keine alte Einzelpublikation."
     ]
   ],
   [
     "management-weekly-overview.yml",
     [
-      "Echte Wochenübersicht für Drivers, HR, Staff und Events über denselben Zeitraum abgleichen.",
-      "Private Leadership-Übergabe, Deduplizierung und vollständige Zustellung nachweisen."
+      "Historische Management-Wochenjournale und Publikationssperre offline verifizieren.",
+      "Echte vollständige Abteilungs-Wochenquellen und privaten Readback über das bestehende Management-Dashboard und den unabhängigen Wochenverifier abnehmen."
     ]
   ],
   [

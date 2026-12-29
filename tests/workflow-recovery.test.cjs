@@ -122,7 +122,8 @@ test('parallel verifier calls observe without dispatch; monitor may only POST sc
     return new Response(JSON.stringify({workflow_runs:list}),{status:200});
   };
   try{
-    const [driver,tracker]=await Promise.all(SAFE_WORKFLOWS.slice(1).map(config=>recoverWorkflow('test/kings','test-token',config,50,5,true)));
+    // Allow CI event-loop delays; the mocked producer still requires a second observation.
+    const [driver,tracker]=await Promise.all(SAFE_WORKFLOWS.slice(1).map(config=>recoverWorkflow('test/kings','test-token',config,1000,5,true)));
     assert.equal(driver.action,'wait-scheduler');assert.equal(tracker.status,'observed-producer-success');
     assert.deepEqual(posts,[]);
     const passive=await recoverWorkflow('test/kings','test-token',SAFE_WORKFLOWS[0],30,5,false);
