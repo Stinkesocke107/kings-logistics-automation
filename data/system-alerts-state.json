@@ -132,5 +132,13 @@
       "firstAlertedAt": "2026-12-29T02:23:26.470Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-overdue:probation.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-29T16:52:37.778Z",
+      "lastSeenAt": "2026-12-29T16:52:37.778Z",
+      "system": "Driver Probation",
+      "message": "Driver Probation has no verified successful run within the expected time window."
+    }
+  }
 }
