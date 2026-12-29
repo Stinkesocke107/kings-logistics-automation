@@ -227,7 +227,12 @@ test('recruiter map stays exclusively in verified private callback and no callba
   assert.equal(projection.current.firstAdmissions,0);
   assert.ok(projection.current.byRecruiter instanceof Map);
   assert.ok(projection.closed.byRecruiter instanceof Map);
-  assert.doesNotMatch(JSON.stringify(result),/byRecruiter|sourceChannelId|botId/);
+  assert.ok(projection.week.byRecruiter instanceof Map);
+  assert.equal(projection.week.firstAdmissions,0);
+  assert.equal(projection.week.authority,'confirmed-records-only');
+  const {lastCompletedUtcRecruitingWeek}=require('../hr-driver-decision-source');
+  assert.equal(projection.week.period,lastCompletedUtcRecruitingWeek(new Date(projection.checkedAt)).from);
+  assert.doesNotMatch(JSON.stringify(result),/byRecruiter|sourceChannelId|botId|\"week\"/);
   let sinks=0;
   const blocked=mockServer({hrChannel:{...channel(DECISIONS),permission_overwrites:[]}});
   await assert.rejects(auditHrDecisions({token:'fake',channelId:DECISIONS,transport:blocked.transport,
