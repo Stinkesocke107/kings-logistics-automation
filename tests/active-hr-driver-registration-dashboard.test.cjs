@@ -167,3 +167,36 @@ test('closed recruiting period flags ties, one candidate, zero and unresolved pr
   assert.match(results[2],/No confirmed candidate/);
   assert.match(results[3],/Evidence conflict \/ missing proof; review required/);
 });
+
+test('Discord-only fixed HR card shows the verified closed week separately without recruiter identities or shared HR evidence',()=>{
+  const sb=sandbox('leadership-dashboard.js');
+  const data=state(source());data.driver.source='discord-kings-driver-role';data.driverSummary.source='discord-kings-driver-role';
+  sb.context.data=data;
+  const result=sb.run(`(()=>{
+    const now=Date.parse('2027-01-04T12:00:00Z');
+    const period=(key,overrides={})=>({period:key,authority:'confirmed-records-only',
+      firstAdmissions:0,returns:0,byRecruiter:new Map(),conflictingTickets:0,conflictingFirstIdentities:0,
+      unattributedFirst:0,unverifiedFirstMembership:0,unverifiedReturnMembership:0,conflictingReturns:0,...overrides});
+    const week=period('2026-12-28',{firstAdmissions:2,returns:1,unattributedFirst:1,conflictingReturns:1,
+      conflictingTickets:2,byRecruiter:new Map([['123456789012345670',2]])});
+    const projection={checkedAt:'2027-01-04T12:00:00Z',week,current:period('2027-01'),closed:period('2026-12')};
+    const embed=buildHr(data,now,projection);
+    const weekly=embed.fields.find(f=>f.name.includes('Last Completed Week — HR evidence')).value;
+    return {weekly,monthly:embed.fields.find(f=>f.name.includes('Confirmed Recruiting')).value,
+      noSource:renderPrivateRecruitingWeek(null,now),
+      stale:renderPrivateRecruitingWeek({...projection,checkedAt:'2027-01-04T10:00:00Z'},now),
+      driver:buildDriver(data,now),management:buildManagement(data,null,null,null,null,now),
+      badPeriod:()=>renderPrivateRecruitingWeek({...projection,week:{...week,period:'2027-01-04'}},now),
+      badCount:()=>renderPrivateRecruitingWeek({...projection,week:{...week,firstAdmissions:3}},now)};
+  })()`);
+  assert.match(result.weekly,/2026-12-28 – 2027-01-03 UTC.*Confirmed first admissions \*\*2\*\*.*Confirmed returns \(separate\) \*\*1\*\*/);
+  assert.match(result.weekly,/Pending evidence review: first \*\*1\*\* \/ returns \*\*1\*\*/);
+  assert.match(result.weekly,/historical coverage not guaranteed/);
+  assert.doesNotMatch(result.weekly,/123456789012345670|Recruiter of the Month/);
+  assert.match(result.monthly,/Recruiter of the Month \(closed\)/);
+  assert.match(result.noSource,/Unavailable/);
+  assert.match(result.stale,/Unavailable/);
+  assert.throws(result.badPeriod,/period does not reconcile/);
+  assert.throws(result.badCount,/totals do not reconcile/);
+  assert.doesNotMatch(JSON.stringify([result.driver,result.management]),/Confirmed first admissions|123456789012345670/);
+});

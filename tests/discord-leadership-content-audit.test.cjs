@@ -300,3 +300,10 @@ test('Driver inventory identifies the registration overview without exposing his
  assert.equal(rows[0].unclassifiedOwnedMessages,0);
  assert.doesNotMatch(JSON.stringify(rows),/1590000000000000001|Driver Identity Register/);
 });
+
+test('independent HR fixed-message contract requires the added private weekly evidence field',()=>{
+ const def=CONTRACTS.find(x=>x.key==='hr'),message=msg(def);
+ assert.equal(verifyEmbed(message,def,botId,ids.hr),null);
+ message.embeds[0].fields=message.embeds[0].fields.filter(f=>!f.name.includes('Last Completed Week — HR evidence'));
+ assert.equal(verifyEmbed(message,def,botId,ids.hr),'dashboard-required-fields-missing');
+});
