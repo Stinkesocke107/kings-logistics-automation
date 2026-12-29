@@ -49,6 +49,8 @@ Point 22 additionally verifies **9/9 controlled Self-Healing stress scenarios** 
 
 The repository contains dedicated read-only/isolated verifiers for API resilience, Git/state hardening, weekly reports, monthly reports, public convoy announcements, backup/recovery, the complete Core E2E chain, Safe Self-Healing, the Self-Healing stress matrix and the Stable Core Baseline gate.
 
+For a local aggregate-only Monthly Report planning check, run `node monthly-report-v2.js --offline-preflight`. It never sends a Discord preview or official message, does not update the publication journal, and distinguishes completed UTC days from the open day and full reporting period. Protected live Convoy evidence and Discord uniqueness still require the existing publication workflow. A limited-report candidate is not publication readiness or full system acceptance.
+
 ## Safe Self-Healing
 
 Point 21 provides a scheduled technical Self-Healing layer running every 15 minutes at minutes `07`, `22`, `37` and `52`.
@@ -116,3 +118,4 @@ The remaining real-world acceptance evidence must not be simulated or bypassed: 
 ---
 
 Kings Logistics — Connecting the world, creating friendships.
+
