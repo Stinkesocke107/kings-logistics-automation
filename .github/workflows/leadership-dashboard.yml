@@ -8,6 +8,7 @@ on:
       - main
     paths:
       - 'leadership-dashboard.js'
+      - 'driver-role-period-observations.js'
       - 'kings-staff-access-review.js'
       - 'kings-discord-member-pagination.js'
       - 'event-leadership-dashboard-embed.js'
@@ -76,6 +77,7 @@ jobs:
         run: |
           node --check leadership-message-sync.js
           node --check leadership-dashboard.js
+          node --check driver-role-period-observations.js
           node --check event-live-planning.js
           node --check kings-staff-access-review.js
           node --check kings-discord-member-pagination.js

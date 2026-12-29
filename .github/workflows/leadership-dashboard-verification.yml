@@ -8,6 +8,10 @@ on:
     paths:
       - 'leadership-message-sync.js'
       - 'leadership-dashboard.js'
+      - 'driver-role-period-observations.js'
+      - 'kings-leadership-publication-gate.js'
+      - 'tests/kings-leadership-publication-gate.test.cjs'
+      - '.github/workflows/leadership-dashboard.yml'
       - 'hr-driver-register-status.js'
       - 'discord-fixed-message-audit.js'
       - 'discord-leadership-content-audit.js'
@@ -46,6 +50,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.event_name == 'workflow_run' && 'kings-leadership-post-publication-readback' || 'kings-leadership-dashboard-verification' }}
@@ -55,11 +60,14 @@ jobs:
   verify:
     if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -70,6 +78,7 @@ jobs:
         id: verify_scripts
         run: |
           node --check leadership-message-sync.js
+          node --check kings-leadership-publication-gate.js
           node --check hr-driver-register-status.js
           node --check driver-leadership-reports.js
           node --check driver-weekly-summary.js
@@ -92,6 +101,15 @@ jobs:
           node --check discord-public-convoy-content-audit.js
           node --check discord-legacy-leadership-evidence-audit.js
           node --check legacy-leadership-state-reconciliation.js
+
+      # On a shared main push, the read-only content audit must follow the
+      # matching successful producer. Verifier-only pushes and manual audits
+      # still work independently; a failed/missing producer fails this gate.
+      - name: Wait for matching Leadership publication before readback (GET only)
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node kings-leadership-publication-gate.js
 
       - name: Verify existing fixed Discord messages (read-only, no posts)
         env:
