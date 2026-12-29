@@ -87,14 +87,14 @@ const FIRST_REVIEWS=Object.freeze([
     workflow:'management-monthly-report.yml',
     testFile:'tests/management-monthly-encrypted-event-source.test.cjs',
     verified:'Isolated Management Monthly reads and validates AES-encrypted Event monthly records, rejecting absent or inconsistent source data',
-    pending:'Check full original Driver/HR/Staff/Event month consistency, genuine source completeness and actual Management delivery'
+    pending:'Retain offline archive checks; verify full original Driver/HR/Staff/Event month completeness and protected delivery in the existing Management dashboard'
   },
   {
     id:'MANAGEMENT_WEEKLY_OVERVIEW',name:'Management Weekly Overview',
     workflow:'management-weekly-overview.yml',
     testFile:'tests/report-publication-journal-guard.test.cjs',
     verified:'Isolated Management weekly journal refuses invalid/double period keys instead of silently resetting the published history',
-    pending:'Verify one full real Management week agrees with Driver, HR, Staff and Event original sources and Discord message'
+    pending:'Retain offline archive checks; verify real Management weekly source completeness and protected readback in the existing Management dashboard'
   },
   {
     id:'MONTHLY_REPORT_VERIFICATION',name:'Monthly Report Verification',
