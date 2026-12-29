@@ -3,6 +3,7 @@
 // publication, or claims of authenticated provenance.
 const fs=require('node:fs');
 const {validateStatisticsDocument}=require('./statistics-source-provenance');
+const {statisticsPeriod,expectedDates}=require('./monthly-report-verifier');
 function daysOfMonth(month){
   if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('Invalid UTC month');
   const [y,m]=month.split('-').map(Number);
@@ -18,8 +19,18 @@ function fingerprint(day){
   // Order of sampled UTC hours has no semantic meaning, unlike values.
   return JSON.stringify(canonical({...day,sampledHours:[...day.sampledHours].sort()}));
 }
-function reviewRecovery(month,current,candidates=[]){
-  const days=daysOfMonth(month);
+function reviewRecovery(month,current,candidates=[],{now=new Date()}={}){
+  const calendar=daysOfMonth(month);
+  if(!(now instanceof Date)||!Number.isFinite(now.getTime()))throw Error('Invalid review UTC time');
+  const [year,number]=month.split('-').map(Number);
+  const period={start:new Date(Date.UTC(year,number-1,1)),end:new Date(Date.UTC(year,number,1))};
+  // Use exactly the existing Monthly Report's approved reporting boundary.
+  // A recovery review concerns completed UTC days only: the current day is
+  // provisional, and future days cannot have missing historical observations.
+  const reportingStart=statisticsPeriod(period).start.toISOString().slice(0,10);
+  const today=now.toISOString().slice(0,10);
+  const due=expectedDates(period,now,false);
+  const days=due.filter(date=>date<today);
   if(!Array.isArray(candidates)||candidates.length>30)throw Error('Invalid candidate count');
   const existing=new Map(validateStatisticsDocument(current).map(day=>[day.date,day]));
   const sources=candidates.map(doc=>new Map(validateStatisticsDocument(doc).map(day=>[day.date,day])));
@@ -36,10 +47,16 @@ function reviewRecovery(month,current,candidates=[]){
     else if(variants.size===1)candidateDates.push(date);
     else unavailable.push(date);
   }
-  return {month,expectedDays:days.length,originalDays:days.length-missing.length,
+  return {month,asOfUtc:now.toISOString(),reportingStart,scope:'completed-utc-days',
+    expectedDays:days.length,originalDays:days.length-missing.length,
+    excludedBeforeReportingStartDates:calendar.filter(date=>date<reportingStart),
+    futureDates:calendar.filter(date=>date>=reportingStart&&date>today),
+    currentDay:due.includes(today)?today:null,
+    currentDayPending:due.includes(today)&&!existing.has(today),
+    currentDayObserved:due.includes(today)&&existing.has(today),
     candidateDocuments:candidates.length,missingDates:missing,unavailableDates:unavailable,
     candidateDates,conflictDates:conflicts,
-    status:conflicts.length?'CONFLICT_REVIEW_REQUIRED':unavailable.length?'ORIGINAL_SOURCES_MISSING':
+    status:!days.length?'NO_COMPLETED_DAYS':conflicts.length?'CONFLICT_REVIEW_REQUIRED':unavailable.length?'ORIGINAL_SOURCES_MISSING':
       missing.length?'CANDIDATE_PROVENANCE_REVIEW_REQUIRED':'CURRENT_DATE_COVERAGE_PRESENT',
     sourceAuthenticityVerified:false,readyToPublish:false,filesWritten:0};
 }
@@ -59,3 +76,4 @@ if(require.main===module){
   }
 }
 module.exports={daysOfMonth,reviewRecovery};
+
