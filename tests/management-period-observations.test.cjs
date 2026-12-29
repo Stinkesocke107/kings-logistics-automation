@@ -63,3 +63,50 @@ test('Management shares the encrypted Event ledger projection, never raw event d
  sb.context.now=now+37*3600000;
  assert.match(sb.run('buildManagement(data,null,null,null,null,now)').fields.find(f=>f.name.includes('Last Completed Week — Event source')).value,/Unavailable/);
 });
+
+test('Driver Leadership and Management share identical anonymous closed periods without archived or private HR inputs',()=>{
+ const sb=sandbox('leadership-dashboard.js');
+ sb.context.data={driver:{source:'discord-kings-driver-role',drivers:[]},driverSummary:{source:'discord-kings-driver-role'},driverHistory:history,
+  eventReports:{},staffDiscordSummary:null,staffLiveOverview:null};
+ sb.context.now=now;
+ const driver=sb.run('buildDriver(data,now)'),management=sb.run('buildManagement(data,null,null,null,null,now)');
+ for(const label of ['Last Completed Week — Driver role observations','Last Completed Month — Driver role observations']){
+  const a=driver.fields.find(f=>f.name.includes(label)),b=management.fields.find(f=>f.name.includes(label));
+  assert.ok(a&&b);assert.equal(a.value,b.value);assert.match(a.value,/coverage unverified/);
+ }
+ assert.doesNotMatch(JSON.stringify(driver),/Confirmed first admissions|Recruiter of the Month/);
+ sb.context.data.driverHistory=null;
+ for(const view of [sb.run('buildDriver(data,now)'),sb.run('buildManagement(data,null,null,null,null,now)')])
+  assert.match(view.fields.find(f=>f.name.includes('Last Completed Week — Driver role observations')).value,/Unavailable/);
+});
+test('real active dashboard loader ignores malformed retired private state and report archives without reading or rewriting them',()=>{
+ const crypto=require('node:crypto');
+ const at='2026-12-29T11:00:00.000Z',source='discord-kings-driver-role';
+ const state={version:4,source,updatedAt:at,drivers:[{current:true,discordId:'123456789012345678',joinDate:'2025-01-01'}]};
+ const summary={version:4,source,updatedAt:at,currentDrivers:1,trialOnly:0,registeredKingsDates:1,unregisteredDrivers:0};
+ const key=crypto.createHash('sha256').update('kings-driver-management-v1\0'+'x'.repeat(32)).digest();
+ const iv=Buffer.alloc(12,1),cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+ const encrypted=Buffer.concat([cipher.update(JSON.stringify(state),'utf8'),cipher.final()]);
+ const files={'data/driver-management.json':JSON.stringify({encrypted:true,algorithm:'aes-256-gcm',iv:iv.toString('base64'),
+  authTag:cipher.getAuthTag().toString('base64'),ciphertext:encrypted.toString('base64')}),
+  'data/driver-management-summary.json':JSON.stringify(summary),'data/driver-history.json':JSON.stringify(history)};
+ const archives=['hr-probation.json','staff-management.json','staff-management-summary.json','driver-leadership-report-state.json',
+  'driver-weekly-summary-state.json','hr-leadership-report-state.json','hr-weekly-summary-state.json','staff-leadership-report-state.json',
+  'management-weekly-overview-state.json','management-monthly-report-state.json'];
+ for(const file of archives)files['data/'+file]='invalid retired archive; must not read';
+ const sb=sandbox('leadership-dashboard.js',{files});
+ sb.context.now=now;
+ const result=sb.run('var data=loadAll();({data,driver:buildDriver(data,now),management:buildManagement(data,null,null,null,null,now)})');
+ for(const view of [result.driver,result.management]){
+  assert.match(JSON.stringify(view),/Discord Kings Drivers \*\*1\*\*/);
+  assert.match(JSON.stringify(view),/Observed role additions \*\*1\*\*/);
+  assert.doesNotMatch(JSON.stringify(view),/123456789012345678|invalid retired archive/);
+ }
+ for(const field of ['hr','staff','staffSummary','driverReports','driverWeekly','hrReports','hrWeekly','staffReports','managementWeekly','managementMonthly'])
+  assert.equal(Object.hasOwn(result.data,field),false,field);
+ assert.deepEqual([...sb.files.entries()].sort(),Object.entries(files).sort());
+ assert.equal(sb.calls.length,0);
+ const missing=sandbox('leadership-dashboard.js',{files:{'data/hr-probation.json':'invalid'}});
+ assert.throws(()=>missing.run('loadAll()'),/Discord Driver membership source not established/);
+ assert.equal(missing.calls.length,0);
+});
