@@ -131,288 +131,51 @@
       },
       "firstAlertedAt": "2026-12-29T02:23:26.470Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy snapshot in the last 15 minutes.",
+    "integrity-discord-milestone-source": {
+      "severity": "warning",
+      "system": "Discord Milestones",
+      "message": "Verified Discord milestone observation is stale.",
+      "details": {},
+      "firstAlertedAt": "2026-12-29T16:01:47.090Z"
+    },
+    "workflow-failed:milestones.yml": {
+      "severity": "warning",
+      "system": "Discord Community & Driver Milestones",
+      "message": "Discord Community & Driver Milestones latest completed run ended with failure.",
       "details": {
-        "ageMinutes": 52,
-        "latestCount": 40
+        "runId": 52558321375,
+        "completedAt": "2026-12-29T15:59:26Z"
       },
-      "firstAlertedAt": "2026-12-29T10:51:23.761Z"
+      "firstAlertedAt": "2026-12-29T16:01:47.090Z"
+    },
+    "workflow-overdue:milestones.yml": {
+      "severity": "warning",
+      "system": "Discord Community & Driver Milestones",
+      "message": "Discord Community & Driver Milestones has no verified successful run within the expected time window.",
+      "details": {
+        "latestActivityAt": "2026-12-29T11:41:50Z",
+        "ageMinutes": 259,
+        "maxAgeMinutes": 30,
+        "latestCompletedAt": "2026-12-29T15:59:26Z",
+        "latestCompletedConclusion": "failure"
+      },
+      "firstAlertedAt": "2026-12-29T16:01:47.090Z"
     }
   },
   "pending": {
-    "integrity-discord-milestone-source": {
+    "workflow-failed:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-29T16:00:48.636Z",
-      "lastSeenAt": "2026-12-29T16:00:48.636Z",
-      "system": "Discord Milestones",
-      "message": "Verified Discord milestone observation is stale."
+      "firstSeenAt": "2026-12-29T16:01:47.090Z",
+      "lastSeenAt": "2026-12-29T16:01:47.090Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
     },
-    "workflow-failed:milestones.yml": {
+    "workflow-overdue:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2026-12-29T16:00:48.636Z",
-      "lastSeenAt": "2026-12-29T16:00:48.636Z",
-      "system": "Discord Community & Driver Milestones",
-      "message": "Discord Community & Driver Milestones latest completed run ended with failure."
-    },
-    "workflow-overdue:milestones.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-29T16:00:48.636Z",
-      "lastSeenAt": "2026-12-29T16:00:48.636Z",
-      "system": "Discord Community & Driver Milestones",
-      "message": "Discord Community & Driver Milestones has no verified successful run within the expected time window."
+      "firstSeenAt": "2026-12-29T16:01:47.090Z",
+      "lastSeenAt": "2026-12-29T16:01:47.090Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has no verified successful run within the expected time window."
     }
-  },
-  "outbox": {
-    "version": 1,
-    "observedAt": "2026-12-29T16:01:47.090Z",
-    "next": {
-      "version": 1,
-      "mode": "technical-alerts-only",
-      "active": {
-        "workflow-failed:monthly-report.yml": {
-          "severity": "warning",
-          "system": "Monthly Report",
-          "message": "Monthly Report latest completed run ended with failure.",
-          "details": {
-            "runId": 46832068379,
-            "completedAt": "2026-12-02T07:22:57Z"
-          },
-          "firstAlertedAt": "2026-12-02T07:52:15.624Z"
-        },
-        "workflow-failed:monthly-report-verification.yml": {
-          "severity": "warning",
-          "system": "Monthly Report Verification",
-          "message": "Monthly Report Verification latest completed run ended with failure.",
-          "details": {
-            "runId": 46842134754,
-            "completedAt": "2026-12-02T08:32:07Z"
-          },
-          "firstAlertedAt": "2026-12-02T08:39:49.681Z"
-        },
-        "workflow-overdue:monthly-report.yml": {
-          "severity": "warning",
-          "system": "Monthly Report",
-          "message": "Monthly Report has not run within the expected time window.",
-          "details": {
-            "latestActivityAt": "2026-11-01T16:30:08Z",
-            "ageMinutes": 50421,
-            "maxAgeMinutes": 50400
-          },
-          "firstAlertedAt": "2026-12-06T16:52:00.181Z"
-        },
-        "workflow-overdue:monthly-report-verification.yml": {
-          "severity": "warning",
-          "system": "Monthly Report Verification",
-          "message": "Monthly Report Verification has not run within the expected time window.",
-          "details": {
-            "latestActivityAt": "2026-11-01T17:01:09Z",
-            "ageMinutes": 55360,
-            "maxAgeMinutes": 55000
-          },
-          "firstAlertedAt": "2026-12-10T03:42:08.877Z"
-        },
-        "integrity-statistics-history-gaps": {
-          "severity": "warning",
-          "system": "Statistics",
-          "message": "Verified daily Statistics observations are missing within retained history; missing days are not zero and must not be reconstructed from membership totals.",
-          "details": {
-            "missingDays": 30,
-            "gapCount": 1
-          },
-          "firstAlertedAt": "2026-12-19T14:32:48.464Z"
-        },
-        "stale-data:data/live-tracker-snapshot.json": {
-          "severity": "critical",
-          "system": "Live Tracker data",
-          "message": "Live Tracker data is stale or has no valid updatedAt timestamp.",
-          "details": {
-            "updatedAt": "2026-12-24T06:44:47.870Z",
-            "ageMinutes": 67,
-            "maxAgeMinutes": 25
-          },
-          "firstAlertedAt": "2026-12-24T07:52:47.429Z"
-        },
-        "stale-data:data/statistics.json": {
-          "severity": "critical",
-          "system": "Statistics data",
-          "message": "Statistics data is stale or has no valid updatedAt timestamp.",
-          "details": {
-            "updatedAt": "2026-12-24T06:44:48.265Z",
-            "ageMinutes": 67,
-            "maxAgeMinutes": 35
-          },
-          "firstAlertedAt": "2026-12-24T07:52:47.429Z"
-        },
-        "live-map-coverage-unverified": {
-          "severity": "critical",
-          "system": "Live Tracker coverage",
-          "message": "Full player-map coverage is unverified (population-mismatch; 1/11 server checks). Official fallback does not establish Kings online counts.",
-          "details": {
-            "version": 1,
-            "reason": "population-mismatch",
-            "checkedAt": "2026-12-26T02:46:19.853Z",
-            "serversChecked": 1,
-            "serversExpected": 11,
-            "population": {
-              "officialBefore": 49,
-              "mapCount": 45,
-              "officialAfter": 49
-            }
-          },
-          "firstAlertedAt": "2026-12-26T02:48:16.937Z"
-        },
-        "workflow-failed:final-freeze-verification.yml": {
-          "severity": "warning",
-          "system": "Final Freeze Verification",
-          "message": "Final Freeze Verification latest completed run ended with failure.",
-          "details": {
-            "runId": 52412709430,
-            "completedAt": "2026-12-29T00:00:20Z"
-          },
-          "firstAlertedAt": "2026-12-29T00:44:27.710Z"
-        },
-        "workflow-overdue:final-freeze-verification.yml": {
-          "severity": "warning",
-          "system": "Final Freeze Verification",
-          "message": "Final Freeze Verification has no verified successful run within the expected time window.",
-          "details": {
-            "latestActivityAt": null,
-            "ageMinutes": null,
-            "maxAgeMinutes": 540,
-            "latestCompletedAt": "2026-12-29T00:00:20Z",
-            "latestCompletedConclusion": "failure"
-          },
-          "firstAlertedAt": "2026-12-29T00:44:27.710Z"
-        },
-        "workflow-schedule-missing:driver-register-onboarding.yml": {
-          "severity": "warning",
-          "system": "Driver Registration Onboarding",
-          "message": "Driver Registration Onboarding did not deliver the expected scheduled run within the grace period.",
-          "details": {
-            "status": "missing",
-            "expectedAt": "2026-12-29T01:17:00.000Z",
-            "actualAt": null,
-            "delayMinutes": null,
-            "graceMinutes": 30,
-            "latestScheduledAt": "2026-12-28T23:25:09.000Z"
-          },
-          "firstAlertedAt": "2026-12-29T02:23:26.470Z"
-        },
-        "integrity-discord-milestone-source": {
-          "severity": "warning",
-          "system": "Discord Milestones",
-          "message": "Verified Discord milestone observation is stale.",
-          "details": {},
-          "firstAlertedAt": "2026-12-29T16:01:47.090Z"
-        },
-        "workflow-failed:milestones.yml": {
-          "severity": "warning",
-          "system": "Discord Community & Driver Milestones",
-          "message": "Discord Community & Driver Milestones latest completed run ended with failure.",
-          "details": {
-            "runId": 52558321375,
-            "completedAt": "2026-12-29T15:59:26Z"
-          },
-          "firstAlertedAt": "2026-12-29T16:01:47.090Z"
-        },
-        "workflow-overdue:milestones.yml": {
-          "severity": "warning",
-          "system": "Discord Community & Driver Milestones",
-          "message": "Discord Community & Driver Milestones has no verified successful run within the expected time window.",
-          "details": {
-            "latestActivityAt": "2026-12-29T11:41:50Z",
-            "ageMinutes": 259,
-            "maxAgeMinutes": 30,
-            "latestCompletedAt": "2026-12-29T15:59:26Z",
-            "latestCompletedConclusion": "failure"
-          },
-          "firstAlertedAt": "2026-12-29T16:01:47.090Z"
-        }
-      },
-      "pending": {
-        "workflow-failed:self-healing.yml": {
-          "count": 1,
-          "firstSeenAt": "2026-12-29T16:01:47.090Z",
-          "lastSeenAt": "2026-12-29T16:01:47.090Z",
-          "system": "Safe Self-Healing",
-          "message": "Safe Self-Healing latest completed run ended with failure."
-        },
-        "workflow-overdue:self-healing.yml": {
-          "count": 1,
-          "firstSeenAt": "2026-12-29T16:01:47.090Z",
-          "lastSeenAt": "2026-12-29T16:01:47.090Z",
-          "system": "Safe Self-Healing",
-          "message": "Safe Self-Healing has no verified successful run within the expected time window."
-        }
-      }
-    },
-    "batches": [
-      {
-        "kind": "alert",
-        "items": [
-          {
-            "id": "integrity-discord-milestone-source",
-            "severity": "warning"
-          },
-          {
-            "id": "workflow-failed:milestones.yml",
-            "severity": "warning"
-          },
-          {
-            "id": "workflow-overdue:milestones.yml",
-            "severity": "warning"
-          }
-        ],
-        "embed": {
-          "title": "⚠️ Kings System Alert — Warning",
-          "description": "⚠️ **Discord Milestones** — Verified Discord milestone observation is stale.\n⚠️ **Discord Community & Driver Milestones** — Discord Community & Driver Milestones latest completed run ended with failure.\n↳ runId: 52558321375 • completedAt: 2026-12-29T15:59:26Z\n⚠️ **Discord Community & Driver Milestones** — Discord Community & Driver Milestones has no verified successful run within the expected time window.\n↳ latestActivityAt: 2026-12-29T11:41:50Z • ageMinutes: 259 • maxAgeMinutes: 30 • latestCompletedAt: 2026-12-29T15:59:26Z • latestCompletedConclusion: failure",
-          "color": 16705372,
-          "fields": [
-            {
-              "name": "Action",
-              "value": "Technical review is required. Kings Systems will keep monitoring and will post once the issue is resolved.",
-              "inline": false
-            }
-          ],
-          "footer": {
-            "text": "Kings Logistics • System Monitoring • Technical only"
-          },
-          "timestamp": "2026-12-29T16:01:47.090Z"
-        },
-        "status": "verified",
-        "receiptHash": "3c2be09a7931420ccd0fd0b517fcbef8a9fcc077f994af6d18e75d14d288206b"
-      },
-      {
-        "kind": "resolved",
-        "items": [
-          {
-            "id": "convoy-completeness-stale",
-            "severity": "critical"
-          }
-        ],
-        "embed": {
-          "title": "✅ Kings System Alert — Resolved",
-          "description": "✅ **Convoy Completeness** — No healthy convoy snapshot in the last 15 minutes.",
-          "color": 5763719,
-          "fields": [
-            {
-              "name": "Monitoring Status at Observation",
-              "value": "**UNHEALTHY** • Critical: **3** • Warnings: **13**",
-              "inline": false
-            }
-          ],
-          "footer": {
-            "text": "Kings Logistics • System Monitoring • Resolved automatically"
-          },
-          "timestamp": "2026-12-29T16:01:47.090Z"
-        },
-        "status": "verified",
-        "receiptHash": "a3f633571c1bb91051c966f9e1e80d9a8d4265e016bbd49c501fd105e1095294"
-      }
-    ],
-    "id": "4b0c63d05e7220e9e5856ae3ec2acce33c4846ee09e90b068960b202c5580008"
   }
 }
