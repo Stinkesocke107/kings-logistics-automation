@@ -136,6 +136,17 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 
 Die **Driver-Registrierung** läuft alle zwei Stunden über `driver-register-onboarding.yml` (Minute 17 ungerader UTC-Stunden). Seit CEO-Entscheidung 23.12.2026 ausschließlich Discord; kein zusätzlicher VTC-Zeitplan oder Plattformabgleich. `driver-tmp-vtc-review.yml` ist ausschließlich manueller Offline-Test alter Verträge; keine produktive API-Abfrage. Bestehende Registerdaten und History bleiben erhalten.
 
+## Gemeinsame Driver-Datenquelle und getrennte Aufgaben
+
+Driver Management, Driver Updates und Driver Register verwenden dieselbe autoritative Driver-/Trial-Rollenklassifizierung (`currentDrivers`). Driver Management besteht zusätzlich auf dem bestätigten Trial-Rollenschema und mindestens einem aktuellen Driver. Ein Mitglied mit beiden Rollen zählt nur als Driver; Bots und ehemalige Mitglieder zählen nicht zur aktuellen Mitgliedschaft.
+
+- Driver Management schreibt die geschützte aktuelle Driver-Mitgliedschaft und das aggregierte Register-Ergebnis.
+- Driver Updates führt die unabhängige Beobachtung der Driver-/Trial-Rollen und die bisherige geschützte Änderungshistorie; öffentliche Member Updates besitzen eine eigene Publikationskontrolle. Das Kompatibilitätsfeld `currentDrivers` in Driver Updates bedeutet Driver + Trial, während Driver Management damit ausschließlich bestätigte Driver meint.
+- Driver Register Onboarding prüft und pflegt die originalen Eintritts-/Rückkehrnachweise im bestehenden geschützten Register. Frische Berechtigungs- und Quellenprüfungen vor Schreibaktionen bleiben unabhängig.
+- Der bestehende Discord Driver Consensus gleicht die getrennten Driver-, Trial- und Register-Aggregate ab. Unterschiedliche Beobachtungszeiten oder fehlende Quellen dürfen nicht durch Kopieren eines Zählers verdeckt werden.
+
+Keine neuen Workflows, Datenbanken, Zeitpläne oder API-Endpunkte. Keine Rollen-, Ticket- oder Serverkonfigurationsänderung.
+
 ## Interne Zuständigkeit historischer Workflows (29. Dezember 2026)
 
 Die folgenden sieben registrierten Workflows sind keine eigenständigen zeitgesteuerten Produktionssysteme. Alle bleiben vorerst erhalten; das Entfernen eines Workflows oder seiner Daten erfordert eine gesonderte Abhängigkeitsprüfung.
