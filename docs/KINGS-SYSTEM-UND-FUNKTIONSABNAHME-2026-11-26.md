@@ -264,7 +264,7 @@ Die letzten 18 wurden **nicht automatisch vollständig abgenommen**, sondern pro
 | Driver | Driver Leadership Reports, Driver TMP/VTC Review, Driver Weekly Summary | Echte volle Zeiträume, Datenvergleich, HR-Freigaben, Discord-Read-back |
 | HR/Staff | HR Leadership Reports, HR Weekly Summary, Staff Leadership Reports | Echte geschützte Personalvorgänge, Originalquelle, Rollen-/Berechtigungsprüfung |
 | Events | Event Operations Manual Review, Legacy Convoy Import | Originale historische Events und menschlich freigegebene neue Staff-Aktion |
-| Management | Management Monthly Report, Management Weekly Overview | Echte Monats-/Wochenvollständigkeit und sichere reale Veröffentlichung |
+| Management | Management Monthly / Weekly Archive Verification und bestehendes Leadership Dashboard | Echte Monats-/Wochenvollständigkeit und geschützter Readback im zentralen Management-Dashboard; historische Einzelpublikationen bleiben deaktiviert |
 | Bericht-/Prüfketten | Monthly Report, Monthly Report Verification, Weekly Reports Verification | Fehlende Statistik-Tage, Quellenfrische und unabhängige tatsächliche Discord-Read-backs |
 
 Technische Report-Korrekturen der aktuellen Runde: [PR #236](https://github.com/Stinkesocke107/kings-logistics-automation/pull/236) schützt die Veröffentlichungs-Historien, [PR #237](https://github.com/Stinkesocke107/kings-logistics-automation/pull/237) korrigiert den Zugriff auf die AES-verschlüsselte Event-Monatsquelle. Das vorhandene System #17 Event Booking & Slot Management bleibt **gestrichen**.
