@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const {performance}=require('node:perf_hooks');
 
 const SAFE_WORKFLOWS = Object.freeze([
   // The Central Scheduler is technical orchestration only. Recovering it restores
@@ -45,6 +46,11 @@ function isRecentActiveRun(run, nowMs = Date.now()) {
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+// Wall time qualifies GitHub evidence; monotonic elapsed time bounds polling
+// even if the system clock adjusts. Tests can supply a virtual clock rather
+// than depending on a busy runner's one-second real-time observation window.
+const DEFAULT_TIMING=Object.freeze({wallNow:()=>Date.now(),elapsedNow:()=>performance.now(),sleep});
 
 function parsePositiveInt(value, fallback) {
   const parsed = Number.parseInt(value || '', 10);
@@ -164,36 +170,37 @@ function recoveryEvidence(runs,{runId=null,notBeforeMs,existingIds=[],observeMan
     return {status:'invalid-completion',run:null};
   return {status:runId!==null?'recovered':observeManaged?'observed-producer-success':'observed-dispatch-success',run};
 }
-async function waitForFreshSuccess(repo,token,file,criteria,waitMs,pollMs){
-  const deadline=Date.now()+waitMs;
-  while(Date.now()<deadline){
-    const evidence=recoveryEvidence(await getRuns(repo,token,file),criteria);
+async function waitForFreshSuccess(repo,token,file,criteria,waitMs,pollMs,timing=DEFAULT_TIMING){
+  const deadline=timing.elapsedNow()+waitMs;
+  while(timing.elapsedNow()<deadline){
+    const evidence=recoveryEvidence(await getRuns(repo,token,file),criteria,timing.wallNow());
     if(evidence.status!=='pending')return evidence;
-    await sleep(pollMs);
+    const remaining=deadline-timing.elapsedNow();
+    if(remaining>0)await timing.sleep(Math.min(pollMs,remaining));
   }
   return {status:'pending-timeout',run:null};
 }
-async function recoverWorkflow(repo,token,config,waitMs,pollMs,allowSchedulerWake=false){
-  const checkedAt=new Date().toISOString();
+async function recoverWorkflow(repo,token,config,waitMs,pollMs,allowSchedulerWake=false,timing=DEFAULT_TIMING){
+  const checkedAt=new Date(timing.wallNow()).toISOString();
   const initialRuns=await getRuns(repo,token,config.file);
-  let plan=recoveryPlan(initialRuns,config,Date.now(),allowSchedulerWake);
+  let plan=recoveryPlan(initialRuns,config,timing.wallNow(),allowSchedulerWake);
   // Monitoring alone may wake a stale scheduler. Re-read immediately before
   // POST; verification callers never dispatch any workflow.
   let baseline=initialRuns;
   if(plan.action==='dispatched'){
     baseline=await getRuns(repo,token,config.file);
-    plan=recoveryPlan(baseline,config,Date.now(),allowSchedulerWake);
+    plan=recoveryPlan(baseline,config,timing.wallNow(),allowSchedulerWake);
   }
   const result={file:config.file,label:config.label,checkedAt,...plan};
   if(plan.status!=='pending')return result;
-  const criteria={runId:plan.runId??null,notBeforeMs:Date.now(),existingIds:baseline.map(r=>String(r.id)),observeManaged:plan.action!=='dispatched',allowWorkflowRun:config===SAFE_WORKFLOWS[0],requireBotDispatch:config!==SAFE_WORKFLOWS[0]};
+  const criteria={runId:plan.runId??null,notBeforeMs:timing.wallNow(),existingIds:baseline.map(r=>String(r.id)),observeManaged:plan.action!=='dispatched',allowWorkflowRun:config===SAFE_WORKFLOWS[0],requireBotDispatch:config!==SAFE_WORKFLOWS[0]};
   if(plan.action==='dispatched'){
     await dispatchWorkflow(repo,token,config);
     console.log('[RECOVERY] '+config.label+': dispatched bounded scheduler wake-up.');
   }else if(plan.action==='wait-scheduler'){
     console.log('[RECOVERY] '+config.label+': observing native/central recovery; no producer dispatch.');
   }
-  const observed=await waitForFreshSuccess(repo,token,config.file,criteria,waitMs,pollMs);
+  const observed=await waitForFreshSuccess(repo,token,config.file,criteria,waitMs,pollMs,timing);
   return {...result,status:observed.status,runId:observed.run?.id||plan.runId||null,
     event:observed.run?.event||null,lastSuccessAt:observed.run?.conclusion==='success'?observed.run.updated_at:plan.lastSuccessAt||null};
 }
