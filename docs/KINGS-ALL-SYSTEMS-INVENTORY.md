@@ -182,6 +182,7 @@ Die Frischegrenzen der 25 zeitgesteuerten Workflows werden aus `kings-workflow-r
 
 - Das bestehende read-only Recovery-Polling verwendet eine monotone Laufzeitmessung für das Wartebudget; GitHub-Quellenzeitpunkte werden weiterhin anhand der tatsächlichen UTC-Wanduhr geprüft. Die ursprünglichen produktiven Warte- und Polling-Intervalle sowie die Scheduler-Allowlist bleiben unverändert.
 - Der parallele Recovery-Integrationstest verwendet eine simulierte Uhr pro Beobachter und einen tatsächlich nach der Ausgangsabfrage auftauchenden Mock-Run. Damit kann ein ausgelasteter CI-Runner keine falsche Zeitüberschreitung mehr im Test verursachen. Fehlende, alte, mehrdeutige oder fehlgeschlagene Run-Nachweise führen weiterhin nicht zu einem Erfolg. Nur das bestehende Monitoring darf den Scheduler wecken; keine direkten Producer-/Personal-Dispatches.
+- Self-Healing prüft zusätzlich in jedem Verifier-Ergebnis, dass geplante und ausgeführte Reparatur-Workflows vollständig und eindeutig eins zu eins zusammenpassen. Fehlende, doppelte, verwaiste oder ungültige Einträge blockieren sowohl eine gewöhnliche technische Abnahme als auch die Klassifikation `EXTERNAL-LIVE-DATA-BLOCKED`. Das gilt unabhängig von der aktuellen Live-Quellenverfügbarkeit; fehlgeschlagene Checks werden als solche protokolliert. Keine Änderung der bestehenden Scheduler-Allowlist, Dispatch- oder Wiederanlaufregeln.
 
 ## Prüfergebnis und reale Grenzen
 

@@ -79,6 +79,36 @@ test('No provider outage means an unrelated failure cannot use external-blocked 
  assert.equal(result.evidence.externalProviderBlocked,false);
 });
 
+test('repair evidence must match one-to-one for both ordinary and external-provider verdicts',()=>{
+ const healthy={status:'HEALTHY',healthy:true,issues:[],summary:{criticalIssues:0,warnings:0}};
+ const recovered=()=>{const r=report();r.results[0].status='recovered';return r;};
+ assert.equal(verify(recovered(),healthy).evidence.status,'VERIFIED-SELF-HEALING');
+ assert.equal(verify(suppressedReport(),healthy).evidence.status,'VERIFIED-SELF-HEALING');
+ const cases=[
+  r=>{r.results=[];},
+  r=>{r.planning.planned=[];},
+  r=>{r.results.push({...r.results[0]});},
+  r=>{r.planning.planned.push({...r.planning.planned[0]});r.results.push({...r.results[0]});},
+  r=>{r.results[0].workflow='core-backup.yml';},
+  r=>{delete r.results;},
+  r=>{delete r.planning.planned;},
+  r=>{r.planning.planned=null;r.results=null;},
+  r=>{r.results=[null];},
+  r=>{r.planning.planned=[null];}
+ ];
+ for(const change of cases){
+  for(const [make,production] of [[recovered,healthy],[report,health()],[recovered,coverageHealth()]]){
+   const r=make();change(r);
+   const outcome=verify(r,production);
+   assert.equal(outcome.exitCode,1,change.toString());
+   assert.equal(outcome.evidence.technicalVerifierPassed,false);
+   assert.equal(outcome.evidence.externalProviderBlocked,false);
+   const evidence=outcome.evidence.checks.find(c=>c.name==='Planned and executed repair evidence matches one-to-one');
+   assert.equal(evidence?.ok,false,change.toString());
+  }
+ }
+});
+
 function coverageHealth(now=Date.now()){
  const deliveryAt=new Date(now-60000).toISOString();
  const sourceAt=new Date(now-65000).toISOString();
