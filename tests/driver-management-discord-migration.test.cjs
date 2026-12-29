@@ -2,7 +2,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {decodeState,statusOfLeave,planLegacyLeaveMigration,previewMigration}=require('../driver-management-discord-migration');
+const {decodeState,statusOfLeave,planLegacyLeaveMigration,partitionDriverMembership,previewMigration}=require('../driver-management-discord-migration');
+const {currentDrivers,DRIVER_ROLE_ID}=require('../driver-welcome-register-review');
 const now=Date.parse('2026-12-23T12:00:00Z');
 const D1='123456789012345678',D2='123456789012345679';
 const records=(rows)=>new Map(rows.map(([id,tmp])=>[id,{userId:id,platformIds:{truckersmp:tmp}}]));
@@ -49,4 +50,31 @@ test('existing workflow has one membership-only writer, no leave persistence or 
  assert.doesNotMatch(yaml,/driver-loa\.js|data\/driver-loa\.json|KINGS_DISCORD_MANAGEMENT_MODE: deliver/);
  assert.match(yaml,/Persist protected Driver membership and aggregate summary[\s\S]*git-safe-push\.sh main/);
  assert.equal((yaml.match(/schedule:/g)||[]).length,1);
+});
+
+test('Management and register use one authoritative Driver/Trial membership partition',()=>{
+ const trialRole='123456789012345690';
+ const roles=[{id:DRIVER_ROLE_ID,name:'| Kings Driver'},{id:trialRole,name:'Kings Trial'}];
+ const active={user:{id:D1},roles:[DRIVER_ROLE_ID,trialRole]};
+ const trial={user:{id:D2},roles:[trialRole]};
+ const former={user:{id:'123456789012345680'},roles:[]};
+ const bot={user:{id:'123456789012345681',bot:true},roles:[DRIVER_ROLE_ID]};
+ const active2={user:{id:'123456789012345682'},roles:[DRIVER_ROLE_ID]};
+ const members=[active2,trial,bot,former,active];
+ const before=JSON.stringify(members);
+ const scope=partitionDriverMembership(roles,members);
+ assert.deepEqual(scope.current,[active2,active]);
+ assert.deepEqual(scope.trials,[trial]);
+ assert.deepEqual(currentDrivers(roles,members,{requireTrial:true}),[
+   {discordId:D1,role:'Driver'},{discordId:D2,role:'Trial'},{discordId:active2.user.id,role:'Driver'}
+ ]);
+ assert.equal(JSON.stringify(members),before);
+ // The verified role source rejects missing/ambiguous roles and invalid rosters.
+ assert.throws(()=>partitionDriverMembership(roles.slice(0,1),members),/Trial role unavailable/);
+ assert.throws(()=>partitionDriverMembership([...roles,{id:'123456789012345691',name:'Kings Trial'}],members),/Ambiguous Kings Trial/);
+ assert.throws(()=>partitionDriverMembership(roles,[active,active]),/Duplicate Kings Discord/);
+ assert.throws(()=>partitionDriverMembership(roles,[active,{user:{id:'invalid'},roles:[]}]),/Incomplete Kings Discord/);
+ assert.throws(()=>partitionDriverMembership(roles,[trial,former,bot]),/discord-driver-roster-empty/);
+ assert.deepEqual(currentDrivers(roles.slice(0,1),[active]),[{discordId:D1,role:'Driver'}],
+   'Welcome review compatibility when Trial is absent is preserved');
 });
