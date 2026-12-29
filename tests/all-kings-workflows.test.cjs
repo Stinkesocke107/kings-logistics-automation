@@ -81,8 +81,8 @@ test('published workflow inventory stays synchronized with the source registry',
 
   // Only Markdown rows with real workflow filenames count. Historic numbers
   // in narrative text must never accidentally satisfy the live inventory.
-  const rows=[...doc.matchAll(/^\| `([\w-]+\.yml)` \| ([^|]+)\|/gm)]
-    .map(([,file,operation])=>({file,operation:operation.trim()}));
+  const rows=[...doc.matchAll(/^\| `([\w-]+\.yml)` \| ([^|]+)\| ([^|]+)\|/gm)]
+    .map(([,file,operation,freshness])=>({file,operation:operation.trim(),freshness:freshness.trim()}));
   assert.deepEqual(rows.map(row=>row.file).sort(),
     WORKFLOW_REGISTRY.map(workflow=>workflow.file).sort(),
     'Each actual workflow must appear exactly once in the published inventory');
@@ -90,7 +90,13 @@ test('published workflow inventory stays synchronized with the source registry',
   const operationByFile=new Map(rows.map(({file,operation})=>[file,operation]));
   for (const workflow of WORKFLOW_REGISTRY) {
     const operation=operationByFile.get(workflow.file);
-    if (workflow.mode==='scheduled') assert.equal(operation,'Automatisch',workflow.file);
+    if (workflow.mode==='scheduled') {
+      assert.equal(operation,'Automatisch',workflow.file);
+      const freshness=rows.find(row=>row.file===workflow.file).freshness;
+      const minutes=freshness.match(/\b(\d+) Min\./);
+      assert.ok(minutes,workflow.file+' must document its monitoring freshness limit');
+      assert.equal(Number(minutes[1]),workflow.maxAgeMinutes,workflow.file+' freshness differs from live registry');
+    }
     else if (workflow.mode==='manual') assert.equal(operation,'Nur manuell',workflow.file);
     else assert.match(operation,/^Bei Codeänderungen/,workflow.file);
   }
