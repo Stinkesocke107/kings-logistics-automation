@@ -1,4 +1,4 @@
-const { statisticsPeriod, supportsLimitedReport, LIMITED_REPORT_MARKER } = require('./monthly-report-verifier');
+const { statisticsPeriod, supportsLimitedReport, LIMITED_REPORT_MARKER, expectedDates, periodForVerificationTarget } = require('./monthly-report-verifier');
 const {readOfficialState,validateSeries}=require('./official-membership-statistics');
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
@@ -14,6 +14,7 @@ const WEBHOOK_URL = process.env.MONTHLY_REPORT_DISCORD_WEBHOOK_URL || null;
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN || null;
 const NEWS_ROLE_ID = process.env.NEWS_NOTIFICATIONS_ROLE_ID || null;
 const PREVIEW_MODE = String(process.env.MONTHLY_REPORT_PREVIEW || '').toLowerCase() === 'true';
+const OFFLINE_PREFLIGHT = process.argv?.includes('--offline-preflight') === true;
 
 const DATA_DIR = path.join(__dirname, 'data');
 const STATISTICS_FILE = path.join(DATA_DIR, 'statistics.json');
@@ -608,7 +609,56 @@ async function backfillOctoberConvoyParticipation() {
   console.log('Existing October Monthly Report updated in place; message ID ' + entry.discordMessageId);
 }
 
+// Local, aggregate-only planning view. This is intentionally not the existing
+// Discord preview: no webhook, no protected Convoy read, no journal changes.
+// A final report is still built from fresh sources in the scheduled workflow.
+function buildOfflinePreflight(now = new Date()) {
+  const period = periodForVerificationTarget('current', now);
+  const reporting = statisticsPeriod(period);
+  const closed = now >= period.end;
+  const cutoff = new Date(Math.min(now.getTime(), period.end.getTime()));
+  const expected = expectedDates(period, now, closed);
+  const actual = new Set(loadStatistics(supportsLimitedReport(period)).map(day => day.date));
+  const today = now.toISOString().slice(0, 10);
+  const completed = expected.filter(date => date < today);
+  const missingDates = expected.filter(date => !actual.has(date));
+  const missingCompletedDates = completed.filter(date => !actual.has(date));
+  const fullPeriodDays = expectedDates(period, now, true);
+  const coverage = {expectedDays:expected.length,recordedDays:expected.length-missingDates.length,missingDates};
+  // Reuse the production independent membership calculation; exclude
+  // observations after this exact planning cutoff (not a month-end total).
+  const membership = buildLimitedStatistics(coverage, {...reporting,end:cutoff}, readOfficialState().membershipObservations);
+  const movement = getDriverMovement(loadDriverHistory(), {...period,end:cutoff});
+  const alreadyPublished = loadReportState().publishedMonths.some(item => item.key === period.key);
+  return {
+    mode:'offline-preflight',checkedAt:now.toISOString(),month:period.key,monthClosed:closed,
+    reportingStart:reporting.start.toISOString().slice(0,10),
+    scheduledPublishAt:new Date(period.end.getTime()+10*60*60*1000).toISOString(),
+    statistics:{expectedDaysToDate:expected.length,recordedDaysToDate:coverage.recordedDays,
+      completedDays:completed.length,recordedCompletedDays:completed.length-missingCompletedDates.length,
+      missingCompletedDates,currentDayPending:!closed&&missingDates.includes(today),
+      fullPeriodExpectedDays:fullPeriodDays.length,fullMapCoverageReady:closed&&missingDates.length===0,
+      limitedPolicyApplies:supportsLimitedReport(period),
+      limitedCandidate:supportsLimitedReport(period)&&missingCompletedDates.length>0},
+    membership:{source:'truckersmp-official-v2',observedDays:membership.memberObservationDays,
+      firstAt:membership.memberFirstAt,lastAt:membership.memberLastAt,
+      firstCount:membership.startMembers,lastCount:membership.endMembers,observedNetChange:membership.growth},
+    driverMovement:{historyInitializedBeforeMonth:movement.complete,
+      recordedJoins:movement.joined,recordedDepartures:movement.left,recordedNetChange:movement.net,
+      fullMonthAccepted:false},
+    convoyParticipation:'pending-protected-live-source',milestones:'pending-final-source-review',
+    journalAlreadyPublished:alreadyPublished,discordUniqueness:'not-checked',
+    readyToPublish:false,fullAcceptance:false,filesWritten:0,networkRequests:0
+  };
+}
+
 async function createMonthlyReport() {
+  if (OFFLINE_PREFLIGHT) {
+    if (PREVIEW_MODE || OCTOBER_BACKFILL) throw Error('Offline preflight cannot be combined with a Discord preview or backfill.');
+    const result = buildOfflinePreflight();
+    console.log(JSON.stringify(result,null,2));
+    return result;
+  }
   if (OCTOBER_BACKFILL) return backfillOctoberConvoyParticipation();
   const period = PREVIEW_MODE ? getPreviewMonth() : getPreviousMonth();
   console.log(`Preparing Monthly Report for ${period.label}...`);
@@ -701,3 +751,4 @@ createMonthlyReport().then(() => {
   console.error('Kings Monthly Report failed:', error.message);
   process.exit(1);
 });
+
