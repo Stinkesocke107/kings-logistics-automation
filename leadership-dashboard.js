@@ -19,6 +19,8 @@ const {coordinatedStaffProjection,trustedStaffStatistics,verifiedDiscordStaffCou
 const {monthlyAwardsReview}=require('./kings-monthly-awards-review');
 const {previousClosedUtcMonth}=require('./kings-non-event-contracts');
 const {auditHrDecisions}=require('./hr-driver-decision-audit');
+const {observedPeriods:driverObservedPeriods}=require('./driver-role-period-observations');
+const {periodDashboard:eventPeriodDashboard}=require('./event-durable-history');
 
 const DRIVER_STATE_KEY = process.env.DRIVER_STATE_KEY;
 const DISCORD_BOT_TOKEN = process.env.DISCORD_BOT_TOKEN;
@@ -38,6 +40,7 @@ const DATA = path.join(__dirname, 'data');
 const FILES = {
   driverState: path.join(DATA, 'driver-management.json'),
   driverSummary: path.join(DATA, 'driver-management-summary.json'),
+  driverHistory: path.join(DATA, 'driver-history.json'),
   driverLoyaltySummary: path.join(DATA, 'driver-loyalty-roles-summary.json'),
   hr: path.join(DATA, 'hr-probation.json'),
   staffState: path.join(DATA, 'staff-management.json'),
@@ -187,6 +190,11 @@ function shortPeople(items, limit = 3) {
   return list.length ? list.join(', ') : 'None';
 }
 
+function readDriverObservationHistory(){
+  // Historical period evidence is optional; a broken archive must not block
+  // the existing independently verified current personnel dashboards.
+  try{return readJson(FILES.driverHistory,null);}catch{return null;}
+}
 function loadAll() {
   const driver=decryptFile(FILES.driverState, 'kings-driver-management-v1', { drivers: [] });
   const driverSummary=readJson(FILES.driverSummary, {});
@@ -194,6 +202,7 @@ function loadAll() {
   return {
     driver,
     driverSummary,
+    driverHistory:readDriverObservationHistory(),
     driverLoyaltySummary: readJson(FILES.driverLoyaltySummary, null),
     // Legacy fixture/report compatibility only; Discord-only dashboards never
     // open the retired leave archive even before the next membership refresh.
@@ -549,6 +558,8 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
   const discordOnly=hasDiscordDriverSource(data);
   const discordDriver=discordOnly?discordManagementView(data,now):null;
   const staffStats=staffProjection.statistics;
+  const driverPeriods=discordOnly?driverObservedPeriods(data.driverHistory,now):null;
+  const eventPeriods=discordOnly?eventPeriodDashboard(data.eventReports,now):null;
   const attention = (discordOnly?0:ds.activity?.attention14Days || 0) + (discordOnly?0:ds.activity?.hrReview30Days || 0) + eventNeeds + eventReady;
   return {
     title: '👑 Kings Management Leadership Dashboard',
@@ -561,7 +572,7 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
         (eventSource ? eventReady+eventNeeds : 'Unavailable')+'**. '+
         'Event counts require source reconciliation; no automatic personnel decisions or Event approvals.'),
       discordOnly?field('🚛 Discord Drivers — Live',discordManagementOverview(data,now)):field('🚛 VTC Drivers — Live', `VTC Drivers **${ds.currentDrivers ?? 0}** • Online **${verifiedLiveOnline(ds)}** • Info **${ds.activity?.info7Days ?? 0}** • Attention **${ds.activity?.attention14Days ?? 0}** • HR Review **${ds.activity?.hrReview30Days ?? 0}**`),
-      field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
+      field('👥 HR — Live', discordOnly?'Probation handling: HR tickets only. Confirmed recruiting and closed-month evidence: private HR Leadership only. No HR admissions inferred from role observations.':`Probation handling: HR tickets only • Active LOA **${(data.loa.leaves || []).filter(l=>leaveStatus(l)==='active').length}**`),
       field('🛡️ Discord Staff — Current Roles', discordStaff?'Discord hierarchy Staff **'+discordStaff.count+'** · '+(staffProjection.matched?'Statistics source <t:'+Math.floor(Date.parse(staffProjection.observation.observedAt)/1000)+':R>.':'separate verified snapshot <t:'+Math.floor(Date.parse(discordStaff.observedAt)/1000)+':R>; matching refresh pending.'):'Unavailable — Discord role source not fresh and verified.'),
       discordOnly?field('🛡️ Discord Staff — Observed Changes (UTC Today)',renderStaffPeriod(staffStats?.periods.today)):field('🛡️ VTC Staff Classification', `VTC-classified Staff **${ss.currentStaff ?? 0}** • 30d joined **${ss.changesLast30Days?.joinedStaff ?? 0}** • role changes **${ss.changesLast30Days?.roleChanges ?? 0}** • left **${ss.changesLast30Days?.leftStaff ?? 0}**`),
       ...(!discordOnly?[
@@ -577,6 +588,12 @@ function buildManagement(data, driverEmbed, hrEmbed, staffEmbed, eventEmbed, now
       field('✉️ Event Invitations — Source Review', invitationSource ? `Documented unique VTC invitations **${invitationSource.invitedVtcs}** • convoy threads **${invitationSource.convoyThreads}** • duplicate replies **${invitationSource.duplicateVtcReplies}** • malformed replies **${invitationSource.malformedReplies}** • Forum lifecycle tags **${invitationSource.tagSchemaVerified?'schema matched':'UNVERIFIED'}** (recorded claims, NOT confirmed attendance)` : 'Unavailable — no verified recent read-only Invitation Tracker scan.'),
       field('🛠️ Event Operations — Staff Review', `Convoy/Calendar source: **${operations.eventSource}** · Invitation source: **${operations.invitationSource}**. Suggested next Staff review: **${nextOperationsReview?.priority||'NONE'}** · ${nextOperationsReview?WORK_LABELS[nextOperationsReview.code]:'No current source-review items'}. Manual checks recorded: **${manualProgress.valid?manualProgress.staffChecksRecorded:'Unavailable'}**; source conflicts remain advisory. Open private Event Leadership dashboard; no auto invitations, approvals or rebookings.`),
       ]),
+      ...(discordOnly?[
+      field('🟣 Last Completed Week — Driver role observations',driverPeriods.week),
+      field('👑 Last Completed Month — Driver role observations',driverPeriods.month),
+      field('🟣 Last Completed Week — Event source',eventPeriods?.week||'Unavailable — current durable Event period evidence missing or stale.'),
+      field('👑 Last Completed Month — Event source',eventPeriods?.month||'Unavailable — current durable Event period evidence missing or stale.')
+      ]:[]),
       discordOnly?field('🟣 Last Completed Week — Discord Staff',renderStaffPeriod(staffStats?.periods.week)):field('🟣 Last Completed Week', dw ? `${fmtKey(dw.key)} • Drivers **${dw.members}** • Joined **${dw.joined}** • Left **${dw.left}** • Net **${signed(dw.netGrowth)}** • VTC-classified Staff **${dw.currentStaff ?? 'Unavailable'}** • Active Event Threads **${dw.activeEventThreads ?? 0}** • Weekly Peak **${dw.weeklyPeak ?? 0}**` : 'No completed Management weekly report yet.'),
       discordOnly?field('👑 Last Completed Month — Discord Staff',renderStaffPeriod(staffStats?.periods.month)):field('👑 Last Completed Month', mm ? `${fmtKey(mm.key)} • Drivers **${mm.drivers}** • Driver Net **${signed(mm.driverNetGrowth)}** • VTC-classified Staff **${mm.staff}** • VTC Staff Net **${signed(mm.staffNetGrowth)}** • Open Reviews **${mm.openReviews}** • Event Issues **${mm.eventIssues}**` : 'No completed Management monthly report yet.')
     ],

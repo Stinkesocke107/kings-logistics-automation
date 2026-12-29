@@ -3,6 +3,7 @@ const { resilientFetchJson } = require('./api-resilience');
 const {validateOfficialRoster}=require('./official-driver-roster');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
 const {currentDrivers,resolveDriverMembershipRoles}=require('./driver-welcome-register-review');
+const {SOURCE:ROLE_OBSERVATION_SOURCE}=require('./driver-role-period-observations');
 const {HIERARCHY}=require('./kings-staff-role-source');
 const fs = require("fs");
 const path = require("path");
@@ -605,7 +606,8 @@ function appendAnonymousEvents(
   history,
   type,
   count,
-  occurredAt
+  occurredAt,
+  discordOnly=false
 ) {
   for (
     let i = 0;
@@ -614,7 +616,8 @@ function appendAnonymousEvents(
   ) {
     history.events.push({
       type,
-      occurredAt
+      occurredAt,
+      ...(discordOnly?{source:ROLE_OBSERVATION_SOURCE}:{})
     });
   }
 }
@@ -1684,10 +1687,10 @@ async function checkDriverUpdates() {
   // Anonymous Driver history stays tied to Driver/Trial roster changes,
   // not to a later farewell after the last other Kings role disappears.
   if (hasChanges) {
-    appendAnonymousEvents(history, "join", changes.joined.length, detectedAt);
-    appendAnonymousEvents(history, "leave", changes.left.length, detectedAt);
-    appendAnonymousEvents(history, "name_change", changes.renamed.length, detectedAt);
-    appendAnonymousEvents(history, "role_transition", changes.transitions.length, detectedAt);
+    appendAnonymousEvents(history, "join", changes.joined.length, detectedAt,discordOnly);
+    appendAnonymousEvents(history, "leave", changes.left.length, detectedAt,discordOnly);
+    appendAnonymousEvents(history, "name_change", changes.renamed.length, detectedAt,discordOnly);
+    appendAnonymousEvents(history, "role_transition", changes.transitions.length, detectedAt,discordOnly);
     saveHistory(history, currentMembers.length);
   } else if (history.currentDrivers !== currentMembers.length) {
     saveHistory(history, currentMembers.length);
