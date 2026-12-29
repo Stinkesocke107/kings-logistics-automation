@@ -178,6 +178,11 @@ Die Frischegrenzen der 25 zeitgesteuerten Workflows werden aus `kings-workflow-r
 - Ohne gemeinsame Push-Pfade und bei manuellen Prüfungen bleibt die unabhängige Prüfung unmittelbar möglich. Die bereits vorhandene `workflow_run`-Nachprüfung bleibt bestehen. Fehlgeschlagene, abgebrochene, ausbleibende oder nicht eindeutig verifizierbare Veröffentlichungen bleiben sichtbare Fehler; keine automatische Wiederholung oder Erfolgsfiktion.
 - Nur GitHub Actions-Leserechte werden für den Ablauf ergänzt; keine Discord-Schreibrechte, keine neuen Workflows, Nachrichten oder Zeitpläne. Die direkte Discord-Zustellung und die übrigen unabhängigen Core-/Quellenprüfungen bleiben verpflichtend.
 
+## Technische Wiederherstellungsprüfung
+
+- Das bestehende read-only Recovery-Polling verwendet eine monotone Laufzeitmessung für das Wartebudget; GitHub-Quellenzeitpunkte werden weiterhin anhand der tatsächlichen UTC-Wanduhr geprüft. Die ursprünglichen produktiven Warte- und Polling-Intervalle sowie die Scheduler-Allowlist bleiben unverändert.
+- Der parallele Recovery-Integrationstest verwendet eine simulierte Uhr pro Beobachter und einen tatsächlich nach der Ausgangsabfrage auftauchenden Mock-Run. Damit kann ein ausgelasteter CI-Runner keine falsche Zeitüberschreitung mehr im Test verursachen. Fehlende, alte, mehrdeutige oder fehlgeschlagene Run-Nachweise führen weiterhin nicht zu einem Erfolg. Nur das bestehende Monitoring darf den Scheduler wecken; keine direkten Producer-/Personal-Dispatches.
+
 ## Prüfergebnis und reale Grenzen
 
 - Das Dateiverzeichnis wird durch `tests/all-kings-workflows.test.cjs` mit den tatsächlichen YAML-Dateien abgeglichen; eine neue/gelöschte YAML ohne Registereintrag lässt die Tests fehlschlagen.

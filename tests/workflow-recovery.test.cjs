@@ -8,7 +8,7 @@ const {
   ageMinutes,
   needsRecovery,
   isRecentActiveRun,
-  parsePositiveInt, recoveryPlan, recoveryEvidence, recoverWorkflow
+  parsePositiveInt, recoveryPlan, recoveryEvidence, recoverWorkflow, waitForFreshSuccess
 } = require('../workflow-recovery.js');
 
 test('recovery allowlist contains only scheduler and safe technical workflows', () => {
@@ -102,12 +102,19 @@ test('observer recognizes only new managed main runs and rejects manual test, ol
   assert.equal(recoveryEvidence([d,finished({id:45})],criteria,now).status,'ambiguous-recovery');
   assert.equal(recoveryEvidence([{...d,head_branch:'feature'}],criteria,now).status,'pending');
 });
+// Every observer owns an independent virtual clock. A mocked API response
+// describes when that run genuinely appears, never when the test began.
+function virtualTiming(start=Date.parse('2026-12-29T20:00:00Z')){
+  let elapsed=0,wall=start;
+  const sleeps=[];
+  return {wallNow:()=>wall,elapsedNow:()=>elapsed,
+    sleep:async ms=>{sleeps.push(ms);elapsed+=ms;wall+=ms;},
+    advance:ms=>{elapsed+=ms;wall+=ms;},
+    shiftWall:ms=>{wall+=ms;},sleeps};
+}
 test('parallel verifier calls observe without dispatch; monitor may only POST scheduler once',async()=>{
   const old=global.fetch;
-  const posts=[];
-  const nowMs=Date.now();
-  const stamp=new Date(nowMs).toISOString();
-  const runs=new Map();
+  const posts=[],calls=new Map(),clocks=new Map(SAFE_WORKFLOWS.map(c=>[c.file,virtualTiming()]));
   global.fetch=async (url,options)=>{
     const file=String(url).match(/workflows\/([^/]+)\//)[1];
     if(options.method==='POST'){
@@ -116,19 +123,49 @@ test('parallel verifier calls observe without dispatch; monitor may only POST sc
       assert.deepEqual(JSON.parse(options.body),{ref:'main',inputs:{force_all:'false'}});
       return new Response(null,{status:204});
     }
-    const count=(runs.get(file)||0)+1;runs.set(file,count);
-    // Producer becomes visible during the observation, not through a POST.
-    const list=file==='central-scheduler.yml'?[]:count>1?[{id:91,head_branch:'main',event:'schedule',status:'completed',conclusion:'success',created_at:stamp,updated_at:stamp}]:[];
+    const count=(calls.get(file)||0)+1;calls.set(file,count);
+    const clock=clocks.get(file);
+    // Simulate a runner delay crossing a UTC second during initial API
+    // observation. The later producer is genuinely created after baseline.
+    if(count===1)clock.advance(1500);
+    const stamp=new Date(clock.wallNow()).toISOString();
+    const list=file==='central-scheduler.yml'?[]:count>2?[{id:91,head_branch:'main',event:'schedule',status:'completed',conclusion:'success',created_at:stamp,updated_at:stamp}]:[];
     return new Response(JSON.stringify({workflow_runs:list}),{status:200});
   };
   try{
-    // Allow CI event-loop delays; the mocked producer still requires a second observation.
-    const [driver,tracker]=await Promise.all(SAFE_WORKFLOWS.slice(1).map(config=>recoverWorkflow('test/kings','test-token',config,1000,5,true)));
-    assert.equal(driver.action,'wait-scheduler');assert.equal(tracker.status,'observed-producer-success');
+    // One baseline, one pending poll, then actual new completion. The tiny
+    // virtual budget is intentionally independent of real CPU scheduling.
+    const [driver,tracker]=await Promise.all(SAFE_WORKFLOWS.slice(1).map(config=>recoverWorkflow('test/kings','test-token',config,50,5,true,clocks.get(config.file))));
+    for(const result of [driver,tracker]){
+      assert.equal(result.action,'wait-scheduler');
+      assert.equal(result.status,'observed-producer-success');
+      assert.equal(result.runId,91);
+      assert.equal(calls.get(result.file),3);
+      assert.deepEqual(clocks.get(result.file).sleeps,[5]);
+    }
     assert.deepEqual(posts,[]);
-    const passive=await recoverWorkflow('test/kings','test-token',SAFE_WORKFLOWS[0],30,5,false);
-    assert.equal(passive.action,'wait-scheduler');assert.deepEqual(posts,[]);
-    const active=await recoverWorkflow('test/kings','test-token',SAFE_WORKFLOWS[0],30,5,true);
-    assert.equal(active.action,'dispatched');assert.deepEqual(posts,['central-scheduler.yml']);
+    const passive=await recoverWorkflow('test/kings','test-token',SAFE_WORKFLOWS[0],30,5,false,clocks.get('central-scheduler.yml'));
+    assert.equal(passive.action,'wait-scheduler');assert.equal(passive.status,'pending-timeout');assert.deepEqual(posts,[]);
+    const active=await recoverWorkflow('test/kings','test-token',SAFE_WORKFLOWS[0],30,5,true,clocks.get('central-scheduler.yml'));
+    assert.equal(active.action,'dispatched');assert.equal(active.status,'pending-timeout');assert.deepEqual(posts,['central-scheduler.yml']);
+  }finally{global.fetch=old;}
+});
+test('recovery deadline uses monotonic elapsed time, not wall-clock jumps or real timer scheduling',async()=>{
+  const old=global.fetch;
+  const timing=virtualTiming();
+  const calls=[];
+  global.fetch=async (url,options)=>{
+    calls.push(options.method);
+    // Even a backwards wall-clock adjustment must not extend polling.
+    timing.shiftWall(-60000);
+    return new Response(JSON.stringify({workflow_runs:[]}),{status:200});
+  };
+  try{
+    const result=await waitForFreshSuccess('test/kings','test-token','driver-updates.yml',
+      {notBeforeMs:timing.wallNow(),observeManaged:true,requireBotDispatch:true},12,5,timing);
+    assert.deepEqual(result,{status:'pending-timeout',run:null});
+    assert.equal(timing.elapsedNow(),12);
+    assert.deepEqual(timing.sleeps,[5,5,2]);
+    assert.deepEqual(calls,['GET','GET','GET']);
   }finally{global.fetch=old;}
 });
