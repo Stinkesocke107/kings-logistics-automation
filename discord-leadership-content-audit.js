@@ -12,7 +12,7 @@ const {isRegistrationOverviewCandidate}=require('./driver-registration-overview'
 const CONTRACTS=Object.freeze([
  {key:'driver',channel:'1551675577226887229',title:'Kings Driver Leadership Dashboard',
   description:['Discord membership and original registration only','No platform or inactivity monitoring'],
-  fields:['Current Drivers','Register Review','Original Membership Duration','Loyalty — Role Review','Driver Awards — Manual Review','Member Updates & Support'],
+  fields:['Current Drivers','Register Review','Original Membership Duration','Loyalty — Role Review','Driver Awards — Manual Review','Last Completed Week — Driver role observations','Last Completed Month — Driver role observations','Member Updates & Support'],
   retiredDriver:true,
   footer:'Kings Logistics • Driver Leadership • Advisory only'},
  {key:'hr',channel:'1383508442857340969',title:'Kings HR Leadership Dashboard',
@@ -115,6 +115,12 @@ function verifyCoordinatedPersonnel(embeds,now=Date.now()){
  const fresh=(t,age)=>Number.isSafeInteger(Number(t))&&Number(t)*1000<=now&&now-Number(t)*1000<=age;
  if(!match||driver!==hr||driver!==management||match[1]!==match[4]||Number(match[3])>Number(match[1])||!fresh(match[5],3*60*60*1000))
    return 'driver-live-source-not-coordinated';
+ // This asserts the displayed anonymous period projection is identical in
+ // both cards, including explicit unknowns. It never certifies coverage.
+ for(const name of ['Last Completed Week — Driver role observations','Last Completed Month — Driver role observations']){
+  const value=field('driver',name);
+  if(!value||value!==field('management',name))return 'driver-period-projection-not-coordinated';
+ }
  const staff=field('staff','Total unique Staff hierarchy members').match(/^\*\*(\d+)\*\*$/);
  const staffTime=field('staff','Staff statistics (UTC)').match(/Source: <t:(\d+):R> UTC\.$/);
  const mgmt=field('management','Discord Staff — Current Roles').match(/^Discord hierarchy Staff \*\*(\d+)\*\* · Statistics source <t:(\d+):R>\.$/);
