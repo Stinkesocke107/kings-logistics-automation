@@ -22,7 +22,7 @@ function setup(history, message=stored, extra={}){
       return {};
     },
     __dirname:'/isolated',
-    process:{env:{MONTHLY_REPORT_DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/'+webhook+'/mock',DISCORD_BOT_TOKEN:'test-only'}},
+    process:{argv:extra.argv||[],env:{MONTHLY_REPORT_DISCORD_WEBHOOK_URL:'https://discord.com/api/webhooks/'+webhook+'/mock',DISCORD_BOT_TOKEN:'test-only',...extra.env}},
     console,URL,AbortSignal,
     async fetch(url,options){
       calls.push({url:String(url),method:options.method});
@@ -177,4 +177,37 @@ test('fully covered December retains standard report path',async()=>{
  assert.doesNotMatch(sent.content,/LIMITED REPORT/);
  assert.match(sent.content,/Highest Online: \*\*4\*\*/);
  assert.equal(full.run('saved.publishedMonths[0].peakOnline'),4);
+});
+
+
+test('offline December preflight separates completed, current and future days without touching Discord or state',async()=>{
+ const s=setup([],stored,{series,argv:['--offline-preflight']});
+ configureLimited(s,[{date:'2026-12-19'},{date:'2026-12-24'},{date:'2026-12-27'},{date:'2026-12-31'}]);
+ s.run("loadConvoyParticipation=()=>{throw Error('offline must not read protected convoy source')};sendReport=()=>{throw Error('offline must not post')};var originalPreflight=buildOfflinePreflight;buildOfflinePreflight=()=>originalPreflight(new Date('2026-12-29T17:00:00Z'))");
+ const r=await s.run('createMonthlyReport()');
+ assert.equal(r.mode,'offline-preflight');assert.equal(r.month,'2026-12');assert.equal(r.monthClosed,false);
+ assert.equal(r.scheduledPublishAt,'2027-01-01T10:00:00.000Z');
+ assert.equal(r.statistics.completedDays,10);assert.equal(r.statistics.recordedCompletedDays,3);
+ assert.equal(r.statistics.expectedDaysToDate,11);assert.equal(r.statistics.recordedDaysToDate,3);
+ assert.equal(r.statistics.fullPeriodExpectedDays,13);assert.equal(r.statistics.currentDayPending,true);
+ assert.equal(r.statistics.limitedCandidate,true);assert.equal(r.statistics.fullMapCoverageReady,false);
+ assert.equal(r.membership.firstCount,110);assert.equal(r.membership.lastCount,111);assert.equal(r.membership.observedDays,1);
+ assert.equal(r.driverMovement.recordedJoins,1);assert.equal(r.driverMovement.fullMonthAccepted,false);
+ assert.equal(r.convoyParticipation,'pending-protected-live-source');assert.equal(r.discordUniqueness,'not-checked');
+ assert.equal(r.readyToPublish,false);assert.equal(r.fullAcceptance,false);assert.equal(s.run('saved'),undefined);assert.equal(s.calls.length,0);
+});
+test('offline preflight on first day distinguishes a fully covered closed month from publication readiness',()=>{
+ const s=setup([],stored,{series});
+ configureLimited(s,Array.from({length:13},(_,i)=>({date:'2026-12-'+(19+i)})),[{key:'2026-12'}]);
+ const r=s.run("buildOfflinePreflight(new Date('2027-01-01T09:00:00Z'))");
+ assert.equal(r.month,'2026-12');assert.equal(r.monthClosed,true);
+ assert.equal(r.statistics.fullMapCoverageReady,true);assert.equal(r.statistics.limitedCandidate,false);
+ assert.equal(r.statistics.completedDays,13);assert.equal(r.journalAlreadyPublished,true);
+ assert.equal(r.readyToPublish,false);assert.equal(r.fullAcceptance,false);assert.equal(s.calls.length,0);
+});
+test('offline preflight refuses a simultaneous Discord preview or backfill',async()=>{
+ for(const env of [{MONTHLY_REPORT_PREVIEW:'true'},{MONTHLY_REPORT_CONVOY_BACKFILL:'2026-10'}]){
+  const s=setup([],stored,{argv:['--offline-preflight'],env});
+  await assert.rejects(s.run('createMonthlyReport()'),/cannot be combined/);assert.equal(s.calls.length,0);
+ }
 });
