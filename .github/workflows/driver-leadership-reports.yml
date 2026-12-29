@@ -4,15 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       report:
-        description: "Driver Leadership report to run"
+        description: "Archive verification or explicit private Welcome Review"
         required: true
-        default: "daily-preview"
+        default: "archive-verify"
         type: choice
         options:
-          - daily-preview
-          - daily-publish
-          - monthly-preview
-          - monthly-publish
+          - archive-verify
           - welcome-review-preview
           - welcome-review-publish
 
@@ -25,13 +22,14 @@ on:
       - 'driver-welcome-register-review.js'
       - '.github/workflows/driver-leadership-reports.yml'
 
-  # Historical diagnostics only. The scheduled Leadership dashboard owns publication.
+  # Former daily/monthly publishers are retired. Only archive verification
+  # and the narrowly scoped private Welcome Review remain.
 
 env:
   LEADERSHIP_CONSOLIDATED_ONLY: 'true'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: kings-driver-leadership-reports
@@ -39,7 +37,7 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.report == 'archive-verify'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -52,111 +50,24 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Verify Driver Leadership reports
+      - name: Verify preserved historical Driver report code offline
         run: |
           node --check driver-leadership-reports.js
           node --check driver-welcome-register-review.js
+          node --test tests/report-publication-journal-guard.test.cjs tests/leadership-suppressed-publication-evidence.test.cjs tests/driver-welcome-register-review.test.cjs
 
       # A real Discord GET-only diagnostic on this workflow's relevant pushes.
       # It must never publish driver IDs/dates or change any Discord messages.
       # An external Discord permission issue is visible as a failed step, but
       # cannot block a syntactically valid code fix from being verified.
       - name: Read-only Welcome Review privacy preflight
+        if: github.event_name == 'push'
         continue-on-error: true
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DRIVER_UPDATES_WEBHOOK_URL: ${{ secrets.DRIVER_UPDATES_WEBHOOK_URL }}
           DRIVER_WELCOME_REVIEW_MODE: preflight
         run: node driver-welcome-register-review.js
-
-
-  daily:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (
-        (github.event_name == 'workflow_dispatch' && (inputs.report == 'daily-preview' || inputs.report == 'daily-publish'))
-      )
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-
-      - name: Create Driver Daily Changes
-        env:
-          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_GUILD_ID: '1114967437788577792'
-          DRIVER_LEADERSHIP_CHANNEL_NAME: '🚛｜driver-leadership'
-          DRIVER_LEADERSHIP_REPORT_MODE: 'daily'
-          DRIVER_LEADERSHIP_REPORT_PREVIEW: ${{ github.event_name == 'workflow_dispatch' && inputs.report == 'daily-preview' }}
-        run: node driver-leadership-reports.js
-
-      - name: Save Daily Report State
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.report == 'daily-publish' }}
-        run: |
-          if git diff --quiet -- data/driver-leadership-report-state.json && [ -z "$(git status --porcelain data/driver-leadership-report-state.json)" ]; then
-            echo "No Driver Leadership report state changes to save."
-            exit 0
-          fi
-
-          git config user.name "Kings Logistics Automation"
-          git config user.email "actions@users.noreply.github.com"
-          git add data/driver-leadership-report-state.json
-          git commit -m "Update Driver Leadership daily report state"
-          bash scripts/git-safe-push.sh main
-
-  monthly:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (
-        (github.event_name == 'workflow_dispatch' && (inputs.report == 'monthly-preview' || inputs.report == 'monthly-publish'))
-      )
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-
-      - name: Create Driver Monthly Report
-        env:
-          DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_GUILD_ID: '1114967437788577792'
-          DRIVER_LEADERSHIP_CHANNEL_NAME: '🚛｜driver-leadership'
-          DRIVER_LEADERSHIP_REPORT_MODE: 'monthly'
-          DRIVER_LEADERSHIP_REPORT_PREVIEW: ${{ github.event_name == 'workflow_dispatch' && inputs.report == 'monthly-preview' }}
-        run: node driver-leadership-reports.js
-
-      - name: Save Monthly Report State
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.report == 'monthly-publish' }}
-        run: |
-          if git diff --quiet -- data/driver-leadership-report-state.json && [ -z "$(git status --porcelain data/driver-leadership-report-state.json)" ]; then
-            echo "No Driver Leadership report state changes to save."
-            exit 0
-          fi
-
-          git config user.name "Kings Logistics Automation"
-          git config user.email "actions@users.noreply.github.com"
-          git add data/driver-leadership-report-state.json
-          git commit -m "Update Driver Leadership monthly report state"
-          bash scripts/git-safe-push.sh main
 
   welcome-review:
     # Intentional, operator-triggered review only. Never backfill joining dates

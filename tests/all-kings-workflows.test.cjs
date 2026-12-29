@@ -126,7 +126,7 @@ test('retired HR command workflow is manual offline verification, not a second p
   assert.equal(WORKFLOW_REGISTRY.find(w=>w.file==='hr-leadership.yml').mode,'manual');
 });
 
-test('four suppressed HR and Driver legacy reporters have no independent schedules but retain diagnostics and history',()=>{
+test('four retired HR and Driver report workflows cannot publish legacy reports but retain diagnostics and history',()=>{
   const read=name=>fs.readFileSync(path.join(dir,name+'.yml'),'utf8');
   for(const name of ['driver-leadership-reports','driver-weekly-summary','hr-leadership-reports','hr-weekly-summary']){
     const yaml=read(name);
@@ -134,8 +134,16 @@ test('four suppressed HR and Driver legacy reporters have no independent schedul
     assert.match(yaml,/^  workflow_dispatch:/m);
     assert.match(yaml,/LEADERSHIP_CONSOLIDATED_ONLY: 'true'/);
     assert.doesNotMatch(read('central-scheduler'),new RegExp('dispatch_if_due '+name+'\\.yml'));
+    assert.match(yaml,/contents: read/);
+    assert.doesNotMatch(yaml,/contents: write|git add|git-safe-push|daily-publish|monthly-publish|^\s*- publish\s*$|run: node (?:driver-leadership-reports|driver-weekly-summary|hr-leadership-reports|hr-weekly-summary-runner|hr-weekly-summary)\.js/m);
+    assert.match(yaml,/node --test .*tests\/report-publication-journal-guard\.test\.cjs/);
+    if(name!=='driver-leadership-reports') {
+      assert.doesNotMatch(yaml,/secrets\.|LEADERSHIP_CONSOLIDATED_ONLY:\s*'false'/);
+    }
   }
   assert.match(read('driver-leadership-reports'),/welcome-review-preview[\s\S]*welcome-review-publish/);
+  assert.match(read('driver-leadership-reports'),/default: "archive-verify"/);
+  assert.match(read('driver-leadership-reports'),/Read-only Welcome Review privacy preflight\n\s+if: github.event_name == 'push'/);
   assert.match(read('leadership-dashboard'),/^  schedule:/m);
   assert.match(read('leadership-dashboard-verification'),/^  workflow_run:/m);
   assert.match(read('weekly-reports-verification'),/^  schedule:/m);

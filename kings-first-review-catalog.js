@@ -31,7 +31,7 @@ const FIRST_REVIEWS=Object.freeze([
     workflow:'driver-leadership-reports.yml',
     testFile:'tests/driver-public-summary-privacy.test.cjs',
     verified:'Isolated private/public Driver leadership source separation preserves private identities while public summaries remain aggregate-only',
-    pending:'Check genuine entire daily/monthly Driver Leadership source coverage, original joins and protected message delivery'
+    pending:'Retain offline archive checks; verify the separate authorized private Welcome Review and current source coverage in the existing Leadership dashboard'
   },
   {
     id:'DRIVER_TMP_VTC_REVIEW',name:'Driver TMP/VTC Review',
@@ -66,14 +66,14 @@ const FIRST_REVIEWS=Object.freeze([
     workflow:'hr-leadership-reports.yml',
     testFile:'tests/hr-driver-decision-audit.test.cjs',
     verified:'Isolated protected HR source audit refuses unauthorized decision authors and does not infer automatic HR approvals',
-    pending:'Check genuine HR decisions, reviews and report completeness against private original sources and delivered message'
+    pending:'Retain offline archive checks; verify actual HR decisions and protected readback in the existing Leadership dashboard, not a retired publisher'
   },
   {
     id:'HR_WEEKLY_SUMMARY',name:'HR Weekly Summary',
     workflow:'hr-weekly-summary.yml',
     testFile:'tests/report-publication-journal-guard.test.cjs',
     verified:'Isolated HR weekly publication journal rejects corrupt or duplicate weeks before repeat publication',
-    pending:'Check authentic full HR calendar week and privacy-safe original decision/Discord report read-back'
+    pending:'Retain offline weekly archive checks; verify authentic HR weekly sources and privacy-safe readback in the existing Leadership dashboard'
   },
   {
     id:'LEGACY_CONVOY_IMPORT',name:'Legacy Convoy Import',

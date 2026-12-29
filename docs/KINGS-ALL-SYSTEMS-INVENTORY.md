@@ -108,11 +108,11 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 
 | Workflow | Betrieb | Frischeprüfung |
 |---|---|---|
-| `driver-leadership-reports.yml` | Bei Codeänderungen / manuell | Historische Diagnose; zentrale Leadership-Übersicht führt, Einzelpublikation unterdrückt |
-| `driver-weekly-summary.yml` | Nur manuell | Historische Diagnose; zentrale Leadership-Übersicht führt, Einzelpublikation unterdrückt |
+| `driver-leadership-reports.yml` | Bei Codeänderungen / manuell | Archivprüfung; separate manuelle Welcome Review und bestehender GET-only Privacy-Preflight |
+| `driver-weekly-summary.yml` | Nur manuell | Offline-Archivprüfung; keine Einzelpublikation |
 | `event-leadership-reports.yml` | Automatisch | 2400 Min. (Warnung) |
-| `hr-leadership-reports.yml` | Bei Codeänderungen / manuell | Historische Diagnose; zentrale Leadership-Übersicht führt, Einzelpublikation unterdrückt |
-| `hr-weekly-summary.yml` | Nur manuell | Historische Diagnose; zentrale Leadership-Übersicht führt, Einzelpublikation unterdrückt |
+| `hr-leadership-reports.yml` | Bei Codeänderungen / manuell | Offline-Archivprüfung; keine Einzelpublikation |
+| `hr-weekly-summary.yml` | Nur manuell | Offline-Archivprüfung; keine Einzelpublikation |
 | `management-monthly-report.yml` | Automatisch | 55000 Min. (Warnung) |
 | `management-weekly-overview.yml` | Automatisch | 12000 Min. (Warnung) |
 | `monthly-report.yml` | Automatisch | 50400 Min. (Warnung) |
@@ -140,7 +140,7 @@ Die **Driver-Registrierung** läuft alle zwei Stunden über `driver-register-onb
 
 Die folgenden sieben registrierten Workflows sind keine eigenständigen zeitgesteuerten Produktionssysteme. Alle bleiben vorerst erhalten; das Entfernen eines Workflows oder seiner Daten erfordert eine gesonderte Abhängigkeitsprüfung.
 
-- `driver-leadership-reports.yml`, `driver-weekly-summary.yml`, `hr-leadership-reports.yml`, `hr-weekly-summary.yml`: historische Diagnosen. Die bestehenden festen Leadership-Übersichten sind autoritativ; die alten allgemeinen Publish-Optionen sind durch die Konsolidierungsgrenze unterdrückt. Die separate, explizit manuell gestartete Driver Welcome Review bleibt als eng begrenzte Ausnahme erhalten. Diese vier Werkzeuge nicht pauschal als offline bezeichnen: historische Pfade können noch Discord-Lesezugriffe enthalten.
+- `driver-leadership-reports.yml`, `driver-weekly-summary.yml`, `hr-leadership-reports.yml`, `hr-weekly-summary.yml`: historische Archivprüfungen. Die bestehenden festen Leadership-Übersichten sind autoritativ. Die alten Vorschau-/Publish-Einstiege und zugehörigen Secrets, Laufzeitaufrufe und Git-Schreibschritte sind aus den vier Workflow-Dateien entfernt; die historischen Skripte und Journale bleiben unverändert. Drei Workflows sind vollständig offline; Driver Leadership Reports behält ausschließlich die separate, explizit manuell gestartete Welcome Review und den bestehenden GET-only Privacy-Preflight bei relevanten Pushes. Die Dateinamen und Konsolidierungsmarker bleiben als Referenz der unabhängigen Prüfungen bestehen.
 - `hr-leadership.yml`, `staff-leadership-reports.yml`, `driver-tmp-vtc-review.yml`: manuelle Offline-Sicherheits-/Archivprüfungen. Ihr Testumfang bleibt auch in der bestehenden allgemeinen Offline-Test-Suite erhalten.
 - Der aktuelle Staff Leadership Live Overview besitzt die feste Staff-Übersicht. Der konsolidierte Leadership Dashboard-Workflow veröffentlicht keine zweite Staff-Übersicht; seine anderen, getrennt berechtigten Zielansichten bleiben eigenständig.
 - Keine Wiederaktivierung abgeschalteter Zeitpläne, keine zweite produktive Datenquelle, keine Änderung der Discord-Berechtigungen oder automatischen Personalentscheidungen.
