@@ -71,3 +71,16 @@ Driver Management keeps the authoritative Kings VTC membership roster and LOA op
 ## Statistics and Overview during map outage
 
 The map-free fallback continues to show independently verified official membership/global-server data and **unavailable, never zero** for Kings-specific live online counts. Advanced Statistics and Central Overview now additionally retain **previously verified all-time online peaks** from the existing immutable `data/statistics.json` source generation. Those historical peaks explicitly say **not current activity**, with the original last good player sample timestamp. The Central Overview also retains the latest published ID from the independent public Kings Changelog archive (excluding invalid/future entries); no arbitrary Changelog message content is inserted. Invalid or missing historical data are simply omitted, not guessed. This is read-only presentation: past verified player samples and activity history are not reset, and the external player-map availability warning remains visible.
+
+
+## Reassessment — 29 December 2026
+
+- Reviewed the current TruckersMP developer OpenAPI specification in `TruckersMP/Docs/openapi/OpenAPI-v2.yml` (blob `97a90a6ef8c85162f0ce7b09c937a1f3d7f74b58`). The Player and VTCMember schemas do not expose a documented live online flag or location; Server exposes global online status and player totals only. The client SDK is for game-client plugins and is not an authoritative global player roster.
+- Trucky's published application registration page requests registration of API integrations. No independent complete roster covering every Kings VTC member, all active servers, explicit online/offline statuses and permitted request rates has been verified. Its partially connected-client model cannot replace the global map. No new API integration, provider registration, scraping or polling is authorized by this review.
+- A genuine 29 December 17:45 UTC Live Systems result confirms `population-mismatch` (0/11 complete server checks; official counts 4 before and after versus 5 received map rows). All three existing official-data fallback displays were verified. This is a source-consistency blocker, not full healthy live coverage. No count tolerance or fabricated online status is introduced.
+- December's approved reporting window starts 19 December UTC. At this review 3/10 completed UTC days contain original map samples; current day is pending. The existing limited-report policy applies, but final protected Convoy evidence, the publication uniqueness check, and readback are still required. The offline monthly preflight only assesses saved aggregate sources; it never sends a Discord message or certifies a final report.
+
+Updated primary references:
+- https://github.com/TruckersMP/Docs/blob/master/openapi/OpenAPI-v2.yml
+- https://github.com/TruckersMP/Docs
+- https://truckyapp.com/register-your-app/
