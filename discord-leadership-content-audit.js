@@ -17,7 +17,7 @@ const CONTRACTS=Object.freeze([
   footer:'Kings Logistics • Driver Leadership • Advisory only'},
  {key:'hr',channel:'1383508442857340969',title:'Kings HR Leadership Dashboard',
   description:['Discord-only membership','GalaxyBot HR tickets and authorized human decisions','no reply, reaction or command is required here'],
-  fields:['Discord Driver & HR Overview','Kings Driver Registration — HR Review','Confirmed Recruiting — HR Only'],
+  fields:['Discord Driver & HR Overview','Kings Driver Registration — HR Review','Last Completed Week — HR evidence','Confirmed Recruiting — HR Only'],
   retiredDriver:true,
   footer:'Kings Logistics • HR Leadership • Information only'},
  {key:'staff',channel:'1551675877178474526',title:'Kings Staff Leadership — Live Role Overview',
