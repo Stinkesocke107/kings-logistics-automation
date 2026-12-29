@@ -19,9 +19,11 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 - #18 Discord Staff Review wurde am 26.11.2026 real aktiviert und lieferte bestätigte verschlüsselte Staff-Statusänderungen. Das ist **nicht gleich vollständige Schlussabnahme**; seine ausstehenden Integrations- und Bediennachweise stehen in der neuen Liste.
 - Das gestrichene Event-Booking/Slot-Management #17 ist weiterhin ausgeschlossen. Keine neuen automatischen Event-Freigaben aus dieser Statusmatrix ableiten.
 
+> **29. Dezember 2026:** Die beiden bereits unterdrückten Management-Einzelpublikationen sind zu Offline-Archivprüfungen ohne Zeitplan geworden. Das Register zählt weiterhin 46 Dateien, jetzt 25 zeitgesteuert und 21 manuell/bei Änderungen; keine produktive Datenquelle oder öffentliche Monatsveröffentlichung entfällt.
+
 ## Grundregeln
 
-- **46 erfasst**, davon **27 automatisch eingeplant** und **19 ohne eigenen Dauer-Zeitplan** (manuell/bei Änderungen). Kein derzeitiger Workflow bleibt außerhalb des Verzeichnisses.
+- **46 erfasst**, davon **25 automatisch eingeplant** und **21 ohne eigenen Dauer-Zeitplan** (manuell/bei Änderungen). Kein derzeitiger Workflow bleibt außerhalb des Verzeichnisses.
 - Einziger gemeinsamer **technischer Wiederanlauf-Takt: etwa alle 5 Minuten**, zusätzlich durch vorhandene `workflow_run`-Signale. Der Scheduler startet nur überfällige, ausdrücklich freigegebene Produzenten. Er führt nicht alle 46 Systeme blind alle fünf Minuten aus. Für den Driver Probation Tracker gibt es jetzt ausschließlich einen prüfbaren Wiederanlauf nach mindestens drei Stunden ohne Erfolg, mit einer Stunde Sperrfrist; das Skript darf nur HR-Hinweismeldungen verschicken und weder Mitglieder noch Rollen ändern.
 - **Live Tracker → Statistics → Central Overview** arbeiten innerhalb **einer** Pipeline mit demselben nachgewiesenen Snapshot-Zeitstempel. Convoy Center, zwölfmonatiger read-only Calendar und bestehendes Convoy Overview arbeiten in derselben Pipeline im nominellen 5-Minuten-Takt. Die Calendar-Projektion muss exakt zum Overview-Snapshot passen, bevor das vorhandene Discord-Overview aktualisiert wird; ein GET-Readback bestätigt die gemeinsame Generation. Ausfall oder Verzögerung bleiben sichtbar. News, Convoys, Fahrerrollen und Berichte haben unabhängige Ausgangsdaten und können nicht sinnvoll als ein einziger Live-Datenbankstand gelten.
 - Für **jede automatisch geplante** Pipeline prüft `system-monitoring.js` auf reale Produktionsläufe und auf das letzte erfolgreiche Ergebnis. Die dort hinterlegte **Frischefrist ist ein Alarmgrenzwert**, nicht die beabsichtigte Ausführungsfrequenz. Häufigkeiten stehen direkt im jeweiligen Workflow-`schedule`.
@@ -113,8 +115,8 @@ Das bestehende 46-Workflow-Inventar zeigt **welche Komponenten vorhanden sind un
 | `event-leadership-reports.yml` | Automatisch | 2400 Min. (Warnung) |
 | `hr-leadership-reports.yml` | Bei Codeänderungen / manuell | Offline-Archivprüfung; keine Einzelpublikation |
 | `hr-weekly-summary.yml` | Nur manuell | Offline-Archivprüfung; keine Einzelpublikation |
-| `management-monthly-report.yml` | Automatisch | 55000 Min. (Warnung) |
-| `management-weekly-overview.yml` | Automatisch | 12000 Min. (Warnung) |
+| `management-monthly-report.yml` | Bei Codeänderungen / manuell | Offline-Archivprüfung; keine Einzelpublikation |
+| `management-weekly-overview.yml` | Nur manuell | Offline-Archivprüfung; keine Einzelpublikation |
 | `monthly-report.yml` | Automatisch | 50400 Min. (Warnung) |
 | `staff-leadership-reports.yml` | Nur manuell | Archiv-/Journalprüfung, keine Veröffentlichung |
 
@@ -149,14 +151,15 @@ Keine neuen Workflows, Datenbanken, Zeitpläne oder API-Endpunkte. Keine Rollen-
 
 ## Interne Zuständigkeit historischer Workflows (29. Dezember 2026)
 
-Die folgenden sieben registrierten Workflows sind keine eigenständigen zeitgesteuerten Produktionssysteme. Alle bleiben vorerst erhalten; das Entfernen eines Workflows oder seiner Daten erfordert eine gesonderte Abhängigkeitsprüfung.
+Die folgenden neun registrierten Workflows sind keine eigenständigen zeitgesteuerten Produktionssysteme. Alle bleiben vorerst erhalten; das Entfernen eines Workflows oder seiner Daten erfordert eine gesonderte Abhängigkeitsprüfung.
 
 - `driver-leadership-reports.yml`, `driver-weekly-summary.yml`, `hr-leadership-reports.yml`, `hr-weekly-summary.yml`: historische Archivprüfungen. Die bestehenden festen Leadership-Übersichten sind autoritativ. Die alten Vorschau-/Publish-Einstiege und zugehörigen Secrets, Laufzeitaufrufe und Git-Schreibschritte sind aus den vier Workflow-Dateien entfernt; die historischen Skripte und Journale bleiben unverändert. Drei Workflows sind vollständig offline; Driver Leadership Reports behält ausschließlich die separate, explizit manuell gestartete Welcome Review und den bestehenden GET-only Privacy-Preflight bei relevanten Pushes. Die Dateinamen und Konsolidierungsmarker bleiben als Referenz der unabhängigen Prüfungen bestehen.
 - `hr-leadership.yml`, `staff-leadership-reports.yml`, `driver-tmp-vtc-review.yml`: manuelle Offline-Sicherheits-/Archivprüfungen. Ihr Testumfang bleibt auch in der bestehenden allgemeinen Offline-Test-Suite erhalten.
+- `management-weekly-overview.yml`, `management-monthly-report.yml`: historische Offline-Archivprüfungen ohne eigene Zeitpläne oder produktive Secrets. Die bisherigen Einzelveröffentlichungen waren bereits durch die konsolidierte Leadership-Grenze unterdrückt; die alte Management-Monthly-Quelle erhält weiterhin synthetische AES- und Vollständigkeitstests. Der feste Management-Dashboard-Workflow und dessen unabhängige Verifikationen bleiben geplant. Der öffentliche Monthly Report und seine Verifikation bleiben eigenständig. Vollständige aktuelle Driver-/HR-Wochen- und Monatsabdeckung im bestehenden Management-Dashboard ist weiterhin ein separates Abnahmeziel.
 - Der aktuelle Staff Leadership Live Overview besitzt die feste Staff-Übersicht. Der konsolidierte Leadership Dashboard-Workflow veröffentlicht keine zweite Staff-Übersicht; seine anderen, getrennt berechtigten Zielansichten bleiben eigenständig.
 - Keine Wiederaktivierung abgeschalteter Zeitpläne, keine zweite produktive Datenquelle, keine Änderung der Discord-Berechtigungen oder automatischen Personalentscheidungen.
 
-Die Frischegrenzen der 27 zeitgesteuerten Workflows werden aus `kings-workflow-registry.js` übernommen und mit diesem Inventar abgeglichen. Der Driver Register läuft im Zweistundentakt; seine Monitoring-Frischegrenze beträgt 240 Minuten, nicht 2160 Minuten.
+Die Frischegrenzen der 25 zeitgesteuerten Workflows werden aus `kings-workflow-registry.js` übernommen und mit diesem Inventar abgeglichen. Der Driver Register läuft im Zweistundentakt; seine Monitoring-Frischegrenze beträgt 240 Minuten, nicht 2160 Minuten.
 
 ## Zuständigkeitsgrenzen außerhalb von GitHub
 
