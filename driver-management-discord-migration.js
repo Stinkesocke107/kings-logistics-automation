@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {GUILD_ID,REGISTER_CHANNEL_ID}=require('./driver-register-completeness');
 const {confirmedChannelTarget}=require('./kings-discord-channel-source');
 const {readCompleteGuildMembers}=require('./kings-discord-member-pagination');
-const {resolveDriverMembershipRoles,assertPrivateLeadershipChannel}=require('./driver-welcome-register-review');
+const {currentDrivers,assertPrivateLeadershipChannel}=require('./driver-welcome-register-review');
 const {loadRegister}=require('./driver-loyalty-register');
 const {verifyReviewDestination}=require('./driver-loyalty-review');
 const {basePermissions,effectiveChannelPermissions}=require('./discord-permission-audit');
@@ -117,6 +117,17 @@ function request(token,transport,includeCommandScope=false){
     return reply.json();
   };
 }
+// Share the authoritative Driver/Trial classification with Driver Updates and
+// register reconciliation. Preserve the underlying member objects and order
+// for the existing private Management/register consumers.
+function partitionDriverMembership(roles,members){
+  const roster=currentDrivers(roles,members,{requireTrial:true});
+  const byId=new Map(roster.map(row=>[row.discordId,row.role]));
+  const current=members.filter(m=>byId.get(String(m.user.id))==='Driver');
+  const trials=members.filter(m=>byId.get(String(m.user.id))==='Trial');
+  if(!current.length)failure('discord-driver-roster-empty');
+  return {current,trials};
+}
 async function readScope(token,transport=fetch,{includeCommandScope=false}={}){
   const get=request(token,transport,includeCommandScope);
   const guild='/guilds/'+GUILD_ID;
@@ -124,10 +135,7 @@ async function readScope(token,transport=fetch,{includeCommandScope=false}={}){
     get('/users/@me'),get(guild),get(guild+'/roles'),readCompleteGuildMembers(get,GUILD_ID),
     get('/channels/'+REGISTER_CHANNEL_ID),includeCommandScope?get('/channels/'+LEADERSHIP):null]);
   verifyReviewDestination({channel:registerChannel,roles,members,bot,ownerId:server.owner_id});
-  const role=resolveDriverMembershipRoles(roles,{requireTrial:true});
-  const current=members.filter(m=>m.user.bot!==true&&m.roles.includes(role.driverRole.id));
-  const trials=members.filter(m=>m.user.bot!==true&&!m.roles.includes(role.driverRole.id)&&m.roles.includes(role.trialRole.id));
-  if(!current.length)failure('discord-driver-roster-empty');
+  const {current,trials}=partitionDriverMembership(roles,members);
   const register=await loadRegister(get,GUILD_ID,roles,members,bot.id,{channelId:REGISTER_CHANNEL_ID});
   if(!register.enabled||register.channelId!==REGISTER_CHANNEL_ID)failure('private-register-unavailable');
   const command=includeCommandScope?commandScope({channel:leadership,roles,members,bot,ownerId:server.owner_id}):null;
@@ -154,4 +162,4 @@ async function main(){
 }
 
 if(require.main===module)main().catch(()=>{console.error('Discord Driver Management migration preview failed closed; private details withheld.');process.exitCode=1;});
-module.exports={decodeState,statusOfLeave,planLegacyLeaveMigration,commandScope,readScope,previewMigration,LEADERSHIP};
+module.exports={decodeState,statusOfLeave,planLegacyLeaveMigration,commandScope,readScope,partitionDriverMembership,previewMigration,LEADERSHIP};

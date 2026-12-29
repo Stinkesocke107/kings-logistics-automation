@@ -195,11 +195,11 @@ function resolveDriverMembershipRoles(roles,{requireTrial=false}={}) {
     throw Error('Authoritative Kings Trial role unavailable.');
   return {driverRole:matches[0],trialRole:trials[0]||null};
 }
-function currentDrivers(roles, members) {
+function currentDrivers(roles, members, {requireTrial=false}={}) {
   if (!Array.isArray(members) || !members.length) {
     throw new Error('Current Kings Discord roles or roster unavailable.');
   }
-  const {trialRole}=resolveDriverMembershipRoles(roles);
+  const {trialRole}=resolveDriverMembershipRoles(roles,{requireTrial});
   const trialId=trialRole?String(trialRole.id):null;
   const ids = new Set();
   const out = [];
