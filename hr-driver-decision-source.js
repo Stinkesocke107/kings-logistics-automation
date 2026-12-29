@@ -165,14 +165,24 @@ function verifyHrDecisionMessages(messages, members, roles, ownerId, now=new Dat
 // admissions; separate return counts never contribute to candidate totals.
 // This is an evidence review, not an award decision. Individual attribution
 // stays in memory and must never be serialized into public Actions output.
+// A closed week is Monday 00:00 through the following Monday 00:00 UTC.
+// Derive the date bounds once; no interpretation in local time or from role changes.
+function lastCompletedUtcRecruitingWeek(now){
+  if(!(now instanceof Date)||!Number.isFinite(now.getTime()))throw Error('Invalid HR recruiting period date.');
+  const day=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+  const end=day-((now.getUTCDay()+6)%7)*86400000;
+  const date=ms=>new Date(ms).toISOString().slice(0,10);
+  return Object.freeze({from:date(end-7*86400000),to:date(end),lastDay:date(end-86400000)});
+}
 function verifiedRecruitingPeriod(evidence, identityRegister, now=new Date(), window='closed'){
   if(!Array.isArray(evidence?.events)||identityRegister?.enabled!==true||
      !(identityRegister.records instanceof Map)||!(now instanceof Date)||!Number.isFinite(now.getTime()))
     throw Error('Verified HR recruiting and original register evidence required.');
-  if(!['closed','current'].includes(window))throw Error('Invalid HR recruiting period.');
+  if(!['closed','current','closed-week'].includes(window))throw Error('Invalid HR recruiting period.');
   const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+(window==='current'?1:0),1));
   const start=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth()-1,1));
-  const from=start.toISOString().slice(0,10),to=end.toISOString().slice(0,10);
+  const {from,to}=window==='closed-week'?lastCompletedUtcRecruitingWeek(now):
+    {from:start.toISOString().slice(0,10),to:end.toISOString().slice(0,10)};
   const tickets=new Map(),conflicts=new Set(),conflictingMembers=new Set();
   for(const event of evidence.events){
     const old=tickets.get(event.ticketId);
@@ -217,7 +227,7 @@ function verifiedRecruitingPeriod(evidence, identityRegister, now=new Date(), wi
     if(!original||original>=event.membershipStart){unverifiedReturnMembership++;continue;}
     returns++;
   }
-  return Object.freeze({period:from.slice(0,7),firstAdmissions,returns,conflictingFirstIdentities,
+  return Object.freeze({period:window==='closed-week'?from:from.slice(0,7),firstAdmissions,returns,conflictingFirstIdentities,
     conflictingTickets:conflicts.size,unattributedFirst,unverifiedFirstMembership,
     unverifiedReturnMembership,conflictingReturns,byRecruiter,
     authority:'confirmed-records-only'});
@@ -276,6 +286,6 @@ function auditCurrentHrDecisions(driverRoleIds, identityRegister, evidence, at=n
 module.exports={
   HEADER,HEADER_V2,MAX_EVENTS,hrApproverRole,authorizedHrApprover,
   assertPrivateHrDecisionChannel,parseHrDecisionRecord,
-  verifyHrDecisionMessages,verifiedRecruitingPeriod,returnDecisionProjection,auditCurrentHrDecisions
+  verifyHrDecisionMessages,verifiedRecruitingPeriod,lastCompletedUtcRecruitingWeek,returnDecisionProjection,auditCurrentHrDecisions
 };
 
