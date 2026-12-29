@@ -186,6 +186,9 @@ test('read-only coordinated audit requires matching live Driver and Staff aggreg
  set('hr','Discord Driver & HR Overview',live.replace('**71**','**72**'));
  assert.equal((await check()).reason,'driver-live-source-not-coordinated');
  set('hr','Discord Driver & HR Overview',live);
+ set('management','Last Completed Week — Driver role observations','Different source projection');
+ assert.equal((await check()).reason,'driver-period-projection-not-coordinated');
+ set('management','Last Completed Week — Driver role observations','**verified testing value**');
  set('management','Discord Staff — Current Roles','Discord hierarchy Staff **12** · Statistics source <t:'+(epoch-60)+':R>.');
  assert.equal((await check()).reason,'staff-statistics-generation-not-coordinated');
 });
@@ -306,4 +309,13 @@ test('independent HR fixed-message contract requires the added private weekly ev
  assert.equal(verifyEmbed(message,def,botId,ids.hr),null);
  message.embeds[0].fields=message.embeds[0].fields.filter(f=>!f.name.includes('Last Completed Week — HR evidence'));
  assert.equal(verifyEmbed(message,def,botId,ids.hr),'dashboard-required-fields-missing');
+});
+
+test('Driver fixed-message contract now requires both closed-period role observation sections',()=>{
+ const def=CONTRACTS.find(x=>x.key==='driver');
+ for(const period of ['Week','Month']){
+  const message=msg(def);
+  message.embeds[0].fields=message.embeds[0].fields.filter(f=>!f.name.includes('Last Completed '+period+' — Driver role observations'));
+  assert.equal(verifyEmbed(message,def,botId,ids.driver),'dashboard-required-fields-missing');
+ }
 });
