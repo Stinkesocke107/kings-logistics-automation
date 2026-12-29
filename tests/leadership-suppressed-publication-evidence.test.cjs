@@ -33,7 +33,7 @@ test('legacy Leader reports never checkpoint a suppressed Discord publication',(
 });
 test('consolidated-only Legacy reporting stays intentionally enabled and live writes are not introduced by this patch',()=>{
  const dir=path.join(__dirname,'../.github/workflows');
- for(const file of ['driver-leadership-reports.yml','hr-leadership-reports.yml','staff-leadership-reports.yml','event-leadership-reports.yml','management-weekly-overview.yml']){
+ for(const file of ['driver-leadership-reports.yml','hr-leadership-reports.yml','staff-leadership-reports.yml','event-leadership-reports.yml','management-weekly-overview.yml','management-monthly-report.yml']){
    const yaml=fs.readFileSync(path.join(dir,file),'utf8');
    assert.match(yaml,/LEADERSHIP_CONSOLIDATED_ONLY:\s*'true'/,file);
  }
