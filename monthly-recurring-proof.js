@@ -41,7 +41,9 @@ function evaluateMonthlyProof(report,nowMs=Date.now()){
       report.discord?.officialReportMatches !== 1 ||
       report.state?.published !== true || !entry || entry.key !== key ||
       String(entry.discordMessageId || '') !== message ||
-      String(entry.discordChannelId || '') !== channel)
+      String(entry.discordChannelId || '') !== channel ||
+      (Object.hasOwn(entry,'publicationReceipt') &&
+       (report.discord?.exactContentReceiptVerified!==true||report.discord?.publicationIdentityVerified!==true)))
     return pending('discord-message-or-state-unverified');
   return Object.freeze({
     status:VERIFIED,

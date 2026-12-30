@@ -83,3 +83,11 @@ test('Legacy September proof is preserved; per-month evidence stays manually gat
   assert.match(workflow,/data\/monthly-live-proofs\/\*\.json/);
   assert.doesNotMatch(workflow,/run: node monthly-report-v2\.js/);
 });
+
+test('New monthly receipt cannot be accepted by recurring proof without exact-content verification',()=>{
+ const r=report();
+ r.state.entry.publicationReceipt={version:1,webhookId:WEBHOOK,postedAt:'2026-12-01T10:00:00.000Z',contentSha256:'a'.repeat(64)};
+ assert.equal(evaluateMonthlyProof(r,NOW).status,PENDING);
+ r.discord.publicationIdentityVerified=true;r.discord.exactContentReceiptVerified=true;
+ assert.equal(evaluateMonthlyProof(r,NOW).status,VERIFIED);
+});

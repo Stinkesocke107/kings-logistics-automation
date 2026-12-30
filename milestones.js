@@ -57,7 +57,9 @@ function isExact(m,{webhook,channel,cohort,n,newsRole}){
  const p=payload(cohort,n,newsRole),e=m?.embeds?.[0],wanted=p.embeds[0];
  return !!(ID.test(String(m?.id))&&m.channel_id===channel&&m.webhook_id===webhook&&m.content===p.content&&
   m.embeds?.length===1&&e?.title===wanted.title&&e.description===wanted.description&&e.color===wanted.color&&
-  e.footer?.text===wanted.footer.text&&!m.attachments?.length&&!m.components?.length);
+  e.footer?.text===wanted.footer.text&&!m.attachments?.length&&!m.components?.length&&
+  m.mention_everyone===false&&Array.isArray(m.mentions)&&m.mentions.length===0&&
+  Array.isArray(m.mention_roles)&&m.mention_roles.every(id=>id===newsRole)&&m.mention_roles.length<=1);
 }
 async function destination({get,webhookUrl,transport=fetch}){
  const conf=endpoint(webhookUrl);
@@ -76,7 +78,7 @@ async function recover(state,{get,webhook,channel,newsRole}){
    if(!ID.test(String(m?.id))||m.channel_id!==channel||seen.has(m.id)||(before&&BigInt(m.id)>=BigInt(before)))throw Error('Milestone history inconsistent.');
    seen.add(m.id);before=m.id;
    if(m.embeds?.some(e=>e.footer?.text==='Kings Logistics • Milestone '+key(p.cohort,p.threshold))){
-    if(!isExact(m,{webhook,channel,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone marker has conflicting identity/content.');
+    if(!isExact(m,{webhook,channel,cohort:p.cohort,n:p.threshold,newsRole})||!Number.isFinite(Date.parse(m.timestamp))||Date.parse(m.timestamp)<Date.parse(p.at))throw Error('Milestone marker has conflicting identity/content.');
     matches.push(m);
    }
   }
@@ -84,7 +86,8 @@ async function recover(state,{get,webhook,channel,newsRole}){
  }
  if(!complete||matches.length!==1)throw Error('Pending milestone: no unique stored receipt; do not retry publication.');
  const m=await get('/channels/'+channel+'/messages/'+matches[0].id);
- if(!isExact(m,{webhook,channel,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone receipt changed.');
+ if(m?.id!==matches[0].id||Date.parse(m.timestamp)!==Date.parse(matches[0].timestamp)||
+    !isExact(m,{webhook,channel,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone receipt changed.');
  return acknowledge(state,m.id,new Date(m.timestamp).toISOString());
 }
 async function deliver(state,{get,transport=fetch,dest,newsRole,claim,verifyLive}){
@@ -100,7 +103,8 @@ async function deliver(state,{get,transport=fetch,dest,newsRole,claim,verifyLive
  const m=await res.json();
  if(!isExact(m,{...dest,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone response not exact; hold claim for readback.');
  const stored=await get('/channels/'+dest.channel+'/messages/'+m.id);
- if(!isExact(stored,{...dest,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone readback unverified; hold claim.');
+ if(stored?.id!==m.id||Date.parse(stored.timestamp)!==Date.parse(m.timestamp)||
+    !isExact(stored,{...dest,cohort:p.cohort,n:p.threshold,newsRole}))throw Error('Milestone readback unverified; hold claim.');
  return acknowledge(state,stored.id,new Date(stored.timestamp).toISOString());
 }
 function projectChangelogQueue(raw,entry,history){

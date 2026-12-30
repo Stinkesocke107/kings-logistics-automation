@@ -6,6 +6,7 @@ const path=require('node:path');
 const {endpoint}=require('./discord-webhook-destination-audit');
 const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
 const {validateReceipt,checkReceiptMessage}=require('./changelog-publication-receipts');
+const {checkMonthlyReceipt}=require('./monthly-discord-proof');
 const API='https://discord.com/api/v10';
 const TOKEN=process.env.DISCORD_BOT_TOKEN||'';
 const GUILD=process.env.DISCORD_GUILD_ID||'1114967437788577792';
@@ -78,6 +79,7 @@ function checkMonthlyMessage(message,entry,webhookId){
   const content=String(message.content||'');
   if(!content.includes('Kings Logistics — '+entry.month+' Monthly Report')||content.includes('PREVIEW'))
     return 'monthly-marker-mismatch';
+  if(Object.hasOwn(entry,'publicationReceipt'))return checkMonthlyReceipt(message,entry,webhookId);
   if(entry.key==='2026-10'&&
      Number.isSafeInteger(entry.convoysParticipated)&&
      Number.isSafeInteger(entry.convoysWithConfirmedSlot)&&
@@ -189,11 +191,13 @@ async function milestoneAudit(){
   if(state?.version!==3||expected.reason!=='published-milestone-message-evidence-required')return expected;
   const {isExact}=require('./milestones');
   const info=await webhookMetadata('MILESTONE_DISCORD_WEBHOOK_URL');
-  const latest=state.reached.filter(x=>x.status==='published').at(-1);
-  const message=await getDiscordMessage(info.channel_id,latest.messageId);
-  if(message?.id!==latest.messageId||!isExact(message,{webhook:info.id,channel:info.channel_id,cohort:latest.cohort,n:latest.threshold,newsRole:process.env.NEWS_NOTIFICATIONS_ROLE_ID}))
-    return status('milestones','UNVERIFIED','discord-milestone-stored-content-mismatch');
-  return status('milestones','VERIFIED','latest-discord-milestone-exact-readback');
+  for(const entry of state.reached.filter(x=>x.status==='published')){
+    const message=await getDiscordMessage(info.channel_id,entry.messageId);
+    if(message?.id!==entry.messageId||Date.parse(message.timestamp)!==Date.parse(entry.publishedAt)||
+       !isExact(message,{webhook:info.id,channel:info.channel_id,cohort:entry.cohort,n:entry.threshold,newsRole:process.env.NEWS_NOTIFICATIONS_ROLE_ID}))
+      return status('milestones','UNVERIFIED','discord-milestone-stored-content-mismatch');
+  }
+  return status('milestones','VERIFIED','all-published-discord-milestones-exact-readback');
 }
 function staffExpectation(summary){
   if(!summary||summary.mode!=='live'||!Number.isSafeInteger(summary.published)||summary.published<0)

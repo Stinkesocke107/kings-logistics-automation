@@ -86,3 +86,15 @@ test('new Changelog audit reads each exact receipt ID and rejects changed or mis
  assert.equal(await a.checkChangelogReceipt(release,{...info,channel_id:webhook},read),'changelog-receipt-target-mismatch');
  assert.deepEqual(calls,[]);
 });
+
+test('new Monthly publication audit detects changed exact receipt instead of trusting marker only',()=>{
+ const {makeMonthlyReceipt}=require('../monthly-discord-proof');
+ const p={label:'December 2026',end:new Date('2027-01-01')};
+ const message={id:'123456789123456789',channel_id:'123456789123456790',webhook_id:'123456789123456791',
+  timestamp:'2027-01-01T10:00:00.000Z',content:'Kings Logistics — December 2026 Monthly Report\nVerified data'};
+ const entry={key:'2026-12',month:p.label,publishedAt:message.timestamp,discordMessageId:message.id,discordChannelId:message.channel_id,
+  publicationReceipt:makeMonthlyReceipt(message,p,message.webhook_id)};
+ assert.equal(a.checkMonthlyMessage(message,entry,message.webhook_id),null);
+ assert.equal(a.checkMonthlyMessage({...message,content:message.content+' changed'},entry,message.webhook_id),'monthly-publication-receipt-mismatch');
+ assert.equal(a.checkMonthlyMessage({...message,timestamp:'2027-01-01T10:01:00Z'},entry,message.webhook_id),'monthly-publication-receipt-mismatch');
+});

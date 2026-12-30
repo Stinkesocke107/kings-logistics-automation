@@ -36,13 +36,14 @@ function validateState(s){
  validateSnapshot(s.snapshot);validateLegacy(s.legacyTruckersMP);
  if(s.recent!==undefined){if(!Array.isArray(s.recent)||s.recent.length>12)throw Error('Discord milestone observation history invalid.');let last='';for(const x of s.recent){validateSnapshot(x);if(x.at<=last||x.at>=s.snapshot.at)throw Error('Discord milestone observation order invalid.');last=x.at;}}
  if(s.initializedAt>s.updatedAt||s.snapshot.at>s.updatedAt)throw Error('Discord milestone state timestamp invalid.');
- const seen=new Set();
+ const seen=new Set(),messages=new Set();
  for(const x of s.reached){
   if(!x||!threshold(x.cohort,x.threshold)||seen.has(key(x.cohort,x.threshold))||
      !['baseline','published'].includes(x.status)||
-     (x.status==='published'&&(!ID.test(String(x.messageId))||!instant(x.publishedAt)))||
+     (x.status==='published'&&(!ID.test(String(x.messageId))||!instant(x.publishedAt)||x.publishedAt<s.initializedAt||x.publishedAt>s.updatedAt||messages.has(x.messageId)))||
      (x.status==='baseline'&&(x.messageId||x.publishedAt)))throw Error('Discord milestone journal invalid.');
   seen.add(key(x.cohort,x.threshold));
+  if(x.status==='published')messages.add(x.messageId);
  }
  if(s.pending!==null){
    const q=s.pending;
@@ -76,7 +77,7 @@ function transition(old,snapshot,claim){
  return validateState(s);
 }
 function acknowledge(state,messageId,publishedAt){
- validateState(state);if(!state.pending||!ID.test(String(messageId))||!instant(publishedAt))throw Error('Unverified milestone receipt.');
+ validateState(state);if(!state.pending||!ID.test(String(messageId))||!instant(publishedAt)||publishedAt<state.pending.at)throw Error('Unverified milestone receipt.');
  const {cohort,threshold}=state.pending;
  return validateState({...state,updatedAt:state.updatedAt>publishedAt?state.updatedAt:publishedAt,pending:null,
   reached:[...state.reached,{cohort,threshold,status:'published',messageId,publishedAt}]});
