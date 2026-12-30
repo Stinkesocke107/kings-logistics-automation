@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-29T20:36:33.604Z",
+  "updatedAt": "2026-12-30T00:21:36.398Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
@@ -50,11 +50,20 @@
           "issueIds": [
             "workflow-overdue:driver-updates.yml"
           ]
+        },
+        {
+          "at": "2026-12-30T00:21:36.398Z",
+          "outcome": "pending-timeout",
+          "action": "wait-scheduler",
+          "runId": null,
+          "issueIds": [
+            "workflow-overdue:driver-updates.yml"
+          ]
         }
       ],
-      "lastAttemptAt": "2026-12-29T11:32:42.434Z",
+      "lastAttemptAt": "2026-12-30T00:21:36.398Z",
       "lastSuccessAt": "2026-12-29T11:32:42.434Z",
-      "lastFailureAt": "2026-12-02T18:32:44.863Z"
+      "lastFailureAt": "2026-12-30T00:21:36.398Z"
     },
     "core-backup": {
       "attempts": [],
