@@ -301,7 +301,8 @@
           },
           "timestamp": "2026-12-30T22:59:41.881Z"
         },
-        "status": "attempted"
+        "status": "verified",
+        "receiptHash": "fefec63ec4a986b300f69c9657990ebb530151b117934196364206d722ceebf6"
       },
       {
         "kind": "resolved",
