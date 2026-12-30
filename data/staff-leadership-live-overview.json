@@ -2,7 +2,7 @@
   "version": 1,
   "channelId": "1551675877178474526",
   "messageId": "1559808918761373737",
-  "updatedAt": "2026-12-30T02:16:05.844Z",
+  "updatedAt": "2026-12-30T02:42:18.177Z",
   "totalStaff": 12,
   "organization": {
     "source": "live-discord-observed-staff-organization",
@@ -68,13 +68,13 @@
   },
   "staffStatisticsObservation": {
     "status": "matched",
-    "summaryUpdatedAt": "2026-12-30T01:56:42.185Z",
-    "observedAt": "2026-12-30T01:56:42.183Z",
+    "summaryUpdatedAt": "2026-12-30T02:41:36.427Z",
+    "observedAt": "2026-12-30T02:41:36.387Z",
     "statistics": {
       "version": 1,
       "source": "discord-staff-role-observations",
       "startedAt": "2026-12-20T04:29:56.083Z",
-      "lastObservedAt": "2026-12-30T01:56:42.183Z",
+      "lastObservedAt": "2026-12-30T02:41:36.387Z",
       "currentStaff": 12,
       "periods": {
         "today": {
@@ -92,7 +92,7 @@
           "startStaff": 12,
           "endStaff": 12,
           "firstObservedAt": "2026-12-30T00:24:43.687Z",
-          "lastObservedAt": "2026-12-30T01:56:42.183Z"
+          "lastObservedAt": "2026-12-30T02:41:36.387Z"
         },
         "week": {
           "start": "2026-12-21T00:00:00.000Z",
