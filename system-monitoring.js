@@ -9,6 +9,7 @@ const { isOperationalWorkflowRun } = require('./workflow-run-classifier');
 const {fallbackCoverage}=require('./live-map-coverage');
 const {ageMinutes, isFreshAge} = require('./monitoring-time');
 const {MAX_AGE_MINUTES:CONVOY_MAX_AGE_MINUTES}=require('./convoy-generation');
+const {baselineHealth:convoyBaselineHealth}=require('./convoy-completeness');
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
@@ -77,16 +78,13 @@ function checkConvoyCompleteness(issues) {
   const file = 'data/convoy-completeness-state.json';
   const result = readJson(file);
   if (!result.exists) return { ok: null, reason: 'awaiting-first-healthy-live-snapshot' };
-  if (result.error || !result.data || !Number.isFinite(Number(result.data.actualConvoys))) {
+  const health = convoyBaselineHealth(result.error ? null : result.data);
+  if (health.reason === 'invalid-snapshot') {
     issues.push(issue('convoy-completeness-invalid', 'critical', 'Convoy Completeness', 'The last healthy convoy snapshot is unreadable or invalid.'));
-    return { ok: false, reason: 'invalid-snapshot' };
+  } else if (health.reason === 'stale') {
+    issues.push(issue('convoy-completeness-stale', 'critical', 'Convoy Completeness', 'No healthy convoy source generation in the last '+CONVOY_MAX_AGE_MINUTES+' minutes.', { ageMinutes: health.ageMinutes, latestCount: result.data.actualConvoys }));
   }
-  const age = ageMinutes(result.data.updatedAt);
-  if (!isFreshAge(age, CONVOY_MAX_AGE_MINUTES)) {
-    issues.push(issue('convoy-completeness-stale', 'critical', 'Convoy Completeness', 'No healthy convoy snapshot in the last '+CONVOY_MAX_AGE_MINUTES+' minutes.', { ageMinutes: age, latestCount: result.data.actualConvoys }));
-    return { ok: false, reason: 'stale', ageMinutes: age };
-  }
-  return { ok: true, ageMinutes: age, latestCount: result.data.actualConvoys };
+  return health;
 }
 
 function nowISO() {
