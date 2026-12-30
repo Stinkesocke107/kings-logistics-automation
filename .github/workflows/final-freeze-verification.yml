@@ -83,6 +83,7 @@ jobs:
           echo "Point 23 verified HEAD candidate: $(git rev-parse HEAD)"
 
       - name: Verify all Core syntax and tests
+        id: acceptance_prerequisites
         shell: bash
         run: |
           set -euo pipefail
@@ -93,24 +94,29 @@ jobs:
           node --test tests/*.test.cjs
 
       - name: Re-run Point 22 controlled stress matrix
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node self-healing-stress.js
 
       - name: Build final technical production health snapshot
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           KINGS_API_HEALTH_NAMESPACE: 'final-freeze'
+          KINGS_API_HEALTH_DIR: 'tmp/core-acceptance-api-health'
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
         shell: bash
         run: |
           set -euo pipefail
-          node system-monitoring.js
-          node data-integrity.js
-          node system-hardening.js
-          node security-audit.js
-          node discord-permission-audit.js
-          node self-healing-stress-verifier.js
+          audit_status=0
+          node system-monitoring.js || audit_status=1
+          node data-integrity.js || audit_status=1
+          node system-hardening.js || audit_status=1
+          node security-audit.js || audit_status=1
+          node discord-permission-audit.js || audit_status=1
+          node self-healing-stress-verifier.js || audit_status=1
+          exit "$audit_status"
 
       # This is a read-only technical verification. Publishing system alerts
       # here dirtied tracked data/system-alerts-state.json, which then caused
@@ -118,13 +124,17 @@ jobs:
       # Kings System Monitoring is the single durable alert publisher.
 
       - name: Verify API resilience and Git/State hardening
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          node api-resilience-verifier.js
-          node git-state-hardening-verifier.js
+          audit_status=0
+          node api-resilience-verifier.js || audit_status=1
+          node git-state-hardening-verifier.js || audit_status=1
+          exit "$audit_status"
 
       - name: Verify Weekly Reports read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -135,21 +145,25 @@ jobs:
         run: node weekly-reports-verifier-v2.js
 
       - name: Verify Monthly Report read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           MONTHLY_REPORT_DISCORD_WEBHOOK_URL: ${{ secrets.MONTHLY_REPORT_DISCORD_WEBHOOK_URL }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: node monthly-report-verifier.js
 
       - name: Verify Public Convoy Announcement read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           DISCORD_KINGS_CONVOY_SOURCE_FORUM_ID: '1506133821693755502'
           DISCORD_KINGS_CONVOY_ANNOUNCEMENT_CHANNEL_ID: '1351613882791366838'
           KINGS_API_HEALTH_NAMESPACE: 'final-freeze-convoy-verifier'
+          KINGS_API_HEALTH_DIR: 'tmp/core-acceptance-api-health'
         run: node kings-convoy-announcement-verifier.js
 
       - name: Verify complete Backup and Restore roundtrip
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -157,27 +171,46 @@ jobs:
           node backup-final-check.js
 
       - name: Aggregate final Core E2E state
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
+        env:
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
         run: node core-e2e-verifier.js
 
       - name: Create Point 23 technical Core fingerprint
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
+        env:
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
         run: node core-baseline-verifier.js
 
       - name: Evaluate final live-proof and freeze gates
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
+        env:
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
         id: final_gate
         shell: bash
         run: |
           set -euo pipefail
-          node final-freeze-verifier.js
+          result=0
+          node final-freeze-verifier.js || result=$?
+          if [ ! -f output/final-freeze-verification.json ]; then
+            echo 'status=FINAL-FREEZE-BLOCKED' >> "$GITHUB_OUTPUT"
+            echo 'final_ready=false' >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
           STATUS="$(node -p "require('./output/final-freeze-verification.json').status")"
           echo "status=$STATUS" >> "$GITHUB_OUTPUT"
-          if [ "$STATUS" = 'FINAL-FREEZE-VERIFIED' ]; then
+          if [ "$result" -eq 0 ] && [ "$KINGS_ACCEPTANCE_UPSTREAM_OK" = 'true' ] &&
+             [ "$STATUS" = 'FINAL-FREEZE-VERIFIED' ] &&
+             node -e "if(require('./output/final-freeze-verification.json').finalReady !== true) process.exit(1)"; then
             echo 'final_ready=true' >> "$GITHUB_OUTPUT"
           else
             echo 'final_ready=false' >> "$GITHUB_OUTPUT"
           fi
+          if [ "$STATUS" = 'FINAL-FREEZE-VERIFIED' ] && { [ "$KINGS_ACCEPTANCE_UPSTREAM_OK" != 'true' ] || ! node -e "if(require('./output/final-freeze-verification.json').finalReady !== true) process.exit(1)"; }; then exit 1; fi
+          exit "$result"
 
       - name: Create immutable final baseline reference
-        if: steps.final_gate.outputs.final_ready == 'true'
+        if: ${{ success() && steps.final_gate.outcome == 'success' && steps.final_gate.outputs.final_ready == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -187,7 +220,7 @@ jobs:
           FINAL_FREEZE_COMMIT="$(git rev-parse HEAD)" node scripts/create-final-baseline-ref.js
 
       - name: Persist final freeze state
-        if: steps.final_gate.outputs.final_ready == 'true'
+        if: ${{ success() && steps.final_gate.outcome == 'success' && steps.final_gate.outputs.final_ready == 'true' }}
         shell: bash
         run: |
           set -euo pipefail

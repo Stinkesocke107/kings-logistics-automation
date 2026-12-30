@@ -15,7 +15,14 @@ function readJson(file, required = true) {
     if (!required) return null;
     throw new Error(`${path.relative(ROOT, file)} is missing.`);
   }
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  try {
+    const value=JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Expected report object');
+    return value;
+  } catch (error) {
+    if (!required) return null;
+    throw error;
+  }
 }
 function writeJson(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -120,23 +127,38 @@ function main() {
     if (!item.ok) technicalIssues.push(name);
   };
 
-  const health = readJson(path.join(DATA, 'system-health.json'));
-  const api = readJson(path.join(OUTPUT, 'api-resilience-final-report.json'));
-  const gitState = readJson(path.join(OUTPUT, 'git-state-hardening-final-report.json'));
-  const stress = readJson(path.join(OUTPUT, 'self-healing-stress-verification.json'));
-  const e2e = readJson(path.join(OUTPUT, 'core-e2e-verification.json'));
-  const baseline = readJson(path.join(OUTPUT, 'core-baseline-verification.json'));
-  const backup = readJson(path.join(ROOT, 'backup-staging', 'backup-health.json'));
-  const backupFinal = readJson(path.join(ROOT, 'backup-staging', 'backup-final-health.json'));
-  const restore = readJson(path.join(ROOT, 'backup-staging', 'backup-restore-verification.json'));
-  const selfHealing = readJson(path.join(DATA, 'self-healing-state.json'));
-  const alerts = readJson(path.join(DATA, 'system-alerts-state.json'));
+  // The verification workflow may deliberately collect diagnostics after an
+  // earlier required step fails. A blocked run can NEVER write final state.
+  add('All preceding required workflow steps succeeded',
+    process.env.KINGS_ACCEPTANCE_UPSTREAM_OK === 'true',
+    process.env.KINGS_ACCEPTANCE_UPSTREAM_OK || 'missing');
+  const requiredReport=file=>{
+    try { return readJson(file); }
+    catch (error) {
+      add('Required report exists and parses: '+path.relative(ROOT,file),false,error.message);
+      return {};
+    }
+  };
+
+  const health = requiredReport(path.join(DATA, 'system-health.json'));
+  const api = requiredReport(path.join(OUTPUT, 'api-resilience-final-report.json'));
+  const gitState = requiredReport(path.join(OUTPUT, 'git-state-hardening-final-report.json'));
+  const stress = requiredReport(path.join(OUTPUT, 'self-healing-stress-verification.json'));
+  const e2e = requiredReport(path.join(OUTPUT, 'core-e2e-verification.json'));
+  const baseline = requiredReport(path.join(OUTPUT, 'core-baseline-verification.json'));
+  const backup = requiredReport(path.join(ROOT, 'backup-staging', 'backup-health.json'));
+  const backupFinal = requiredReport(path.join(ROOT, 'backup-staging', 'backup-final-health.json'));
+  const restore = requiredReport(path.join(ROOT, 'backup-staging', 'backup-restore-verification.json'));
+  const selfHealing = requiredReport(path.join(DATA, 'self-healing-state.json'));
+  const alerts = requiredReport(path.join(DATA, 'system-alerts-state.json'));
 
   const { requireOperationalReadiness } = require('./system-health-readiness');
-  const ready = requireOperationalReadiness(health);
-  add('Operational production health = HEALTHY', ready.status === 'HEALTHY', ready.status);
-  add('Operational Critical Issues = 0', ready.criticalIssues === 0, ready.criticalIssues);
-  add('Operational Warnings = 0', ready.warnings === 0, ready.warnings);
+  let ready=null;
+  try { ready=requireOperationalReadiness(health); }
+  catch (error) { add('Operational readiness matches the complete published findings',false,error.message); }
+  add('Operational production health = HEALTHY', Boolean(ready) && ready.status === 'HEALTHY', ready?.status || 'unverified');
+  add('Operational Critical Issues = 0', Boolean(ready) && ready.criticalIssues === 0, ready?.criticalIssues ?? null);
+  add('Operational Warnings = 0', Boolean(ready) && ready.warnings === 0, ready?.warnings ?? null);
   add('All monitored APIs healthy', Number(health.summary?.apiServicesHealthy || 0) === Number(health.summary?.apiServicesChecked || 0) && Number(health.summary?.apiServicesChecked || 0) > 0, health.summary || null);
 
   add('API Resilience verified', api.healthy === true && (api.issues || []).length === 0, { healthy: api.healthy, issues: api.issues?.length || 0 });
@@ -163,9 +185,11 @@ function main() {
   add('Self-Healing mode technical-safe', selfHealing.mode === 'technical-safe-self-healing', selfHealing.mode);
   add('Self-Healing repair allowlist state exact', JSON.stringify(repairIds) === JSON.stringify(expectedRepairIds), repairIds);
   const {reconcileOperationalAlerts} = require('./system-health-readiness');
-  const reconciledAlerts=reconcileOperationalAlerts(health, alerts);
-  add('No active current production alerts', reconciledAlerts.activeCurrent.length===0, reconciledAlerts.activeCurrent);
-  add('No pending current production alerts', reconciledAlerts.pendingCurrent.length===0, reconciledAlerts.pendingCurrent);
+  let reconciledAlerts=null;
+  try { if (ready) reconciledAlerts=reconcileOperationalAlerts(health, alerts); }
+  catch (error) { add('Current alerts reconcile to operational findings',false,error.message); }
+  add('No active current production alerts', reconciledAlerts?.activeCurrent.length===0, reconciledAlerts?.activeCurrent || null);
+  add('No pending current production alerts', reconciledAlerts?.pendingCurrent.length===0, reconciledAlerts?.pendingCurrent || null);
   // Keep the unmodified durable technical alert state: resolutions are
   // published separately by Kings System Monitoring, never fabricated here.
 

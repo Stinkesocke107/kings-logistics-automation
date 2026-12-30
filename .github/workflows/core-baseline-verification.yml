@@ -106,28 +106,33 @@ jobs:
           node branding-self-test.js
 
       - name: Run complete isolated regression and integration suite
+        id: acceptance_prerequisites
         run: node --test tests/*.test.cjs
 
       - name: Run Point 22 controlled Self-Healing stress matrix
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node self-healing-stress.js
 
       - name: Build fresh read-only production health snapshot
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           KINGS_API_HEALTH_NAMESPACE: 'core-baseline-v1-2'
+          KINGS_API_HEALTH_DIR: 'tmp/core-acceptance-api-health'
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
         shell: bash
         run: |
           set -euo pipefail
-          node system-monitoring.js
-          node data-integrity.js
-          node system-hardening.js
-          node security-audit.js
-          node discord-permission-audit.js
+          audit_status=0
+          node system-monitoring.js || audit_status=1
+          node data-integrity.js || audit_status=1
+          node system-hardening.js || audit_status=1
+          node security-audit.js || audit_status=1
+          node discord-permission-audit.js || audit_status=1
 
-          node - <<'NODE'
+          node - <<'NODE' || audit_status=1
           const h = require('./data/system-health.json');
           const { requireOperationalReadiness } = require('./system-health-readiness');
           const ready = requireOperationalReadiness(h);
@@ -136,17 +141,22 @@ jobs:
           if (ready.warnings !== 0) throw new Error(`Post-Point-22 has ${ready.warnings} operational Warning(s).`);
           console.log(`Post-Point-22 operational health: HEALTHY; Critical=0; Warnings=0; Historic quality-gate findings=${ready.diagnosticsCount}; APIs=${h.summary?.apiServicesHealthy}/${h.summary?.apiServicesChecked}`);
           NODE
+          exit "$audit_status"
 
       - name: Verify Point 22 acceptance against final health
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node self-healing-stress-verifier.js
 
       - name: Verify API resilience and production API health
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node api-resilience-verifier.js
 
       - name: Verify Git and persistent-state hardening
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node git-state-hardening-verifier.js
 
       - name: Verify Weekly Reports read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -157,21 +167,25 @@ jobs:
         run: node weekly-reports-verifier-v2.js
 
       - name: Verify Monthly Report read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           MONTHLY_REPORT_DISCORD_WEBHOOK_URL: ${{ secrets.MONTHLY_REPORT_DISCORD_WEBHOOK_URL }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: node monthly-report-verifier.js
 
       - name: Verify Public Convoy Announcement read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           DISCORD_KINGS_CONVOY_SOURCE_FORUM_ID: '1506133821693755502'
           DISCORD_KINGS_CONVOY_ANNOUNCEMENT_CHANNEL_ID: '1351613882791366838'
           KINGS_API_HEALTH_NAMESPACE: 'core-baseline-v1-2-convoy-verifier'
+          KINGS_API_HEALTH_DIR: 'tmp/core-acceptance-api-health'
         run: node kings-convoy-announcement-verifier.js
 
       - name: Verify complete Backup and Restore roundtrip
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -190,9 +204,15 @@ jobs:
           NODE
 
       - name: Aggregate full Core End-to-End state
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
+        env:
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
         run: node core-e2e-verifier.js
 
       - name: Create Stable Core v1.2 fingerprint
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
+        env:
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
         run: node core-baseline-verifier.js
 
       - name: Upload post-Point-22 baseline evidence
