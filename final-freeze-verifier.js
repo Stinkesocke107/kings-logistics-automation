@@ -156,9 +156,9 @@ function main() {
   let ready=null;
   try { ready=requireOperationalReadiness(health); }
   catch (error) { add('Operational readiness matches the complete published findings',false,error.message); }
-  add('Operational production health = HEALTHY', ready?.status === 'HEALTHY', ready?.status || 'unverified');
-  add('Operational Critical Issues = 0', ready?.criticalIssues === 0, ready?.criticalIssues ?? null);
-  add('Operational Warnings = 0', ready?.warnings === 0, ready?.warnings ?? null);
+  add('Operational production health = HEALTHY', Boolean(ready) && ready.status === 'HEALTHY', ready?.status || 'unverified');
+  add('Operational Critical Issues = 0', Boolean(ready) && ready.criticalIssues === 0, ready?.criticalIssues ?? null);
+  add('Operational Warnings = 0', Boolean(ready) && ready.warnings === 0, ready?.warnings ?? null);
   add('All monitored APIs healthy', Number(health.summary?.apiServicesHealthy || 0) === Number(health.summary?.apiServicesChecked || 0) && Number(health.summary?.apiServicesChecked || 0) > 0, health.summary || null);
 
   add('API Resilience verified', api.healthy === true && (api.issues || []).length === 0, { healthy: api.healthy, issues: api.issues?.length || 0 });
