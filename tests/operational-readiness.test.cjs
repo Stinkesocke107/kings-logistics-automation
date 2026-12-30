@@ -88,7 +88,14 @@ test('all three existing acceptance workflows collect independent evidence after
   assert.ok(probes.length>=6,name);
   for(const probe of probes)assert.match(probe,/if: \$\{\{ !cancelled\(\) && steps\.acceptance_prerequisites\.outcome == 'success' \}\}/,probe.split('\n')[0]);
   for(const aggregate of probes.filter(s=>/^(?:Aggregate |Create (?:Stable Core|Point 23 technical)|Evaluate final live-proof)/.test(s))){
-   assert.match(aggregate,/KINGS_ACCEPTANCE_UPSTREAM_OK: \$\{\{ success\(\) \}\}/);
+   const envLine=aggregate.split('\n').find(l=>l.includes('KINGS_ACCEPTANCE_UPSTREAM_OK:'));
+   assert.ok(envLine);
+   assert.match(envLine,/steps\.acceptance_prerequisites\.outcome == 'success'/);
+   assert.doesNotMatch(envLine,/success\(\)/,'status functions are only valid in step if conditions');
+   const earlier=steps.slice(0,steps.indexOf(aggregate));
+   const required=earlier.map(s=>s.match(/^        id: (acceptance_\w+)$/m)?.[1]).filter(Boolean);
+   for(const id of required)assert.ok(envLine.includes("steps."+id+".outcome == 'success'"),id);
+   assert.equal((envLine.match(/\.outcome == 'success'/g)||[]).length,required.length);
   }
   assert.doesNotMatch(workflow,/continue-on-error:\s*true/);
   assert.match(workflow,/KINGS_API_HEALTH_DIR: 'tmp\/core-acceptance-api-health'/);

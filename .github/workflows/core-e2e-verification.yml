@@ -73,6 +73,7 @@ jobs:
         run: node --test tests/*.test.cjs
 
       - name: Build current read-only system health snapshot
+        id: acceptance_health
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -101,14 +102,17 @@ jobs:
           exit "$audit_status"
 
       - name: Re-verify API resilience and production API states
+        id: acceptance_api
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node api-resilience-verifier.js
 
       - name: Re-verify Git and state conflict policy
+        id: acceptance_git
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node git-state-hardening-verifier.js
 
       - name: Verify Weekly Reports live state read-only
+        id: acceptance_weekly
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
@@ -120,6 +124,7 @@ jobs:
         run: node weekly-reports-verifier-v2.js
 
       - name: Verify Monthly Report readiness or publication read-only
+        id: acceptance_monthly
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           MONTHLY_REPORT_DISCORD_WEBHOOK_URL: ${{ secrets.MONTHLY_REPORT_DISCORD_WEBHOOK_URL }}
@@ -127,6 +132,7 @@ jobs:
         run: node monthly-report-verifier.js
 
       - name: Verify public Convoy Announcement state read-only
+        id: acceptance_convoy
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -138,6 +144,7 @@ jobs:
         run: node kings-convoy-announcement-verifier.js
 
       - name: Perform isolated Backup and Recovery roundtrip
+        id: acceptance_backup
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         shell: bash
         run: |
@@ -156,9 +163,10 @@ jobs:
           NODE
 
       - name: Aggregate complete Point 17 proof
+        id: acceptance_e2e
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
-          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ steps.acceptance_prerequisites.outcome == 'success' && steps.acceptance_health.outcome == 'success' && steps.acceptance_api.outcome == 'success' && steps.acceptance_git.outcome == 'success' && steps.acceptance_weekly.outcome == 'success' && steps.acceptance_monthly.outcome == 'success' && steps.acceptance_convoy.outcome == 'success' && steps.acceptance_backup.outcome == 'success' }}
         run: node core-e2e-verifier.js
 
       - name: Upload Point 17 evidence
