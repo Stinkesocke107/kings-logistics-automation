@@ -2,6 +2,7 @@ const {installDiscordBranding,brandMessageContent}=require('./kings-branding');
 installDiscordBranding();
 const fs = require("fs");
 const path = require("path");
+const {makeReceipt,validateReceipt}=require('./changelog-publication-receipts');
 
 // ======================================================
 // KINGS LOGISTICS — AUTOMATIC CHANGELOG SYSTEM
@@ -209,6 +210,7 @@ function loadHistory() {
        ids.has(row.id)||!Array.isArray(row.entries))
       throw Error('Changelog history contains invalid or duplicate release');
     ids.add(row.id);
+    if(Object.hasOwn(row,'publicationReceipt'))validateReceipt(row);
   }
   return history;
 }
@@ -534,7 +536,7 @@ async function publishedReleaseState(changelog, messages) {
       if(String(message?.webhook_id||'')!==webhookId)continue;
       const content=String(message.content||'');
       if(content.includes(RELEASE_MARKER+' '+changelog.changelogId+' · '))
-        found.push(content);
+        found.push(message);
     }
     if(page.length<100){exhausted=true;break;}
     const last=String(page[page.length-1]?.id||'');
@@ -544,18 +546,20 @@ async function publishedReleaseState(changelog, messages) {
   }
   if(!exhausted)
     throw Error('Changelog Discord history exceeds verified read window');
-  if(found.length===0)return 'NOT_POSTED';
+  if(found.length===0)return {status:'NOT_POSTED'};
 
   if(found.length!==messages.length)
     throw Error('Changelog partially published; authorized operator recovery required');
+  const ordered=[];
   for(let i=0;i<messages.length;i++){
-    const matched=found.filter(content=>content.split(/\r?\n/).some(line=>
+    const matched=found.filter(message=>String(message.content||'').split(/\r?\n/).some(line=>
       line===expectedMarkers[i]||line===expectedMarkers[i]+' '+KINGS_HEART));
     if(matched.length!==1||
-       stableReleaseContent(matched[0])!==stableReleaseContent(messages[i]))
+       stableReleaseContent(matched[0].content)!==stableReleaseContent(messages[i]))
       throw Error('Changelog published content conflicts; operator review required');
+    ordered.push(matched[0]);
   }
-  return 'ALREADY_POSTED';
+  return {status:'ALREADY_POSTED',...makeReceipt(changelog.changelogId,channelId,webhookId,ordered)};
 }
 
 // ======================================================
@@ -686,8 +690,8 @@ async function publishChangelog() {
 
   // Protect against repeated webhook POST after successful Discord delivery
   // followed by a Git-state persistence conflict.
-  const delivery = await publishedReleaseState(changelog, messages);
-  if (delivery === 'ALREADY_POSTED')
+  let delivery = await publishedReleaseState(changelog, messages);
+  if (delivery.status === 'ALREADY_POSTED')
     console.log('Previous Changelog delivery verified; recovering state without reposting.');
 
   // ====================================================
@@ -696,7 +700,7 @@ async function publishChangelog() {
 
   for (
     let i = 0;
-    delivery === 'NOT_POSTED' && i < messages.length;
+    delivery.status === 'NOT_POSTED' && i < messages.length;
     i++
   ) {
     console.log(
@@ -710,7 +714,8 @@ async function publishChangelog() {
 
   // Webhook success is not enough: verify every part actually exists in
   // the authorized channel before clearing the queue or advancing numbering.
-  if(delivery==='NOT_POSTED'&&await publishedReleaseState(changelog,messages)!=='ALREADY_POSTED')
+  if(delivery.status==='NOT_POSTED')delivery=await publishedReleaseState(changelog,messages);
+  if(delivery.status!=='ALREADY_POSTED'||!delivery.publicationReceipt)
     throw Error('Changelog delivery readback unverified; queue and numbering preserved');
 
   // ====================================================
@@ -728,13 +733,15 @@ async function publishChangelog() {
       changelog.number,
 
     publishedAt:
-      new Date().toISOString(),
+      delivery.publishedAt,
 
     entries:
       entries,
 
     discordMessageCount:
-      messages.length
+      messages.length,
+
+    publicationReceipt:delivery.publicationReceipt
   });
 
   saveHistory(

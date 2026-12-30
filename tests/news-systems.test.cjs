@@ -263,3 +263,86 @@ test('News invalid history blocks POST; failed stored-message readback blocks ch
    assert.equal(s.calls.filter(c=>isDiscordWebhook(c.url)).length,config.badHistory?0:1);
  }
 });
+
+function proofFixture({articleId=72996,oldId=71252,proofOverride,publicationOverride,dedupeOverride,messageOverride,historyOverride}={}){
+ const build=id=>({version:1,articleId:id,title:'News '+id,url:'https://truckersmp.com/vtc/64284/news/'+id,
+  articlePublishedAt:'2026-09-30T12:00:00.000Z',postedAt:'2026-09-30T14:00:00.000Z',
+  discordMessageId:fullId(id),discordChannelId:CHANNEL});
+ const article=build(articleId),old=build(oldId);
+ const prior={...old,status:'VERIFIED-LIVE-NEWS',discordWebhookId:WEBHOOK,duplicateMatches:1,verifiedAt:'2026-09-30T15:00:00.000Z',...proofOverride};
+ const pub={...article,...publicationOverride};
+ const dedupe={lastId:articleId,lastTitle:article.title,lastUrl:article.url,updatedAt:article.postedAt,...dedupeOverride};
+ const message={id:article.discordMessageId,channel_id:CHANNEL,webhook_id:WEBHOOK,timestamp:article.postedAt,
+  embeds:[{url:article.url,title:article.title}],mention_everyone:false,mentions:[],mention_roles:[],...messageOverride};
+ const s=sandbox('news-production-verifier.js',{
+  env:{NEWS_DISCORD_WEBHOOK_URL:NEWS_WEBHOOK},
+  files:{'data/news-live-proof.json':JSON.stringify(prior),'data/news-publication-state.json':JSON.stringify(pub),
+   'data/last-news.json':JSON.stringify(dedupe)},
+  fetch:async(url,init={})=>{
+   assert.equal(init.method||'GET','GET');
+   if(url.includes('/vtc/64284/news'))return json({response:{news:[newsItem(articleId,article.articlePublishedAt)]}});
+   if(url.endsWith('/messages/'+article.discordMessageId))return json(message);
+   if(url.includes('/messages?limit=100')){
+    const before=new URL(url).searchParams.get('before'),list=historyOverride??[message];
+    return json(list.filter(m=>!before||BigInt(m.id)<BigInt(before)).slice(0,100));
+   }
+   throw Error('Unexpected mocked route');
+  }
+ });
+ return {...s,article,prior,report:()=>JSON.parse(s.files.get('output/news-production-verification.json')),
+  savedProof:()=>JSON.parse(s.files.get('data/news-live-proof.json'))};
+}
+test('News verifier must check the newer publication instead of accepting an unrelated historical proof',async()=>{
+ const s=proofFixture();
+ await s.run('main()');
+ assert.equal(s.process.exitCode,0);
+ assert.equal(s.report().status,'VERIFIED-LIVE-NEWS');
+ assert.equal(s.report().reusedAcceptedProof,false);
+ assert.equal(s.report().uniquenessRechecked,true);
+ assert.equal(s.savedProof().articleId,72996);
+ assert.equal(s.calls.filter(c=>c.url.includes('/vtc/64284/news')).length,1);
+ assert.equal(s.calls.filter(c=>c.url.includes('/messages?')).length,1);
+});
+test('current accepted proof is reused only after exact Discord GET and unchanged journal agreement',async()=>{
+ const s=proofFixture({oldId:72996});
+ await s.run('main()');
+ assert.equal(s.report().status,'VERIFIED-LIVE-NEWS');
+ assert.equal(s.report().reusedAcceptedProof,true);
+ assert.equal(s.report().currentMessageRechecked,true);
+ assert.equal(s.report().uniquenessRechecked,false);
+ assert.equal(s.calls.length,1);
+ assert.deepEqual(s.savedProof(),s.prior);
+ for(const change of [{messageOverride:{embeds:[]}},{messageOverride:{mention_everyone:true}},
+  {messageOverride:{channel_id:'123456789123456790'}},{dedupeOverride:{lastId:73333}},
+  {dedupeOverride:{lastTitle:'different'}}]){
+  const invalid=proofFixture({oldId:72996,...change});
+  await invalid.run('main()');
+  assert.equal(invalid.process.exitCode,1);
+  assert.equal(invalid.report().status,'NEWS-LIVE-PROOF-FAILED');
+  assert.deepEqual(invalid.savedProof(),invalid.prior);
+ }
+});
+test('new News proof rejects duplicate official delivery even beyond first history page',async()=>{
+ const s0=proofFixture();
+ const msg={id:s0.article.discordMessageId,channel_id:CHANNEL,webhook_id:WEBHOOK,timestamp:s0.article.postedAt,
+  embeds:[{url:s0.article.url,title:s0.article.title}],mention_everyone:false,mentions:[],mention_roles:[]};
+ const newer=Array.from({length:100},(_,i)=>({...msg,id:String(BigInt(msg.id)+BigInt(100-i)),embeds:[]}));
+ const duplicate={...msg,id:String(BigInt(msg.id)-1n)};
+ const s=proofFixture({historyOverride:[...newer,msg,duplicate]});
+ await s.run('main()');
+ assert.equal(s.process.exitCode,1);
+ assert.equal(s.report().duplicateMatches,2);
+ assert.equal(s.report().status,'NEWS-LIVE-PROOF-FAILED');
+ assert.deepEqual(s.savedProof(),s.prior);
+ assert.equal(s.calls.filter(c=>c.url.includes('/messages?')).length,2);
+});
+test('accepted proof cannot hide a missing or invalid current publication',async()=>{
+ for(const variant of ['missing','invalid','behind']){
+  const s=proofFixture({...(variant==='invalid'?{publicationOverride:{url:'https://truckersmp.com/vtc/64284/news/1'}}:variant==='behind'?{articleId:71252,oldId:72996}:{})});
+  if(variant==='missing')s.files.delete('data/news-publication-state.json');
+  await s.run('main()');
+  assert.equal(s.process.exitCode,1);
+  assert.equal(s.report().status,'NEWS-LIVE-PROOF-FAILED');
+  assert.deepEqual(s.savedProof(),s.prior);
+ }
+});

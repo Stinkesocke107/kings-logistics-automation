@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { resilientFetchJson } = require('./api-resilience');
+const { brandDiscordPayload } = require('./kings-branding');
 
 const ROOT = __dirname;
 const VTC_ID = 64284;
@@ -12,6 +13,7 @@ const DEDUPE_FILE = path.join(ROOT, 'data', 'last-news.json');
 const LIVE_PROOF_FILE = path.join(ROOT, 'data', 'news-live-proof.json');
 const OUTPUT_FILE = path.join(ROOT, 'output', 'news-production-verification.json');
 const DISCORD_API = 'https://discord.com/api/v10';
+const SNOWFLAKE = /^\d{17,22}$/;
 
 function readJson(file) {
   if (!fs.existsSync(file)) return null;
@@ -26,10 +28,9 @@ function writeJson(file, value) {
 function webhookIdFromUrl(value) {
   try {
     const url = new URL(String(value || ''));
-    const parts = url.pathname.split('/').filter(Boolean);
-    const index = parts.lastIndexOf('webhooks');
-    const id = index >= 0 ? parts[index + 1] : null;
-    return /^\d+$/.test(String(id || '')) ? String(id) : null;
+    if(url.protocol!=='https:'||!['discord.com','discordapp.com'].includes(url.hostname)||
+       url.port||url.username||url.password)return null;
+    return url.pathname.match(/^\/api(?:\/v(?:9|10))?\/webhooks\/(\d{17,22})\/[A-Za-z0-9._-]+\/?$/)?.[1]||null;
   } catch {
     return null;
   }
@@ -37,12 +38,13 @@ function webhookIdFromUrl(value) {
 
 function validatePublication(value) {
   if (!value || typeof value !== 'object' || value.version !== 1) return 'missing-or-invalid-publication-evidence';
-  if (!Number.isInteger(Number(value.articleId)) || Number(value.articleId) <= 0) return 'invalid-article-id';
-  if (!/^\d+$/.test(String(value.discordMessageId || ''))) return 'invalid-discord-message-id';
-  if (!/^\d+$/.test(String(value.discordChannelId || ''))) return 'invalid-discord-channel-id';
-  if (!/^https:\/\/truckersmp\.com\/vtc\/64284\/news\/\d+$/.test(String(value.url || ''))) return 'invalid-article-url';
+  if (!Number.isSafeInteger(Number(value.articleId)) || Number(value.articleId) <= 0) return 'invalid-article-id';
+  if (!SNOWFLAKE.test(String(value.discordMessageId || ''))) return 'invalid-discord-message-id';
+  if (!SNOWFLAKE.test(String(value.discordChannelId || ''))) return 'invalid-discord-channel-id';
+  if (value.url!==`https://truckersmp.com/vtc/${VTC_ID}/news/${Number(value.articleId)}`) return 'invalid-article-url';
   if (!value.title || typeof value.title !== 'string') return 'invalid-article-title';
-  if (Number.isNaN(Date.parse(value.postedAt || ''))) return 'invalid-posted-at';
+  if (typeof value.postedAt!=='string'||!Number.isFinite(Date.parse(value.postedAt))) return 'invalid-posted-at';
+  if (value.articlePublishedAt!==null&&(typeof value.articlePublishedAt!=='string'||!Number.isFinite(Date.parse(value.articlePublishedAt)))) return 'invalid-article-published-at';
   return null;
 }
 
@@ -69,48 +71,81 @@ function messageMatchesArticle(message, evidence) {
 function proofAlreadyAccepted(value) {
   return Boolean(
     value &&
-    value.version === 1 &&
+    !validatePublication(value) &&
     value.status === 'VERIFIED-LIVE-NEWS' &&
     Number(value.articleId) > BASELINE_ARTICLE_ID &&
-    /^\d+$/.test(String(value.discordMessageId || '')) &&
-    /^\d+$/.test(String(value.discordChannelId || '')) &&
+    SNOWFLAKE.test(String(value.discordWebhookId || '')) &&
     Number(value.duplicateMatches) === 1 &&
-    !Number.isNaN(Date.parse(value.verifiedAt || ''))
+    Number.isFinite(Date.parse(value.verifiedAt||'')) &&
+    Date.parse(value.verifiedAt)>=Date.parse(value.postedAt) &&
+    Date.parse(value.verifiedAt)<=Date.now()+300000
   );
+}
+function proofMatchesPublication(proof,evidence,webhookId){
+  return proofAlreadyAccepted(proof)&&String(proof.discordWebhookId)===webhookId&&
+    Number(proof.articleId)===Number(evidence.articleId)&&
+    ['title','url','discordMessageId','discordChannelId','postedAt','articlePublishedAt'].every(key=>proof[key]===evidence[key]);
+}
+function dedupeMatchesPublication(dedupe,evidence){
+  return Boolean(dedupe&&Number(dedupe.lastId)===Number(evidence.articleId)&&
+    dedupe.lastTitle===evidence.title&&dedupe.lastUrl===evidence.url);
+}
+function expectedNewsTitle(title){
+  return brandDiscordPayload({embeds:[{title:title.length<=256?title:title.slice(0,253)+'...'}]}).embeds[0].title;
+}
+function deliveryIssues(message,evidence,webhookId){
+  const issues=[];
+  if(String(message?.id||'')!==String(evidence.discordMessageId))issues.push('Discord message ID mismatch.');
+  if(String(message?.channel_id||'')!==String(evidence.discordChannelId))issues.push('Discord channel ID mismatch.');
+  if(String(message?.webhook_id||'')!==webhookId)issues.push('Discord message was not created by the configured News webhook.');
+  const matching=Array.isArray(message?.embeds)?message.embeds.filter(e=>e?.url===evidence.url):[];
+  if(matching.length!==1||matching[0].title!==expectedNewsTitle(evidence.title))issues.push('Discord news article or title mismatch.');
+  if(Date.parse(message?.timestamp||'')!==Date.parse(evidence.postedAt))issues.push('Discord publication timestamp mismatch.');
+  if(message?.mention_everyone!==false||!Array.isArray(message.mentions)||message.mentions.length||
+     !Array.isArray(message.mention_roles)||message.mention_roles.length)issues.push('Discord News mention boundaries unverified.');
+  return issues;
+}
+async function findOfficialMatches(evidence,webhookId,token){
+  const matches=[];
+  let before='';
+  // Match the publisher's bounded full-history safety contract, never count
+  // a truncated first page as proof of unique delivery.
+  for(let n=0;n<60;n++){
+    const page=await discordGet(`/channels/${evidence.discordChannelId}/messages?limit=100${before?'&before='+before:''}`,token);
+    if(!Array.isArray(page)||page.length>100)throw Error('Discord News history unverified.');
+    for(const item of page){
+      const id=String(item?.id||'');
+      if(!SNOWFLAKE.test(id)||String(item?.channel_id||'')!==String(evidence.discordChannelId)||
+         (before&&BigInt(id)>=BigInt(before)))throw Error('Discord News history cursor or channel invalid.');
+      before=id;
+      if(String(item?.webhook_id||'')===webhookId&&messageMatchesArticle(item,evidence))matches.push(id);
+    }
+    if(page.length<100)return matches;
+  }
+  throw Error('Discord News history exceeds verified read window.');
 }
 
 async function main() {
   const existingProof = readJson(LIVE_PROOF_FILE);
-  if (proofAlreadyAccepted(existingProof)) {
-    const report = {
-      version: 1,
-      point: 23,
-      checkedAt: new Date().toISOString(),
-      status: 'VERIFIED-LIVE-NEWS',
-      reusedAcceptedProof: true,
-      proof: existingProof,
-      issues: []
-    };
-    writeJson(OUTPUT_FILE, report);
-    console.log(`News live proof already accepted for article ${existingProof.articleId}.`);
-    return;
-  }
-
   const evidence = readJson(PUBLICATION_FILE);
   const publicationError = validatePublication(evidence);
   if (!evidence || publicationError || Number(evidence.articleId) <= BASELINE_ARTICLE_ID) {
+    // Missing first genuine publication may be pending. Invalid evidence, or
+    // disappearance/regression after an accepted proof, is not a pending first run.
+    const failed=Boolean(existingProof)||(evidence!==null&&Boolean(publicationError));
     const report = {
       version: 1,
       point: 23,
       checkedAt: new Date().toISOString(),
-      status: 'PENDING-LIVE-NEWS',
+      status: failed?'NEWS-LIVE-PROOF-FAILED':'PENDING-LIVE-NEWS',
       baselineArticleId: BASELINE_ARTICLE_ID,
       currentPublicationArticleId: Number(evidence?.articleId || 0) || null,
       reason: publicationError || 'waiting-for-genuine-new-article-after-baseline',
-      issues: []
+      issues: failed?[publicationError||'current-publication-behind-accepted-proof']:[]
     };
     writeJson(OUTPUT_FILE, report);
-    console.log(`News live proof pending: ${report.reason}.`);
+    console.log(`News live proof ${report.status}: ${report.reason}.`);
+    if(failed)process.exitCode=1;
     return;
   }
 
@@ -122,34 +157,40 @@ async function main() {
 
   const issues = [];
   const dedupe = readJson(DEDUPE_FILE);
-  if (!dedupe || Number(dedupe.lastId) < Number(evidence.articleId)) issues.push('News dedupe state is behind publication evidence.');
+  if (!dedupeMatchesPublication(dedupe,evidence)) issues.push('News dedupe state does not match the current publication.');
+  if (proofAlreadyAccepted(existingProof)&&Number(existingProof.articleId)>Number(evidence.articleId))
+    issues.push('Current publication regressed behind accepted proof.');
 
-  const articleData = await resilientFetchJson(`https://api.truckersmp.com/v2/vtc/${VTC_ID}/news`, {
-    label: 'truckersmp-news-proof',
-    retries: 3,
-    timeoutMs: 15000,
-    fetchOptions: { headers: { Accept: 'application/json', 'User-Agent': 'Kings Logistics News Production Verifier' } },
-    validateJson: (payload) => Boolean(payload && payload.error !== true && Array.isArray(payload.response?.news))
-  });
-  const article = articleData.response.news.find((item) => Number(item.id) === Number(evidence.articleId));
-  if (!article) issues.push(`TruckersMP article ${evidence.articleId} is not present in the current VTC News API response.`);
-  if (article && String(article.title || '').trim() !== String(evidence.title).trim()) issues.push('Publication evidence title does not match TruckersMP.');
-
+  const reusedAcceptedProof=proofMatchesPublication(existingProof,evidence,expectedWebhookId);
   const message = await discordGet(`/channels/${evidence.discordChannelId}/messages/${evidence.discordMessageId}`, botToken);
-  if (String(message?.id || '') !== String(evidence.discordMessageId)) issues.push('Discord message ID mismatch.');
-  if (String(message?.channel_id || '') !== String(evidence.discordChannelId)) issues.push('Discord channel ID mismatch.');
-  if (String(message?.webhook_id || '') !== expectedWebhookId) issues.push('Discord message was not created by the configured News webhook.');
-  if (!messageMatchesArticle(message, evidence)) issues.push('Discord message embed does not link to the expected TruckersMP News article.');
-  const messageTitle = message?.embeds?.find((embed) => String(embed?.url || '') === String(evidence.url))?.title;
-  if (String(messageTitle || '') !== String(evidence.title).slice(0, 256)) issues.push('Discord message title does not match publication evidence.');
+  issues.push(...deliveryIssues(message,evidence,expectedWebhookId));
+  // The exact current article's already accepted source/uniqueness proof can
+  // be reused, but the original Discord message is always independently read
+  // again. No older article can stand in for a new publication.
+  let duplicateMatches=reusedAcceptedProof?Number(existingProof.duplicateMatches):null;
+  let uniquenessRechecked=false;
+  if(!reusedAcceptedProof&&!issues.length){
+    const articleData = await resilientFetchJson(`https://api.truckersmp.com/v2/vtc/${VTC_ID}/news`, {
+      label: 'truckersmp-news-proof',
+      retries: 3,
+      timeoutMs: 15000,
+      fetchOptions: { headers: { Accept: 'application/json', 'User-Agent': 'Kings Logistics News Production Verifier' } },
+      validateJson: (payload) => Boolean(payload && payload.error !== true && Array.isArray(payload.response?.news))
+    });
+    const articles = articleData.response.news.filter((item) => Number(item.id) === Number(evidence.articleId));
+    if (articles.length!==1) issues.push('TruckersMP article identity is missing or ambiguous.');
+    if (articles.length===1 && String(articles[0].title || '').trim() !== String(evidence.title).trim()) issues.push('Publication evidence title does not match TruckersMP.');
+    if (articles.length===1 && evidence.articlePublishedAt!==null &&
+       Date.parse(articles[0].published_at)!==Date.parse(evidence.articlePublishedAt))issues.push('Publication evidence date does not match TruckersMP.');
 
-  const history = await discordGet(`/channels/${evidence.discordChannelId}/messages?limit=100`, botToken);
-  if (!Array.isArray(history)) issues.push('Discord channel history response is not an array.');
-  const duplicateMatches = Array.isArray(history) ? history.filter((item) => messageMatchesArticle(item, evidence)).length : 0;
-  if (duplicateMatches !== 1) issues.push(`Expected exactly one Discord message for article ${evidence.articleId}, found ${duplicateMatches} in the verification window.`);
+    const matches=await findOfficialMatches(evidence,expectedWebhookId,botToken);
+    duplicateMatches=matches.length;
+    uniquenessRechecked=true;
+    if(duplicateMatches!==1||matches[0]!==String(evidence.discordMessageId))issues.push('Expected exactly one configured News webhook delivery matching the stored message.');
+  }
 
   const healthy = issues.length === 0;
-  const proof = healthy ? {
+  const proof = healthy ? (reusedAcceptedProof?existingProof:{
     version: 1,
     status: 'VERIFIED-LIVE-NEWS',
     articleId: Number(evidence.articleId),
@@ -162,7 +203,7 @@ async function main() {
     discordWebhookId: expectedWebhookId,
     duplicateMatches,
     verifiedAt: new Date().toISOString()
-  } : null;
+  }) : null;
 
   const report = {
     version: 1,
@@ -172,14 +213,17 @@ async function main() {
     baselineArticleId: BASELINE_ARTICLE_ID,
     evidence,
     duplicateMatches,
+    reusedAcceptedProof,
+    currentMessageRechecked:true,
+    uniquenessRechecked,
     proof,
     issues
   };
   writeJson(OUTPUT_FILE, report);
-  if (proof) writeJson(LIVE_PROOF_FILE, proof);
+  if (proof&&!reusedAcceptedProof) writeJson(LIVE_PROOF_FILE, proof);
 
   console.log(`News production verification: ${report.status}`);
-  console.log(`Article: ${evidence.articleId}; Discord duplicates in verification window: ${duplicateMatches}.`);
+  console.log(`Article: ${evidence.articleId}; current Discord message checked; uniqueness evidence ${reusedAcceptedProof?'retained':'rechecked'}: ${duplicateMatches}.`);
   if (issues.length) {
     for (const issue of issues) console.error(`- ${issue}`);
     process.exitCode = 1;

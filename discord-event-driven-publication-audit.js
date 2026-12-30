@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {endpoint}=require('./discord-webhook-destination-audit');
 const {confirmedChannelTarget,resolveChannelReference}=require('./kings-discord-channel-source');
+const {validateReceipt,checkReceiptMessage}=require('./changelog-publication-receipts');
 const API='https://discord.com/api/v10';
 const TOKEN=process.env.DISCORD_BOT_TOKEN||'';
 const GUILD=process.env.DISCORD_GUILD_ID||'1114967437788577792';
@@ -135,6 +136,18 @@ function checkChangelogMessages(messages,release,webhookId){
     return 'changelog-continuation-mismatch';
   return null;
 }
+async function checkChangelogReceipt(release,info,readMessage=getDiscordMessage){
+  let receipt;
+  try{receipt=validateReceipt(release);}catch{return 'changelog-receipt-invalid';}
+  if(receipt.channelId!==String(info.channel_id)||receipt.webhookId!==String(info.id))
+    return 'changelog-receipt-target-mismatch';
+  for(const part of receipt.parts){
+    const message=await readMessage(receipt.channelId,part.messageId);
+    const issue=checkReceiptMessage(message,release,part,receipt);
+    if(issue)return issue;
+  }
+  return null;
+}
 async function changelogAudit(){
   const history=read('changelog-history.json');
   const arr=history?.changelogs;
@@ -143,12 +156,16 @@ async function changelogAudit(){
   const at=timestamp(release?.publishedAt);
   if(!at)return status('latest-changelog','UNVERIFIED','changelog-publication-date-invalid');
   const info=await webhookMetadata('CHANGELOG_DISCORD_WEBHOOK_URL');
+  if(Object.hasOwn(release,'publicationReceipt')){
+    const issue=await checkChangelogReceipt(release,info);
+    return status('latest-changelog',issue?'UNVERIFIED':'VERIFIED',issue||'exact-stored-release-receipts-match');
+  }
   const page=await boundedMessages(info.channel_id,at-15*60000);
   // The old release did not persist individual Discord IDs. A short channel
   // history MUST be treated as unverified, never as proof that it was deleted.
   if(!page.complete)return status('latest-changelog','UNVERIFIED','changelog-history-window-insufficient');
   const issue=checkChangelogMessages(page.messages,release,info.id);
-  return status('latest-changelog',issue?'UNVERIFIED':'VERIFIED',issue||'release-parts-match-history');
+  return status('latest-changelog',issue?'UNVERIFIED':'VERIFIED',issue||'legacy-release-parts-match-history-window-no-exact-receipt');
 }
 function milestoneExpectation(state){
   if(state?.version===3){
@@ -248,4 +265,4 @@ if(require.main===module)main().catch(()=>{
   console.error('Kings event-driven read-only publication audit incomplete; no Discord writes attempted');
   process.exitCode=1;
 });
-module.exports={resolveAlertsAuditChannel,checkMonthlyMessage,checkChangelogMessages,milestoneExpectation,staffExpectation,alertMessageIsTechnical,boundedMessages,getJson};
+module.exports={resolveAlertsAuditChannel,checkMonthlyMessage,checkChangelogMessages,checkChangelogReceipt,milestoneExpectation,staffExpectation,alertMessageIsTechnical,boundedMessages,getJson};
