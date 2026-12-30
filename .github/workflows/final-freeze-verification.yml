@@ -94,10 +94,12 @@ jobs:
           node --test tests/*.test.cjs
 
       - name: Re-run Point 22 controlled stress matrix
+        id: acceptance_stress
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node self-healing-stress.js
 
       - name: Build final technical production health snapshot
+        id: acceptance_health
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -124,6 +126,7 @@ jobs:
       # Kings System Monitoring is the single durable alert publisher.
 
       - name: Verify API resilience and Git/State hardening
+        id: acceptance_api_git
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         shell: bash
         run: |
@@ -134,6 +137,7 @@ jobs:
           exit "$audit_status"
 
       - name: Verify Weekly Reports read-only
+        id: acceptance_weekly
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
@@ -145,6 +149,7 @@ jobs:
         run: node weekly-reports-verifier-v2.js
 
       - name: Verify Monthly Report read-only
+        id: acceptance_monthly
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           MONTHLY_REPORT_DISCORD_WEBHOOK_URL: ${{ secrets.MONTHLY_REPORT_DISCORD_WEBHOOK_URL }}
@@ -152,6 +157,7 @@ jobs:
         run: node monthly-report-verifier.js
 
       - name: Verify Public Convoy Announcement read-only
+        id: acceptance_convoy
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -163,6 +169,7 @@ jobs:
         run: node kings-convoy-announcement-verifier.js
 
       - name: Verify complete Backup and Restore roundtrip
+        id: acceptance_backup
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         shell: bash
         run: |
@@ -171,21 +178,23 @@ jobs:
           node backup-final-check.js
 
       - name: Aggregate final Core E2E state
+        id: acceptance_e2e
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
-          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ steps.acceptance_prerequisites.outcome == 'success' && steps.acceptance_stress.outcome == 'success' && steps.acceptance_health.outcome == 'success' && steps.acceptance_api_git.outcome == 'success' && steps.acceptance_weekly.outcome == 'success' && steps.acceptance_monthly.outcome == 'success' && steps.acceptance_convoy.outcome == 'success' && steps.acceptance_backup.outcome == 'success' }}
         run: node core-e2e-verifier.js
 
       - name: Create Point 23 technical Core fingerprint
+        id: acceptance_baseline
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
-          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ steps.acceptance_prerequisites.outcome == 'success' && steps.acceptance_stress.outcome == 'success' && steps.acceptance_health.outcome == 'success' && steps.acceptance_api_git.outcome == 'success' && steps.acceptance_weekly.outcome == 'success' && steps.acceptance_monthly.outcome == 'success' && steps.acceptance_convoy.outcome == 'success' && steps.acceptance_backup.outcome == 'success' && steps.acceptance_e2e.outcome == 'success' }}
         run: node core-baseline-verifier.js
 
       - name: Evaluate final live-proof and freeze gates
         if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
-          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ steps.acceptance_prerequisites.outcome == 'success' && steps.acceptance_stress.outcome == 'success' && steps.acceptance_health.outcome == 'success' && steps.acceptance_api_git.outcome == 'success' && steps.acceptance_weekly.outcome == 'success' && steps.acceptance_monthly.outcome == 'success' && steps.acceptance_convoy.outcome == 'success' && steps.acceptance_backup.outcome == 'success' && steps.acceptance_e2e.outcome == 'success' && steps.acceptance_baseline.outcome == 'success' }}
         id: final_gate
         shell: bash
         run: |
