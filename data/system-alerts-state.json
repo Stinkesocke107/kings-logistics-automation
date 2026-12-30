@@ -316,7 +316,7 @@
           },
           "timestamp": "2026-12-30T01:23:09.634Z"
         },
-        "status": "planned"
+        "status": "attempted"
       },
       {
         "kind": "resolved",
