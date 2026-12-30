@@ -23,6 +23,7 @@ on:
       - 'discord-channel-inventory-audit.js'
       - 'kings-discord-channel-source.js'
       - 'discord-publication-content-audit.js'
+      - 'live-publication-audit-source.js'
       - 'discord-webhook-destination-audit.js'
       - 'discord-event-driven-publication-audit.js'
       - 'discord-driver-public-updates-audit.js'
@@ -95,6 +96,7 @@ jobs:
           node --check discord-admin-assignment-audit.js
           node --check discord-channel-inventory-audit.js
           node --check discord-publication-content-audit.js
+          node --check live-publication-audit-source.js
           node --check discord-webhook-destination-audit.js
           node --check discord-event-driven-publication-audit.js
           node --check discord-driver-public-updates-audit.js
@@ -148,6 +150,7 @@ jobs:
           CENTRAL_OVERVIEW_WEBHOOK_URL: ${{ secrets.CENTRAL_OVERVIEW_WEBHOOK_URL }}
           NEWS_DISCORD_WEBHOOK_URL: ${{ secrets.NEWS_DISCORD_WEBHOOK_URL }}
           SYSTEM_MONITOR_MESSAGE_ID: ${{ secrets.SYSTEM_MONITOR_MESSAGE_ID || '1576078548131913839' }}
+          KINGS_PUBLICATION_AUDIT_FRESH_MAIN: 'true'
         run: node discord-publication-content-audit.js
 
       - name: Verify all Kings configured Discord webhook destinations (read-only)

@@ -20,7 +20,7 @@ function delivery(){
    source:'official-vtc-and-servers',checkedAt:new Date(NOW-30000).toISOString(),
    allDisplaysVerified:true,displaysVerified:[...NAMES],
    livePlayerCountsAvailable:false,
-   sourceSnapshotAt:'2026-11-18T16:00:21.037Z'};
+   sourceSnapshotAt:'2026-11-18T16:00:21.037Z',currentSourceAt:AT};
 }
 function embed(label='Live Tracker',o=official()){
  return {embeds:[{title:'👑 Kings '+label+' — Official Data',
@@ -53,6 +53,7 @@ test('read-only audit refuses stale, partial, forged or contradictory source pro
   [{...o,vtcMemberCount:-1},d],
   [{...o,allTruckersMpPlayers:999},d],
   [{...o,sourceMode:'map-live'},d],
+  [o,{...d,currentSourceAt:'2026-11-26T22:56:00.000Z'}],
   [o,{...d,mode:'fallback-incomplete'}],
   [o,{...d,allDisplaysVerified:false}],
   [o,{...d,displaysVerified:NAMES.slice(1)}],
@@ -97,9 +98,10 @@ test('full map must present consistent fresh snapshot, statistics and delivery p
  const d={version:1,mode:'verified-live',source:'verified-map',
    checkedAt:new Date(NOW-10000).toISOString(),
    allDisplaysVerified:true,displaysVerified:[...NAMES],
-   livePlayerCountsAvailable:true,sourceSnapshotAt:AT};
+   livePlayerCountsAvailable:true,sourceSnapshotAt:AT,currentSourceAt:AT};
  assert.equal(trustedVerifiedMap(d,tracker,stats,NOW),true);
  assert.equal(trustedVerifiedMap({...d,sourceSnapshotAt:'yesterday'},tracker,stats,NOW),false);
+ assert.equal(trustedVerifiedMap({...d,currentSourceAt:'yesterday'},tracker,stats,NOW),false);
  assert.equal(trustedVerifiedMap(d,{...tracker,online:111},stats,NOW),false);
  assert.equal(trustedVerifiedMap(d,tracker,{sourceSnapshotAt:null},NOW),false);
 });
@@ -128,4 +130,23 @@ test('official statistics coverage is validated independently but does not refre
  const broken=structuredClone(msg);broken.embeds[0].fields.find(f=>f.name==='Observed VTC membership change (UTC)').value='All days verified';
  assert.equal(verifyOfficialFallback(broken,'Advanced Statistics',o,delivery(),NOW),'official-membership-statistics-mismatch');
  assert.equal(verifyOfficialFallback(msg,'Advanced Statistics',{...o,membershipObservations:{...o.membershipObservations,days:o.membershipObservations.days.map(d=>({...d,lastCount:109}))}},delivery(),NOW),'official-membership-history-unverified');
+});
+
+test('official statistics use exact captured milestone observation even when current journal advances',()=>{
+ const {captureMilestoneObservation,milestoneFieldFromObservation}=require('../official-membership-statistics');
+ const S=require('../discord-milestone-state');
+ const at=new Date(Date.parse(AT)-60000).toISOString();
+ const old=S.initialize({version:2,memberCountAtLastUpdate:110,reachedMilestones:[]},{at,registerAt:at,community:632,drivers:72,trials:0,bots:18});
+ const later=S.transition(old,{at:AT,registerAt:AT,community:633,drivers:73,trials:0,bots:18},'100:1');
+ const projection=captureMilestoneObservation(AT,old);
+ const o={...official(),statisticsMilestoneObservation:projection};
+ const msg=embed('Advanced Statistics',o);
+ msg.embeds[0].fields=msg.embeds[0].fields.map(f=>f.name==='Next Milestone'?milestoneFieldFromObservation(projection,AT):f);
+ assert.equal(verifyOfficialFallback(msg,'Advanced Statistics',o,delivery(),NOW,later),null);
+ assert.match(projection.progress.at,/2026-11-26/);
+ const recalc={...o};delete recalc.statisticsMilestoneObservation;
+ assert.equal(verifyOfficialFallback(msg,'Advanced Statistics',recalc,delivery(),NOW,later),'official-membership-statistics-mismatch');
+ assert.equal(verifyOfficialFallback(msg,'Advanced Statistics',{...o,statisticsMilestoneObservation:{...projection,sourceAt:at}},delivery(),NOW,later),'official-milestone-projection-unverified');
+ const edited=structuredClone(msg);edited.embeds[0].fields.find(f=>f.name==='Next Milestone').value='Wrong';
+ assert.equal(verifyOfficialFallback(edited,'Advanced Statistics',o,delivery(),NOW,later),'official-membership-statistics-mismatch');
 });

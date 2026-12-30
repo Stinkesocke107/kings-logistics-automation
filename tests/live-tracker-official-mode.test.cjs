@@ -19,13 +19,14 @@ const servers={error:false,response:[
 ]};
 const json=value=>new Response(JSON.stringify(value),{status:200,
   headers:{'content-type':'application/json'}});
-function fixture({serverFail=false,memberFail=false,targetsFail=false,statsReadbackFail=false}={}){
+function fixture({serverFail=false,memberFail=false,targetsFail=false,statsReadbackFail=false,milestoneState=null}={}){
   const calls=[],patches=[],stored=new Map();
   const files={
     'data/live-tracker-snapshot.json':JSON.stringify(legacy),
     'data/statistics.json':JSON.stringify({messageId:id,sourceSnapshotAt:old,
       allTime:{peakOnline:7,peakETS2:7,peakATS:0},history:[{date:'2026-11-18'}]}),
-    'data/central-overview.json':JSON.stringify({messageId:id})
+    'data/central-overview.json':JSON.stringify({messageId:id}),
+    ...(milestoneState?{'data/milestones.json':JSON.stringify(milestoneState)}:{})
   };
   const transport=async(url,options={})=>{
     calls.push({url,method:String(options.method||'GET')});
@@ -91,6 +92,7 @@ test('map-free Tracker updates all three existing dashboards using ONLY public o
   assert.equal(saved.atsAllPlayers,75);
   assert.equal(saved.kingsOnline,null);
   assert.equal(saved.membershipObservations.days[0].firstCount,116);
+  assert.deepEqual(saved.statisticsMilestoneObservation,{version:1,sourceAt:saved.updatedAt,progress:null});
   const stats=patches[1].embeds[0].fields;
   assert.match(stats.find(f=>f.name==='Observed VTC membership change (UTC)').value,/Collecting data/);
   assert.match(stats.find(f=>f.name==='Next Milestone').value,/verified observation pending/);
@@ -156,4 +158,20 @@ test('official membership display readback mismatch cannot be marked delivered',
   assert.equal(JSON.parse(s.files.get('data/live-systems-delivery.json')).allDisplaysVerified,false);
   assert.equal(JSON.parse(s.files.get('data/live-tracker-official.json')).membershipObservations.days.length,1);
   assert.ok(calls.every(call=>call.method!=='POST'));
+});
+
+test('official producer persists the exact anonymous milestone projection shown on Statistics',async()=>{
+ const S=require('../discord-milestone-state'),{milestoneFieldFromObservation}=require('../official-membership-statistics');
+ const at=new Date(Date.now()-60000).toISOString();
+ const milestoneState=S.initialize({version:2,memberCountAtLastUpdate:110,reachedMilestones:[]},{at,registerAt:at,community:632,drivers:72,trials:0,bots:18});
+ const {s,patches}=fixture({milestoneState});
+ await s.run('main()');
+ const stored=JSON.parse(s.files.get('data/live-tracker-official.json'));
+ const proof=stored.statisticsMilestoneObservation;
+ assert.equal(proof.sourceAt,stored.updatedAt);
+ assert.equal(proof.progress.at,at);assert.equal(proof.progress.community,632);
+ assert.equal(proof.progress.nextCommunity,700);assert.equal(proof.progress.nextDrivers,100);
+ assert.equal(patches[1].embeds[0].fields.find(f=>f.name==='Next Milestone').value,
+  milestoneFieldFromObservation(proof,stored.updatedAt).value);
+ assert.doesNotMatch(JSON.stringify(proof),/messageId|token|username/);
 });

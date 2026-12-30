@@ -9,7 +9,7 @@ const fs=require('fs');
 const path=require('node:path');
 const { fetchOfficialSnapshot,fetchOfficialMembership }=require('./truckersmp-official-live');
 const {recordFallbackDelivery}=require('./live-systems-delivery');
-const {prepareMembershipObservation,membershipChangeField,milestoneField}=require('./official-membership-statistics');
+const {prepareMembershipObservation,membershipChangeField,milestoneField,captureMilestoneObservation,milestoneFieldFromObservation,validateMilestoneObservation}=require('./official-membership-statistics');
 
 const ROOT=__dirname;
 const KINGS_BLUE=0x182DFF;
@@ -90,7 +90,7 @@ function archivedChangelogField(){
 // The new official-source snapshot is independent of the last verified
 // map-derived per-player snapshot. Never erase real historical Kings online
 // counts, never put player identities or tokens in public state.
-function storeOfficialTrackerSnapshot(official,membershipSeries){
+function storeOfficialTrackerSnapshot(official,membershipSeries,milestoneObservation=null){
   const observed=Date.parse(official?.observedAt||'');
   const now=Date.now();
   if(official?.source!=='truckersmp-official-v2'||
@@ -122,7 +122,8 @@ function storeOfficialTrackerSnapshot(official,membershipSeries){
     ets2AllPlayers:totalsPresent?official.ets2AllPlayers:null,
     atsAllPlayers:totalsPresent?official.atsAllPlayers:null,
     activeTruckersMpServers:totalsPresent?official.activeServers:null,
-    membershipObservations
+    membershipObservations,
+    ...(milestoneObservation?{statisticsMilestoneObservation:validateMilestoneObservation(milestoneObservation,official.observedAt)}:{})
   };
   const file=path.join(ROOT,'data','live-tracker-official.json');
   fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -134,7 +135,7 @@ function officialDisplayMode(){
   // whenever a map canary/full-scan fails. No stale player-map links or counts.
   return ['official','auto'].includes(process.env.KINGS_TRACKER_SOURCE_MODE);
 }
-function outageEmbed(config,state,official=null,observed=null,membershipSeries=null){
+function outageEmbed(config,state,official=null,observed=null,membershipSeries=null,milestoneObservation=null){
   const mapFree=officialDisplayMode();
   const fields=[
     mapFree&&official?
@@ -169,7 +170,7 @@ function outageEmbed(config,state,official=null,observed=null,membershipSeries=n
     }
   }
   if(config.label==='Advanced Statistics'&&official){
-    fields.push(membershipChangeField(membershipSeries),milestoneField(official.vtcMemberCount,official.observedAt));
+    fields.push(membershipChangeField(membershipSeries),milestoneObservation?milestoneFieldFromObservation(milestoneObservation,official.observedAt):milestoneField(official.vtcMemberCount,official.observedAt));
   }
   if(config.label==='Advanced Statistics' || config.label==='Central Overview'){
     const historical=historicalPeakField();
@@ -214,7 +215,7 @@ function webhookBase(value){
   if(!/^\/api(?:\/v\d+)?\/webhooks\/\d{17,20}\/[A-Za-z0-9._-]+\/?$/.test(url.pathname))return null;
   return url.origin+url.pathname.replace(/\/$/,'');
 }
-async function updateExisting(config,official=null,observed=null,membershipSeries=null){
+async function updateExisting(config,official=null,observed=null,membershipSeries=null,milestoneObservation=null){
   const state=readSafeState(config.file);
   const id=String(state?.[config.idKey]||'');
   const url=webhookBase(process.env[config.env]);
@@ -231,7 +232,7 @@ async function updateExisting(config,official=null,observed=null,membershipSerie
   if(!get.ok)throw new Error(config.label+': failed to inspect existing Discord message (HTTP '+get.status+').');
   const existing=await get.json();
   const trackerObservation=config.label==='Live Tracker'?observed:null;
-  const desired=outageEmbed(config,state,official,trackerObservation,membershipSeries);
+  const desired=outageEmbed(config,state,official,trackerObservation,membershipSeries,milestoneObservation);
   const verifyMembership=config.label==='Advanced Statistics'&&Boolean(official&&membershipSeries);
   const layout=trackerObservation?require('./tracker').appendDriverMapEmbeds([desired],trackerObservation.players,{observed:true}):{embeds:[desired],displayed:0,content:''};
   const branded=brandDiscordPayload({content:layout.content,embeds:layout.embeds,allowed_mentions:{parse:[]}});
@@ -302,15 +303,15 @@ async function main(){
       }
     }catch{console.warn('Observed player links unavailable; retaining safe official display.');}
   }
-  let membershipSeries=null;
+  let membershipSeries=null,milestoneObservation=null;
   if(official){
-    try{membershipSeries=prepareMembershipObservation(official.vtcMemberCount,official.observedAt);}
+    try{membershipSeries=prepareMembershipObservation(official.vtcMemberCount,official.observedAt);milestoneObservation=captureMilestoneObservation(official.observedAt);}
     catch{problems++;console.error('Official membership history could not be verified; preserving prior state.');}
   }
   const displayResults=[];
   for(const config of SETTINGS){
     try{
-      const result=await updateExisting(config,official,observed,membershipSeries);
+      const result=await updateExisting(config,official,observed,membershipSeries,milestoneObservation);
       if(result.reason==='no-target' || result.reason==='not-found'){
         // All three existing Live Systems messages are required. A missing
         // one may still show misleading stale Kings online measurements.
@@ -339,7 +340,7 @@ async function main(){
   }
   if(official&&membershipSeries){
     try{
-      storeOfficialTrackerSnapshot(official,membershipSeries);
+      storeOfficialTrackerSnapshot(official,membershipSeries,milestoneObservation);
       console.log('OFFICIAL_MEMBERSHIP_OBSERVATIONS_SAVED: days='+membershipSeries.days.length);
       console.log('Kings official map-independent Tracker aggregate snapshot saved.');
     }catch{

@@ -38,6 +38,7 @@ function readOfficialState(){
      data.version!==1||data.sourceMode!=='map-independent')
     throw Error('Invalid saved official Tracker state');
   if(Object.hasOwn(data,'membershipObservations'))validateSeries(data.membershipObservations);
+  if(Object.hasOwn(data,'statisticsMilestoneObservation'))validateMilestoneObservation(data.statisticsMilestoneObservation,data.updatedAt);
   return data;
 }
 function recordMembershipObservation(previous,count,at){
@@ -93,12 +94,39 @@ function membershipChangeField(series){
 // The existing statistics field now projects the shared Discord milestone
 // state, never the official TruckersMP membership count. The card's own
 // timestamp is distinct from the milestone source timestamp.
-function milestoneField(_vtcMembers,at,state){
-  const {progressText}=require('./discord-milestone-state');
-  if(state===undefined){
-    try{state=JSON.parse(fs.readFileSync(path.join(__dirname,'data','milestones.json'),'utf8'));}
-    catch{state=null;}
-  }
-  return {name:'Next Milestone',value:progressText(state,Date.parse(at))+'\n\nLast updated <t:'+Math.floor(Date.parse(at)/1000)+':R>',inline:false};
+function readMilestoneState(){
+  try{return JSON.parse(fs.readFileSync(path.join(__dirname,'data','milestones.json'),'utf8'));}
+  catch{return null;}
 }
-module.exports={recordMembershipObservation,prepareMembershipObservation,saveMembershipObservation,membershipChangeField,milestoneField,readOfficialState,validateSeries};
+// Preserve the exact aggregate milestone observation used by this official
+// generation, not a mutable later journal and never personal records.
+function captureMilestoneObservation(at,state=readMilestoneState()){
+  const {readProgress}=require('./discord-milestone-state');
+  if(!validInstant(at))throw Error('Invalid milestone projection source time');
+  return validateMilestoneObservation({version:1,sourceAt:at,progress:readProgress(state,Date.parse(at))},at);
+}
+function validateMilestoneObservation(observation,at){
+  if(!observation||observation.version!==1||!validInstant(at)||observation.sourceAt!==at||
+     !Object.hasOwn(observation,'progress'))throw Error('Invalid official milestone projection');
+  const p=observation.progress;
+  if(p===null)return observation;
+  const {FIRST,STEP,nextThreshold}=require('./discord-milestone-state');
+  const keys=['community','drivers','trials','bots','at','nextCommunity','nextDrivers'];
+  if(!p||Object.keys(p).length!==keys.length||keys.some(k=>!Object.hasOwn(p,k))||
+     !validInstant(p.at)||Date.parse(p.at)>Date.parse(at)||Date.parse(at)-Date.parse(p.at)>3*3600000||
+     !['community','drivers','trials','bots'].every(k=>Number.isSafeInteger(p[k])&&p[k]>=0&&p[k]<=20000)||
+     p.community<1||p.drivers+p.trials>p.community||p.community+p.bots>20000||
+     ![['community','nextCommunity'],['drivers','nextDrivers']].every(([c,k])=>
+       Number.isSafeInteger(p[k])&&p[k]>=nextThreshold(c,p[c])&&p[k]<=20000+STEP[c]&&(p[k]-FIRST[c])%STEP[c]===0))
+    throw Error('Invalid official milestone projection');
+  return observation;
+}
+function milestoneFieldFromObservation(observation,at){
+  const {formatProgress}=require('./discord-milestone-state');
+  const p=validateMilestoneObservation(observation,at).progress;
+  return {name:'Next Milestone',value:formatProgress(p)+'\n\nLast updated <t:'+Math.floor(Date.parse(at)/1000)+':R>',inline:false};
+}
+function milestoneField(_vtcMembers,at,state){
+  return milestoneFieldFromObservation(captureMilestoneObservation(at,state),at);
+}
+module.exports={recordMembershipObservation,prepareMembershipObservation,saveMembershipObservation,membershipChangeField,milestoneField,readOfficialState,validateSeries,captureMilestoneObservation,validateMilestoneObservation,milestoneFieldFromObservation};

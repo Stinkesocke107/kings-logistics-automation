@@ -100,9 +100,11 @@ function readBoosterCount(state,now=Date.now()){
    return {members:s.boosterMembers,at:s.at};
  }catch{return null;}
 }
-function progressText(state,now=Date.now()){
- const p=readProgress(state,now);
+function formatProgress(p){
  return p?'Discord community **'+p.community+'/'+p.nextCommunity+'** • Kings Drivers **'+p.drivers+'/'+p.nextDrivers+'**\nTrials **'+p.trials+'** • Bots excluded (**'+p.bots+'**)\nMilestone source <t:'+Math.floor(Date.parse(p.at)/1000)+':R>.':
   'Discord community / Kings Driver milestones: **Unavailable — verified observation pending.**';
 }
-module.exports={SOURCE,COHORTS,FIRST,STEP,key,threshold,thresholds,nextThreshold,validateSnapshot,validateLegacy,validateState,initialize,transition,acknowledge,readProgress,readBoosterCount,progressText};
+function progressText(state,now=Date.now()){
+ return formatProgress(readProgress(state,now));
+}
+module.exports={SOURCE,COHORTS,FIRST,STEP,key,threshold,thresholds,nextThreshold,validateSnapshot,validateLegacy,validateState,initialize,transition,acknowledge,readProgress,readBoosterCount,progressText,formatProgress};
