@@ -165,3 +165,118 @@ test('sole scheduler POST is not retried if the new run is delayed or ambiguous'
   }finally{fs.rmSync(flag,{force:true});}
  }
 });
+
+function convoyTimingScenario({firstRuns,firstReceipt,secondRuns,secondReceipt,visible='live'}={}){
+ const {spawnSync}=require('node:child_process');
+ const os=require('node:os');
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'kings-convoy-timing-'));
+ try{
+  const time=Date.now(),at=seconds=>new Date(time-seconds*1000).toISOString();
+  const success={id:501,event:'workflow_dispatch',display_title:'Kings Convoy Checker (live)',head_branch:'main',
+    status:'completed',conclusion:'success',run_started_at:at(390),updated_at:at(180)};
+  const proof={version:1,updatedAt:at(360),checkedAt:at(220),
+    totalThreads:41,actualConvoys:40,ignoredTemplates:1,testThreads:0,activeThreads:8,archivedThreads:33};
+  const payload=value=>value===null?'UNAVAILABLE':JSON.stringify({
+    type:'file',encoding:'base64',content:Buffer.from(JSON.stringify(value)).toString('base64').match(/.{1,60}/g).join('\n')+'\n'});
+  const resolve=(fn,v)=>fn?fn(v,at):v;
+  const first=resolve(firstRuns,[success]),second=resolve(secondRuns,first);
+  const rec1=resolve(firstReceipt,proof),rec2=resolve(secondReceipt,rec1);
+  const actor={login:'github-actions[bot]'};
+  const observed={id:502,event:'workflow_dispatch',head_branch:'main',display_title:'Kings Convoy Checker ('+visible+')',
+    status:'queued',created_at:new Date(time+10000).toISOString().replace(/\.\d+Z$/,'Z'),actor,triggering_actor:actor,run_attempt:1};
+  const after=visible==='missing'?second:[observed,...second];
+  const funcs=source.slice(source.indexOf('managed_run_snapshot()'),source.indexOf('# No scheduler-driven Loyalty LIVE role sync'));
+  const bash=funcs+String.raw`
+managed_run_snapshot(){
+  if [ -f "$TEST_POST" ]; then printf "%s" "$AFTER"
+  elif [ -f "$TEST_READ" ]; then printf "%s" "$SECOND"
+  else touch "$TEST_READ"; printf "%s" "$FIRST"; fi
+}
+gh(){
+  if [[ " $* " == *" --method POST "* ]]; then
+    echo "POST: $*"; touch "$TEST_POST"; return 0
+  fi
+  if [[ "$*" != *"contents/data/convoy-completeness-state.json"* ]] || [[ "$*" != *"ref=main"* ]]; then return 99; fi
+  if [ -f "$TEST_PROOF" ]; then value="$RECEIPT2"; else touch "$TEST_PROOF"; value="$RECEIPT1"; fi
+  [ "$value" != "UNAVAILABLE" ] || return 1
+  printf "%s" "$value"
+}
+sleep(){ :; }
+dispatch_if_due convoy-checker.yml 300 live
+`;
+  return spawnSync('bash',['-c','set -euo pipefail\n'+bash],{encoding:'utf8',timeout:15000,
+    env:{...process.env,GITHUB_REPOSITORY:'test/kings',TEST_POST:path.join(tmp,'post'),TEST_READ:path.join(tmp,'read'),
+      TEST_PROOF:path.join(tmp,'proof'),FIRST:JSON.stringify({workflow_runs:first}),SECOND:JSON.stringify({workflow_runs:second}),
+      AFTER:JSON.stringify({workflow_runs:after}),RECEIPT1:payload(rec1),RECEIPT2:payload(rec2)}});
+ }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+}
+
+test('Convoy scheduler uses the verified source clock, not the later successful completion or extra cooldown',()=>{
+ const r=convoyTimingScenario();
+ assert.equal(r.status,0,r.stderr+'\n'+r.stdout);
+ assert.match(r.stdout,/recovery clock uses verified live source generation/);
+ assert.equal((r.stdout.match(/POST:/g)||[]).length,1);
+ assert.match(r.stdout,/inputs\[mode\]=live/);
+ assert.match(r.stdout,/single scheduler recovery visible \(run 502\)/);
+});
+
+test('Convoy scheduler never dispatches when only the source itself is still fresh',()=>{
+ const r=convoyTimingScenario({
+  firstRuns:(runs,at)=>[{...runs[0],run_started_at:at(170),updated_at:at(30)}],
+  firstReceipt:(p,at)=>({...p,updatedAt:at(150),checkedAt:at(50)})});
+ assert.equal(r.status,0,r.stderr);
+ assert.match(r.stdout,/recovery clock uses verified live source generation/);
+ assert.match(r.stdout,/still healthy/);
+ assert.doesNotMatch(r.stdout,/POST:/);
+});
+
+test('legacy, malformed, missing or different-run Convoy receipts retain the conservative completion guard',()=>{
+ for(const bad of [
+  ()=>null,
+  p=>({...p,version:undefined}),
+  p=>({...p,actualConvoys:41}),
+  (p,at)=>({...p,updatedAt:at(500),checkedAt:at(450)}),
+  (p,at)=>({...p,checkedAt:at(100)}),
+  p=>({...p,checkedAt:'not-a-date'})
+ ]){
+  const r=convoyTimingScenario({firstReceipt:bad});
+  assert.equal(r.status,0,r.stderr);
+  assert.match(r.stdout,/still healthy/);
+  assert.doesNotMatch(r.stdout,/recovery clock uses verified live source generation|POST:/);
+ }
+});
+
+test('a newer failed Convoy execution retains the full failure cooldown even if a past source is overdue',()=>{
+ const r=convoyTimingScenario({firstRuns:(runs,at)=>[
+  {...runs[0],id:600,conclusion:'failure',run_started_at:at(140),updated_at:at(30)},
+  {...runs[0],run_started_at:at(900),updated_at:at(600)}
+ ]});
+ assert.equal(r.status,0,r.stderr);
+ assert.match(r.stdout,/recently completed a managed run; observing 300-second recovery cooldown/);
+ assert.doesNotMatch(r.stdout,/recovery clock uses verified live source generation|POST:/);
+});
+
+test('Convoy recovery rechecks a competing fresh source and active runs before the sole POST',()=>{
+ const fresh=convoyTimingScenario({
+  secondRuns:(runs,at)=>[{...runs[0],id:603,run_started_at:at(90),updated_at:at(5)},...runs],
+  secondReceipt:(p,at)=>({...p,updatedAt:at(80),checkedAt:at(30)})
+ });
+ assert.equal(fresh.status,0,fresh.stderr);
+ assert.match(fresh.stdout,/fresh success appeared/);
+ assert.doesNotMatch(fresh.stdout,/POST:/);
+ const active=convoyTimingScenario({secondRuns:(runs,at)=>[
+  {...runs[0],id:604,status:'in_progress',conclusion:null,created_at:at(1)},...runs]});
+ assert.equal(active.status,0,active.stderr);
+ assert.match(active.stdout,/active run appeared/);
+ assert.doesNotMatch(active.stdout,/POST:/);
+});
+
+test('Convoy dispatch observation accepts only a new live bot-owned run and never repeats POST',()=>{
+ for(const visible of ['dry-run','missing']){
+  const r=convoyTimingScenario({visible});
+  assert.equal(r.status,0,r.stderr);
+  assert.equal((r.stdout.match(/POST:/g)||[]).length,1);
+  assert.match(r.stdout,/no repeat POST in this pass/);
+  assert.doesNotMatch(r.stdout,/single scheduler recovery visible/);
+ }
+});

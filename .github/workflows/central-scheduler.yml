@@ -136,6 +136,67 @@ jobs:
               ' <<< "$snapshot"
           }
 
+          # A successful Convoy run can finish well after its source scan.
+          # Reconcile the durable source receipt with the most recent completed
+          # LIVE success before timing recovery from the actual source read.
+          # Missing/legacy/mismatched receipts keep the conservative old clock.
+          # A failed newer execution keeps its full completion cooldown.
+          convoy_successful_source() {
+            local snapshot="$1" now="$2"
+            local run_window start finish receipt dates source checked
+            local start_epoch finish_epoch source_epoch checked_epoch
+            run_window="$(jq -r '
+              [.workflow_runs[]
+                | select(.head_branch == "main")
+                | select(.event == "schedule" or
+                    (.event == "workflow_dispatch" and .display_title == "Kings Convoy Checker (live)"))
+                | select(.status == "completed" and .conclusion != "skipped")
+              ][0] | select(.conclusion == "success" and
+                (.run_started_at | type == "string") and (.updated_at | type == "string"))
+              | [.run_started_at, .updated_at] | @tsv
+            ' <<< "$snapshot")"
+            [ -n "$run_window" ] || return 0
+            IFS=$'\t' read -r start finish <<< "$run_window"
+
+            if ! receipt="$(gh api --method GET \
+                "repos/${GITHUB_REPOSITORY}/contents/data/convoy-completeness-state.json" \
+                -f ref=main 2>/dev/null)"; then
+              echo "::warning::convoy-checker.yml: source receipt unavailable; using completion-time recovery guard." >&2
+              return 0
+            fi
+            if ! dates="$(jq -er '
+              def count: type == "number" and . >= 0 and . <= 9007199254740991 and floor == .;
+              select(.encoding == "base64" and .type == "file")
+              | .content | gsub("[\\r\\n]";"") | @base64d | fromjson
+              | select(.version == 1 and
+                  ([.totalThreads,.actualConvoys,.ignoredTemplates,.testThreads,.activeThreads,.archivedThreads] | all(count)) and
+                  .totalThreads == (.actualConvoys + .ignoredTemplates) and
+                  .totalThreads == (.activeThreads + .archivedThreads) and
+                  .testThreads <= .actualConvoys)
+              | select(([.updatedAt,.checkedAt] | all(type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"))))
+              | [.updatedAt,.checkedAt] | @tsv
+            ' <<< "$receipt" 2>/dev/null)"; then
+              echo "::warning::convoy-checker.yml: source receipt invalid or legacy; using completion-time recovery guard." >&2
+              return 0
+            fi
+            IFS=$'\t' read -r source checked <<< "$dates"
+            if ! start_epoch="$(date -u -d "$start" +%s 2>/dev/null)" ||
+               ! finish_epoch="$(date -u -d "$finish" +%s 2>/dev/null)" ||
+               ! source_epoch="$(date -u -d "$source" +%s 2>/dev/null)" ||
+               ! checked_epoch="$(date -u -d "$checked" +%s 2>/dev/null)"; then
+              return 0
+            fi
+            if [ "$source_epoch" -lt "$start_epoch" ] ||
+               [ "$checked_epoch" -lt "$source_epoch" ] ||
+               [ "$checked_epoch" -gt "$finish_epoch" ] ||
+               [ "$checked_epoch" -gt $(( now + 60 )) ] ||
+               [ $(( checked_epoch - source_epoch )) -gt 900 ]; then
+              echo "::warning::convoy-checker.yml: source receipt does not match latest live success; using completion-time recovery guard." >&2
+              return 0
+            fi
+            printf '%s\n' "$source"
+          }
+
           dispatch_if_due() {
             local workflow="$1"
             local max_success_age_seconds="$2"
@@ -143,11 +204,12 @@ jobs:
             local max_active_age_seconds="${4:-1200}"
             local cooldown_seconds="${5:-300}"
             local active active_id active_status active_created active_epoch active_age
-            local latest_success latest_epoch latest_completed completed_epoch completed_age now age snapshot
+            local latest_success latest_epoch latest_completed completed_epoch completed_age now age snapshot convoy_source
 
             now="$(date -u +%s)"
-            # One API read per producer per pass, not two or three. This also
-            # makes active/freshness/cooldown decisions use the same run list.
+            # One initial run-list read per producer per pass. The Convoy
+            # exception reads its existing aggregate receipt to verify source time.
+            # Active/freshness/cooldown decisions share the same run list.
             snapshot="$(managed_run_snapshot "$workflow")"
             active="$(active_managed_run "$snapshot")"
             if [ -n "$active" ]; then
@@ -181,6 +243,15 @@ jobs:
             fi
 
             latest_success="$(latest_successful_run "$snapshot" "$workflow")"
+            convoy_source=""
+            if [ "$workflow" = "convoy-checker.yml" ] && [ "$max_success_age_seconds" -gt 0 ]; then
+              convoy_source="$(convoy_successful_source "$snapshot" "$now")"
+              if [ -n "$convoy_source" ]; then
+                latest_success="$convoy_source"
+                echo "${workflow}: recovery clock uses verified live source generation."
+              fi
+            fi
+            now="$(date -u +%s)"
 
             if [ -n "$latest_success" ]; then
               latest_epoch="$(date -u -d "$latest_success" +%s)"
@@ -200,6 +271,10 @@ jobs:
             # a storm of failing dispatches and unnecessary GitHub API calls.
             if [ "$max_success_age_seconds" -gt 0 ]; then
               latest_completed="$(latest_completed_run "$snapshot" "$workflow")"
+              # A matched success is already subject to the 5-minute source
+              # interval above. Do not impose another 5 minutes after it ends.
+              # Failed or unverified completions keep their original cooldown.
+              if [ -n "$convoy_source" ]; then latest_completed="$convoy_source"; fi
               if [ -n "$latest_completed" ]; then
                 completed_epoch="$(date -u -d "$latest_completed" +%s)"
                 completed_age=$(( now - completed_epoch ))
@@ -227,6 +302,14 @@ jobs:
               latest_success="$(latest_successful_run "$snapshot" "$workflow")"
               latest_completed="$(latest_completed_run "$snapshot" "$workflow")"
               now="$(date -u +%s)"
+              if [ "$workflow" = "convoy-checker.yml" ]; then
+                convoy_source="$(convoy_successful_source "$snapshot" "$now")"
+                if [ -n "$convoy_source" ]; then
+                  latest_success="$convoy_source"
+                  latest_completed="$convoy_source"
+                fi
+              fi
+              now="$(date -u +%s)"
               if [ -n "$latest_success" ]; then
                 latest_epoch="$(date -u -d "$latest_success" +%s)"
                 if [ $(( now - latest_epoch )) -lt -300 ]; then
@@ -251,7 +334,7 @@ jobs:
               fi
             fi
             local dispatch_started="" before_ids="[]"
-            if [ "$workflow" = "live-tracker.yml" ] || [ "$workflow" = "driver-updates.yml" ]; then
+            if [ "$workflow" = "live-tracker.yml" ] || [ "$workflow" = "driver-updates.yml" ] || [ "$workflow" = "convoy-checker.yml" ]; then
               dispatch_started="$(date -u +%s)"
               before_ids="$(jq -c '[.workflow_runs[].id]' <<< "$snapshot")"
             fi
@@ -280,9 +363,10 @@ jobs:
               local attempt observed after
               for attempt in 1 2 3 4 5 6; do
                 after="$(managed_run_snapshot "$workflow")"
-                observed="$(jq -r --argjson before "$before_ids" --argjson started "$dispatch_started" '
+                observed="$(jq -r --argjson before "$before_ids" --argjson started "$dispatch_started" --arg workflow "$workflow" '
                   [.workflow_runs[] | select(.head_branch == "main" and .event == "workflow_dispatch")
                     | select(.actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1)
+                    | select($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)")
                     | select(((.created_at | try fromdateiso8601 catch null) // 0) >= $started)
                     | .id | select(. as $id | ($before | index($id)) == null)]
                   | if length == 1 then .[0] else "" end
