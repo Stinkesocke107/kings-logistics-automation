@@ -4,7 +4,8 @@
 // The check does not publish, repair, delete, or alter private state.
 const fs=require('node:fs');
 const path=require('node:path');
-const {validateSeries,membershipChangeField,milestoneField}=require('./official-membership-statistics');
+const {validateSeries,membershipChangeField,milestoneField,milestoneFieldFromObservation}=require('./official-membership-statistics');
+const {readLiveBundleFromGit,readLocalLiveBundle,retryLiveReadback}=require('./live-publication-audit-source');
 const ROOT=__dirname;
 const API='https://discord.com/api/v10';
 const BOT=process.env.DISCORD_BOT_TOKEN||'';
@@ -115,7 +116,9 @@ function trustedOfficialFallback(official,delivery,now=Date.now()){
     delivery.displaysVerified.length!==LIVE_DISPLAYS.length||
     new Set(delivery.displaysVerified).size!==LIVE_DISPLAYS.length||
     !LIVE_DISPLAYS.every(name=>delivery.displaysVerified.includes(name))||
-    Math.abs(Date.parse(delivery.checkedAt)-Date.parse(official.updatedAt))>120000)
+    delivery.currentSourceAt!==official.updatedAt||
+    Date.parse(delivery.checkedAt)<Date.parse(official.updatedAt)||
+    Date.parse(delivery.checkedAt)-Date.parse(official.updatedAt)>120000)
    return null;
  const nums=['allTruckersMpPlayers','ets2AllPlayers',
    'atsAllPlayers','activeTruckersMpServers'];
@@ -139,7 +142,8 @@ function trustedVerifiedMap(delivery,tracker,statistics,now=Date.now()){
    Number.isSafeInteger(tracker?.online)&&tracker.online>=0&&
    Number.isSafeInteger(tracker?.members)&&tracker.members>=tracker.online&&
    statistics?.sourceSnapshotAt===tracker.updatedAt&&
-   delivery.sourceSnapshotAt===tracker.updatedAt);
+   delivery.sourceSnapshotAt===tracker.updatedAt&&delivery.currentSourceAt===tracker.updatedAt&&
+   Date.parse(delivery.checkedAt)>=Date.parse(tracker.updatedAt));
 }
 function verifiedObservedMapDisplay(delivery,official,now=Date.now()){
  const evidence=delivery?.observedMapDisplay;
@@ -221,7 +225,12 @@ function verifyOfficialFallback(message,label,official,delivery=null,now=Date.no
    const last=series.days.at(-1);
    if(last.lastAt!==official.updatedAt||last.lastCount!==official.vtcMemberCount)
      return 'official-membership-history-unverified';
-   for(const expected of [membershipChangeField(series),milestoneField(official.vtcMemberCount,official.updatedAt,milestoneState)]){
+   let milestone;
+   try{milestone=Object.hasOwn(official,'statisticsMilestoneObservation')?
+     milestoneFieldFromObservation(official.statisticsMilestoneObservation,official.updatedAt):
+     milestoneField(official.vtcMemberCount,official.updatedAt,milestoneState);}
+   catch{return 'official-milestone-projection-unverified';}
+   for(const expected of [membershipChangeField(series),milestone]){
      if(find(expected.name)?.value!==expected.value)return 'official-membership-statistics-mismatch';
    }
  }
@@ -394,41 +403,44 @@ async function inspectKey(key,fn){
  try{const issue=await fn();return result(key,issue?'UNVERIFIED':'VERIFIED',issue||'live-discord-contract-matches');}
  catch{return result(key,'UNVERIFIED','discord-get-failed');}
 }
-async function main(){
- if(!BOT)throw Error('Discord Bot token unavailable');
- const now=Date.now();
- const readOnly=botHeaders();
+async function inspectLiveBundle(bundle,{now=Date.now(),readMessage}={}){
  const reports=[];
- const delivery=read('live-systems-delivery.json');
- const official=read('live-tracker-official.json');
+ const {delivery,official,tracker,statistics,overview,milestones}=bundle||{};
  const fallback=trustedOfficialFallback(official,delivery,now);
- const tracked=read('live-tracker-snapshot.json');
- const fullMap=trustedVerifiedMap(delivery,tracked,
-   read('statistics.json'),now);
+ const fullMap=trustedVerifiedMap(delivery,tracker,statistics,now)&&overview?.sourceSnapshotAt===tracker.updatedAt;
+ const states={'live-tracker-snapshot.json':tracker,'statistics.json':statistics,'central-overview.json':overview};
  for(const cfg of OUTAGE){
    reports.push(await inspectKey(cfg.key,async()=>{
-     const state=read(cfg.state);
+     const state=states[cfg.state];
      const url=webhookUrl(process.env[cfg.env],state?.[cfg.field]);
-     if(!url)return 'webhook-or-stored-message-missing';
-     const message=await getJson(url);
+     if(!readMessage&&!url)return 'webhook-or-stored-message-missing';
+     if(!validId(state?.[cfg.field]))return 'webhook-or-stored-message-missing';
+     const message=readMessage?await readMessage(cfg,state):await getJson(url);
      if(String(message?.id||'')!==String(state[cfg.field]))return 'fixed-message-id-mismatch';
-     if(fullMap)return verifyVerifiedMapPublication(message,
-       cfg.key==='statistics-outage'?'Advanced Statistics':
-       cfg.key==='central-overview-outage'?'Central Overview':'Live Tracker',
-       tracked);
-     if(fallback)return verifyOfficialFallback(message,
-       cfg.key==='statistics-outage'?'Advanced Statistics':cfg.label||(
-         cfg.key==='central-overview-outage'?'Central Overview':'Live Tracker'),
-       fallback,delivery,now);
-     // A claimed official/full-map delivery without its matching fresh
-     // source proof must NOT fall back to a green legacy outage check.
-     if(['fallback-delivered','verified-live'].includes(delivery?.mode))
+     const label=cfg.key==='statistics-outage'?'Advanced Statistics':cfg.key==='central-overview-outage'?'Central Overview':'Live Tracker';
+     if(fullMap)return verifyVerifiedMapPublication(message,label,tracker);
+     if(fallback)return verifyOfficialFallback(message,label,fallback,delivery,now,milestones??null);
+     if(['fallback-delivered','verified-live'].includes(delivery?.mode)||(!delivery&&bundle?.revision))
        return 'current-live-source-proof-unverified';
-     if(delivery?.mode==='fallback-incomplete')
-       return 'live-delivery-incomplete';
+     if(delivery?.mode==='fallback-incomplete')return 'live-delivery-incomplete';
      return verifyOutage(message,cfg.title);
    }));
  }
+ return reports;
+}
+async function main(){
+ if(!BOT)throw Error('Discord Bot token unavailable');
+ const now=Date.now(),readOnly=botHeaders();
+ // A push-triggered verifier can start from an old code commit while the
+ // ongoing Live Systems producer persists newer generations. Only refresh
+ // the aggregate data from one current main tree, not the running scripts.
+ const freshMain=process.env.KINGS_PUBLICATION_AUDIT_FRESH_MAIN==='true';
+ const liveReports=await retryLiveReadback({
+   load:()=>freshMain?readLiveBundleFromGit():readLocalLiveBundle(read),
+   inspect:bundle=>inspectLiveBundle(bundle),
+   maxAttempts:freshMain?3:1
+ });
+ const reports=liveReports||OUTAGE.map(cfg=>result(cfg.key,'UNVERIFIED','current-main-source-unavailable'));
  const id=await getJson(API+'/users/@me',readOnly).then(x=>x?.id);
  if(!validId(id))throw Error('Discord Bot identity unavailable');
  reports.push(await inspectKey('staff-live-role-overview',async()=>{
@@ -471,4 +483,4 @@ if(require.main===module)main().catch(()=>{
  console.error('Kings read-only publication content audit incomplete; no Discord writes attempted.');
  process.exitCode=1;
 });
-module.exports={OUTAGE,validId,ageOk,sourceIsFresh,webhookUrl,webhookIdentity,verifyOutage,verifyNormal,trustedOfficialFallback,trustedVerifiedMap,verifiedObservedMapDisplay,verifyOfficialFallback,verifyVerifiedMapPublication,verifyStaff,verifyNews,verifyMonitor,verifyConvoyOverview,findUnique,ownedFixedAndRecent,configuredMonitorMessageId,MONITOR_FIXED_MESSAGE_ID,CONVOY_FIXED_MESSAGE_ID};
+module.exports={inspectLiveBundle,OUTAGE,validId,ageOk,sourceIsFresh,webhookUrl,webhookIdentity,verifyOutage,verifyNormal,trustedOfficialFallback,trustedVerifiedMap,verifiedObservedMapDisplay,verifyOfficialFallback,verifyVerifiedMapPublication,verifyStaff,verifyNews,verifyMonitor,verifyConvoyOverview,findUnique,ownedFixedAndRecent,configuredMonitorMessageId,MONITOR_FIXED_MESSAGE_ID,CONVOY_FIXED_MESSAGE_ID};

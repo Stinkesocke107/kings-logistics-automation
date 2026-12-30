@@ -42,7 +42,7 @@ test('a recovered map must be proven in all three real Discord display contracts
   const proof={version:1,mode:'verified-live',source:'verified-map',
     checkedAt:new Date(NOW-12000).toISOString(),
     allDisplaysVerified:true,displaysVerified:DISPLAYS,
-    livePlayerCountsAvailable:true,sourceSnapshotAt:AT};
+    livePlayerCountsAvailable:true,sourceSnapshotAt:AT,currentSourceAt:AT};
   assert.equal(trustedVerifiedMap(proof,TRACKER,{sourceSnapshotAt:AT},NOW),true);
   for(const label of DISPLAYS)
     assert.equal(verifyVerifiedMapPublication(published(label),label,TRACKER),null,label);
