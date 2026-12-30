@@ -1,4 +1,5 @@
 const fs = require('fs');
+const {scanMonthlyHistory,checkMonthlyReceipt}=require('./monthly-discord-proof');
 const {readStatisticsDocument} = require('./statistics-source-provenance');
 const {loadPublicationState} = require('./report-publication-journal-guard');
 const path = require('path');
@@ -91,13 +92,11 @@ async function getWebhookTarget() {
   return { webhookId: String(metadata.id), channelId: String(channelId) };
 }
 
-async function getMessages(channelId) {
-  const messages = await requestJson(`${DISCORD_API}/channels/${channelId}/messages?limit=100`, {
-    Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
-    'User-Agent': 'Kings Logistics Monthly Report Verifier/1.0'
+async function discordGet(route) {
+  return requestJson(DISCORD_API+route,{
+    Authorization:`Bot ${DISCORD_BOT_TOKEN}`,
+    'User-Agent':'Kings Logistics Monthly Report Verifier/1.0'
   });
-  if (!Array.isArray(messages) || messages.length > 100 || messages.some(m=>!m || typeof m !== 'object')) throw new Error('Monthly Report Discord history unavailable; verification blocked.');
-  return messages;
 }
 
 async function main() {
@@ -123,20 +122,18 @@ async function main() {
   const stateEntry = (state?.publishedMonths || []).find((item) => item.key === period.key) || null;
 
   const target = await getWebhookTarget();
-  const messages = await getMessages(target.channelId);
-  const marker = `Kings Logistics — ${period.label} Monthly Report`;
-  const matchingMessages = messages.filter((message) =>
-    String(message.webhook_id || '') === target.webhookId &&
-    String(message.content || '').includes(marker) &&
-    !String(message.content || '').includes('PREVIEW')
-  );
-
+  const matchingMessages = await scanMonthlyHistory(discordGet,target.channelId,target.webhookId,period);
   const issues = [];
   if (missingDates.length) issues.push(`Statistics dates missing: ${missingDates.join(', ')}`);
-  if (messages.length === 100 && !messages.some(m=>Number.isFinite(Date.parse(m.timestamp)) && Date.parse(m.timestamp) < period.end.getTime())) {
-    issues.push('Discord history does not cover month close; uniqueness is unverified.');
+  let receiptIssue=null;
+  if(period.phase==='post-publish'&&stateEntry&&matchingMessages.length===1&&Object.hasOwn(stateEntry,'publicationReceipt')){
+    receiptIssue=checkMonthlyReceipt(matchingMessages[0],stateEntry,target.webhookId);
+    if(!receiptIssue&&/^\d{17,22}$/.test(String(stateEntry.discordMessageId||''))&&stateEntry.discordChannelId===target.channelId){
+      const stored=await discordGet('/channels/'+target.channelId+'/messages/'+stateEntry.discordMessageId);
+      receiptIssue=checkMonthlyReceipt(stored,stateEntry,target.webhookId);
+    }
+    if(receiptIssue)issues.push(receiptIssue);
   }
-
   const limitedState = stateEntry?.publicationQuality === 'limited';
   const limitedMessage = String(matchingMessages[0]?.content || '').includes(LIMITED_REPORT_MARKER);
   const publicationIdentityVerified = period.phase === 'post-publish' && Boolean(stateEntry) &&
@@ -145,8 +142,9 @@ async function main() {
     String(stateEntry.discordChannelId || '') === target.channelId &&
     String(matchingMessages[0]?.id || '') === String(stateEntry.discordMessageId) &&
     String(matchingMessages[0]?.channel_id || '') === target.channelId &&
-    !(messages.length === 100 && !messages.some(m=>Number.isFinite(Date.parse(m.timestamp)) && Date.parse(m.timestamp) < period.end.getTime()));
+    !receiptIssue && Date.parse(matchingMessages[0].timestamp)>=period.end.getTime();
   if (period.phase === 'post-publish') {
+    if(matchingMessages.some(m=>Date.parse(m.timestamp)<period.end.getTime()))issues.push('Official Monthly Report predates month close.');
     if (limitedState || limitedMessage) {
       if (!supportsLimitedReport(period) || !limitedState || !limitedMessage ||
           !['peakOnline','peakETS2','peakATS','mostUsedServer'].every(key=>stateEntry?.[key]===null)) {
@@ -209,7 +207,8 @@ async function main() {
       channelId: target.channelId,
       officialReportMatches: matchingMessages.length,
       messageId: matchingMessages[0]?.id || null,
-      publicationIdentityVerified
+      publicationIdentityVerified,
+      exactContentReceiptVerified: Boolean(publicationIdentityVerified&&stateEntry&&Object.hasOwn(stateEntry,'publicationReceipt'))
     },
     state: {
       published: Boolean(stateEntry),

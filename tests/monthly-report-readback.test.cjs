@@ -7,9 +7,9 @@ const vm=require('node:vm');
 const branding=require('../kings-branding');
 const source=fs.readFileSync(path.join(__dirname,'../monthly-report-v2.js'),'utf8');
 const channel='123456789123456789',webhook='123456789123456788',id='123456789123456787';
-const period={label:'November 2026',end:new Date('2026-12-01T00:00:00Z')};
+const period={label:'November 2026',start:new Date('2026-11-01T00:00:00Z'),end:new Date('2026-12-01T00:00:00Z')};
 const content='👑📊 **Kings Logistics — November 2026 Monthly Report**\nActual report';
-const stored={id,channel_id:channel,webhook_id:webhook,content:branding.brandMessageContent(content)};
+const stored={id,channel_id:channel,webhook_id:webhook,timestamp:'2027-01-01T10:00:00.000Z',content:branding.brandMessageContent(content)};
 function setup(history, message=stored, extra={}){
   const calls=[];
   const script=source.slice(0,source.lastIndexOf('\ncreateMonthlyReport().then'));
@@ -18,6 +18,7 @@ function setup(history, message=stored, extra={}){
       if(name==='./kings-branding')return {...branding,installDiscordBranding(){}};
       if(name==='path')return path;
       if(name==='./monthly-report-verifier')return require('../monthly-report-verifier');
+      if(name==='./monthly-discord-proof'||name==='./discord-milestone-state')return require('../'+name.slice(2));
       if(name==='./official-membership-statistics')return {...require('../official-membership-statistics'),readOfficialState:()=>({membershipObservations:extra.series})};
       return {};
     },
@@ -27,7 +28,7 @@ function setup(history, message=stored, extra={}){
     async fetch(url,options){
       calls.push({url:String(url),method:options.method});
       const p=new URL(url).pathname;
-      const body=options.method==='POST' ? (extra.onPost?.(JSON.parse(options.body)) ?? stored) : p.includes('/webhooks/')?{id:webhook,channel_id:channel}:p.endsWith('/messages')?history:typeof message==='function'?message():message;
+      const body=options.method==='POST' ? (extra.onPost?.(JSON.parse(options.body)) ?? stored) : p.includes('/webhooks/')?{id:webhook,channel_id:channel}:p.endsWith('/messages')?(typeof history==='function'?history(new URL(url)):history):typeof message==='function'?message():message;
       return {ok:true,text:async()=>JSON.stringify(body)};
     }
   });
@@ -36,8 +37,8 @@ function setup(history, message=stored, extra={}){
   return {calls,run:expr=>vm.runInContext(expr,ctx)};
 }
 test('Monthly duplicate lookup rejects invalid, duplicate and incomplete recent history',async()=>{
-  for(const [history,error] of [[{},/history unavailable/],[[stored,stored],/Duplicate official/],
-    [Array.from({length:100},()=>({timestamp:'2026-12-02T00:00:00Z'})),/does not cover month close/],
+  for(const [history,error] of [[{},/history unavailable/],[[{...stored,id:'123456789123456790'},stored],/Duplicate official/],
+    [Array.from({length:100},()=>({timestamp:'2026-12-02T00:00:00Z'})),/identity unverified/],
     [[{...stored,channel_id:'wrong'}],/identity unverified/]]){
     const s=setup(history);
     await assert.rejects(s.run('findExistingDiscordReport(period)'),error);
@@ -52,9 +53,9 @@ test('Monthly publication proof independently reads exact branded content and ta
   assert.equal((await good.run(expr)).id,id);
   assert.equal(good.calls.length,1);
   assert.equal(good.calls[0].method,'GET');
-  for(const message of [{...stored,content:'wrong'},{...stored,channel_id:'wrong'},{...stored,webhook_id:'wrong'}]){
+  for(const message of [{...stored,content:'wrong'},{...stored,channel_id:'wrong'},{...stored,webhook_id:'wrong'},{...stored,timestamp:'2026-11-30T12:00:00Z'}]){
     const s=setup([],message);
-    await assert.rejects(s.run(expr),/readback mismatch/);
+    await assert.rejects(s.run(expr),/readback mismatch|receipt unverified/);
   }
   const s=setup([]);
   await assert.rejects(s.run("verifySentMonthlyReport(null,{},period,content)"),/identity unavailable/);
@@ -95,7 +96,7 @@ const series={version:1,source:'truckersmp-official-v2',days:[
 ]};
 const decExpr=`({...${JSON.stringify(dec)},start:new Date('${dec.start}'),end:new Date('${dec.end}')})`;
 function configureLimited(s, days, existing=[]){
-  s.run(`getPreviousMonth=()=>${decExpr};loadStatistics=()=>${JSON.stringify(days)};loadReportState=()=>({publishedMonths:${JSON.stringify(existing)}});loadDriverHistory=()=>({initializedAt:'2026-09-01',events:[{type:'join',occurredAt:'2026-12-21'},{type:'leave',occurredAt:'2026-12-22'}]});getMilestones=()=>[];loadConvoyParticipation=()=>({count:3,confirmedSlotCount:2,source:'retained-verified'});var saved;saveReportState=(value)=>{saved=value}`);
+  s.run(`getPreviousMonth=()=>${decExpr};loadStatistics=()=>${JSON.stringify(days)};loadReportState=()=>({publishedMonths:${JSON.stringify(existing)}});loadDriverHistory=()=>({initializedAt:'2026-09-01',events:[{type:'join',occurredAt:'2026-12-21'},{type:'leave',occurredAt:'2026-12-22'}]});getMilestones=()=>[];getDiscordMilestones=()=>({status:'partial',events:[],initializedAt:'2026-12-28T09:00:00.000Z',observedThroughAt:'2026-12-31T23:59:00.000Z'});loadConvoyParticipation=()=>({count:3,confirmedSlotCount:2,source:'retained-verified'});var saved;saveReportState=(value)=>{saved=value}`);
 }
 test('prospective limited report uses only verified official observations inside the reporting period',()=>{
  const s=setup([],stored,{series});
@@ -121,6 +122,8 @@ test('limited December publication is one normal identity, read back before dura
  assert.match(sent.content,/Verified map days: \*\*2\/13\*\*/);
  assert.match(sent.content,/Online peaks, activity and server ranking: \*\*Unavailable/);
  assert.match(sent.content,/Convoys Participated: \*\*3\*\*/);
+ assert.match(sent.content,/No new verified Discord milestone publication recorded/);
+ assert.doesNotMatch(sent.content,/50-member milestone/);
  assert.doesNotMatch(sent.content,/Highest Online:|End of Month:|Monthly Growth:/);
  assert.ok(sent.content.length<2000);
  const state=s.run('saved.publishedMonths[0]');
@@ -128,6 +131,7 @@ test('limited December publication is one normal identity, read back before dura
  assert.equal(state.mapExpectedDays,13);assert.equal(state.mapRecordedDays,2);
  assert.equal(state.peakOnline,null);assert.equal(state.mostUsedServer,null);
  assert.equal(state.discordMessageId,id);assert.equal(state.driverHistoryComplete,false);
+ assert.equal(state.publishedAt,stored.timestamp);assert.match(state.publicationReceipt.contentSha256,/^[a-f0-9]{64}$/);
  assert.equal(state.joined,null);assert.equal(state.recordedDriverMovement.joined,1);
  assert.deepEqual(s.calls.map(c=>c.method),['GET','GET','POST','GET']);
 });
@@ -167,6 +171,8 @@ test('a later retry recovers an exact existing limited message without repost',a
  assert.ok(retry.calls.every(c=>c.method==='GET'));
  assert.equal(retry.run('saved.publishedMonths[0].recoveredFromDiscord'),true);
  assert.equal(retry.run('saved.publishedMonths[0].publicationQuality'),'limited');
+ assert.deepEqual(retry.run('JSON.stringify(saved.publishedMonths[0].publicationReceipt)'),first.run('JSON.stringify(saved.publishedMonths[0].publicationReceipt)'));
+ assert.equal(retry.run('saved.publishedMonths[0].publishedAt'),stored.timestamp);
 });
 test('fully covered December retains standard report path',async()=>{
  let sent;
@@ -210,4 +216,41 @@ test('offline preflight refuses a simultaneous Discord preview or backfill',asyn
   const s=setup([],stored,{argv:['--offline-preflight'],env});
   await assert.rejects(s.run('createMonthlyReport()'),/cannot be combined/);assert.equal(s.calls.length,0);
  }
+});
+
+test('Monthly history checks beyond first page and fails closed on malformed or insufficient coverage',async()=>{
+ const {scanMonthlyHistory}=require('../monthly-discord-proof');
+ const page=Array.from({length:100},(_,i)=>({...stored,id:String(123456789123458000n-BigInt(i)),content:'Unrelated'}));
+ const target={label:'November 2026',start:new Date('2026-11-01'),end:new Date('2026-12-01')};
+ const routes=[];
+ const get=async route=>{routes.push(route);return routes.length===1?page:[stored];};
+ const found=await scanMonthlyHistory(get,channel,webhook,target);
+ assert.equal(found.length,1);assert.equal(found[0].id,id);assert.match(routes[1],/before=/);
+ await assert.rejects(scanMonthlyHistory(async()=>page,channel,webhook,target,1),/does not cover/);
+ await assert.rejects(scanMonthlyHistory(async()=>page,channel,webhook,target,2),/cursor/);
+ const both=await scanMonthlyHistory(async route=>route.includes('before=')?[stored]:[{...page[0],content:stored.content},...page.slice(1)],channel,webhook,target);
+ assert.equal(both.length,2);
+});
+test('Monthly new receipt detects changed message, timestamp or webhook; legacy state is not rewritten',()=>{
+ const {makeMonthlyReceipt,checkMonthlyReceipt}=require('../monthly-discord-proof');
+ const receipt=makeMonthlyReceipt(stored,period,webhook);
+ const entry={discordMessageId:id,discordChannelId:channel,publishedAt:stored.timestamp,publicationReceipt:receipt};
+ assert.equal(checkMonthlyReceipt(stored,entry,webhook),null);
+ for(const change of [{content:'edited'},{timestamp:'2027-01-01T10:00:01.000Z'},{id:channel},{webhook_id:id}])
+  assert.equal(checkMonthlyReceipt({...stored,...change},entry,webhook),'monthly-publication-receipt-mismatch');
+ assert.equal(checkMonthlyReceipt(stored,{...entry,publicationReceipt:null},webhook),'monthly-publication-receipt-invalid');
+});
+test('monthly Discord milestone projection excludes migration baselines, includes only published events in period',()=>{
+ const S=require('../discord-milestone-state');
+ const at='2026-12-28T07:00:00.000Z',at2='2026-12-29T07:00:00.000Z',at3='2026-12-29T07:01:00.000Z';
+ const snap=(at,community)=>({at,registerAt:at,community,drivers:72,trials:0,bots:18});
+ const baseline=S.initialize({version:2,memberCountAtLastUpdate:110,reachedMilestones:[]},snap(at,633));
+ const state=S.acknowledge(S.transition(baseline,snap(at2,700),'100:1'),id,at3);
+ const s=setup([]);s.run("readJson=()=>("+JSON.stringify(state)+")");
+ const result=s.run('getDiscordMilestones('+decExpr+')');
+ assert.equal(result.status,'partial');assert.equal(result.events.length,1);assert.equal(result.events[0].threshold,700);
+ s.run("readJson=()=>("+JSON.stringify(baseline)+")");
+ assert.equal(s.run('getDiscordMilestones('+decExpr+').events.length'),0);
+ s.run('readJson=()=>null');assert.equal(s.run('getDiscordMilestones('+decExpr+').status'),'unavailable');
+ assert.equal(s.run("getDiscordMilestones({start:new Date('2026-11-01'),end:new Date('2026-12-01')})"),null);
 });

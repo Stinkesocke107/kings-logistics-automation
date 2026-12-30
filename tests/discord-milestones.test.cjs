@@ -10,7 +10,7 @@ const initial=()=>S.initialize(old,snap(a));
 const id='123456789012345678',channel='123456789012345679',webhook='123456789012345680',newsRole='123456789012345681';
 const dest={url:'https://discord.com/api/webhooks/'+webhook+'/test',channel,webhook};
 const claimed=()=>S.transition(initial(),snap(b,600,100),'100:1');
-const message=()=>({...payload('community',600,newsRole),id,channel_id:channel,webhook_id:webhook,timestamp:c,attachments:[],components:[]});
+const message=()=>({...payload('community',600,newsRole),id,channel_id:channel,webhook_id:webhook,timestamp:c,attachments:[],components:[],mention_everyone:false,mentions:[],mention_roles:[newsRole]});
 test('migration preserves historical TMP state but does not publish reached baselines; independent endless steps',()=>{
  const s=S.initialize(old,snap(a,950,151));
  assert.deepEqual(s.legacyTruckersMP,old);
@@ -104,4 +104,17 @@ test('no-event prepare does not read webhook or channels; new claim verifies des
  assert.equal(checks,1);assert.equal(due.pending.cohort,'drivers');
  await assert.rejects(prepareObservation(ordinary,snap(c,637,100),'101:1',async()=>{throw Error('destination blocked');}),/destination blocked/);
  assert.equal(ordinary.pending,null);
+});
+
+test('milestone receipt must match exact stored ID, original time and approved notification',async()=>{
+ const q=claimed(),m=message();
+ const options={get:async()=>({...m,id:channel}),transport:async()=>new Response(JSON.stringify(m),{status:200}),dest,newsRole,claim:'100:1',verifyLive:async()=>snap(b,600,100)};
+ await assert.rejects(deliver(q,options),/readback unverified/);
+ await assert.rejects(deliver(q,{...options,get:async()=>({...m,timestamp:b})}),/readback unverified/);
+ for(const change of [{mention_everyone:true},{mentions:[{id}]},{mention_roles:[id]}])
+  assert.equal(isExact({...m,...change},{...dest,cohort:'community',n:600,newsRole}),false);
+ await assert.rejects(recover(q,{...dest,newsRole,get:async route=>route.includes('?')?[m]:{...m,id:channel}}),/receipt changed/);
+ assert.throws(()=>S.acknowledge(q,id,a),/Unverified milestone receipt/);
+ const first=S.acknowledge(q,id,c),later=S.transition(first,snap(c,600,100),'101:1');
+ assert.throws(()=>S.acknowledge(later,id,c),/journal invalid/);
 });

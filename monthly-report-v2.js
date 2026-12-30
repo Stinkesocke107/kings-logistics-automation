@@ -1,4 +1,6 @@
 const { statisticsPeriod, supportsLimitedReport, LIMITED_REPORT_MARKER, expectedDates, periodForVerificationTarget } = require('./monthly-report-verifier');
+const {scanMonthlyHistory,makeMonthlyReceipt}=require('./monthly-discord-proof');
+const {validateState:validateMilestoneState,thresholds:milestoneThresholds,COHORTS:milestoneCohorts,key:milestoneKey}=require('./discord-milestone-state');
 const {readOfficialState,validateSeries}=require('./official-membership-statistics');
 require('./kings-branding').installDiscordBranding();
 const fs = require('fs');
@@ -330,7 +332,23 @@ function reportMarker(period) {
   return `Kings Logistics — ${period.label} Monthly Report`;
 }
 
-function buildReport(period, statistics, activity, movement, milestones, convoys) {
+function getDiscordMilestones(period) {
+  // The old TruckersMP milestone policy applies to historical months only.
+  if (period.end <= new Date('2026-12-28T00:00:00Z')) return null;
+  let state;
+  try {state=validateMilestoneState(readJson(path.join(DATA_DIR,'milestones.json'),null));}
+  catch {return {status:'unavailable',events:[]};}
+  const events=state.reached.filter(x=>x.status==='published'&&
+    Date.parse(x.publishedAt)>=period.start.getTime()&&Date.parse(x.publishedAt)<period.end.getTime())
+    .map(x=>({cohort:x.cohort,threshold:x.threshold,messageId:x.messageId,publishedAt:x.publishedAt}));
+  const reached=new Set(state.reached.map(x=>milestoneKey(x.cohort,x.threshold)));
+  const due=milestoneCohorts.some(c=>milestoneThresholds(c,state.snapshot[c]).some(n=>!reached.has(milestoneKey(c,n))));
+  const partial=Date.parse(state.initializedAt)>period.start.getTime()||
+    Date.parse(state.snapshot.at)<period.end.getTime()||Boolean(state.pending)||due;
+  return {status:partial?'partial':'covered',initializedAt:state.initializedAt,observedThroughAt:state.snapshot.at,events};
+}
+
+function buildReport(period, statistics, activity, movement, milestones, convoys, discordMilestones=null) {
   const lines = [];
   if (!PREVIEW_MODE && NEWS_ROLE_ID) lines.push(`<@&${NEWS_ROLE_ID}>`, '');
   lines.push(`👑📊 **${reportMarker(period)}**`, '');
@@ -387,8 +405,18 @@ function buildReport(period, statistics, activity, movement, milestones, convoys
   else lines.push(`With Confirmed Kings Slot: **${convoys.confirmedSlotCount}**`);
   if(convoys.source==='ceo-confirmed-november-convoy-list') lines.push('*Participation confirmed by Kings leadership from the November convoy list.*');
   lines.push('', '**Milestones**');
-  if (!milestones.length) lines.push(limited ? 'No verified new 50-member milestone recorded.' : 'No new 50-member milestone was reached this month.');
-  else for (const milestone of milestones) lines.push(`👑 **${milestone} TruckersMP Members reached**`);
+  if (!discordMilestones) {
+    if (!milestones.length) lines.push(limited ? 'No verified new 50-member milestone recorded.' : 'No new 50-member milestone was reached this month.');
+    else for (const milestone of milestones) lines.push(`👑 **${milestone} TruckersMP Members reached**`);
+  } else {
+    for (const milestone of milestones) lines.push(`👑 **${milestone} TruckersMP Members reached (legacy tracking)**`);
+    for (const item of discordMilestones.events) lines.push(`👑 **${item.threshold.toLocaleString('en-US')} ${item.cohort==='community'?'Discord Community Members (excluding bots)':'confirmed Kings Drivers'} reached**`);
+    if (discordMilestones.status==='unavailable') lines.push('*Discord milestone history unavailable — no claim about new milestones.*');
+    else {
+      if (!discordMilestones.events.length) lines.push('No new verified Discord milestone publication recorded.');
+      if (discordMilestones.status==='partial') lines.push('*Discord milestone coverage is partial; reached baselines are not new publications.*');
+    }
+  }
   lines.push('', 'Thank you to everyone who continues to be part of the Kings Family and contributes to Kings Logistics.', '');
   lines.push('*Kings Logistics — Connecting the world, creating friendships.*');
   return lines.join('\n');
@@ -436,19 +464,7 @@ async function findExistingDiscordReport(period) {
   const targetChannelId = configured.searchParams.get('thread_id') || webhook.channel_id;
   if (!/^\d{17,22}$/.test(String(targetChannelId || ''))) throw new Error('Monthly Report webhook target channel could not be resolved.');
 
-  const messages = await discordGet(`/channels/${targetChannelId}/messages?limit=100`);
-  const marker = reportMarker(period);
-  if (!Array.isArray(messages) || messages.length > 100 || messages.some(m=>!m || typeof m !== 'object')) throw new Error('Monthly Report history unavailable; publication blocked.');
-  // The official previous-month publication cannot predate month close.
-  // A full recent page not covering that boundary cannot establish uniqueness.
-  if (messages.length === 100 && !messages.some(m=>Number.isFinite(Date.parse(m.timestamp)) && Date.parse(m.timestamp) < period.end.getTime())) {
-    throw new Error('Monthly Report history does not cover month close; publication blocked pending review.');
-  }
-  const matches = messages.filter((message) =>
-    String(message.webhook_id || '') === String(webhook.id) &&
-    String(message.content || '').includes(marker) &&
-    !String(message.content || '').includes('PREVIEW')
-  );
+  const matches = await scanMonthlyHistory(discordGet,String(targetChannelId),String(webhook.id),period);
   if (matches.length > 1) throw new Error('Duplicate official Monthly Reports found; publication blocked.');
   const existing = matches[0] || null;
   if (existing && (!/^\d{17,22}$/.test(String(existing.id || '')) || String(existing.channel_id || '') !== String(targetChannelId))) {
@@ -492,6 +508,7 @@ async function verifySentMonthlyReport(sent, target, period, content) {
       String(stored?.webhook_id || '') !== webhook || String(stored?.content || '') !== expected ||
       !String(stored.content).includes(reportMarker(period)) || String(stored.content).includes('PREVIEW'))
     throw new Error('Monthly Report Discord readback mismatch; state not advanced.');
+  makeMonthlyReceipt(stored,period,webhook);
   return stored;
 }
 
@@ -499,7 +516,8 @@ function makeStateEntry(period, statistics, activity, movement, milestones, disc
   return {
     key: period.key,
     month: period.label,
-    publishedAt: nowISO(),
+    publishedAt: new Date(discord.timestamp).toISOString(),
+    publicationReceipt: makeMonthlyReceipt(discord,period,String(discord.webhook_id)),
     startMembers: statistics.startMembers,
     endMembers: statistics.endMembers,
     growth: statistics.growth,
@@ -697,9 +715,11 @@ async function createMonthlyReport() {
   const activity = statistics.publicationQuality === 'limited'
     ? {totalActivity: null, mostUsedServer: null} : buildActivityAnalytics(monthDays);
   const movement = getDriverMovement(loadDriverHistory(), period);
-  const milestones = getMilestones(period);
+  const discordMilestones = getDiscordMilestones(period);
+  const legacyEnd = discordMilestones ? new Date(discordMilestones.initializedAt||'2026-12-28T00:00:00Z') : period.end;
+  const milestones = period.start>=legacyEnd?[]:getMilestones({...period,end:new Date(Math.min(period.end.getTime(),legacyEnd.getTime()))});
   const convoys = loadConvoyParticipation(period);
-  const content = buildReport(period, statistics, activity, movement, milestones, convoys);
+  const content = buildReport(period, statistics, activity, movement, milestones, convoys, discordMilestones);
   if (content.length > 2000) throw new Error(`Monthly Report is too long for Discord: ${content.length} characters.`);
 
   console.log(`Recorded days: ${statistics.recordedDays}`);
@@ -722,7 +742,7 @@ async function createMonthlyReport() {
         movement,
         milestones,
         verifiedExisting,
-        { recoveredFromDiscord: true, convoysParticipated: convoys.count, convoysWithConfirmedSlot: convoys.confirmedSlotCount, convoyParticipationSource: convoys.source }
+        { recoveredFromDiscord: true, ...(discordMilestones?{discordMilestones}:{}), convoysParticipated: convoys.count, convoysWithConfirmedSlot: convoys.confirmedSlotCount, convoyParticipationSource: convoys.source }
       ));
       saveReportState(reportState);
       console.log('Monthly Report state recovered successfully.');
@@ -740,7 +760,7 @@ async function createMonthlyReport() {
   // using the independently configured bot before writing publication state.
   const verified = await verifySentMonthlyReport(sent, discordState, period, content);
   reportState.publishedMonths.push(makeStateEntry(period, statistics, activity, movement, milestones, verified,
-    { convoysParticipated: convoys.count, convoysWithConfirmedSlot: convoys.confirmedSlotCount, convoyParticipationSource: convoys.source }));
+    { ...(discordMilestones?{discordMilestones}:{}), convoysParticipated: convoys.count, convoysWithConfirmedSlot: convoys.confirmedSlotCount, convoyParticipationSource: convoys.source }));
   saveReportState(reportState);
   console.log(`${period.label} Monthly Report published successfully.`);
 }

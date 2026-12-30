@@ -20,6 +20,7 @@ on:
     paths:
       - 'monthly-report-v2.js'
       - 'monthly-report-verifier.js'
+      - 'monthly-discord-proof.js'
       - 'monthly-recurring-proof.js'
       - 'statistics-source-provenance.js'
       - 'production-proof-collector.js'
