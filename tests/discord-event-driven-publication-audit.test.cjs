@@ -68,3 +68,21 @@ test('technical alert audit binds the confirmed destination, not a same-name sub
  assert.equal(a.resolveAlertsAuditChannel([{...target,type:2}],guild).status,'unverified');
  assert.equal(a.resolveAlertsAuditChannel([{...target,guild_id:candidate.id}],guild).reason,'guild-mismatch');
 });
+
+test('new Changelog audit reads each exact receipt ID and rejects changed or missing parts',async()=>{
+ const {makeReceipt,releaseMarker}=require('../changelog-publication-receipts');
+ const channel='123456789123456789',webhook='123456789123456790',id='S01-KL09';
+ const messages=[1,2].map(n=>({id:String(123456789123456790n+BigInt(n)),channel_id:channel,webhook_id:webhook,
+  timestamp:'2026-12-30T12:00:0'+n+'.000Z',content:'Part '+n+'\n'+releaseMarker(id,n,2),
+  mention_everyone:false,mentions:[],mention_roles:[]}));
+ const release=makeReceipt(id,channel,webhook,messages),info={id:webhook,channel_id:channel},calls=[];
+ async function read(c,m){calls.push([c,m]);return messages.find(x=>x.id===m);}
+ assert.equal(await a.checkChangelogReceipt(release,info,read),null);
+ assert.deepEqual(calls,messages.map(m=>[channel,m.id]));
+ assert.equal(await a.checkChangelogReceipt(release,info,async(c,m)=>({...await read(c,m),content:'edited'})),'changelog-receipt-message-content-mismatch');
+ assert.equal(await a.checkChangelogReceipt(release,info,async()=>null),'changelog-receipt-message-identity-mismatch');
+ calls.length=0;
+ assert.equal(await a.checkChangelogReceipt({...release,publicationReceipt:null},info,read),'changelog-receipt-invalid');
+ assert.equal(await a.checkChangelogReceipt(release,{...info,channel_id:webhook},read),'changelog-receipt-target-mismatch');
+ assert.deepEqual(calls,[]);
+});

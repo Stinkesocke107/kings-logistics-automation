@@ -61,7 +61,9 @@ function sandbox(script, queue, failSend = false, overrides = {}) {
         sent.length > overrides.failAfterPost);
       if (!fail&&!overrides.dropDelivery) discordMessages.unshift({
         id:String(333333333333333333n+BigInt(discordMessages.length)),
-        webhook_id:WEBHOOK,channel_id:CHANNEL,content:overrides.tamperDelivery?'unverified message':require('../kings-branding').brandMessageContent(body.content)
+        webhook_id:WEBHOOK,channel_id:CHANNEL,timestamp:new Date(Date.now()+discordMessages.length).toISOString(),
+        mention_everyone:false,mentions:[],mention_roles:[],
+        content:overrides.tamperDelivery?'unverified message':require('../kings-branding').brandMessageContent(body.content)
       });
       return {ok:!fail,status:fail?500:204,text:async()=> 'simulated response'};
     }
@@ -314,12 +316,34 @@ test('multi-part release with actual branding is verified before archive and rec
  await s.run('publishChangelog()');
  assert.ok(s.sent.length>=2);
  const count=s.sent.length;
+ const originalRelease=JSON.parse(s.files.get('changelog-history.json')).changelogs[0];
+ assert.equal(originalRelease.publicationReceipt.parts.length,count);
+ assert.deepEqual(originalRelease.publicationReceipt.parts.map(p=>p.messageId),s.discordMessages.map(m=>m.id).reverse());
  assert.equal(s.discordMessages.length,count);
  assert.ok(s.discordMessages.every(m=>m.content.includes('<:Kings_Logistics_Logo:1545254529648431124>')));
  for(const [k,v] of before)s.files.set(k,v);
  await s.run('publishChangelog()');
  assert.equal(s.sent.length,count);
  assert.equal(JSON.parse(s.files.get('changelog-state.json')).nextNumber,7);
+ assert.deepEqual(JSON.parse(s.files.get('changelog-history.json')).changelogs[0],originalRelease);
+});
+test('new Changelog receipt binds exact message identity, content and original delivery time; legacy rows remain untouched',async()=>{
+ const {validateReceipt,checkReceiptMessage}=require('../changelog-publication-receipts');
+ const s=sandbox('changelog.js',JSON.stringify([existing]));
+ await s.run('publishChangelog()');
+ const release=JSON.parse(s.files.get('changelog-history.json')).changelogs[0];
+ const receipt=validateReceipt(release),part=receipt.parts[0],message=s.discordMessages[0];
+ assert.equal(part.postedAt,message.timestamp);
+ assert.equal(release.publishedAt,message.timestamp);
+ assert.equal(checkReceiptMessage(message,release,part,receipt),null);
+ for(const change of [{id:'333333333333333999'},{channel_id:'999999999999999999'},{webhook_id:'999999999999999999'},
+  {timestamp:'2026-09-01T12:00:00Z'},{content:message.content+' changed'},{mention_everyone:true}]){
+  assert.notEqual(checkReceiptMessage({...message,...change},release,part,receipt),null);
+ }
+ assert.throws(()=>validateReceipt({...release,publicationReceipt:{...receipt,parts:[{...part,contentSha256:'fake'}]}}));
+ const s2=sandbox('changelog.js',JSON.stringify([existing]),false,{history:JSON.stringify({changelogs:[{id:'S01-KL05',season:'S01',number:5,entries:[]}]})});
+ await s2.run('publishChangelog()');
+ assert.equal(Object.hasOwn(JSON.parse(s2.files.get('changelog-history.json')).changelogs[0],'publicationReceipt'),false);
 });
 test('duplicate or foreign-channel history fails before any public send',async()=>{
  const message={id:'333333333333333333',channel_id:'222222222222222222',webhook_id:'111111111111111111',content:'Other'};
