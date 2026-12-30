@@ -16,13 +16,28 @@ function exists(relativePath) {
 function readJson(relativePath) {
   const file = path.join(ROOT, relativePath);
   if (!fs.existsSync(file)) throw new Error(`${relativePath} is missing.`);
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(relativePath+' must contain a report object.');
+  return value;
 }
 
 function check(name, ok, details = null) {
   checks.push({ name, ok: Boolean(ok), details });
   if (!ok) issues.push(details ? `${name}: ${typeof details === 'string' ? details : JSON.stringify(details)}` : name);
 }
+
+// Retain a diagnostic aggregate even when a required producer file is missing.
+function requiredState(relativePath) {
+  try { return readJson(relativePath); }
+  catch (error) {
+    check('Required state exists and parses: '+relativePath, false, error.message);
+    return {};
+  }
+}
+
+check('All preceding required workflow steps succeeded',
+  process.env.KINGS_ACCEPTANCE_UPSTREAM_OK === 'true',
+  process.env.KINGS_ACCEPTANCE_UPSTREAM_OK || 'missing');
 
 function validateReport(label, relativePath) {
   let report;
@@ -74,16 +89,16 @@ const requiredFiles = [
 ];
 check('Core production files present', requiredFiles.every(exists), requiredFiles.filter((file) => !exists(file)));
 
-const driver = readJson('data/driver-management-summary.json');
-const staff = readJson('data/staff-management-summary.json');
-const live = readJson('data/live-tracker-snapshot.json');
-const statistics = readJson('data/statistics.json');
-const achievements = readJson('data/driver-achievements-summary.json');
-const alerts = readJson('data/system-alerts-state.json');
-const news = readJson('data/last-news.json');
-const driverWeekly = readJson('data/driver-weekly-summary-state.json');
-const hrWeekly = readJson('data/hr-weekly-summary-state.json');
-const managementWeekly = readJson('data/management-weekly-overview-state.json');
+const driver = requiredState('data/driver-management-summary.json');
+const staff = requiredState('data/staff-management-summary.json');
+const live = requiredState('data/live-tracker-snapshot.json');
+const statistics = requiredState('data/statistics.json');
+const achievements = requiredState('data/driver-achievements-summary.json');
+const alerts = requiredState('data/system-alerts-state.json');
+const news = requiredState('data/last-news.json');
+const driverWeekly = requiredState('data/driver-weekly-summary-state.json');
+const hrWeekly = requiredState('data/hr-weekly-summary-state.json');
+const managementWeekly = requiredState('data/management-weekly-overview-state.json');
 
 check('Driver Management is advisory-only', driver.mode === 'advisory-only', driver.mode);
 check('Driver Management has current roster', Number(driver.currentDrivers) > 0, driver.currentDrivers);
@@ -123,7 +138,7 @@ let apiHealthy = 0;
 let apiBad = 0;
 let openCircuits = 0;
 for (const name of apiFiles) {
-  const value = readJson(path.join('data', 'api-health', name));
+  const value = requiredState(path.join('data', 'api-health', name));
   if (String(value.status || '').toLowerCase() === 'healthy') apiHealthy += 1;
   else apiBad += 1;
   const until = value.circuitOpenUntil ? new Date(value.circuitOpenUntil).getTime() : 0;
@@ -136,11 +151,17 @@ const systemHealth = (() => {
   try { return readJson('data/system-health.json'); }
   catch(error) { check('System Health report exists and parses',false,error.message); return null; }
 })();
-const { requireOperationalReadiness } = require('./system-health-readiness');
-const operational = systemHealth ? requireOperationalReadiness(systemHealth) : null;
+const { requireOperationalReadiness, reconcileOperationalAlerts } = require('./system-health-readiness');
+let operational=null, reconciledAlerts=null;
+try {
+  if (systemHealth) {
+    operational=requireOperationalReadiness(systemHealth);
+    reconciledAlerts=reconcileOperationalAlerts(systemHealth,alerts);
+  }
+} catch (error) {
+  check('Operational readiness matches the complete published findings',false,error.message);
+}
 check('Complete operational readiness report exists',Boolean(operational),operational);
-const { reconcileOperationalAlerts } = require('./system-health-readiness');
-const reconciledAlerts = systemHealth ? reconcileOperationalAlerts(systemHealth,alerts) : null;
 check('No active current operational alerts remain',
   Boolean(reconciledAlerts) && reconciledAlerts.activeCurrent.length===0,
   reconciledAlerts?.activeCurrent || null);

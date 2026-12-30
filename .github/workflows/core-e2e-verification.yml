@@ -69,23 +69,27 @@ jobs:
           bash -n scripts/git-safe-push.sh
 
       - name: Run complete regression and integration suite
+        id: acceptance_prerequisites
         run: node --test tests/*.test.cjs
 
       - name: Build current read-only system health snapshot
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           KINGS_API_HEALTH_NAMESPACE: 'core-e2e'
+          KINGS_API_HEALTH_DIR: 'tmp/core-acceptance-api-health'
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
         shell: bash
         run: |
-          node system-monitoring.js
-          node data-integrity.js
-          node system-hardening.js
-          node security-audit.js
-          node discord-permission-audit.js
-          node - <<'NODE'
+          audit_status=0
+          node system-monitoring.js || audit_status=1
+          node data-integrity.js || audit_status=1
+          node system-hardening.js || audit_status=1
+          node security-audit.js || audit_status=1
+          node discord-permission-audit.js || audit_status=1
+          node - <<'NODE' || audit_status=1
           const h = require('./data/system-health.json');
           const { requireOperationalReadiness } = require('./system-health-readiness');
           const ready = requireOperationalReadiness(h);
@@ -94,14 +98,18 @@ jobs:
           if (ready.warnings !== 0) throw new Error('E2E production has warnings.');
           console.log(`System Health: ${h.status}; workflows ${h.summary?.workflowsHealthy}/${h.summary?.workflowsChecked}; APIs ${h.summary?.apiServicesHealthy}/${h.summary?.apiServicesChecked}`);
           NODE
+          exit "$audit_status"
 
       - name: Re-verify API resilience and production API states
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node api-resilience-verifier.js
 
       - name: Re-verify Git and state conflict policy
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         run: node git-state-hardening-verifier.js
 
       - name: Verify Weekly Reports live state read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DRIVER_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
@@ -112,21 +120,25 @@ jobs:
         run: node weekly-reports-verifier-v2.js
 
       - name: Verify Monthly Report readiness or publication read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           MONTHLY_REPORT_DISCORD_WEBHOOK_URL: ${{ secrets.MONTHLY_REPORT_DISCORD_WEBHOOK_URL }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: node monthly-report-verifier.js
 
       - name: Verify public Convoy Announcement state read-only
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_GUILD_ID: '1114967437788577792'
           DISCORD_KINGS_CONVOY_SOURCE_FORUM_ID: '1506133821693755502'
           DISCORD_KINGS_CONVOY_ANNOUNCEMENT_CHANNEL_ID: '1351613882791366838'
           KINGS_API_HEALTH_NAMESPACE: 'core-e2e-convoy-verifier'
+          KINGS_API_HEALTH_DIR: 'tmp/core-acceptance-api-health'
         run: node kings-convoy-announcement-verifier.js
 
       - name: Perform isolated Backup and Recovery roundtrip
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
         shell: bash
         run: |
           node core-backup.js
@@ -144,6 +156,9 @@ jobs:
           NODE
 
       - name: Aggregate complete Point 17 proof
+        if: ${{ !cancelled() && steps.acceptance_prerequisites.outcome == 'success' }}
+        env:
+          KINGS_ACCEPTANCE_UPSTREAM_OK: ${{ success() }}
         run: node core-e2e-verifier.js
 
       - name: Upload Point 17 evidence
@@ -186,3 +201,8 @@ jobs:
           echo '- Backup restore: **disposable isolated sandbox only**' >> "$GITHUB_STEP_SUMMARY"
           echo '- Personnel/role/permission actions: **none**' >> "$GITHUB_STEP_SUMMARY"
           echo '- Time-bound real production proofs (Convoy/News/HR Weekly/Monthly) remain separately tracked.' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f output/core-e2e-verification.json ]; then
+            node -e 'const r=require("./output/core-e2e-verification.json"); console.log("- Core E2E: **"+(r.healthy?"VERIFIED":"BLOCKED")+"**; checks "+r.summary.passed+"/"+r.summary.checks);' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '- Core E2E aggregate unavailable: prerequisites or execution failed.' >> "$GITHUB_STEP_SUMMARY"
+          fi

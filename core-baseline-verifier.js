@@ -21,7 +21,9 @@ function normalize(value) {
 function readJson(relativePath) {
   const file = path.join(ROOT, relativePath);
   if (!fs.existsSync(file)) throw new Error(`${relativePath} is missing.`);
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(relativePath+' must contain a report object.');
+  return value;
 }
 
 function check(name, ok, details = null) {
@@ -108,6 +110,7 @@ function main() {
   const tree = git('rev-parse', 'HEAD^{tree}');
   const branch = process.env.GITHUB_REF_NAME || git('rev-parse', '--abbrev-ref', 'HEAD');
 
+  check('All preceding required workflow steps succeeded', process.env.KINGS_ACCEPTANCE_UPSTREAM_OK === 'true', process.env.KINGS_ACCEPTANCE_UPSTREAM_OK || 'missing');
   check('Baseline ID is defined', Boolean(BASELINE_ID), BASELINE_ID || null);
   check('Baseline version is defined', Boolean(BASELINE_VERSION), BASELINE_VERSION || null);
   check('Baseline runs on main', branch === 'main', branch);
@@ -118,10 +121,14 @@ function main() {
   const systemHealth = safeReport('System Health', 'data/system-health.json');
   if (systemHealth) {
     const { requireOperationalReadiness } = require('./system-health-readiness');
-    const ready = requireOperationalReadiness(systemHealth);
-    check('Operational health is HEALTHY', ready.status === 'HEALTHY', ready.status);
-    check('Operational health has 0 Critical Issues', ready.criticalIssues === 0, ready.criticalIssues);
-    check('Operational health has 0 Warnings', ready.warnings === 0, ready.warnings);
+    try {
+      const ready = requireOperationalReadiness(systemHealth);
+      check('Operational health is HEALTHY', ready.status === 'HEALTHY', ready.status);
+      check('Operational health has 0 Critical Issues', ready.criticalIssues === 0, ready.criticalIssues);
+      check('Operational health has 0 Warnings', ready.warnings === 0, ready.warnings);
+    } catch (error) {
+      check('Operational readiness matches the complete published findings', false, error.message);
+    }
   }
 
   const api = safeReport('API Resilience', 'output/api-resilience-final-report.json');
