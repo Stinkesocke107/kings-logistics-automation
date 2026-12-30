@@ -1,6 +1,11 @@
 {
-  "updatedAt": "2026-12-30T02:32:14.361Z",
+  "version": 1,
+  "updatedAt": "2026-12-30T02:40:52.520Z",
+  "checkedAt": "2026-12-30T02:41:30.004Z",
+  "totalThreads": 41,
   "actualConvoys": 40,
+  "ignoredTemplates": 1,
+  "testThreads": 0,
   "activeThreads": 8,
   "archivedThreads": 33
 }
