@@ -41,7 +41,7 @@ test('live projection is the verified shared generation; ciphertext and plaintex
   assert.equal(value.currentNotices,1);
   assert.equal(value.futureDaysWithShortDepartureGap,1);
   assert.equal(value.version,4);
-  assert.deepEqual(value.participationPlan,{month:'2027-03',currentMonth:2,nextMonth:0,laterMonths:0,undated:0,pendingEventLink:0,total:2});
+  assert.deepEqual(value.participationPlan,{month:'2027-03',currentMonth:2,nextMonth:0,laterMonths:0,undated:0,pendingEventLink:0,total:2,currentYear:2,nextYear:0,laterYears:0});
   assert.equal(trusted({...value,participationPlan:{...value.participationPlan,total:99}},NOW),null);
   const {participationPlan,...v3}=value;v3.version=3;
   assert.deepEqual(decode(encode(v3,SECRET,NOW),SECRET,NOW),v3);

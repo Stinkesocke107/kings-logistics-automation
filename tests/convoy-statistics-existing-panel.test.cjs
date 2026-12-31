@@ -257,9 +257,10 @@ test('live stats runs only after successful live Convoy producer and shares hist
 
 test('new management participation plan reaches the existing live Statistics field without changing durable historical totals',async()=>{
  const f=publishFixture(),target=await discover(f.get);
- const generation={...live(),version:4,invitation:null,participationPlan:{month:'2026-12',currentMonth:4,nextMonth:20,laterMonths:3,undated:1,pendingEventLink:2,total:28}};
+ const generation={...live(),version:4,invitation:null,participationPlan:{month:'2026-12',currentMonth:4,nextMonth:20,laterMonths:3,undated:1,pendingEventLink:2,total:28,currentYear:4,nextYear:23,laterYears:0}};
  const before=structuredClone(target.panel);
  const field=sourceSnapshotField(generation,LIVE_NOW);
+ assert.match(field.value,/Year plan \(remaining UTC months\): \*\*2026 4\*\* · \*\*2027 23\*\*/);
  assert.match(field.value,/Kings plan \(non-cancelled\): \*\*28\*\* · current 4 · next 20 · later 3 · undated 1 · no Event link 2/);
  await publishLiveProjection({...f,target,live:generation,runId:'1234',now:LIVE_NOW});
  const after=await discover(f.get);

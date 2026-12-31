@@ -111,17 +111,19 @@ function plannedSort(a,b) {
   return sortMs(a)-sortMs(b) || String(a.name||'').localeCompare(String(b.name||''));
 }
 function reviewPending(c) {
+  if(!c.eventId&&!c.legacy)return true;
   const fields = c.fieldReview?.fields;
   return !fields || Object.values(fields).some(v => ['missing','review','unavailable'].includes(v)) ||
     !verifiedMeetingMs(c) || !verifiedDepartureMs(c) || !c.confirmedKingsSlot;
 }
 function registeredView(overview) {
-  if (!Array.isArray(overview.registeredConvoys)) throw Error('Registered source unavailable');
+  if (!Array.isArray(overview.registeredConvoys)||
+      (Object.hasOwn(overview,'managementConvoys')&&!Array.isArray(overview.managementConvoys))) throw Error('Registered source unavailable');
   const generated = verifiedUtcInstant(overview.generatedAt);
   if (generated === null) throw Error('Overview timestamp invalid');
   const today = new Date(generated).toISOString().slice(0,10);
   const current = today.slice(0,7), following = nextMonthKey(current);
-  const groups = new Map(), rows = overview.registeredConvoys;
+  const groups = new Map(), rows = Array.isArray(overview.managementConvoys)?overview.managementConvoys:overview.registeredConvoys;
   for (const [i,c] of rows.entries()) {
     for (const key of [c.eventId && 'event:'+c.eventId,c.threadId && 'thread:'+c.threadId].filter(Boolean)) {
       if (!groups.has(key)) groups.set(key,[]);
@@ -141,7 +143,7 @@ function registeredView(overview) {
   };
   const upcoming=accepted.filter(c=>[current,following].includes(convoyMonthKey(c)) && isPlannedUpcoming(c,today,generated)).sort(plannedSort);
   // A date-only or pending record must not become the next scheduled event.
-  const next=upcoming.find(c=>c.status==='Scheduled' && verifiedConvoyMs(c)!==null) || null;
+  const next=upcoming.find(c=>c.status==='Scheduled' && (c.eventId||c.legacy) && verifiedConvoyMs(c)!==null) || null;
   return {current,following,month:monthStats(current),followingStats:monthStats(following),upcoming,next,
     undated:accepted.filter(c=>convoyMonthKey(c)===null).length,
     withheld:rows.length-accepted.length,

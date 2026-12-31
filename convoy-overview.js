@@ -196,6 +196,7 @@ function main() {
   // without a confirmed parking slot. Monthly reports use this separate list;
   // the existing confirmed-slot Overview and reminders remain unchanged.
   const registeredConvoys = [];
+  const managementConvoys = [];
   const months = {};
   const statusCounts = {};
   let undatedCountedConvoys = 0;
@@ -260,6 +261,7 @@ function main() {
 
     // A real Convoy Center event link or a positively Completed staff event
     // establishes a Kings calendar registration; no slot is required.
+    managementConvoys.push(convoy);
     if (eventId || convoy.status === 'Completed') registeredConvoys.push(convoy);
     if (!confirmedKingsSlot) continue;
 
@@ -341,6 +343,7 @@ function main() {
     // Legacy is a frozen Kings convoy registration calendar, not a general
     // TruckersMP event search. Keep its unconfirmed entries for monthly counts.
     registeredConvoys.push(convoy);
+    managementConvoys.push(convoy);
     countedConvoys.push(convoy);
     if (status !== 'Legacy Past') legacyActiveConvoys += 1;
     if (confirmedKingsSlot) {
@@ -409,7 +412,10 @@ function main() {
     countedConvoys,
     // Dedicated reporting input, never used to send convoy reminders or grant
     // a confirmed slot. Consumer filters future/cancelled events + deduplicates.
-    registeredConvoys
+    registeredConvoys,
+    // Operational inventory includes every genuine Center submission.
+    // The historical registration and elapsed counting contracts stay separate.
+    managementConvoys
   };
 
   // The live participation plan covers every genuine original entry and
