@@ -270,3 +270,46 @@ test('new management participation plan reaches the existing live Statistics fie
  await publishConfirmed({...f,document:confirmedDoc,report:publishedReport,now:LIVE_NOW});
  assert.deepEqual(retainedLiveField((await discover(f.get)).message.embeds),field);
 });
+
+
+test('CEO-confirmed 2026 annual total is published separately from all recorded counts and persists across both publishers',async()=>{
+ const {attachConfirmedYears,ANNUAL_FIELD}=require('../convoy-statistics-existing-panel');
+ const document=require('../data/convoy-statistics-confirmed-months.json');
+ assert.deepEqual(document.years,[{year:'2026',total:383,authority:'ceo-confirmed-annual-participation',confirmedOn:'2026-12-31',scope:'owner-calculated-events-organised-and-attended',monthBreakdown:null,categoryBreakdown:null,platformBreakdown:null}]);
+ const now=Date.parse('2026-12-31T12:00:00Z');
+ const f=publishFixture();
+ const target=await discover(f.get);
+ const historic=structuredClone(target.panel);
+ const args={...f,target,live:live(now),runId:'1234',document,now};
+ await publishLiveProjection(args);
+ const after=await discover(f.get);
+ assert.deepEqual(after.panel,historic);
+ const summary=after.message.embeds[0].fields.find(x=>x.name===ANNUAL_FIELD);
+ assert.match(summary.value,/2026: 383 events/);
+ assert.match(summary.value,/Recorded monthly breakdown: 252 · 131 events not yet reconciled/);
+ assert.match(after.message.embeds[1].description,/Recorded Total/);
+ assert.match(after.message.embeds[1].fields.find(x=>x.name===ANNUAL_FIELD).value,/2026: 383 events/);
+ assert.match(after.message.embeds.at(-1).fields.find(x=>x.name==='Records').value,/Most Active Recorded Year/);
+ assert.equal((await publishLiveProjection({...args,target:after})).unchanged,true);
+ const liveField=retainedLiveField(after.message.embeds);
+ await publishConfirmed({...f,document,report:publishedReport,now});
+ const updated=await discover(f.get);
+ assert.equal(updated.panel.years['2026'].total,296);
+ assert.equal(updated.panel.total.total,439);
+ assert.match(updated.message.embeds[0].fields.find(x=>x.name===ANNUAL_FIELD).value,/Recorded monthly breakdown: 296 · 87 events not yet reconciled/);
+ assert.deepEqual(retainedLiveField(updated.message.embeds),liveField);
+ assert.deepEqual(attachConfirmedYears(updated.message.embeds,document,now),updated.message.embeds);
+});
+
+test('owner annual confirmation cannot fabricate monthly, type or platform counts or silently accept duplicates',()=>{
+ const {attachConfirmedYears}=require('../convoy-statistics-existing-panel');
+ const d=require('../data/convoy-statistics-confirmed-months.json'),r=d.years[0],now=Date.parse('2026-12-31T12:00:00Z');
+ for(const years of [[r,r],[{...r,total:383.5}],[{...r,monthBreakdown:{'2026-12':64}}],[{...r,categoryBreakdown:{kings:383}}],[{...r,platformBreakdown:{TruckersMP:383}}],[{...r,confirmedOn:'2027-01-01'}],[{...r,confirmedOn:'2026-11-31'}],[{...r,year:2026}],[{...r,year:'2023'}]]){
+  assert.throws(()=>attachConfirmedYears(message().embeds,{version:1,years},now),/OWNER_ANNUAL/);
+ }
+ const unchanged=attachConfirmedYears(message().embeds,{version:1,years:[{...r,total:252}]},now);
+ assert.match(unchanged[0].fields[0].value,/monthly figures reconcile/);
+ const below=attachConfirmedYears(message().embeds,{version:1,years:[{...r,total:200}]},now);
+ assert.match(below[0].fields[0].value,/52 recorded events above confirmed total/);
+ assert.deepEqual(parsePanel({embeds:below}),parsePanel(message()));
+});
