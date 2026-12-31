@@ -11,12 +11,12 @@ const {mergeHistory,validateInventory,monthPeriod,registrationRows,registrationS
 const {membership,registrationMembership,monthSourceReview}=require('./convoy-monthly-membership');
 const {decryptEventState}=require('./event-leadership-state');
 const {inspect}=require('./convoy-completeness');
-const {reportVerified}=require('./convoy-legacy-retirement');
+const {reportVerified,verifiedRetiredLegacy}=require('./convoy-legacy-retirement');
 const {validateBackup,verifyFile,reader}=require('./event-original-backup');
 const {threadMessages}=require('./event-original-source-pagination');
 const G='1114967437788577792',F='1550619824005062697',DAY=86400000;
 function fail(){throw Error('Convoy monthly cleanup source or publication unverified');}
-function preview({state,target,ledger,report,now=Date.now()}){
+function preview({state,target,ledger,report,legacy=null,now=Date.now()}){
  validateState(state);validateInventory(ledger);
  if(state.pending!==null||!target.ownerMatches||
     !same(target.panel,projectedPanel(state.baseline,state.applied,now))||
@@ -47,7 +47,11 @@ function preview({state,target,ledger,report,now=Date.now()}){
    g.reason='registration-changed';continue;
   }
   const review=monthSourceReview(ledger,key,now,report);
-  if(!review.ready){g.reason='source-review-required';continue;}
+  const retired=legacy?verifiedRetiredLegacy(legacy,state,ledger,key,now):0;
+  if(!review.ready&&!(retired>0&&review.calendarClosed&&review.stale===retired&&
+    review.missingOriginal===0&&review.invalid===0&&review.unregistered===0)){
+   g.reason='source-review-required';continue;
+  }
   g.matched=true;
   g.reason=c.registration.unclassified?'category-review':'matched';
   if(!c.registration.unclassified)accepted.set(key,new Set(m.entries.filter(e=>e.source==='convoy-center').map(e=>e.threadId)));
@@ -91,8 +95,8 @@ function preview({state,target,ledger,report,now=Date.now()}){
 // Require the independently published monthly report and exact post-close
 // claims already present in the protected, committed historical inventory.
 // No report, unreadable report or superseded source means no candidates.
-async function retirementReadiness({state,target,ledger,persistedLedger,report,monthlyReport,get,now=Date.now()}){
- const result=preview({state,target,ledger,report,now});
+async function retirementReadiness({state,target,ledger,persistedLedger,report,legacy=null,monthlyReport,get,now=Date.now()}){
+ const result=preview({state,target,ledger,report,legacy,now});
  validateInventory(persistedLedger);
  if(!Array.isArray(monthlyReport?.publishedMonths)||typeof get!=='function')fail();
  const ready=[],months=[];
@@ -202,7 +206,7 @@ async function main(){
  if(!token)fail();
  const state=remoteState(),now=Date.now();
  const remote=p=>execFileSync('git',['show','origin/main:'+p],{maxBuffer:24*1024*1024});
- const privateBytes=remote('data/event-leadership-report-state.json'),monthlyBytes=remote('data/monthly-report-state.json');
+ const privateBytes=remote('data/event-leadership-report-state.json'),monthlyBytes=remote('data/monthly-report-state.json'),legacyBytes=remote('data/legacy-convoys.json');
  const get=async route=>{
   const response=await fetch('https://discord.com/api/v10'+route,{method:'GET',redirect:'error',
    headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)});
@@ -210,14 +214,14 @@ async function main(){
  };
  const target=await discover(get);
  const privateState=decryptEventState(JSON.parse(privateBytes),process.env.EVENT_LEADERSHIP_STATE_KEY);
- const monthlyReport=JSON.parse(monthlyBytes);
+ const monthlyReport=JSON.parse(monthlyBytes),legacy=JSON.parse(legacyBytes);
  const report=read('output/convoy-check-results.json'),overview=read('output/convoy-overview.json');
  if(inspect(report,read('data/convoy-completeness-state.json'),now).status!=='ok')fail();
  const ledger=mergeHistory(privateState.durableEventHistory,report,overview,now);
- const result=preview({state,target,ledger,report,now});
+ const result=preview({state,target,ledger,report,legacy,now});
  for(const row of result.months)console.log('CONVOY_MONTHLY_CLEANUP_PREVIEW '+row.key+' matched='+row.matched+' eligible='+row.eligible+' waiting='+row.waiting+' legacy='+row.legacy+' blocked='+row.blocked+' reason='+row.reason+' sourceCandidatesOnly=true');
  console.log('CONVOY_MONTHLY_CLEANUP_UNRESOLVED unallocated='+result.unallocated+' missing='+result.missing);
- const args={state,target,ledger,persistedLedger:privateState.durableEventHistory,report,monthlyReport,get,now};
+ const args={state,target,ledger,persistedLedger:privateState.durableEventHistory,report,legacy,monthlyReport,get,now};
  const readiness=await retirementReadiness(args);
  for(const row of readiness.months)console.log('CONVOY_CENTER_RETIREMENT_READINESS '+row.key+' count='+row.count+' ready='+row.ready+' reason='+row.reason);
  console.log('CONVOY_CENTER_RETIREMENT_REPORT_GATE candidates='+readiness.candidates.length+' sourceCandidates='+result.candidates.length+' deletionAuthorized=false');
@@ -230,7 +234,7 @@ async function main(){
    // Refresh the committed-state lease and independently re-read the report
    // after the potentially long CDN verification. Never print raw IDs or names.
    if(!same(remoteState(),state)||!remote('data/event-leadership-report-state.json').equals(privateBytes)||
-      !remote('data/monthly-report-state.json').equals(monthlyBytes))fail();
+      !remote('data/monthly-report-state.json').equals(monthlyBytes)||!remote('data/legacy-convoys.json').equals(legacyBytes))fail();
    const renewed=await retirementReadiness({...args,target:await discover(get),now:Date.now()});
    if(!same(renewed.candidates,readiness.candidates))fail();
    const digest=createHash('sha256').update(JSON.stringify(readiness.candidates.map(c=>[c.key,c.thread.threadId]).sort())).digest('hex');

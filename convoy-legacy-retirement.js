@@ -3,6 +3,7 @@
 // statistics and the official published Monthly Report agree. No Discord
 // DELETE, no new copy of originals, no removal of retained historical claims.
 const fs=require('node:fs');
+const {createHash}=require('node:crypto');
 const {execFileSync}=require('node:child_process');
 const {isDeepStrictEqual:same}=require('node:util');
 const {validateState,projectedPanel,remoteState}=require('./convoy-statistics-monthly');
@@ -21,6 +22,12 @@ const terminal=x=>['Legacy Past','Cancelled','Canceled'].includes(x.status);
 const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 function fail(){throw Error('Legacy Convoy retention proof unverified');}
 function facts(row){const {lastSeenAt,...rest}=row;return rest;}
+function legacySubsetDigest(rows,key){
+ // Commitment to the exact normalized legacy subset; excludes observation
+ // times but includes all source facts. No underlying content is persisted.
+ const entries=rows.filter(x=>x.source==='legacy-calendar').map(facts).sort((a,b)=>a.threadId.localeCompare(b.threadId));
+ return createHash('sha256').update(JSON.stringify({version:1,key,entries})).digest('hex');
+}
 function legacyDocument(doc,state){
  if(doc?.version!==1||doc.mode!=='one-time-frozen-legacy-import'||doc.readOnly!==true||
     !Array.isArray(doc.convoys)||doc.convoys.some(x=>!x||!ref(x))||
@@ -29,7 +36,8 @@ function legacyDocument(doc,state){
  if(!Array.isArray(receipts)||new Set(receipts.map(x=>x.key)).size!==receipts.length)fail();
  for(const x of receipts){
   const closed=state.applied.find(c=>c.key===x.key&&c.closed);
-  if(!closed||!Number.isSafeInteger(x.count)||x.count<=0||x.count!==closed.registration?.total||
+  if(!closed||!Number.isSafeInteger(x.count)||x.count<=0||x.count>closed.registration?.total||!closed.registration||
+    (Object.hasOwn(x,'legacyDigest')?!digest(x.legacyDigest):x.count!==closed.registration.total)||
     x.membershipDigest!==closed.membershipDigest||x.registrationDigest!==closed.registrationDigest||
     !digest(x.registrationDigest)||!digest(x.membershipDigest)||
     !Number.isFinite(Date.parse(x.retiredAt))||Date.parse(x.retiredAt)<+monthPeriod(x.key).end||
@@ -70,40 +78,62 @@ async function plan({legacy,state,target,ledger,persistedLedger,report,overview,
   const end=+monthPeriod(key).end;
   if(now<end||!closed.registration||!digest(closed.membershipDigest)||!digest(closed.registrationDigest)){wait('closed-proof-required');continue;}
   const review=monthSourceReview(ledger,key,now,report);
-  // A mixed Center/Legacy month is not retired piecemeal. It needs the
-  // separate original-thread cleanup path and cannot conceal missing data.
-  if(!review.ready||review.center!==0||review.legacy!==candidates.length||
-     closed.registration.total!==candidates.length){wait('source-membership-review');continue;}
+  // Mixed months may retire ONLY the exact frozen Legacy subset. Center
+  // originals remain untouched, and the complete monthly source must agree.
+  if(!review.ready||review.legacy!==candidates.length||
+     closed.registration.total!==review.center+review.legacy){wait('source-membership-review');continue;}
   const m=membership(ledger,key,now),summary=summarizePeriod(ledger,monthPeriod(key),now);
   if(m.digest!==closed.membershipDigest||m.total!==closed.total||
      !same(registrationSummary(ledger,key),closed.registration)||
      registrationMembership(ledger,key,now)!==closed.registrationDigest){wait('closed-membership-changed');continue;}
-  const rows=registrationRows(ledger,key),saved=new Map(registrationRows(persistedLedger,key).map(x=>[x.threadId,x]));
+  const rows=registrationRows(ledger,key);
   const source=new Map(overview.registeredConvoys.filter(x=>x.source==='legacy-calendar').map(x=>[x.threadId,x]));
   const originals=new Map(candidates.map(x=>[ref(x),x]));
-  if(rows.length!==candidates.length||saved.size!==rows.length||rows.some(row=>{
-    const original=originals.get(row.threadId),prior=saved.get(row.threadId),currentSource=source.get(row.threadId);
-    return row.source!=='legacy-calendar'||!original||!prior||!currentSource||
+  const legacyRows=rows.filter(row=>row.source==='legacy-calendar');
+  const savedBySource=new Map(registrationRows(persistedLedger,key).map(x=>[x.source+':'+x.threadId,x]));
+  if(rows.length!==closed.registration.total||legacyRows.length!==candidates.length||
+     savedBySource.size!==rows.length||rows.some(row=>{
+      const prior=savedBySource.get(row.source+':'+row.threadId);
+      return !prior||!same(facts(row),facts(prior))||Date.parse(prior.lastSeenAt)<end;
+     })||legacyRows.some(row=>{
+    const original=originals.get(row.threadId),currentSource=source.get(row.threadId);
+    return !original||!currentSource||
       !terminal(row)||month(row.eventDate)!==key||
       (row.departureAtUtc&&row.departureAtUtc.slice(0,7)!==key)||
       String(row.eventId||'')!==String(original.eventId||'')||
       [original.eventUnix,original.departureUnix].some(v=>Number.isSafeInteger(Number(v))&&Number(v)>0&&Number(v)*1000>=now)||
       String(row.eventId||'')!==String(currentSource.eventId||'')||
-      currentSource.status!==row.status||currentSource.eventDate!==row.eventDate||
-      !same(facts(row),facts(prior))||Date.parse(prior.lastSeenAt)<end;
+      currentSource.status!==row.status||currentSource.eventDate!==row.eventDate;
   })){wait('durable-source-claims-not-yet-verified');continue;}
   // Refuse ambiguous/corrupt, unallocated or matching duplicate raw rows.
   if(candidates.some(x=>removed.has(ref(x))))fail();
   const matches=monthlyReport.publishedMonths.filter(x=>x.key===key);
   if(matches.length!==1||!await reportVerified(matches[0],closed,summary,get,now)){wait('official-monthly-report-not-verified');continue;}
   for(const x of candidates)removed.add(ref(x));
-  add.push({key,count:candidates.length,membershipDigest:closed.membershipDigest,registrationDigest:closed.registrationDigest,retiredAt:new Date(now).toISOString()});
+  add.push({key,count:candidates.length,membershipDigest:closed.membershipDigest,registrationDigest:closed.registrationDigest,legacyDigest:legacySubsetDigest(legacyRows,key),retiredAt:new Date(now).toISOString()});
   results.push({key,count:candidates.length,ready:true,reason:'official-report-and-statistics-verified'});
  }
  const document=removed.size?{...legacy,convoys:legacy.convoys.filter(x=>!removed.has(ref(x))),
   retiredMonths:[...receipts,...add].sort((a,b)=>a.key.localeCompare(b.key))}:legacy;
  legacyDocument(document,state);
  return {document,results,removed:removed.size};
+}
+// Only an exact committed Legacy subset receipt can explain retained
+// originals that are no longer in the frozen input. Do not waive missing or
+// stale Center threads, changed closed facts or unexplained source loss.
+function verifiedRetiredLegacy(legacy,state,ledger,key,now){
+ const receipts=legacyDocument(legacy,state);
+ const receipt=receipts.find(x=>x.key===key);
+ if(!receipt)return 0;
+ const closed=state.applied.find(x=>x.closed&&x.key===key);
+ const rows=registrationRows(ledger,key);
+ const subset=rows.filter(x=>x.source==='legacy-calendar');
+ if(subset.length!==receipt.count||rows.length!==closed.registration.total||
+    registrationMembership(ledger,key,now)!==receipt.registrationDigest||
+    membership(ledger,key,now).digest!==receipt.membershipDigest||
+    subset.some(x=>x.lastSeenAt===ledger.observedAt||Date.parse(x.lastSeenAt)<+monthPeriod(key).end)||
+    (receipt.legacyDigest?legacySubsetDigest(subset,key)!==receipt.legacyDigest:subset.length!==rows.length))return 0;
+ return subset.length;
 }
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const remote=p=>execFileSync('git',['show','origin/main:'+p],{maxBuffer:24*1024*1024});
@@ -137,4 +167,4 @@ async function main(){
  console.log('CONVOY_LEGACY_RETIREMENT_PREPARED removed='+result.removed+' discordDeletion=false historicAggregatesRetained=true');
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_LEGACY_RETIREMENT_UNVERIFIED');process.exitCode=1;});
-module.exports={plan,reportVerified};
+module.exports={plan,reportVerified,verifiedRetiredLegacy};
