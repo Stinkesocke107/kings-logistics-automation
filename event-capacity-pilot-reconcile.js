@@ -17,7 +17,7 @@ const CODES=Object.freeze({
   legacy:'legacy-coverage-mismatch',
   legacyDuplicate:'legacy-not-suppressed-for-center-id',
   invalidRecord:'inventory-record-malformed',
-  reportError:'center-read-errors'
+  reportError:'center-read-errors',management:'management-inventory-mismatch'
 });
 const relevant=x=>!!x&&!x.ignored&&!x.testThread&&
   !/^\s*\[?test\]?(?:\s|[-_:])/i.test(String(x.name||''));
@@ -97,6 +97,32 @@ function reconcileSourceInventory(report,overview){
      overviewLegacy.length+suppressed!==legacyTotal)add(CODES.legacy);
   for(const source of overviewLegacy){
     if(eventId(source)&&centerEventIds.has(eventId(source)))add(CODES.legacyDuplicate);
+  }
+  // New operational list is complete, including source registrations without
+  // an official event link. It must not be used to expand past attendance.
+  if(Object.hasOwn(overview,'managementConvoys')){
+    if(!Array.isArray(overview.managementConvoys))add(CODES.management);
+    else{
+      const center=new Map(),legacy=new Map(overviewLegacy.map(x=>[key(x),x]));
+      const seenLegacy=new Set();
+      for(const row of overview.managementConvoys){
+        const ref=key(row);
+        if(!ref){add(CODES.management);continue;}
+        if(row.source==='legacy-calendar'){
+          if(seenLegacy.has(ref)||!legacy.has(ref)||JSON.stringify(legacy.get(ref))!==JSON.stringify(row))add(CODES.management);
+          seenLegacy.add(ref);continue;
+        }
+        const original=knownByThread.get(ref);
+        if(row.source!=='convoy-center'||center.has(ref)||!original||
+          eventId(original)!==eventId(row)||String(original.status??'Unknown')!==String(row.status??'Unknown')||
+          departureFromRecord(original)!==unix(row.departureAtUtc)||
+          (original.validation?.parsed?.eventDate||null)!==(row.eventDate||null)||
+          Boolean(original.validation?.checks?.kingsSlotConfirmed)!==Boolean(row.confirmedKingsSlot))add(CODES.management);
+        center.set(ref,row);
+      }
+      if(center.size!==knownByThread.size||seenLegacy.size!==legacy.size||
+        [...knownByThread.keys()].some(ref=>!center.has(ref)))add(CODES.management);
+    }
   }
   const allowed=overviewCenter.length+overviewLegacy.length;
   if(allowed!==overview.registeredConvoys.length)add(CODES.overviewCount);

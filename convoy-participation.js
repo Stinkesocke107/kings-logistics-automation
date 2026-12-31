@@ -137,12 +137,21 @@ function attendedRegisteredConvoysForPeriod(overview, period, now = new Date()) 
 const {reconcileSourceInventory}=require('./event-capacity-pilot-reconcile');
 const {departureFromRecord,verifiedUtcInstant}=require('./convoy-time-utils');
 const PLAN_COUNTS=['currentMonth','nextMonth','laterMonths','undated','pendingEventLink','total'];
+const YEAR_COUNTS=['currentYear','nextYear','laterYears'];
 function trustedParticipationPlan(value){
-  if(!value||Object.keys(value).sort().join(',')!==['month',...PLAN_COUNTS].sort().join(',')||
+  const hasYears=value&&YEAR_COUNTS.some(k=>Object.hasOwn(value,k));
+  if(!value||Object.keys(value).sort().join(',')!==['month',...PLAN_COUNTS,...(hasYears?YEAR_COUNTS:[])].sort().join(',')||
     !/^\d{4}-(0[1-9]|1[0-2])$/.test(value.month||'')||
     PLAN_COUNTS.some(k=>!Number.isSafeInteger(value[k])||value[k]<0||value[k]>100000)||
     value.total!==value.currentMonth+value.nextMonth+value.laterMonths+value.undated||
     value.pendingEventLink>value.total)return null;
+  if(hasYears){
+    const december=value.month.endsWith('-12');
+    if(YEAR_COUNTS.some(k=>!Number.isSafeInteger(value[k])||value[k]<0||value[k]>100000)||
+       value.currentYear+value.nextYear+value.laterYears!==value.total-value.undated||
+       (december?(value.currentYear!==value.currentMonth||value.nextYear<value.nextMonth):
+        value.currentYear<value.currentMonth+value.nextMonth))return null;
+  }
   return value;
 }
 function managementParticipationPlan(report,overview){
@@ -159,7 +168,8 @@ function managementParticipationPlan(report,overview){
     !/^\s*\[?test\]?(?:\s|[-_:])/i.test(String(r.name||'')));
   const legacy=overview.registeredConvoys.filter(r=>r.source==='legacy-calendar');
   const rows=[...center.map(r=>({row:r,center:true})),...legacy.map(r=>({row:r,center:false}))];
-  const out={month,currentMonth:0,nextMonth:0,laterMonths:0,undated:0,pendingEventLink:0,total:0};
+  const out={month,currentMonth:0,nextMonth:0,laterMonths:0,undated:0,pendingEventLink:0,total:0,currentYear:0,nextYear:0,laterYears:0};
+  const year=Number(month.slice(0,4));
   const threads=new Set(),events=new Set();
   for(const {row,center} of rows){
     const thread=String(row.threadId||row.sourceThreadId||'').trim();
@@ -177,6 +187,7 @@ function managementParticipationPlan(report,overview){
     else if(key===month)out.currentMonth++;
     else if(key===following)out.nextMonth++;
     else out.laterMonths++;
+    if(key){const y=Number(key.slice(0,4));out[y===year?'currentYear':y===year+1?'nextYear':'laterYears']++;}
     out.total++;
     if(center&&!event)out.pendingEventLink++;
   }
@@ -189,7 +200,8 @@ function participationPlanText(value){
   if(!p)throw Error('Convoy participation plan unverified');
   return 'Kings plan (non-cancelled): **'+p.total+'** · current '+p.currentMonth+
     ' · next '+p.nextMonth+' · later '+p.laterMonths+' · undated '+p.undated+
-    ' · no Event link '+p.pendingEventLink+' (not attendance).';
+    ' · no Event link '+p.pendingEventLink+' (not attendance).'+
+    (Object.hasOwn(p,'currentYear')?'\nYear plan (remaining UTC months): **'+p.month.slice(0,4)+' '+p.currentYear+'** · **'+(Number(p.month.slice(0,4))+1)+' '+p.nextYear+'** · later years '+p.laterYears+'.':'');
 }
 module.exports = {
   confirmedKingsConvoysForPeriod,

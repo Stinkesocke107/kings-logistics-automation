@@ -326,13 +326,15 @@ function retainedLiveField(embeds){
  if(matches.length===0)return null;
  if(matches.length!==1||normal(matches[0].e.title)!=='kingslogisticsconvoystatistics'||matches[0].f.inline===true)fail('LIVE_FIELD');
  const f=matches[0].f;
- const m=plain(f.value).match(/^(\d{4}-(?:0[1-9]|1[0-2])) \(UTC\) · (\d+) registered claims\nKings (\d+) · Partner (\d+) · External (\d+) · Unclassified (\d+)\nElapsed (\d+) · Completed status (\d+) · Cancelled (\d+)\nConfirmed slots (\d+) \(non-cancelled\) · Undated (\d+) \(all sources\)\n(?:Kings plan \(non-cancelled\): (\d+) · current (\d+) · next (\d+) · later (\d+) · undated (\d+) · no Event link (\d+) \(not attendance\)\.\n)?Source <t:(\d{1,12}):R> · 5-minute target; fresh for 15 minutes\.\nSource claims only; not attendance or historical totals\.$/);
+ const m=plain(f.value).match(/^(\d{4}-(?:0[1-9]|1[0-2])) \(UTC\) · (\d+) registered claims\nKings (\d+) · Partner (\d+) · External (\d+) · Unclassified (\d+)\nElapsed (\d+) · Completed status (\d+) · Cancelled (\d+)\nConfirmed slots (\d+) \(non-cancelled\) · Undated (\d+) \(all sources\)\n(?:Kings plan \(non-cancelled\): (\d+) · current (\d+) · next (\d+) · later (\d+) · undated (\d+) · no Event link (\d+) \(not attendance\)\.\n(?:Year plan \(remaining UTC months\): (\d{4}) (\d+) · (\d{4}) (\d+) · later years (\d+)\.\n)?)?Source <t:(\d{1,12}):R> · 5-minute target; fresh for 15 minutes\.\nSource claims only; not attendance or historical totals\.$/);
  if(!m)fail('LIVE_FIELD');
  const [total,kings,partner,external,unclassified,elapsed,completed,cancelled,confirmedSlots,undated]=m.slice(2,12).map(Number);
- const stamp=Number(m[18]);
+ const stamp=Number(m[23]);
  if(m[12]!==undefined){
   const [total,currentMonth,nextMonth,laterMonths,undated,pendingEventLink]=m.slice(12,18).map(Number);
-  if(!require('./convoy-participation').trustedParticipationPlan({month:m[1],total,currentMonth,nextMonth,laterMonths,undated,pendingEventLink}))fail('LIVE_FIELD');
+  const years=m[18]===undefined?{}:{currentYear:Number(m[19]),nextYear:Number(m[21]),laterYears:Number(m[22])};
+  if(m[18]!==undefined&&(m[18]!==m[1].slice(0,4)||Number(m[20])!==Number(m[18])+1))fail('LIVE_FIELD');
+  if(!require('./convoy-participation').trustedParticipationPlan({month:m[1],total,currentMonth,nextMonth,laterMonths,undated,pendingEventLink,...years}))fail('LIVE_FIELD');
  }
  if(!require('./event-live-planning').trustedStatistics({month:m[1],total,kings,partner,external,unclassified,elapsed,completed,cancelled,confirmedSlots,undated})||
     !Number.isSafeInteger(stamp)||stamp<=0)fail('LIVE_FIELD');

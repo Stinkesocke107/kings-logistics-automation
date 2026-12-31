@@ -179,7 +179,7 @@ test('management participation starts at genuine entry including no link or slot
  const report={mode:'READ_ONLY',generatedAt:at,finalization:{finalizedAt:at},summary:{totalThreads:threads.length,actualConvoys:threads.length},threads};
  const overview={generatedAt:at,sourceVerification:{complete:true,generatedAt:at,finalizedAt:at},overall:{realConvoySubmissions:8,convoyReadErrors:0,legacyImportedConvoys:1,legacyDuplicatesSuppressed:0},registeredConvoys:registered};
  const p=managementParticipationPlan(report,overview);
- assert.deepEqual(p,{month:'2026-12',currentMonth:1,nextMonth:3,laterMonths:1,undated:2,pendingEventLink:2,total:7});
+ assert.deepEqual(p,{month:'2026-12',currentMonth:1,nextMonth:3,laterMonths:1,undated:2,pendingEventLink:2,total:7,currentYear:1,nextYear:4,laterYears:0});
  assert.match(participationPlanText(p),/Kings plan \(non-cancelled\): \*\*7\*\*/);
  // Same source thread gains a link: update the existing entry, don't add one.
  threads[0].eventId='101';
@@ -187,10 +187,30 @@ test('management participation starts at genuine entry including no link or slot
  assert.deepEqual(managementParticipationPlan(report,overview),{...p,pendingEventLink:1});
  // Genuine cancellation removes it from the plan without changing its original record.
  threads[0].status='Cancelled';registered.at(-1).status='Cancelled';
- assert.deepEqual(managementParticipationPlan(report,overview),{...p,currentMonth:0,pendingEventLink:1,total:6});
+ assert.deepEqual(managementParticipationPlan(report,overview),{...p,currentMonth:0,pendingEventLink:1,total:6,currentYear:0});
+ // At the UTC year rollover, only December's past plan leaves the active
+ // view; January and later 2027 entries keep their exact year count.
+ const next='2027-01-01T00:01:00.000Z';
+ const jan=managementParticipationPlan({...report,generatedAt:next,finalization:{finalizedAt:next}},
+  {...overview,generatedAt:next,sourceVerification:{complete:true,generatedAt:next,finalizedAt:next}});
+ assert.deepEqual(jan,{month:'2027-01',currentMonth:3,nextMonth:0,laterMonths:1,undated:2,pendingEventLink:1,total:6,currentYear:4,nextYear:0,laterYears:0});
+ assert.match(participationPlanText(jan),/2027 4.*2028 0/);
+ assert.equal(require('../convoy-participation').trustedParticipationPlan({...jan,currentYear:3}),null);
  // Source errors and duplicate IDs can't turn into plausible aggregate counts.
  assert.equal(managementParticipationPlan({...report,summary:{...report.summary,totalThreads:1000}},overview),null);
  assert.equal(managementParticipationPlan(report,{...overview,sourceVerification:{...overview.sourceVerification,complete:false}}),null);
  registered.push({...registered[0]});
  assert.equal(managementParticipationPlan(report,overview),null);
+});
+
+test('management inventory checks every original even when an Event link is missing and retains historical eligibility separately',()=>{
+ const {reconcileSourceInventory}=require('../event-capacity-pilot-reconcile');
+ const t={threadId:'1000',eventId:null,status:'Needs Information',validation:{parsed:{eventDate:'2027-01-01'},checks:{kingsSlotConfirmed:false}}};
+ const row={source:'convoy-center',threadId:t.threadId,eventId:null,status:t.status,eventDate:t.validation.parsed.eventDate,departureAtUtc:null,confirmedKingsSlot:false};
+ const report={threads:[t],summary:{totalThreads:1,actualConvoys:1}};
+ const overview={overall:{realConvoySubmissions:1,convoyReadErrors:0,legacyImportedConvoys:0,legacyDuplicatesSuppressed:0},registeredConvoys:[],managementConvoys:[row]};
+ assert.equal(reconcileSourceInventory(report,overview).ok,true);
+ for(const managementConvoys of [[],[row,row],[{...row,eventDate:'2026-12-31'}],[{...row,eventId:'999'}],[{...row,confirmedKingsSlot:true}]]){
+  assert.equal(reconcileSourceInventory(report,{...overview,managementConvoys}).ok,false);
+ }
 });

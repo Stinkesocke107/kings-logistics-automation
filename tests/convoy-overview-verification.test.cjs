@@ -80,3 +80,16 @@ test('missing, unsuccessful, or changed calendar proof blocks ALL Discord reques
   assert.equal(s.files.has('output/convoy-shared-generation.json'),false);
  }
 });
+
+
+test('management inventory shows real unlinked drafts in the upcoming overview, but not as the next confirmed scheduled event',()=>{
+ const linked=event();
+ const unlinked=event({threadId:'101',eventId:null,status:'Scheduled',name:'Unlinked draft',departureAtUtc:future});
+ const f=fixture({registeredConvoys:[linked],managementConvoys:[linked,unlinked]});
+ const s=setup(f);s.context.f=f;
+ const v=s.run('registeredView(f)');
+ assert.equal(v.month.countedConvoys+v.followingStats.countedConvoys,2);
+ assert.equal(v.upcoming.length,2);
+ assert.equal(v.next.eventId,'200');
+ assert.ok(v.missing>=1);assert.match(s.run('buildMessage(f)'),/Unlinked draft/);
+});
