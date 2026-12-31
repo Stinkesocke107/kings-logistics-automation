@@ -48,4 +48,31 @@ function assessDailyUtcSchedule(runs, {
     delayMinutes, graceMinutes, runId:match.id
   };
 }
-module.exports={assessDailyUtcSchedule};
+// Separate native cadence from the last successful full registration workflow.
+// A recent authorized catch-up is continuity evidence, not proof that GitHub
+// delivered the native cron or that a new HR admission occurred.
+const {fullRun:fullRegistrationRun,MIN_AGE_MS}=require('./driver-registration-recovery-policy');
+function assessRegistrationRecovery(runs,now=Date.now()){
+  const nowMs=new Date(now).getTime();
+  if(!Number.isFinite(nowMs))throw Error('Invalid registration recovery clock');
+  const successes=(Array.isArray(runs)?runs:[]).filter(r=>
+    fullRegistrationRun(r)&&r.status==='completed'&&r.conclusion==='success'&&
+    Number.isSafeInteger(r.id)&&r.id>0
+  ).map(r=>({runId:r.id,source:r.event==='schedule'?'native-schedule':'trusted-scheduler-recovery',
+    created:Date.parse(r.created_at||''),completed:Date.parse(r.updated_at||'')}))
+    .filter(r=>Number.isFinite(r.created)&&Number.isFinite(r.completed)&&
+      r.created>0&&r.completed>=r.created&&r.completed<=nowMs)
+    .sort((a,b)=>b.completed-a.completed);
+  const latest=successes[0];
+  const recoveryThresholdMinutes=MIN_AGE_MS/60000;
+  if(!latest)return {status:'no-verified-full-success',recoveryThresholdMinutes,lastFullSuccess:null};
+  return {
+    status:nowMs-latest.completed<MIN_AGE_MS?'recent-full-success':'recovery-window-elapsed',
+    recoveryThresholdMinutes,
+    lastFullSuccess:{runId:latest.runId,source:latest.source,completedAt:new Date(latest.completed).toISOString()},
+    // Time threshold only; active-run, cooldown, identity and private authority
+    // gates remain independent. This read-only evaluator never dispatches.
+    recoveryWindowAt:new Date(latest.completed+MIN_AGE_MS).toISOString()
+  };
+}
+module.exports={assessDailyUtcSchedule,assessRegistrationRecovery};

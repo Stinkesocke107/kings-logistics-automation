@@ -109,7 +109,7 @@ test('registration catch-up distinguishes preview from trusted native/recovery r
  const base={event:'schedule',status:'completed',conclusion:'success',updated_at:old};
  const preview={...base,event:'workflow_dispatch',display_title:'Kings Driver Register Onboarding Check',updated_at:fresh,actor,triggering_actor:actor,run_attempt:1};
  const recovered={...preview,display_title:'Kings Driver Register Onboarding Check (scheduled recovery)'};
- const run=(runs,second)=>spawnSync('bash',['-c',funcs+'\nmanaged_run_snapshot(){ if [ -f "$TEST_FLAG" ]; then printf "%s" "$SECOND"; else touch "$TEST_FLAG"; printf "%s" "$FIRST"; fi; }\nactive_managed_run(){ :; }\ngh(){ echo "MUTATION: $*"; }\ndispatch_if_due driver-register-onboarding.yml 9000 "" 1200 3600'],{encoding:'utf8',env:{...process.env,GITHUB_REPOSITORY:'test/kings',FIRST:JSON.stringify({workflow_runs:runs}),SECOND:JSON.stringify({workflow_runs:second||runs}),TEST_FLAG:require('node:path').join(require('node:os').tmpdir(),'ksched-'+require('node:crypto').randomUUID())}});
+ const run=(runs,second)=>spawnSync('bash',['-c',funcs+'\nmanaged_run_snapshot(){ if [ -f "$TEST_FLAG" ]; then printf "%s" "$SECOND"; else touch "$TEST_FLAG"; printf "%s" "$FIRST"; fi; }\nactive_managed_run(){ :; }\ngh(){ echo "MUTATION: $*"; }\nsleep(){ :; }\ndispatch_if_due driver-register-onboarding.yml 9000 "" 1200 3600'],{encoding:'utf8',env:{...process.env,GITHUB_REPOSITORY:'test/kings',FIRST:JSON.stringify({workflow_runs:runs}),SECOND:JSON.stringify({workflow_runs:second||runs}),TEST_FLAG:require('node:path').join(require('node:os').tmpdir(),'ksched-'+require('node:crypto').randomUUID())}});
  const overdue=run([preview,base]);
  assert.equal(overdue.status,0,overdue.stderr);
  assert.match(overdue.stdout,/MUTATION:.*driver-register-onboarding\.yml\/dispatches.*inputs\[recover_scheduled_registration\]=true/);
@@ -278,5 +278,36 @@ test('Convoy dispatch observation accepts only a new live bot-owned run and neve
   assert.equal((r.stdout.match(/POST:/g)||[]).length,1);
   assert.match(r.stdout,/no repeat POST in this pass/);
   assert.doesNotMatch(r.stdout,/single scheduler recovery visible/);
+ }
+});
+
+test('onboarding dispatch acknowledges only a unique new first-attempt trusted recovery, never a preview or native run',()=>{
+ const {spawnSync}=require('node:child_process');
+ const from=source.indexOf('managed_run_snapshot()');
+ const to=source.indexOf('# No scheduler-driven Loyalty LIVE role sync',from);
+ const funcs=source.slice(from,to);
+ const past=new Date(Date.now()-180*60000).toISOString();
+ const created=new Date(Date.now()+10000).toISOString().replace(/\.\d+Z$/,'Z');
+ const old={id:100,head_branch:'main',event:'schedule',status:'completed',conclusion:'success',updated_at:past};
+ const actor={login:'github-actions[bot]'};
+ const recovery={id:101,head_branch:'main',event:'workflow_dispatch',status:'queued',created_at:created,display_title:'Kings Driver Register Onboarding Check (scheduled recovery)',actor,triggering_actor:actor,run_attempt:1};
+ const testScript=funcs+'\nmanaged_run_snapshot(){ if [ -f "$TEST_FLAG" ]; then printf "%s" "$AFTER"; else printf "%s" "$BEFORE"; fi; }\ngh(){ echo "POST: $*"; touch "$TEST_FLAG"; }\nsleep(){ :; }\ndispatch_if_due driver-register-onboarding.yml 9000 "" 1200 3600';
+ for(const [label,after] of [
+  ['visible',[recovery,old]],
+  ['preview',[{...recovery,display_title:'Kings Driver Register Onboarding Check'},old]],
+  ['untrusted',[{...recovery,triggering_actor:{login:'human'}},old]],
+  ['rerun',[{...recovery,run_attempt:2},old]],
+  ['native',[{...recovery,event:'schedule'},old]],
+  ['ambiguous',[recovery,{...recovery,id:102},old]],
+  ['delayed',[old]]
+ ]){
+  const flag=path.join(require('node:os').tmpdir(),'ksched-registration-'+require('node:crypto').randomUUID());
+  try{
+   const r=spawnSync('bash',['-c',testScript],{encoding:'utf8',env:{...process.env,GITHUB_REPOSITORY:'test/kings',TEST_FLAG:flag,BEFORE:JSON.stringify({workflow_runs:[old]}),AFTER:JSON.stringify({workflow_runs:after})}});
+   assert.equal(r.status,0,r.stderr);assert.equal((r.stdout.match(/POST:/g)||[]).length,1);
+   assert.match(r.stdout,/inputs\[recover_scheduled_registration\]=true/);
+   if(label==='visible')assert.match(r.stdout,/single scheduler recovery visible \(run 101\)/);
+   else assert.match(r.stdout,/no repeat POST in this pass/);
+  }finally{fs.rmSync(flag,{force:true});}
  }
 });
