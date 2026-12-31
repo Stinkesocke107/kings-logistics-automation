@@ -370,7 +370,7 @@ function coverageError(reason,population=null){
   return Object.assign(Error('Live map coverage cannot be verified.'),{coverageReason:reason,population});
 }
 
-async function scanKingsOnline(memberIds = null, {includeCities=true, reportCoverage=writeCoverage, observedOnly=false, recoveryRecheck=false}={}) {
+async function scanKingsOnline(memberIds = null, {includeCities=true, reportCoverage=writeCoverage, observedOnly=false, recoveryRecheck=false, onVerifiedObservation=()=>{}}={}) {
   // The explicitly separate observation mode may SHOW positive source rows,
   // never infer offline users or generate full snapshots from mismatched counts.
   if(observedOnly&&(!memberIds||memberIds.size===0))throw Error('Verified roster required for observed map rows.');
@@ -574,7 +574,13 @@ async function scanKingsOnline(memberIds = null, {includeCities=true, reportCove
     Prevent duplicate Drivers.
   */
 
-  if(!observedOnly)reportCoverage('all-servers-verified',successfulServerChecks,servers.length);
+  if(!observedOnly){
+    reportCoverage('all-servers-verified',successfulServerChecks,servers.length);
+    // The first observation in this successful scan is the conservative
+    // source generation. City labels, roster confirmation and Discord edits
+    // must not make it appear fresher. A discarded scan never emits a time.
+    onVerifiedObservation(new Date(scanStartedAt).toISOString());
+  }
 
   const uniquePlayers =
     new Map();
@@ -648,10 +654,17 @@ async function getKingsOnline(memberIds = null, options={}){
 // BUILD PUBLIC-SAFE CENTRAL LIVE SNAPSHOT
 // ======================================================
 
+function assertFreshMapObservation(observedAt,now=Date.now()){
+  const source=Date.parse(observedAt||'');
+  if(!Number.isFinite(source)||source<=0||source>now||now-source>MAX_SCAN_AGE_MS)
+    throw Error('Verified player map observation expired before publication.');
+}
+
 function buildLiveSnapshot(
   players,
   members,
-  discordMessageId
+  discordMessageId,
+  observedAt=nowISO()
 ) {
   const ets2Online =
     players.filter(
@@ -735,7 +748,7 @@ function buildLiveSnapshot(
       2,
 
     updatedAt:
-      nowISO(),
+      observedAt,
 
     members,
 
@@ -757,13 +770,16 @@ function buildLiveSnapshot(
 function saveLiveSnapshot(
   players,
   members,
-  discordMessageId
+  discordMessageId,
+  observedAt
 ) {
+  assertFreshMapObservation(observedAt);
   const snapshot =
     buildLiveSnapshot(
       players,
       members,
-      discordMessageId
+      discordMessageId,
+      observedAt
     );
 
   writeJson(
@@ -803,7 +819,7 @@ function saveLiveSnapshot(
 // ======================================================
 
 function buildDiscordEmbeds(
-  players, {includeContent=false}={}
+  players, {includeContent=false,observedAt=nowISO()}={}
 ) {
   const ets2Count =
     players.filter(
@@ -821,7 +837,7 @@ function buildDiscordEmbeds(
 
   const timestamp =
     Math.floor(
-      Date.now() /
+      Date.parse(observedAt) /
       1000
     );
 
@@ -959,8 +975,10 @@ function appendDriverMapEmbeds(base,players,{observed=false}={}){
 // ======================================================
 
 async function updateDiscordMessage(
-  players
+  players,
+  observedAt
 ) {
+  assertFreshMapObservation(observedAt);
   if (
     !DISCORD_WEBHOOK_URL
   ) {
@@ -971,7 +989,7 @@ async function updateDiscordMessage(
 
   const {embeds,content} =
     buildDiscordEmbeds(
-      players,{includeContent:true}
+      players,{includeContent:true,observedAt}
     );
 
   const messageId =
@@ -1039,6 +1057,8 @@ function publicTrackerFailureReason(error) {
       return 'Incomplete live map coverage ('+checked+'/'+total+
         ' servers); last known-good snapshot preserved.';
   }
+  if(raw==='Verified player map observation expired before publication.')
+    return 'Verified map observation expired before publication; last known-good snapshot preserved.';
   if(raw==='No usable online TruckersMP servers; keeping the last known good tracker state.')
     return 'No usable online TruckersMP servers; last known-good snapshot preserved.';
   if(raw==='Live Tracker stored Discord message is missing or webhook ownership changed; refusing duplicate publication.')
@@ -1062,7 +1082,8 @@ async function start() {
   // Reuse the read-only scanner without activating Tracker publication.
   if(typeof module!=='undefined' && require.main!==module)return;
   const memberIds = await getOfficialMemberIds();
-  const kingsOnline = await getKingsOnline(memberIds);
+  let observedAt=null;
+  const kingsOnline = await getKingsOnline(memberIds,{onVerifiedObservation:at=>{observedAt=at;}});
   const confirmedIds = await getOfficialMemberIds();
   if(memberIds.size!==confirmedIds.size || [...memberIds].some(id=>!confirmedIds.has(id)))
     throw Error('Official Kings membership changed during live scan.');
@@ -1126,15 +1147,18 @@ async function start() {
     by other Kings systems.
   */
 
+  assertFreshMapObservation(observedAt);
   const discordMessageId =
     await updateDiscordMessage(
-      trackedPlayers
+      trackedPlayers,
+      observedAt
     );
 
   saveLiveSnapshot(
     trackedPlayers,
     memberCount,
-    discordMessageId
+    discordMessageId,
+    observedAt
   );
 
   console.log("");
