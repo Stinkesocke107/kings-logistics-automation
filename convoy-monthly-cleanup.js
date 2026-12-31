@@ -2,14 +2,16 @@
 // GET-only cleanup preflight. A matching aggregate alone is not evidence
 // that a particular thread is represented. Never deletes or prunes data.
 const fs=require('node:fs');
+const {execFileSync}=require('node:child_process');
 const {createHash}=require('node:crypto');
 const {isDeepStrictEqual:same}=require('node:util');
 const {validateState,projectedPanel,remoteState}=require('./convoy-statistics-monthly');
 const {discover}=require('./convoy-statistics-existing-panel');
-const {mergeHistory,validateInventory,monthPeriod,registrationSummary}=require('./event-durable-history');
+const {mergeHistory,validateInventory,monthPeriod,registrationRows,registrationSummary,summarizePeriod}=require('./event-durable-history');
 const {membership,registrationMembership,monthSourceReview}=require('./convoy-monthly-membership');
 const {decryptEventState}=require('./event-leadership-state');
 const {inspect}=require('./convoy-completeness');
+const {reportVerified}=require('./convoy-legacy-retirement');
 const {validateBackup,verifyFile,reader}=require('./event-original-backup');
 const {threadMessages}=require('./event-original-source-pagination');
 const G='1114967437788577792',F='1550619824005062697',DAY=86400000;
@@ -83,6 +85,46 @@ function preview({state,target,ledger,report,now=Date.now()}){
  }
  return {months:[...groups.values()].sort((a,b)=>a.key.localeCompare(b.key)),
    candidates,unallocated,missing,deletionAuthorized:false,pruningAuthorized:false};
+}
+
+// A candidate in the source preview is not a retirement-ready original.
+// Require the independently published monthly report and exact post-close
+// claims already present in the protected, committed historical inventory.
+// No report, unreadable report or superseded source means no candidates.
+async function retirementReadiness({state,target,ledger,persistedLedger,report,monthlyReport,get,now=Date.now()}){
+ const result=preview({state,target,ledger,report,now});
+ validateInventory(persistedLedger);
+ if(!Array.isArray(monthlyReport?.publishedMonths)||typeof get!=='function')fail();
+ const ready=[],months=[];
+ const facts=({lastSeenAt,...row})=>row;
+ for(const month of result.months){
+  const candidates=result.candidates.filter(x=>x.key===month.key);
+  if(!candidates.length)continue;
+  const closed=state.applied.find(x=>x.closed&&x.key===month.key);
+  const end=+monthPeriod(month.key).end;
+  const rows=registrationRows(ledger,month.key);
+  const persisted=registrationRows(persistedLedger,month.key);
+  const saved=new Map(persisted.map(x=>[x.source+':'+x.threadId,x]));
+  function wait(reason){months.push({key:month.key,count:candidates.length,ready:false,reason});}
+  // Preserve all month claims, including cancelled and unclassified rows,
+  // and do not infer a durable source from a newly merged in-memory scan.
+  if(!closed||persisted.length!==rows.length||
+     Date.parse(persistedLedger.observedAt)<end||Date.parse(persistedLedger.observedAt)>now||
+     rows.some(row=>{
+      const prior=saved.get(row.source+':'+row.threadId);
+      return !prior||Date.parse(prior.lastSeenAt)<end||!same(facts(row),facts(prior));
+     })){
+   wait('durable-source-claims-not-yet-verified');continue;
+  }
+  const published=monthlyReport.publishedMonths.filter(x=>x.key===month.key);
+  const summary=summarizePeriod(ledger,monthPeriod(month.key),now);
+  let official=false;
+  try{official=published.length===1&&await reportVerified(published[0],closed,summary,get,now);}catch{/* unverified */}
+  if(!official){wait('official-monthly-report-not-verified');continue;}
+  ready.push(...candidates);
+  months.push({key:month.key,count:candidates.length,ready:true,reason:'official-report-and-statistics-verified'});
+ }
+ return {...result,months,candidates:ready};
 }
 // Compare restored originals to a fresh GET-only scan of the same candidate.
 // Signed attachment URLs can rotate; only remove their query/fragment, never
@@ -158,28 +200,45 @@ function read(p){return JSON.parse(fs.readFileSync(p,'utf8'));}
 async function main(){
  const token=process.env.DISCORD_BOT_TOKEN;
  if(!token)fail();
- const now=Date.now(),state=remoteState();
+ const state=remoteState(),now=Date.now();
+ const remote=p=>execFileSync('git',['show','origin/main:'+p],{maxBuffer:24*1024*1024});
+ const privateBytes=remote('data/event-leadership-report-state.json'),monthlyBytes=remote('data/monthly-report-state.json');
  const get=async route=>{
   const response=await fetch('https://discord.com/api/v10'+route,{method:'GET',redirect:'error',
    headers:{Authorization:'Bot '+token},signal:AbortSignal.timeout(20000)});
   if(!response.ok)fail();return response.json();
  };
  const target=await discover(get);
- const privateState=decryptEventState(read('data/event-leadership-report-state.json'),process.env.EVENT_LEADERSHIP_STATE_KEY);
+ const privateState=decryptEventState(JSON.parse(privateBytes),process.env.EVENT_LEADERSHIP_STATE_KEY);
+ const monthlyReport=JSON.parse(monthlyBytes);
  const report=read('output/convoy-check-results.json'),overview=read('output/convoy-overview.json');
  if(inspect(report,read('data/convoy-completeness-state.json'),now).status!=='ok')fail();
  const ledger=mergeHistory(privateState.durableEventHistory,report,overview,now);
  const result=preview({state,target,ledger,report,now});
  for(const row of result.months)console.log('CONVOY_MONTHLY_CLEANUP_PREVIEW '+row.key+' matched='+row.matched+' eligible='+row.eligible+' waiting='+row.waiting+' legacy='+row.legacy+' blocked='+row.blocked+' reason='+row.reason+' sourceCandidatesOnly=true');
  console.log('CONVOY_MONTHLY_CLEANUP_UNRESOLVED unallocated='+result.unallocated+' missing='+result.missing);
+ const args={state,target,ledger,persistedLedger:privateState.durableEventHistory,report,monthlyReport,get,now};
+ const readiness=await retirementReadiness(args);
+ for(const row of readiness.months)console.log('CONVOY_CENTER_RETIREMENT_READINESS '+row.key+' count='+row.count+' ready='+row.ready+' reason='+row.reason);
+ console.log('CONVOY_CENTER_RETIREMENT_REPORT_GATE candidates='+readiness.candidates.length+' sourceCandidates='+result.candidates.length+' deletionAuthorized=false');
  if(process.argv[2]){
   const backup=verifyFile(process.argv[2],process.env.EVENT_LEADERSHIP_STATE_KEY);
-  const evidence=await verifyCandidateBackup(result,backup,get,Date.now(),reader(token,fetch).file);
+  const evidence=await verifyCandidateBackup(readiness,backup,get,Date.now(),reader(token,fetch).file);
   console.log('CONVOY_MONTHLY_ORIGINAL_BACKUP_ASSOCIATION matched='+evidence.matched+' blocked='+evidence.blocked+' deletionAuthorized=false');
   if(evidence.blocked)process.exitCode=2;
- }else console.log('CONVOY_MONTHLY_ORIGINAL_BACKUP_NOT_CHECKED candidates='+result.candidates.length);
+  if(evidence.matched&&evidence.matched===readiness.candidates.length&&!evidence.blocked){
+   // Refresh the committed-state lease and independently re-read the report
+   // after the potentially long CDN verification. Never print raw IDs or names.
+   if(!same(remoteState(),state)||!remote('data/event-leadership-report-state.json').equals(privateBytes)||
+      !remote('data/monthly-report-state.json').equals(monthlyBytes))fail();
+   const renewed=await retirementReadiness({...args,target:await discover(get),now:Date.now()});
+   if(!same(renewed.candidates,readiness.candidates))fail();
+   const digest=createHash('sha256').update(JSON.stringify(readiness.candidates.map(c=>[c.key,c.thread.threadId]).sort())).digest('hex');
+   console.log('CONVOY_CENTER_RETIREMENT_ORIGINALS_VERIFIED count='+evidence.matched+' targetDigest='+digest+' deletionAuthorized=false');
+  }
+ }else console.log('CONVOY_MONTHLY_ORIGINAL_BACKUP_NOT_CHECKED candidates='+readiness.candidates.length);
  console.log('CONVOY_MONTHLY_CLEANUP_READ_ONLY deletionAuthorized=false pruningAuthorized=false');
 }
 if(require.main===module)main().catch(()=>{console.error('CONVOY_MONTHLY_CLEANUP_UNVERIFIED');process.exitCode=1;});
-module.exports={preview,verifyCandidateBackup};
+module.exports={preview,retirementReadiness,verifyCandidateBackup};
 

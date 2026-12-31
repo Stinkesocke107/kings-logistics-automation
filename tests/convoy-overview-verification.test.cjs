@@ -93,3 +93,14 @@ test('management inventory shows real unlinked drafts in the upcoming overview, 
  assert.equal(v.next.eventId,'200');
  assert.ok(v.missing>=1);assert.match(s.run('buildMessage(f)'),/Unlinked draft/);
 });
+
+test('unlinked or time-unverified scheduled management entries remain visible but are labelled pending',()=>{
+ const pending=event({threadId:'101',eventId:null,status:'Scheduled',name:'Unlinked draft'});
+ const unverified=event({threadId:'102',eventId:'202',departureAtUtc:null,eventTimeValid:false,name:'Unverified time'});
+ const f=fixture({registeredConvoys:[event()],managementConvoys:[event(),pending,unverified]});
+ const s=setup(f);s.context.f=f;s.context.pending=pending;s.context.unverified=unverified;
+ assert.equal(s.run('registeredView(f).upcoming.length'),3);
+ assert.match(s.run('compactUpcoming(pending)'),/Unlinked draft\*\* · Pending/);
+ assert.match(s.run('compactUpcoming(unverified)'),/Unverified time\*\* · Pending/);
+ assert.match(s.run('buildMessage(f)'),/5-min target \(GitHub may delay\)/);
+});
