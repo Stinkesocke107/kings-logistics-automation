@@ -10,6 +10,7 @@ const {verifiedUtcInstant}=require('./convoy-time-utils');
 const {planningGeneration,pending}=require('./convoy-planning-alerts');
 const {buildEventObservation}=require('./event-leadership-observation');
 const {mergeHistory,registrationSummary,currentMonthParticipation}=require('./event-durable-history');
+const {managementParticipationPlan,trustedParticipationPlan}=require('./convoy-participation');
 const {readInvitationTracker,trustedInvitationObservation}=require('./event-invitation-tracker-source');
 const {nextInvitationHistory}=require('./event-invitation-history');
 const FILE='data/event-live-planning.json';
@@ -99,8 +100,8 @@ async function captureLiveInvitation({report,token,tagIds,read=readInvitationTra
   }catch{return null;}
 }
 function trusted(value,now=Date.now()){
-  if(!value||![1,2,3].includes(value.version)||
-    Object.keys(value).sort().join(',')!==[...META,...COUNTS,...(value.version>=2?['statistics']:[]),...(value.version===3?['invitation']:[])].sort().join(',')||typeof value.runId!=='string'||!/^\d{1,20}$/.test(value.runId)||
+  if(!value||![1,2,3,4].includes(value.version)||
+    Object.keys(value).sort().join(',')!==[...META,...COUNTS,...(value.version>=2?['statistics']:[]),...(value.version>=3?['invitation']:[]),...(value.version>=4?['participationPlan']:[])].sort().join(',')||typeof value.runId!=='string'||!/^\d{1,20}$/.test(value.runId)||
     COUNTS.some(k=>!Number.isSafeInteger(value[k])||value[k]<0||value[k]>100000))return null;
   const times=['sourceAt','finalizedAt','overviewAt','calendarVerifiedAt','overviewReadbackAt']
     .map(k=>verifiedUtcInstant(value[k]));
@@ -111,7 +112,10 @@ function trusted(value,now=Date.now()){
     value.futurePartnerMonthsOver30>12||value.futureExternalMonthsOver30>12)return null;
   if(value.version>=2&&(!trustedStatistics(value.statistics)||
     value.statistics.month!==value.overviewReadbackAt.slice(0,7)))return null;
-  if(value.version===3&&value.invitation!==null&&!trustedLiveInvitation(value.invitation,now,times[4]))return null;
+  if(value.version>=3&&value.invitation!==null&&!trustedLiveInvitation(value.invitation,now,times[4]))return null;
+  if(value.version>=4&&(!trustedParticipationPlan(value.participationPlan)||
+    value.participationPlan.month!==value.overviewAt.slice(0,7)||
+    value.participationPlan.month!==value.statistics.month))return null;
   return value;
 }
 function build({report,overview,calendar,receipt,planning,ledger,runId,invitation=null,now=Date.now()}){
@@ -123,9 +127,12 @@ function build({report,overview,calendar,receipt,planning,ledger,runId,invitatio
   const notices=planningGeneration(planning,overview,calendar,now);
   if(pending(notices,ledger).length)throw Error('Live planning warning persistence incomplete');
   const observed=buildEventObservation(report,overview,now);
-  const value={version:3,runId,...gen,calendarVerifiedAt:receipt.calendarVerifiedAt,
+  const participationPlan=managementParticipationPlan(report,overview);
+  if(!participationPlan||!isDeepStrictEqual(overview.managementParticipationPlan,participationPlan))
+    throw Error('Shared management participation plan unverified');
+  const value={version:4,runId,...gen,calendarVerifiedAt:receipt.calendarVerifiedAt,
     overviewReadbackAt:receipt.overviewReadbackAt,currentNotices:pending(notices,{sent:[]}).length,
-    statistics:currentStatistics(report,overview,Date.parse(receipt.overviewReadbackAt)),invitation};
+    statistics:currentStatistics(report,overview,Date.parse(receipt.overviewReadbackAt)),invitation,participationPlan};
   for(const key of COUNTS)if(key!=='currentNotices')value[key]=observed[key];
   if(!trusted(value,now))throw Error('Live planning source unverified');
   return value;
@@ -165,6 +172,7 @@ async function main(){
   fs.writeFileSync(FILE+'.tmp',JSON.stringify(encode(value,process.env.DRIVER_STATE_KEY))+'\n');
   fs.renameSync(FILE+'.tmp',FILE);
   if(!isDeepStrictEqual(readLive(process.env.DRIVER_STATE_KEY),value))throw Error('Encrypted projection readback mismatch');
+  console.log('CONVOY_MANAGEMENT_PARTICIPATION_PLAN_VERIFIED '+JSON.stringify(value.participationPlan));
   console.log(invitation?(invitation.observation.tagSchemaVerified?'EVENT_LIVE_INVITATION_SOURCE_VERIFIED':'EVENT_LIVE_INVITATION_TAGS_UNVERIFIED'):'EVENT_LIVE_INVITATION_SOURCE_UNAVAILABLE');
 }
 if(require.main===module)main().catch(()=>{console.error('EVENT_LIVE_PLANNING_SOURCE_UNVERIFIED');process.exitCode=1;});

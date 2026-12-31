@@ -161,3 +161,36 @@ test('Monthly Report presents total participation and confirmed-slot subset with
   assert.ok(overview.includes('Tracked Convoys (confirmed-slot Center + Legacy Calendar): **${overview.overall.countedConvoys}**'));
   assert.ok(overview.includes('Convoys with confirmed Kings slot: **${overview.overall.confirmedKingsSlots}**'));
 });
+
+test('management participation starts at genuine entry including no link or slot; all months, cancellations and missing dates stay distinct',()=>{
+ const {managementParticipationPlan,participationPlanText}=require('../convoy-participation');
+ const at='2026-12-31T12:00:00.000Z';
+ const row=(id,date,opts={})=>({threadId:String(1550000000000000000n+BigInt(id)),eventId:String(id),name:'Synthetic entry',status:'Needs Information',validation:{parsed:{eventDate:date}},...opts});
+ const threads=[
+  row(1,'2026-12-31',{eventId:null}), // no slot or link: still planned
+  row(2,'2027-01-03'),row(3,'2027-03-05'),
+  row(4,null,{eventId:null}),row(5,'2027-01-04',{status:'Cancelled'}),
+  row(6,'2026-11-20'),row(7,'2027-01-01',{name:'TEST fixture',testThread:true}),
+  row(8,'2026-12-31',{departureAtUtc:'2027-01-01T00:30:00Z'}),
+  row(9,'2027-02-30')
+ ];
+ const registered=threads.filter(t=>!t.testThread&&t.eventId).map(t=>({source:'convoy-center',threadId:t.threadId,eventId:t.eventId,status:t.status,departureAtUtc:t.departureAtUtc||null,eventDate:t.validation.parsed.eventDate}));
+ registered.push({source:'legacy-calendar',legacy:true,threadId:'legacy-fixture',eventId:'1000',status:'Scheduled',eventDate:'2027-01-15'});
+ const report={mode:'READ_ONLY',generatedAt:at,finalization:{finalizedAt:at},summary:{totalThreads:threads.length,actualConvoys:threads.length},threads};
+ const overview={generatedAt:at,sourceVerification:{complete:true,generatedAt:at,finalizedAt:at},overall:{realConvoySubmissions:8,convoyReadErrors:0,legacyImportedConvoys:1,legacyDuplicatesSuppressed:0},registeredConvoys:registered};
+ const p=managementParticipationPlan(report,overview);
+ assert.deepEqual(p,{month:'2026-12',currentMonth:1,nextMonth:3,laterMonths:1,undated:2,pendingEventLink:2,total:7});
+ assert.match(participationPlanText(p),/Kings plan \(non-cancelled\): \*\*7\*\*/);
+ // Same source thread gains a link: update the existing entry, don't add one.
+ threads[0].eventId='101';
+ registered.push({source:'convoy-center',threadId:threads[0].threadId,eventId:'101',status:threads[0].status,departureAtUtc:null});
+ assert.deepEqual(managementParticipationPlan(report,overview),{...p,pendingEventLink:1});
+ // Genuine cancellation removes it from the plan without changing its original record.
+ threads[0].status='Cancelled';registered.at(-1).status='Cancelled';
+ assert.deepEqual(managementParticipationPlan(report,overview),{...p,currentMonth:0,pendingEventLink:1,total:6});
+ // Source errors and duplicate IDs can't turn into plausible aggregate counts.
+ assert.equal(managementParticipationPlan({...report,summary:{...report.summary,totalThreads:1000}},overview),null);
+ assert.equal(managementParticipationPlan(report,{...overview,sourceVerification:{...overview.sourceVerification,complete:false}}),null);
+ registered.push({...registered[0]});
+ assert.equal(managementParticipationPlan(report,overview),null);
+});

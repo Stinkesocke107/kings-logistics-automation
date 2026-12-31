@@ -3,6 +3,7 @@ installDiscordBranding();
 const fs = require('fs');
 const {MAX_AGE_MINUTES,CALENDAR_FILE,RECEIPT_FILE,matchesCalendarProof,publicReceipt}=require('./convoy-generation');
 const { discordTimestamp, verifiedUtcInstant } = require('./convoy-time-utils');
+const {trustedParticipationPlan,participationPlanText}=require('./convoy-participation');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID || '1114967437788577792';
@@ -206,6 +207,10 @@ function buildMessage(overview) {
   const followingMonth = nextMonthKey(currentMonth);
   const view = registeredView(overview);
   const month = view.month;
+  const plan=overview.sourceVerification?.complete===true&&
+    trustedParticipationPlan(overview.managementParticipationPlan);
+  const planLine=plan&&plan.month===currentMonth?participationPlanText(plan):
+    'Kings participation plan unavailable — current original entries not verified.';
 
   const today = generatedAt.toISOString().slice(0, 10);
   const planning = overview.displayPlanning || overview.planning || {};
@@ -265,6 +270,7 @@ function buildMessage(overview) {
     `**${month.countedConvoys} Registered** · ${month.scheduled} Scheduled · ${month.completed} Completed · ${month.cancelled} Cancelled`,
     `${month.needsInformation} Needs Info · ${month.readyForApproval} Ready · ${month.submitted||0} Submitted · ${month.other||0} Other/Past`,
     `Next month: **${view.followingStats.countedConvoys}** registered · ${view.followingStats.scheduled} scheduled · ${view.followingStats.completed} completed · ${view.followingStats.cancelled} cancelled`,
+    planLine,
     '',
     '## Planning — UTC claims only',
     combinedSource?'Center + Legacy; not Staff approvals.':null,
@@ -335,12 +341,13 @@ Identity withheld **${view.withheld}** · Center not registered **${overview.ove
   const rows=shown.map(compactUpcoming);
   const footer='More convoy details: Kings Convoy Center.';
   let shortened=Boolean(next&&[next.route,next.meetingPoint,next.publicEventName||next.name,next.server,next.kingsSlot].some(v=>String(v||'').length>30));
-  const fit=()=>[...head,'',upcomingHeader,...(rows.length?rows:['— No upcoming convoys scheduled.']),
-    ...(upcoming.length>rows.length?['…and **'+(upcoming.length-rows.length)+'** more.']:[]),
+  const fit=()=>[...head,'',upcomingHeader,...(rows.length?rows:
+      [upcoming.length?'**'+upcoming.length+'** upcoming entries; see Convoy Center.':'— No upcoming convoys scheduled.']),
+    ...(rows.length&&upcoming.length>rows.length?['…and **'+(upcoming.length-rows.length)+'** more.']:[]),
     ...tail,...(shortened?[footer]:[])].join('\n');
   let content=fit();
 
-  while(brandMessageContent(content).length>1950&&rows.length>1){rows.pop();shortened=true;content=fit();}
+  while(brandMessageContent(content).length>1950&&rows.length>0){rows.pop();shortened=true;content=fit();}
   if(brandMessageContent(content).length>1950)throw new Error('Kings Convoy Overview exceeds Discord content limit.');
 
   return content;

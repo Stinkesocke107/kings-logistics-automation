@@ -57,7 +57,7 @@ function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
   const observed=trustedEventObservation(state.eventSourceObservation,now);
   const live=trustedLivePlanning(livePlanning,now);
   const active=live||observed;
-  const liveInvitationScope=live?.version===3;
+  const liveInvitationScope=live?.version>=3;
   const liveInvitation=liveInvitationScope?live.invitation:null;
   // Do not blend historical observations into a failed current scan.
   const invitationObservation=liveInvitationScope?liveInvitation?.observation:state.invitationSourceObservation;
@@ -79,7 +79,8 @@ function buildEventEmbed(state, key, now = Date.now(), livePlanning) {
       ' · Tracked **'+active.tracked+'**\n'+
       'Scheduled **'+active.scheduled+'** · Ready **'+active.readyForApproval+
       '** · Needs info **'+active.needsInformation+'** · Completed **'+
-      active.completed+'** (source status).'
+      active.completed+'** (source status).'+
+      (live?.version>=4?'\n'+require('./convoy-participation').participationPlanText(live.participationPlan):'')
     : 'Unavailable — Event source missing or stale. Counts are not zero.';
   const agenda=observed?.reviewAgenda;
   const first=trustedReviewAgenda(agenda)&&agenda.length?agenda[0]:null;

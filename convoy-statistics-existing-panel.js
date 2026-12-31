@@ -275,6 +275,7 @@ function sourceSnapshotField(live,now=Date.now()){
   'Kings **'+a.kings+'** · Partner **'+a.partner+'** · External **'+a.external+'** · Unclassified **'+a.unclassified+'**\n'+
   'Elapsed **'+a.elapsed+'** · Completed status **'+a.completed+'** · Cancelled **'+a.cancelled+'**\n'+
   'Confirmed slots **'+a.confirmedSlots+'** (non-cancelled) · Undated **'+a.undated+'** (all sources)\n'+
+  (live.version>=4?require('./convoy-participation').participationPlanText(live.participationPlan)+'\n':'')+
   'Source <t:'+stamp+':R> · 5-minute target; fresh for 15 minutes.\n'+
   'Source claims only; not attendance or historical totals.'};
 }
@@ -285,9 +286,14 @@ function retainedLiveField(embeds){
  if(matches.length===0)return null;
  if(matches.length!==1||normal(matches[0].e.title)!=='kingslogisticsconvoystatistics'||matches[0].f.inline===true)fail('LIVE_FIELD');
  const f=matches[0].f;
- const m=plain(f.value).match(/^(\d{4}-(?:0[1-9]|1[0-2])) \(UTC\) · (\d+) registered claims\nKings (\d+) · Partner (\d+) · External (\d+) · Unclassified (\d+)\nElapsed (\d+) · Completed status (\d+) · Cancelled (\d+)\nConfirmed slots (\d+) \(non-cancelled\) · Undated (\d+) \(all sources\)\nSource <t:(\d{1,12}):R> · 5-minute target; fresh for 15 minutes\.\nSource claims only; not attendance or historical totals\.$/);
+ const m=plain(f.value).match(/^(\d{4}-(?:0[1-9]|1[0-2])) \(UTC\) · (\d+) registered claims\nKings (\d+) · Partner (\d+) · External (\d+) · Unclassified (\d+)\nElapsed (\d+) · Completed status (\d+) · Cancelled (\d+)\nConfirmed slots (\d+) \(non-cancelled\) · Undated (\d+) \(all sources\)\n(?:Kings plan \(non-cancelled\): (\d+) · current (\d+) · next (\d+) · later (\d+) · undated (\d+) · no Event link (\d+) \(not attendance\)\.\n)?Source <t:(\d{1,12}):R> · 5-minute target; fresh for 15 minutes\.\nSource claims only; not attendance or historical totals\.$/);
  if(!m)fail('LIVE_FIELD');
- const [total,kings,partner,external,unclassified,elapsed,completed,cancelled,confirmedSlots,undated,stamp]=m.slice(2).map(Number);
+ const [total,kings,partner,external,unclassified,elapsed,completed,cancelled,confirmedSlots,undated]=m.slice(2,12).map(Number);
+ const stamp=Number(m[18]);
+ if(m[12]!==undefined){
+  const [total,currentMonth,nextMonth,laterMonths,undated,pendingEventLink]=m.slice(12,18).map(Number);
+  if(!require('./convoy-participation').trustedParticipationPlan({month:m[1],total,currentMonth,nextMonth,laterMonths,undated,pendingEventLink}))fail('LIVE_FIELD');
+ }
  if(!require('./event-live-planning').trustedStatistics({month:m[1],total,kings,partner,external,unclassified,elapsed,completed,cancelled,confirmedSlots,undated})||
     !Number.isSafeInteger(stamp)||stamp<=0)fail('LIVE_FIELD');
  return {name:LIVE_FIELD,value:f.value,inline:false};

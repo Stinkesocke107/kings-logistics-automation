@@ -23,9 +23,12 @@ test('registered projection includes pending slots, cancels and UTC month; withh
 });
 test('large fields and lists keep required sections within the Discord limit',()=>{
   const rows=Array.from({length:25},(_,i)=>event({threadId:String(1000+i),eventId:String(2000+i),name:'A'.repeat(200),organizer:'B'.repeat(200),eventType:'C'.repeat(200),server:'D'.repeat(200),meetingPoint:'E'.repeat(200),route:'F'.repeat(200),kingsSlot:'G'.repeat(200),slotImageMessageUrl:'https://discord.com/channels/1114967437788577792/123456789012345678/123456789012345678'}));
-  const f=fixture({registeredConvoys:rows});const s=setup(f);s.context.f=f;
+  const participationPlan={month:timestamp.slice(0,7),currentMonth:4,nextMonth:20,laterMonths:1,undated:0,pendingEventLink:2,total:25};
+  const f=fixture({registeredConvoys:rows,managementParticipationPlan:participationPlan});const s=setup(f);s.context.f=f;
   const msg=s.run('brandMessageContent(buildMessage(f))');
   assert.ok(msg.length<=1950); for(const key of ['Registered','Next scheduled convoy','Upcoming','Info pending','Kings Slot','Point:','Route:'])assert.ok(msg.includes(key),key);
+  assert.match(msg,/Kings plan \(non-cancelled\): \*\*25\*\* · current 4 · next 20 · later 1/);
+  assert.doesNotMatch(msg,/No upcoming convoys scheduled/);
 });
 function mock(f,{duplicate=false,missing=false,webhook=false,wrongReadback=false}={}){
   let stored={id,channel_id:channel,author:{id:bot,bot:true},content:'👑 **Kings Logistics | Convoy Overview**\nOld content',...(webhook?{webhook_id:'999'}:{})};
