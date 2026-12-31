@@ -274,3 +274,54 @@ test('dated unregistered original or conflicted identity blocks closing its own 
  assert.equal(result.pending[0].registration.total,1);
  assert.doesNotMatch(JSON.stringify(review),/777777777777777|PRIVATE ORIGINAL/);
 });
+
+
+test('Legacy originals are retired only after exact closed membership, durable source claims and independently verified official report',async()=>{
+ const {plan}=require('../convoy-legacy-retirement');
+ const {makeMonthlyReceipt}=require('../monthly-discord-proof');
+ const {monthPeriod,summarizePeriod}=require('../event-durable-history');
+ const decEvent={...event(30,'2026-12-01',null,'Legacy Past'),source:'legacy-calendar',legacy:true,confirmedKingsSlot:true};
+ const janEvent={...event(31,'2027-01-03',null,'Scheduled'),source:'legacy-calendar',legacy:true,confirmedKingsSlot:true};
+ const undated={...event(32,'2027-01-03',null,'Needs Information'),source:'legacy-calendar',legacy:true,eventDate:null,departureAtUtc:null};
+ const all=[decEvent,janEvent,undated];
+ const make=(rows,now,previous=null)=>{
+  const report={mode:'READ_ONLY',guildId:G,forumId:F,threads:[],generatedAt:new Date(now-300000).toISOString(),
+    finalization:{finalizedAt:new Date(now-120000).toISOString()},summary:{totalThreads:0,actualConvoys:0}};
+  const overview={guildId:G,forumId:F,generatedAt:new Date(now-60000).toISOString(),overall:{
+    realConvoySubmissions:0,convoyReadErrors:0,legacyImportedConvoys:rows.length,legacyDuplicatesSuppressed:0},registeredConvoys:rows};
+  return {report,overview,ledger:mergeHistory(previous,report,overview,now)};
+ };
+ const open=make(all,DEC),fresh=make(all,JAN,open.ledger);
+ let s=prepareState(null,target(baseline),doc,open.ledger,DEC,open.report);
+ s=acknowledge(s,projectedPanel(baseline,s.pending,DEC),DEC);
+ const before=s;
+ s=prepareState(s,target(projectedPanel(baseline,s.applied,DEC)),doc,fresh.ledger,JAN,fresh.report);
+ s=acknowledge(s,projectedPanel(baseline,s.pending,JAN),JAN);
+ const raw=all.map(x=>({legacyId:x.threadId,eventId:x.eventId,eventDate:x.eventDate,name:'ORIGINAL SOURCE DETAIL'}));
+ const legacy={version:1,mode:'one-time-frozen-legacy-import',readOnly:true,convoys:raw};
+ const label='December 2026',period={...monthPeriod('2026-12'),label};
+ const msg={id:'111111111111111111',channel_id:'222222222222222222',webhook_id:'333333333333333333',
+  timestamp:new Date(JAN-60000).toISOString(),content:'Kings Logistics — December 2026 Monthly Report\nConvoys Participated: **1**\nWith Confirmed Kings Slot: **1**'};
+ const entry={key:'2026-12',convoysParticipated:1,convoysWithConfirmedSlot:1,discordMessageId:msg.id,discordChannelId:msg.channel_id,
+  publishedAt:msg.timestamp,publicationReceipt:makeMonthlyReceipt(msg,period,msg.webhook_id)};
+ const args={legacy,state:s,target:target(projectedPanel(baseline,s.applied,JAN)),...fresh,persistedLedger:fresh.ledger,
+  monthlyReport:{publishedMonths:[entry]},get:async route=>{assert.equal(route,'/channels/'+msg.channel_id+'/messages/'+msg.id);return msg;},now:JAN};
+ const result=await plan(args);
+ assert.equal(result.removed,1);
+ assert.deepEqual(result.document.convoys,raw.slice(1)); // future and undated strictly retained
+ assert.equal(result.document.retiredMonths[0].key,'2026-12');
+ assert.doesNotMatch(JSON.stringify(result.document.retiredMonths),/ORIGINAL SOURCE DETAIL|777777777777777030/);
+ const post=make(all.slice(1),JAN+60000,fresh.ledger);
+ assert.equal(summarizePeriod(post.ledger,monthPeriod('2026-12'),JAN+60000).participated,1);
+ assert.deepEqual((await plan({...args,legacy:result.document})).document,result.document);
+ for(const edit of [
+  {monthlyReport:{publishedMonths:[]}},
+  {monthlyReport:{publishedMonths:[{...entry,convoysParticipated:2}]}},
+  {get:async()=>({...msg,content:msg.content.replace('**1**','**2**')})},
+  {persistedLedger:open.ledger},
+  {legacy:{...legacy,convoys:[...raw.slice(0,1).map(r=>({...r,eventId:'999'})),...raw.slice(1)]}}
+ ])assert.equal((await plan({...args,...edit})).removed,0);
+ const pre=await plan({...args,state:before,target:target(projectedPanel(baseline,before.applied,DEC)),...open,persistedLedger:open.ledger,now:DEC});
+ assert.equal(pre.removed,0);
+ assert.equal(pre.document,legacy);
+});
