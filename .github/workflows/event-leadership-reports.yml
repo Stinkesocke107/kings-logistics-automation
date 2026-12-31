@@ -45,6 +45,7 @@ on:
       - 'convoy-statistics-monthly.js'
       - 'convoy-monthly-membership.js'
       - 'convoy-monthly-cleanup.js'
+      - 'convoy-legacy-retirement.js'
       - 'data/convoy-statistics-confirmed-months.json'
       - 'event-leadership-state.js'
       - 'convoy-checker.js'
@@ -535,7 +536,7 @@ jobs:
           KIND: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-monthly.js convoy-monthly-membership.js convoy-monthly-cleanup.js convoy-statistics-existing-panel.js event-durable-history.js data/convoy-statistics-confirmed-months.json .github/workflows/event-leadership-reports.yml; then
+          if [ "$KIND" = push ] && git diff --quiet "$BEFORE" "$GITHUB_SHA" -- convoy-statistics-monthly.js convoy-monthly-membership.js convoy-monthly-cleanup.js convoy-legacy-retirement.js convoy-statistics-existing-panel.js event-durable-history.js data/convoy-statistics-confirmed-months.json .github/workflows/event-leadership-reports.yml; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -598,6 +599,27 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
         run: node convoy-monthly-cleanup.js
+
+      - name: Retire only closed and officially reported frozen Legacy originals
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          EVENT_LEADERSHIP_STATE_KEY: ${{ secrets.DRIVER_STATE_KEY }}
+        run: node convoy-legacy-retirement.js
+
+      - name: Persist and independently verify scoped Legacy retirement
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          file=data/legacy-convoys.json
+          if [ -n "$(git status --porcelain -- "$file")" ]; then
+            git add "$file"
+            git -c user.name="Kings Logistics Automation" -c user.email="actions@users.noreply.github.com" commit -m "Retire verified closed-month Legacy Convoy entries"
+            bash scripts/git-safe-push.sh main
+            git fetch origin main
+            git show origin/main:"$file" | cmp -s - "$file"
+            echo "CONVOY_LEGACY_RETIREMENT_STORED_READBACK_VERIFIED"
+          fi
 
   event_original_backup:
     # Existing monthly schedule and explicit check/authorized archival modes. Run after the
