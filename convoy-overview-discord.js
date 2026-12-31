@@ -333,7 +333,7 @@ function buildMessage(overview) {
     `🗓️ Upcoming: **${upcoming.length}** · Info pending **${view.missing}** · Date unknown **${view.undated}**
 Identity withheld **${view.withheld}** · Unlinked non-complete **${overview.overall?.centerWithoutRegistration ?? "?"}**`,
     '',
-    '5-min target · 15-min freshness.'
+    '5-min target (GitHub may delay).'
   );
 
   // Reserve the entire System Overview; shorten only optional details and

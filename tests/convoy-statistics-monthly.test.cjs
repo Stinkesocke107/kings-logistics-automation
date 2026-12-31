@@ -355,6 +355,15 @@ test('Center original-readiness requires committed post-close historical claims 
  assert.deepEqual(ready.months,[{key:'2026-12',count:1,ready:true,reason:'official-report-and-statistics-verified'}]);
  assert.equal(ready.deletionAuthorized,false);
  assert.equal(ready.pruningAuthorized,false);
+ // A published limited map report can still have exact verified Convoy
+ // participation; it must not be confused with a preview or a map claim.
+ const limited={...msg,content:msg.content+'\nTruckersMP map data is incomplete. Only verified information is shown.'};
+ const limitedEntry={...entry,publicationQuality:'limited',publicationReceipt:makeMonthlyReceipt(limited,{...monthPeriod('2026-12'),label:'December 2026'},msg.webhook_id)};
+ assert.equal((await retirementReadiness({...args,monthlyReport:{publishedMonths:[limitedEntry]},get:async()=>limited})).candidates.length,1);
+ const draft={...msg,content:'PREVIEW\n'+msg.content};
+ assert.throws(()=>makeMonthlyReceipt(draft,{...monthPeriod('2026-12'),label:'December 2026'},msg.webhook_id),/unverified/);
+ const draftEntry={...entry,publicationReceipt:{...entry.publicationReceipt,contentSha256:require('node:crypto').createHash('sha256').update(draft.content).digest('hex')}};
+ assert.equal((await retirementReadiness({...args,monthlyReport:{publishedMonths:[draftEntry]},get:async()=>draft})).candidates.length,0);
  const earlyResult=await retirementReadiness({...args,persistedLedger:early});
  assert.equal(earlyResult.candidates.length,0);
  assert.equal(earlyResult.months[0].reason,'durable-source-claims-not-yet-verified');

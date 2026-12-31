@@ -102,5 +102,5 @@ test('unlinked or time-unverified scheduled management entries remain visible bu
  assert.equal(s.run('registeredView(f).upcoming.length'),3);
  assert.match(s.run('compactUpcoming(pending)'),/Unlinked draft\*\* · Pending/);
  assert.match(s.run('compactUpcoming(unverified)'),/Unverified time\*\* · Pending/);
- assert.match(s.run('buildMessage(f)'),/5-min target · 15-min freshness/);
+ assert.match(s.run('buildMessage(f)'),/5-min target \(GitHub may delay\)/);
 });
