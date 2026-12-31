@@ -116,5 +116,20 @@
       "firstAlertedAt": "2026-12-31T00:12:04.675Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-31T00:13:46.427Z",
+      "lastSeenAt": "2026-12-31T00:13:46.427Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification latest completed run ended with failure."
+    },
+    "workflow-overdue:final-freeze-verification.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-31T00:13:46.427Z",
+      "lastSeenAt": "2026-12-31T00:13:46.427Z",
+      "system": "Final Freeze Verification",
+      "message": "Final Freeze Verification has no verified successful run within the expected time window."
+    }
+  }
 }
