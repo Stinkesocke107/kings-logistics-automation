@@ -130,9 +130,73 @@ function attendedRegisteredConvoysForPeriod(overview, period, now = new Date()) 
     notYetHeld
   };
 }
+// CEO policy: every genuine, non-cancelled Convoy Management entry is an
+// intended Kings participation as soon as it exists, even before a TMP link
+// or slot is supplied. This is a separate, live aggregate, NOT attendance,
+// an approval, or a revision of previously published historical totals.
+const {reconcileSourceInventory}=require('./event-capacity-pilot-reconcile');
+const {departureFromRecord,verifiedUtcInstant}=require('./convoy-time-utils');
+const PLAN_COUNTS=['currentMonth','nextMonth','laterMonths','undated','pendingEventLink','total'];
+function trustedParticipationPlan(value){
+  if(!value||Object.keys(value).sort().join(',')!==['month',...PLAN_COUNTS].sort().join(',')||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(value.month||'')||
+    PLAN_COUNTS.some(k=>!Number.isSafeInteger(value[k])||value[k]<0||value[k]>100000)||
+    value.total!==value.currentMonth+value.nextMonth+value.laterMonths+value.undated||
+    value.pendingEventLink>value.total)return null;
+  return value;
+}
+function managementParticipationPlan(report,overview){
+  const at=verifiedUtcInstant(overview?.generatedAt);
+  const proof=overview?.sourceVerification;
+  if(at===null||proof?.complete!==true||report?.mode!=='READ_ONLY'||
+    proof.generatedAt!==report.generatedAt||proof.finalizedAt!==report.finalization?.finalizedAt||
+    !reconcileSourceInventory(report,overview).ok)return null;
+  const month=new Date(at).toISOString().slice(0,7);
+  const next=new Date(month+'-01T00:00:00Z');
+  next.setUTCMonth(next.getUTCMonth()+1);
+  const following=next.toISOString().slice(0,7);
+  const center=report.threads.filter(r=>r&&!r.ignored&&!r.error&&!r.testThread&&
+    !/^\s*\[?test\]?(?:\s|[-_:])/i.test(String(r.name||'')));
+  const legacy=overview.registeredConvoys.filter(r=>r.source==='legacy-calendar');
+  const rows=[...center.map(r=>({row:r,center:true})),...legacy.map(r=>({row:r,center:false}))];
+  const out={month,currentMonth:0,nextMonth:0,laterMonths:0,undated:0,pendingEventLink:0,total:0};
+  const threads=new Set(),events=new Set();
+  for(const {row,center} of rows){
+    const thread=String(row.threadId||row.sourceThreadId||'').trim();
+    const event=String(row.eventId||'').trim();
+    if(!thread||threads.has(thread)||(event&&events.has(event)))return null;
+    threads.add(thread);if(event)events.add(event);
+    if(/^cancelled$|^canceled$/i.test(String(row.status||'')))continue;
+    const departure=departureFromRecord(row);
+    const raw=String(center?row.validation?.parsed?.eventDate||'':row.eventDate||'');
+    const date=departure!==null?new Date(departure).toISOString().slice(0,10):raw;
+    const parsed=/^\d{4}-\d{2}-\d{2}$/.test(date)?Date.parse(date+'T00:00:00Z'):NaN;
+    const key=Number.isFinite(parsed)&&new Date(parsed).toISOString().slice(0,10)===date?date.slice(0,7):null;
+    if(key&&key<month)continue;
+    if(!key)out.undated++;
+    else if(key===month)out.currentMonth++;
+    else if(key===following)out.nextMonth++;
+    else out.laterMonths++;
+    out.total++;
+    if(center&&!event)out.pendingEventLink++;
+  }
+  return trustedParticipationPlan(out);
+}
+// Same aggregate rendered in the existing management overview and public
+// live statistics field. Historic/closed month totals remain independent.
+function participationPlanText(value){
+  const p=trustedParticipationPlan(value);
+  if(!p)throw Error('Convoy participation plan unverified');
+  return 'Kings plan (non-cancelled): **'+p.total+'** · current '+p.currentMonth+
+    ' · next '+p.nextMonth+' · later '+p.laterMonths+' · undated '+p.undated+
+    ' · no Event link '+p.pendingEventLink+' (not attendance).';
+}
 module.exports = {
   confirmedKingsConvoysForPeriod,
   attendedRegisteredConvoysForPeriod,
-  eventDateInMonth
+  eventDateInMonth,
+  managementParticipationPlan,
+  trustedParticipationPlan,
+  participationPlanText
 };
 

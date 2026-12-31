@@ -412,6 +412,10 @@ function main() {
     registeredConvoys
   };
 
+  // The live participation plan covers every genuine original entry and
+  // frozen Legacy registration, without altering the historical source list.
+  overview.managementParticipationPlan=require('./convoy-participation').managementParticipationPlan(report,overview);
+
   fs.mkdirSync('output', { recursive: true });
   // Planning checks are advisory only; no Discord approval/cancellation side effects.
   const { evaluate } = require('./convoy-planning-limits');

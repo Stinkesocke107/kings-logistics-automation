@@ -27,6 +27,7 @@ function fixture(){
     overall:{realConvoySubmissions:threads.length,convoyReadErrors:0,legacyImportedConvoys:0,legacyDuplicatesSuppressed:0},
     registeredConvoys:threads.map(t=>({source:'convoy-center',threadId:t.threadId,eventId:t.eventId,
       status:t.status,eventType:t.validation.parsed.eventType,departureAtUtc:t.validation.parsed.departureAtUtc}))};
+  overview.managementParticipationPlan=require('../convoy-participation').managementParticipationPlan(report,overview);
   const data={report,overview};
   const calendar=inspectInline({nowMs:NOW,read:k=>data[k]});
   assert.equal(calendar.status,STATUS.READY);
@@ -39,11 +40,15 @@ test('live projection is the verified shared generation; ciphertext and plaintex
   assert.equal(value.tracked,2);
   assert.equal(value.currentNotices,1);
   assert.equal(value.futureDaysWithShortDepartureGap,1);
-  assert.equal(value.version,3);
+  assert.equal(value.version,4);
+  assert.deepEqual(value.participationPlan,{month:'2027-03',currentMonth:2,nextMonth:0,laterMonths:0,undated:0,pendingEventLink:0,total:2});
+  assert.equal(trusted({...value,participationPlan:{...value.participationPlan,total:99}},NOW),null);
+  const {participationPlan,...v3}=value;v3.version=3;
+  assert.deepEqual(decode(encode(v3,SECRET,NOW),SECRET,NOW),v3);
   assert.equal(value.invitation,null);
   assert.deepEqual(value.statistics,{month:'2027-03',total:2,kings:0,partner:2,external:0,
     unclassified:0,completed:0,cancelled:0,confirmedSlots:0,elapsed:0,undated:0});
-  const {invitation,...v2}=value;
+  const {invitation,...v2}=v3;
   v2.version=2;
   assert.deepEqual(decode(encode(v2,SECRET,NOW),SECRET,NOW),v2);
   const {statistics,...old}=v2;
@@ -195,4 +200,17 @@ test('live registration snapshot uses verified UTC departure over a divergent da
  assert.equal(result.total,1);
  assert.equal(result.partner,1);
  assert.equal(result.undated,1);
+});
+
+test('same management participation aggregate is bound to the verified overview and visible in Event Leadership',()=>{
+ const d=fixture(),v=build(d);
+ const text=require('../convoy-participation').participationPlanText(v.participationPlan);
+ assert.ok(buildEventEmbed({},SECRET,NOW,v).fields.find(f=>f.name==='🔵 Live Overview').value.includes(text));
+ assert.equal(trusted({...v,participationPlan:{...v.participationPlan,month:'2027-04'}},NOW),null);
+ assert.equal(trusted({...v,participationPlan:{...v.participationPlan,privateThreadId:'synthetic'}},NOW),null);
+ const corrupt=structuredClone(d);
+ corrupt.overview.managementParticipationPlan.total++;
+ corrupt.calendar=inspectInline({nowMs:NOW,read:k=>corrupt[k]});
+ corrupt.receipt=publicReceipt(corrupt.overview,corrupt.calendar,NOW);
+ assert.throws(()=>build(corrupt),/participation plan unverified/);
 });

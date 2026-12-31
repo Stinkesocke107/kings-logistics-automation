@@ -254,3 +254,19 @@ test('live stats runs only after successful live Convoy producer and shares hist
   assert.match(historical.slice(start,end),/group: kings-convoy-statistics-panel/);
  }
 });
+
+test('new management participation plan reaches the existing live Statistics field without changing durable historical totals',async()=>{
+ const f=publishFixture(),target=await discover(f.get);
+ const generation={...live(),version:4,invitation:null,participationPlan:{month:'2026-12',currentMonth:4,nextMonth:20,laterMonths:3,undated:1,pendingEventLink:2,total:28}};
+ const before=structuredClone(target.panel);
+ const field=sourceSnapshotField(generation,LIVE_NOW);
+ assert.match(field.value,/Kings plan \(non-cancelled\): \*\*28\*\* · current 4 · next 20 · later 3 · undated 1 · no Event link 2/);
+ await publishLiveProjection({...f,target,live:generation,runId:'1234',now:LIVE_NOW});
+ const after=await discover(f.get);
+ assert.deepEqual(after.panel,before);
+ assert.deepEqual(retainedLiveField(after.message.embeds),field);
+ assert.throws(()=>retainedLiveField([{title:'Kings Logistics — Convoy Statistics',fields:[{...field,value:field.value.replace('**28**','**29**')}]}]),/LIVE_FIELD/);
+ // A historic refresh preserves the new field identically.
+ await publishConfirmed({...f,document:confirmedDoc,report:publishedReport,now:LIVE_NOW});
+ assert.deepEqual(retainedLiveField((await discover(f.get)).message.embeds),field);
+});
