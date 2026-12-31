@@ -152,27 +152,5 @@
       "firstAlertedAt": "2026-12-31T15:48:53.271Z"
     }
   },
-  "pending": {
-    "integrity-discord-milestone-source": {
-      "count": 1,
-      "firstSeenAt": "2026-12-31T15:48:53.271Z",
-      "lastSeenAt": "2026-12-31T15:48:53.271Z",
-      "system": "Discord Milestones",
-      "message": "Verified Discord milestone observation is stale."
-    },
-    "workflow-failed:milestones.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-31T15:48:53.271Z",
-      "lastSeenAt": "2026-12-31T15:48:53.271Z",
-      "system": "Discord Community & Driver Milestones",
-      "message": "Discord Community & Driver Milestones latest completed run ended with failure."
-    },
-    "workflow-overdue:milestones.yml": {
-      "count": 1,
-      "firstSeenAt": "2026-12-31T15:48:53.271Z",
-      "lastSeenAt": "2026-12-31T15:48:53.271Z",
-      "system": "Discord Community & Driver Milestones",
-      "message": "Discord Community & Driver Milestones has no verified successful run within the expected time window."
-    }
-  }
+  "pending": {}
 }
