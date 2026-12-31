@@ -132,5 +132,13 @@
       "firstAlertedAt": "2026-12-31T00:41:02.811Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-failed:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2026-12-31T01:34:21.866Z",
+      "lastSeenAt": "2026-12-31T01:34:21.866Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding latest completed run ended with failure."
+    }
+  }
 }
