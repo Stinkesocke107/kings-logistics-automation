@@ -384,3 +384,63 @@ test('Center original-readiness requires committed post-close historical claims 
   assert.equal(blocked.deletionAuthorized,false);
  }
 });
+
+test('mixed closed months retire exactly the frozen Legacy subset and retain Center readiness without treating stale Center as verified',async()=>{
+ const {plan,verifiedRetiredLegacy}=require('../convoy-legacy-retirement');
+ const {retirementReadiness,preview}=require('../convoy-monthly-cleanup');
+ const {makeMonthlyReceipt}=require('../monthly-discord-proof');
+ const {monthPeriod,summarizePeriod}=require('../event-durable-history');
+ const legacyPast={...event(91,'2026-12-01',null,'Legacy Past'),source:'legacy-calendar',legacy:true,confirmedKingsSlot:true};
+ const centerPast=event(92,'2026-12-01','External Convoy','Completed');
+ const nextYear={...event(93,'2027-01-03',null),source:'legacy-calendar',legacy:true};
+ // A closed month may have unknown legacy categories. For Center original
+ // cleanup readiness use a classified Legacy entry; never pretend the
+ // classification of an unknown real record changed.
+ legacyPast.eventType='Partner Convoy';
+ function make(rows,now,previous=null){
+  const center=rows.filter(x=>x.source==='convoy-center');
+  const threads=center.map(e=>({threadId:e.threadId,eventId:e.eventId,status:e.status,archived:true,locked:false,
+    validation:{parsed:{eventDate:e.eventDate,departureAtUtc:e.departureAtUtc}}}));
+  const report={mode:'READ_ONLY',guildId:G,forumId:F,threads,
+   generatedAt:new Date(now-300000).toISOString(),finalization:{finalizedAt:new Date(now-120000).toISOString()},
+   summary:{totalThreads:threads.length,actualConvoys:threads.length}};
+  const overview={guildId:G,forumId:F,generatedAt:new Date(now-60000).toISOString(),overall:{
+   realConvoySubmissions:threads.length,convoyReadErrors:0,legacyImportedConvoys:rows.length-center.length,legacyDuplicatesSuppressed:0},registeredConvoys:rows};
+  return {report,overview,ledger:mergeHistory(previous,report,overview,now)};
+ }
+ const all=[legacyPast,centerPast,nextYear],early=make(all,DEC),fresh=make(all,JAN,early.ledger);
+ let s=prepareState(null,target(baseline),doc,early.ledger,DEC,early.report);
+ s=acknowledge(s,projectedPanel(baseline,s.pending,DEC),DEC);
+ s=prepareState(s,target(projectedPanel(baseline,s.applied,DEC)),doc,fresh.ledger,JAN,fresh.report);
+ s=acknowledge(s,projectedPanel(baseline,s.pending,JAN),JAN);
+ const raw=[legacyPast,nextYear].map(x=>({legacyId:x.threadId,eventId:x.eventId,eventDate:x.eventDate,name:'ORIGINAL SOURCE DETAIL'}));
+ const legacy={version:1,mode:'one-time-frozen-legacy-import',readOnly:true,convoys:raw};
+ const msg={id:'111111111111111111',channel_id:'222222222222222222',webhook_id:'333333333333333333',
+  timestamp:new Date(JAN-60000).toISOString(),content:'Kings Logistics — December 2026 Monthly Report\nConvoys Participated: **2**\nWith Confirmed Kings Slot: **1**'};
+ const entry={key:'2026-12',convoysParticipated:2,convoysWithConfirmedSlot:1,discordMessageId:msg.id,discordChannelId:msg.channel_id,
+  publishedAt:msg.timestamp,publicationReceipt:makeMonthlyReceipt(msg,{...monthPeriod('2026-12'),label:'December 2026'},msg.webhook_id)};
+ const args={legacy,state:s,target:target(projectedPanel(baseline,s.applied,JAN)),...fresh,persistedLedger:fresh.ledger,
+  monthlyReport:{publishedMonths:[entry]},get:async()=>msg,now:JAN};
+ const result=await plan(args);
+ assert.equal(result.removed,1);
+ assert.deepEqual(result.document.convoys,[raw[1]]);
+ assert.equal(result.document.retiredMonths[0].count,1);
+ assert.match(result.document.retiredMonths[0].legacyDigest,/^[a-f0-9]{64}$/);
+ assert.doesNotMatch(JSON.stringify(result.document.retiredMonths),/ORIGINAL SOURCE DETAIL|777777777777777091/);
+ // Unconfirmed Center history blocks legacy retirement in the mixed month.
+ const stale=structuredClone(fresh.ledger);
+ stale.rows.find(x=>x.threadId===centerPast.threadId).lastSeenAt=new Date(DEC).toISOString();
+ assert.equal((await plan({...args,persistedLedger:stale})).removed,0);
+ const later=JAN+60000,after=make([centerPast,nextYear],later,fresh.ledger);
+ assert.equal(summarizePeriod(after.ledger,monthPeriod('2026-12'),later).participated,2);
+ assert.equal(verifiedRetiredLegacy(result.document,s,after.ledger,'2026-12',later),1);
+ const renewed={...args,...after,legacy:result.document,now:later};
+ assert.equal((await retirementReadiness(renewed)).candidates[0].thread.threadId,centerPast.threadId);
+ assert.equal(preview({...renewed,legacy:null}).candidates.length,0);
+ const changed=structuredClone(result.document);
+ changed.retiredMonths[0].legacyDigest='0'.repeat(64);
+ assert.equal(preview({...renewed,legacy:changed}).candidates.length,0);
+ const lost=make([nextYear],later,fresh.ledger);
+ assert.equal(preview({...renewed,...lost}).candidates.length,0);
+ assert.equal((await plan({...renewed,persistedLedger:after.ledger})).removed,0);
+});
