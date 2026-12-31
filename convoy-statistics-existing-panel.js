@@ -8,6 +8,7 @@ const API='https://discord.com/api/v10',GUILD='1114967437788577792';
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const ID=/^[1-9]\d{16,21}$/;
 const LIVE_FIELD='Latest Verified UTC Source Snapshot';
+const ANNUAL_FIELD='Owner-confirmed Annual Total';
 const PLATFORM_FOOTER='External includes Partner convoys. Platform counts show recorded assignments only.';
 function fail(stage=''){throw Error('Convoy Statistics source or reconciliation unverified'+(stage?' '+stage:''));}
 const plain=x=>String(x??'').replace(/\*\*|__|\x60/g,'').trim();
@@ -54,7 +55,7 @@ function parsePanel(message){
   if(!m)continue;
   const year=m[1],ls=lines(e);
   if(!years[year]||Object.hasOwn(months,year))fail();
-  const t=tuple(single(ls,/^Total:\s*(\d+)$/i),single(ls,/^Kings:\s*(\d+)$/i),single(ls,/^External:\s*(\d+)$/i),optionalCount(ls,/^Other:\s*(\d+)$/i));
+  const t=tuple(single(ls,/^(?:Total|Recorded Total):\s*(\d+)$/i),single(ls,/^Kings:\s*(\d+)$/i),single(ls,/^External:\s*(\d+)$/i),optionalCount(ls,/^Other:\s*(\d+)$/i));
   if(!equal(t,years[year]))fail();
   const data={};
   for(const line of ls){
@@ -265,6 +266,45 @@ function checkEmbedBudget(embeds){
  const chars=e=>e.title.length+(e.description||'').length+(e.footer?.text||'').length+(e.fields||[]).reduce((n,f)=>n+f.name.length+f.value.length,0);
  if(embeds.length>10||embeds.reduce((n,e)=>n+chars(e),0)>6000||embeds.some(e=>e.title.length>256||(e.description||'').length>4096||(e.footer?.text||'').length>2048||e.fields.some(f=>f.value.length>1024||f.name.length>256)))fail();
 }
+// The CEO's annual aggregate is distinct from the categorized monthly ledger.
+// Never infer the missing months, categories or platforms, or add the total
+// again to the existing lifetime count. Both existing publishers use this
+// same document; the live field and durable state keep their own contracts.
+function attachConfirmedYears(embeds,document,now=Date.now()){
+ const rows=document?.years;
+ if(rows===undefined)return embeds;
+ if(document.version!==1||!Array.isArray(rows)||rows.length>20)fail('OWNER_ANNUAL');
+ const seen=new Set(),panel=parsePanel({embeds});
+ const annual=rows.map(r=>{
+  if(!r||Object.keys(r).sort().join(',')!=='authority,categoryBreakdown,confirmedOn,monthBreakdown,platformBreakdown,scope,total,year'||
+     typeof r.year!=='string'||!/^\d{4}$/.test(r.year)||seen.has(r.year)||!validCount(r.total)||!panel.years[r.year]||
+     r.authority!=='ceo-confirmed-annual-participation'||r.scope!=='owner-calculated-events-organised-and-attended'||
+     r.monthBreakdown!==null||r.categoryBreakdown!==null||r.platformBreakdown!==null||
+     typeof r.confirmedOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.confirmedOn)||r.confirmedOn.slice(0,4)<r.year)fail('OWNER_ANNUAL');
+  const stamp=Date.parse(r.confirmedOn+'T00:00:00Z');
+  if(!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==r.confirmedOn||stamp>now)fail('OWNER_ANNUAL');
+  seen.add(r.year);
+  const recorded=panel.years[r.year].total,delta=r.total-recorded;
+  const note=delta>0?delta+' events not yet reconciled to monthly records':delta<0?(-delta)+' recorded events above confirmed total; reconciliation required':'monthly figures reconcile';
+  return {year:r.year,text:'**'+r.year+': '+r.total+' events** — CEO-confirmed '+r.confirmedOn+'\nRecorded monthly breakdown: '+recorded+' · '+note+'.'};
+ }).sort((a,b)=>a.year.localeCompare(b.year));
+ const next=embeds.map(e=>{
+  const fields=(e.fields||[]).filter(f=>f.name!==ANNUAL_FIELD);
+  if(normal(e.title)==='kingslogisticsconvoystatistics'){
+   const byYear=fields.map(f=>f.name==='By Year'?{...f,name:'Recorded Breakdown by Year'}:f);
+   return {...e,fields:[...annual.map(x=>({name:ANNUAL_FIELD,value:x.text+'\nNot added again to recorded totals.',inline:false})),...byYear]};
+  }
+  const m=plain(e.title).match(/^Convoy Statistics\s*[—–-]\s*(\d{4})$/i);
+  if(m&&seen.has(m[1]))return {...e,...(typeof e.description==='string'?{description:e.description.replace(/^(\*\*)?Total:/m,'$1Recorded Total:')}:{} ),
+   fields:[{name:ANNUAL_FIELD,value:annual.find(x=>x.year===m[1]).text,inline:false},...fields]};
+  if(normal(e.title)==='platformsrecords')return {...e,fields:fields.map(f=>f.name==='Records'?
+   {...f,value:f.value.replace('Most Active Year:','Most Active Recorded Year:')}:f)};
+  return e;
+ });
+ checkEmbedBudget(next);
+ if(!same(parsePanel({embeds:next}),panel))fail('OWNER_ANNUAL');
+ return next;
+}
 function sourceSnapshotField(live,now=Date.now()){
  const {trusted}=require('./event-live-planning');
  if(!trusted(live,now)||live.version<2||live.statistics.month!==new Date(now).toISOString().slice(0,7))fail('LIVE_GENERATION');
@@ -347,7 +387,7 @@ function writableStatsEmbeds(embeds){
 function stableLiveEmbeds(embeds){
  return writableStatsEmbeds(embeds).map(e=>({...stableEmbed(e),timestamp:e.timestamp===undefined?null:Date.parse(e.timestamp)}));
 }
-async function publishLiveProjection({get,patch,target,live,runId,now=Date.now(),clock=()=>now}){
+async function publishLiveProjection({get,patch,target,live,runId,document,now=Date.now(),clock=()=>now}){
  if(!target.ownerMatches||typeof runId!=='string'||live?.runId!==runId)fail('LIVE_GENERATION');
  const field=sourceSnapshotField(live,now);
  const route='/channels/'+target.channel+'/messages/'+target.message.id;
@@ -357,7 +397,7 @@ async function publishLiveProjection({get,patch,target,live,runId,now=Date.now()
     !same(parsePanel(before),target.panel))fail('LIVE_PANEL_IDENTITY');
  // Re-check freshness after the actual Discord GET, before any PATCH.
  sourceSnapshotField(live,clock());
- const embeds=attachLiveField(writableStatsEmbeds(before.embeds),field);
+ const embeds=attachConfirmedYears(attachLiveField(writableStatsEmbeds(before.embeds),field),document,now);
  const expected=stableLiveEmbeds(embeds);
  if(!same(parsePanel({embeds}),target.panel))fail('LIVE_HISTORICAL_DRIFT');
  const unchanged=same(stableLiveEmbeds(before.embeds),expected);
@@ -371,9 +411,9 @@ async function publishLiveProjection({get,patch,target,live,runId,now=Date.now()
 function stableEmbed(e){
  return {title:e.title,description:e.description||'',color:e.color??null,fields:(e.fields||[]).map(f=>({name:f.name,value:f.value,inline:!!f.inline})),footer:e.footer?.text||''};
 }
-async function publishProjection({get,patch,target,preview,report,baseline=target.panel,now=Date.now()}){
+async function publishProjection({get,patch,target,preview,report,document,baseline=target.panel,now=Date.now()}){
  if(!target.ownerMatches)fail();
- const embeds=attachLiveField(renderEmbeds(baseline,preview,report,now),retainedLiveField(target.message.embeds));
+ const embeds=attachConfirmedYears(attachLiveField(renderEmbeds(baseline,preview,report,now),retainedLiveField(target.message.embeds)),document,now);
  const route='/channels/'+target.channel+'/messages/'+target.message.id;
  const before=await get(route);
  if(before?.id!==target.message.id||before.channel_id!==target.channel||before.author?.id!==target.botId||before.webhook_id||
@@ -391,7 +431,7 @@ async function publishProjection({get,patch,target,preview,report,baseline=targe
 async function publishConfirmed({get,patch,document,report,now=Date.now()}){
  const target=await discover(get);
  const preview=confirmedMonthPreview(target.panel,document,now);
- return {...await publishProjection({get,patch,target,preview,report,now}),monthCount:document.months.length};
+ return {...await publishProjection({get,patch,target,preview,report,document,now}),monthCount:document.months.length};
 }
 async function main(){
  const token=process.env.DISCORD_BOT_TOKEN;
@@ -437,8 +477,8 @@ async function main(){
 }
 function safeStatisticsStage(error){
  const match=String(error?.message||'').match(/^Convoy Statistics source or reconciliation unverified ([A-Z_]+)$/);
- const allowed=new Set(['BOT_IDENTITY','CHANNEL_INVENTORY','BOT_OR_CHANNEL_INVENTORY','CHANNEL_MATCH','CHANNEL_IDENTITY','HISTORY_READ','HISTORY_SHAPE','HISTORY_CURSOR','PANEL_CANDIDATE','PANEL_READ','PANEL_IDENTITY','PANEL_FORMAT','HISTORICAL_LEDGER_STALE','LIVE_GENERATION','LIVE_FIELD','LIVE_PANEL_SHAPE','LIVE_PANEL_EMBED_PROPERTIES','LIVE_PANEL_EMBED_METADATA','LIVE_PANEL_FOOTER_PROPERTIES','LIVE_PANEL_FIELD_PROPERTIES','LIVE_PANEL_IDENTITY','LIVE_HISTORICAL_DRIFT','LIVE_PANEL_READBACK']);
+ const allowed=new Set(['BOT_IDENTITY','CHANNEL_INVENTORY','BOT_OR_CHANNEL_INVENTORY','CHANNEL_MATCH','CHANNEL_IDENTITY','HISTORY_READ','HISTORY_SHAPE','HISTORY_CURSOR','PANEL_CANDIDATE','PANEL_READ','PANEL_IDENTITY','PANEL_FORMAT','HISTORICAL_LEDGER_STALE','OWNER_ANNUAL','LIVE_GENERATION','LIVE_FIELD','LIVE_PANEL_SHAPE','LIVE_PANEL_EMBED_PROPERTIES','LIVE_PANEL_EMBED_METADATA','LIVE_PANEL_FOOTER_PROPERTIES','LIVE_PANEL_FIELD_PROPERTIES','LIVE_PANEL_IDENTITY','LIVE_HISTORICAL_DRIFT','LIVE_PANEL_READBACK']);
  return match&&allowed.has(match[1])?match[1]:'UNCLASSIFIED';
 }
 if(require.main===module)main().catch(error=>{console.error('CONVOY_STATISTICS_EXISTING_PANEL_UNVERIFIED '+safeStatisticsStage(error));process.exitCode=1;});
-module.exports={parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishProjection,publishLiveProjection,sourceSnapshotField,retainedLiveField,safeEmbedShapeDiagnostic,LIVE_FIELD,tuple,sum,equal,safeStatisticsStage};
+module.exports={attachConfirmedYears,ANNUAL_FIELD,parsePanel,reconciliation,discover,confirmedMonthPreview,renderEmbeds,publishConfirmed,publishProjection,publishLiveProjection,sourceSnapshotField,retainedLiveField,safeEmbedShapeDiagnostic,LIVE_FIELD,tuple,sum,equal,safeStatisticsStage};

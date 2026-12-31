@@ -26,5 +26,17 @@
       "confirmedOn": "2026-12-02",
       "platformBreakdown": null
     }
+  ],
+  "years": [
+    {
+      "year": "2026",
+      "total": 383,
+      "authority": "ceo-confirmed-annual-participation",
+      "confirmedOn": "2026-12-31",
+      "scope": "owner-calculated-events-organised-and-attended",
+      "monthBreakdown": null,
+      "categoryBreakdown": null,
+      "platformBreakdown": null
+    }
   ]
 }

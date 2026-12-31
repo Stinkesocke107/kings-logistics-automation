@@ -187,12 +187,14 @@ async function main(){
  }
  if(process.argv[2]==='publish-live'){
   // Same already-verified Convoy run. Read-only durable baseline; the only
-  // write is the existing statistics message's bounded live snapshot field.
+  // write is the existing statistics message's bounded live snapshot and
+  // owner-confirmed annual summary, not the durable monthly state.
   const state=remoteState();
   verifyExisting(state,target,document,now);
   const liveNow=Date.now();
   const live=require('./event-live-planning').readLive(process.env.DRIVER_STATE_KEY,liveNow);
-  const result=await publishLiveProjection({get,patch,target,live,runId:process.env.KINGS_CONVOY_LIVE_RUN_ID,now:liveNow,clock:Date.now});
+  const result=await publishLiveProjection({get,patch,target,live,document,runId:process.env.KINGS_CONVOY_LIVE_RUN_ID,now:liveNow,clock:Date.now});
+  for(const r of document.years||[])console.log('CONVOY_STATISTICS_OWNER_ANNUAL_READBACK_VERIFIED year='+r.year+' confirmed='+r.total+' recorded='+target.panel.years[r.year].total);
   console.log('CONVOY_STATISTICS_SHARED_LIVE_READBACK_VERIFIED historicalStateUnchanged=true unchanged='+result.unchanged);
   return;
  }
@@ -218,10 +220,11 @@ async function main(){
   checkOwnerBaseline(state.baseline,document,now);
   const rows=state.pending||state.applied;
   if(!same(target.panel,projectedPanel(state.baseline,state.applied,now))&&!same(target.panel,projectedPanel(state.baseline,rows,now)))fail();
-  const result=await publishProjection({get,patch,target,preview:projection(state.baseline,rows),baseline:state.baseline,report,now});
+  const result=await publishProjection({get,patch,target,preview:projection(state.baseline,rows),baseline:state.baseline,report,document,now});
   const after=await discover(get);
   if(!after.ownerMatches||!same(after.panel,projectedPanel(state.baseline,rows,now)))fail();
   if(state.pending)save(acknowledge(state,after.panel,now));
+  for(const r of document.years||[])console.log('CONVOY_STATISTICS_OWNER_ANNUAL_READBACK_VERIFIED year='+r.year+' confirmed='+r.total+' recorded='+after.panel.years[r.year].total);
   console.log('CONVOY_MONTHLY_STORED_READBACK_VERIFIED total='+result.total.total+' kings='+result.total.kings+' external='+result.total.external+' other='+(result.total.other||0)+' cleanupAuthorized=false');
  }else fail();
 }
@@ -232,4 +235,3 @@ if(require.main===module)main().catch(error=>{
  process.exitCode=1;
 });
 module.exports={validateState,projection,projectedPanel,prepareState,acknowledge,remoteState,verifyExisting};
-
