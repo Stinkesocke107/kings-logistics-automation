@@ -1,21 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2026-12-30T21:00:44.373Z",
+  "updatedAt": "2026-12-31T07:59:29.242Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2026-12-30T06:44:53.223Z",
-          "outcome": "pending-timeout",
-          "action": "wait-scheduler",
-          "runId": null,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json",
-            "workflow-overdue:live-tracker.yml"
-          ]
-        },
         {
           "at": "2026-12-30T14:46:31.171Z",
           "outcome": "verification-failed",
@@ -47,23 +36,24 @@
             "stale-data:data/statistics.json",
             "workflow-overdue:live-tracker.yml"
           ]
-        }
-      ],
-      "lastAttemptAt": "2026-12-30T20:58:06.547Z",
-      "lastSuccessAt": "2026-12-27T11:19:24.693Z",
-      "lastFailureAt": "2026-12-30T20:58:06.547Z"
-    },
-    "driver-updates": {
-      "attempts": [
+        },
         {
-          "at": "2026-12-30T06:47:27.525Z",
+          "at": "2026-12-31T07:59:29.242Z",
           "outcome": "pending-timeout",
           "action": "wait-scheduler",
           "runId": null,
           "issueIds": [
-            "workflow-overdue:driver-updates.yml"
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json"
           ]
-        },
+        }
+      ],
+      "lastAttemptAt": "2026-12-31T07:59:29.242Z",
+      "lastSuccessAt": "2026-12-27T11:19:24.693Z",
+      "lastFailureAt": "2026-12-31T07:59:29.242Z"
+    },
+    "driver-updates": {
+      "attempts": [
         {
           "at": "2026-12-30T14:49:03.162Z",
           "outcome": "pending-timeout",
