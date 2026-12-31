@@ -196,8 +196,8 @@ function convoyDepartureLabel(convoy) {
 
 function compactUpcoming(c) {
   const date = convoyDateLabel(c).replace(' (source date; UTC+0 time unverified)','?');
-  const status = c.status === 'Scheduled' ? 'Scheduled' : 'Pending';
-  return `${statusIcon(c.status)} ${date} — **${truncate(c.publicEventName || c.name,36)}** · ${status}${reviewPending(c)?' ⚠️':''}`;
+  const status = c.status === 'Scheduled' && (c.eventId||c.legacy) && verifiedConvoyMs(c)!==null ? 'Scheduled' : 'Pending';
+  return `${statusIcon(status==='Scheduled'?'Scheduled':'Needs Information')} ${date} — **${truncate(c.publicEventName || c.name,36)}** · ${status}${reviewPending(c)?' ⚠️':''}`;
 }
 
 function buildMessage(overview) {
@@ -331,9 +331,9 @@ function buildMessage(overview) {
     `Confirmed Kings Slots: **${overview.overall?.confirmedKingsSlots ?? overview.overall?.countedConvoys ?? 0}** · Center: **${overview.overall?.realConvoySubmissions || 0}**`,
     `Legacy: **${overview.overall?.legacyActiveConvoys || 0}** active · **${overview.overall?.legacyDuplicatesSuppressed || 0}** duplicates hidden`,
     `🗓️ Upcoming: **${upcoming.length}** · Info pending **${view.missing}** · Date unknown **${view.undated}**
-Identity withheld **${view.withheld}** · Center not registered **${overview.overall?.centerWithoutRegistration ?? "?"}**`,
+Identity withheld **${view.withheld}** · Unlinked non-complete **${overview.overall?.centerWithoutRegistration ?? "?"}**`,
     '',
-    'Checks ~15 min (GitHub may delay).'
+    '5-min target · 15-min freshness.'
   );
 
   // Reserve the entire System Overview; shorten only optional details and

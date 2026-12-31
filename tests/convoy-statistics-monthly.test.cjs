@@ -325,3 +325,53 @@ test('Legacy originals are retired only after exact closed membership, durable s
  assert.equal(pre.removed,0);
  assert.equal(pre.document,legacy);
 });
+
+test('Center original-readiness requires committed post-close historical claims and exact official report readback',async()=>{
+ const {retirementReadiness}=require('../convoy-monthly-cleanup');
+ const {makeMonthlyReceipt}=require('../monthly-discord-proof');
+ const {monthPeriod}=require('../event-durable-history');
+ const a={...event(80,'2026-12-01','External Convoy','Completed'),confirmedKingsSlot:true};
+ const future=event(81,'2027-01-03','Kings Convoy');
+ const all=[a,future];
+ const early=ledger(all,DEC),fresh=ledger(all,JAN);
+ let s=prepareState(null,target(baseline),doc,early,DEC);
+ s=acknowledge(s,projectedPanel(baseline,s.pending,DEC),DEC);
+ s=prepareState(s,target(projectedPanel(baseline,s.applied,DEC)),doc,fresh,JAN);
+ s=acknowledge(s,projectedPanel(baseline,s.pending,JAN),JAN);
+ const report={mode:'READ_ONLY',guildId:G,forumId:F,generatedAt:new Date(JAN-300000).toISOString(),
+  threads:all.map(e=>({threadId:e.threadId,eventId:e.eventId,status:e.status,archived:true,locked:false,
+    validation:{parsed:{eventDate:e.eventDate,departureAtUtc:e.departureAtUtc}}}))};
+ const msg={id:'111111111111111111',channel_id:'222222222222222222',webhook_id:'333333333333333333',
+  timestamp:new Date(JAN-60000).toISOString(),
+  content:'Kings Logistics — December 2026 Monthly Report\nConvoys Participated: **1**\nWith Confirmed Kings Slot: **1**'};
+ const entry={key:'2026-12',convoysParticipated:1,convoysWithConfirmedSlot:1,discordMessageId:msg.id,discordChannelId:msg.channel_id,
+  publishedAt:msg.timestamp,publicationReceipt:makeMonthlyReceipt(msg,{...monthPeriod('2026-12'),label:'December 2026'},msg.webhook_id)};
+ let reads=0;
+ const args={state:s,target:target(projectedPanel(baseline,s.applied,JAN)),ledger:fresh,persistedLedger:fresh,report,
+  monthlyReport:{publishedMonths:[entry]},get:async route=>{reads++;assert.equal(route,'/channels/'+msg.channel_id+'/messages/'+msg.id);return msg;},now:JAN};
+ const ready=await retirementReadiness(args);
+ assert.equal(reads,1);
+ assert.deepEqual(ready.candidates.map(c=>c.thread.threadId),[a.threadId]);
+ assert.deepEqual(ready.months,[{key:'2026-12',count:1,ready:true,reason:'official-report-and-statistics-verified'}]);
+ assert.equal(ready.deletionAuthorized,false);
+ assert.equal(ready.pruningAuthorized,false);
+ const earlyResult=await retirementReadiness({...args,persistedLedger:early});
+ assert.equal(earlyResult.candidates.length,0);
+ assert.equal(earlyResult.months[0].reason,'durable-source-claims-not-yet-verified');
+ assert.equal(reads,1);
+ const earlierRow=structuredClone(fresh);
+ earlierRow.rows.find(x=>x.threadId===a.threadId).lastSeenAt=new Date(DEC).toISOString();
+ assert.equal((await retirementReadiness({...args,persistedLedger:earlierRow})).candidates.length,0);
+ for(const edit of [
+  {monthlyReport:{publishedMonths:[]}},
+  {monthlyReport:{publishedMonths:[entry,entry]}},
+  {monthlyReport:{publishedMonths:[{...entry,convoysParticipated:2}]}},
+  {get:async()=>({...msg,content:msg.content.replace('**1**','**2**')})},
+  {get:async()=>{throw Error('offline');}}
+ ]){
+  const blocked=await retirementReadiness({...args,...edit});
+  assert.equal(blocked.candidates.length,0);
+  assert.equal(blocked.months[0].reason,'official-monthly-report-not-verified');
+  assert.equal(blocked.deletionAuthorized,false);
+ }
+});
