@@ -334,7 +334,7 @@ jobs:
               fi
             fi
             local dispatch_started="" before_ids="[]"
-            if [ "$workflow" = "live-tracker.yml" ] || [ "$workflow" = "driver-updates.yml" ] || [ "$workflow" = "convoy-checker.yml" ]; then
+            if [ "$workflow" = "live-tracker.yml" ] || [ "$workflow" = "driver-updates.yml" ] || [ "$workflow" = "convoy-checker.yml" ] || [ "$workflow" = "driver-register-onboarding.yml" ]; then
               dispatch_started="$(date -u +%s)"
               before_ids="$(jq -c '[.workflow_runs[].id]' <<< "$snapshot")"
             fi
@@ -367,6 +367,7 @@ jobs:
                   [.workflow_runs[] | select(.head_branch == "main" and .event == "workflow_dispatch")
                     | select(.actor.login == "github-actions[bot]" and .triggering_actor.login == "github-actions[bot]" and .run_attempt == 1)
                     | select($workflow != "convoy-checker.yml" or .display_title == "Kings Convoy Checker (live)")
+                    | select($workflow != "driver-register-onboarding.yml" or .display_title == "Kings Driver Register Onboarding Check (scheduled recovery)")
                     | select(((.created_at | try fromdateiso8601 catch null) // 0) >= $started)
                     | .id | select(. as $id | ($before | index($id)) == null)]
                   | if length == 1 then .[0] else "" end

@@ -4,7 +4,7 @@ const {staffSummaryIntegrity}=require('./kings-staff-statistics-source');
 const path = require('path');
 const { resilientFetchJson } = require('./api-resilience');
 const { operationalReadinessFromIssues } = require('./system-health-readiness');
-const {assessDailyUtcSchedule} = require('./scheduled-cadence-health');
+const {assessDailyUtcSchedule,assessRegistrationRecovery} = require('./scheduled-cadence-health');
 const { isOperationalWorkflowRun } = require('./workflow-run-classifier');
 const {fallbackCoverage}=require('./live-map-coverage');
 const {ageMinutes, isFreshAge} = require('./monitoring-time');
@@ -559,15 +559,22 @@ async function checkWorkflow(config, issues) {
   const scheduleCadence = config.dailyUtcSchedule
     ? assessDailyUtcSchedule(allRuns, config.dailyUtcSchedule)
     : null;
+  if(scheduleCadence&&config.file==='driver-register-onboarding.yml'){
+    scheduleCadence.fullRegistration=assessRegistrationRecovery(allRuns);
+  }
   if (scheduleCadence && scheduleCadence.status !== 'on-time') {
     const missing = scheduleCadence.status === 'missing';
+    const full=scheduleCadence.fullRegistration;
+    const recoveryNote=full?.lastFullSuccess?
+      ` Last successful full registration workflow: ${full.lastFullSuccess.completedAt} (${full.lastFullSuccess.source==='native-schedule'?'native schedule':'trusted scheduler recovery'}); ${full.status==='recent-full-success'?'within the recovery window':'recovery time threshold elapsed'}. Native timing remains unverified.`:
+      full?' No independently classified successful full registration workflow was found.':'';
     issues.push(issue(
       `workflow-schedule-${missing ? 'missing' : 'late'}:${config.file}`,
       'warning',
       config.label,
-      missing
+      (missing
         ? `${config.label} did not deliver the expected scheduled run within the grace period.`
-        : `${config.label} scheduled run started ${scheduleCadence.delayMinutes} minutes after its UTC slot.`,
+        : `${config.label} scheduled run started ${scheduleCadence.delayMinutes} minutes after its UTC slot.`)+recoveryNote,
       scheduleCadence
     ));
   }

@@ -110,3 +110,51 @@ test('two-hour cadence distinguishes on-time, late, and previous slot during gra
  assert.equal(healthy.status,'on-time');
  assert.throws(()=>assessDailyUtcSchedule([],{...twoHour,intervalHours:5}),/Invalid/);
 });
+
+test('recovery continuity uses real full-success completion, not preview, failed, malformed or future run metadata',()=>{
+ const {assessRegistrationRecovery}=require('../scheduled-cadence-health');
+ const now=Date.parse('2026-12-31T00:10:00Z');
+ const iso=min=>new Date(now-min*60000).toISOString();
+ const actor={login:'github-actions[bot]'};
+ const full={id:2,head_branch:'main',event:'workflow_dispatch',display_title:'Kings Driver Register Onboarding Check (scheduled recovery)',actor,triggering_actor:actor,run_attempt:1,status:'completed',conclusion:'success',created_at:iso(89),updated_at:iso(88)};
+ const bad=[
+  {...full,id:3,display_title:'Kings Driver Register Onboarding Check',updated_at:iso(1)},
+  {...full,id:4,triggering_actor:{login:'human'},updated_at:iso(0)},
+  {...full,id:5,run_attempt:2,updated_at:iso(0)},
+  {...full,id:6,conclusion:'failure',updated_at:iso(1)},
+  {...full,id:7,updated_at:iso(-2)},
+  {...full,id:8,updated_at:'garbage'},
+  {...full,id:9,created_at:iso(1),updated_at:iso(2)}
+ ];
+ const r=assessRegistrationRecovery([...bad,full],now);
+ assert.equal(r.status,'recent-full-success');
+ assert.deepEqual(r.lastFullSuccess,{runId:2,source:'trusted-scheduler-recovery',completedAt:iso(88)});
+ assert.equal(r.recoveryWindowAt,iso(-62));
+ assert.equal(r.recoveryThresholdMinutes,150);
+ assert.equal(assessRegistrationRecovery(bad,now).status,'no-verified-full-success');
+ const stale={...full,id:10,created_at:iso(151),updated_at:iso(150)};
+ assert.equal(assessRegistrationRecovery([stale],now).status,'recovery-window-elapsed');
+ const native={...full,event:'schedule',id:11,created_at:iso(21),updated_at:iso(20)};
+ assert.equal(assessRegistrationRecovery([full,native],now).lastFullSuccess.source,'native-schedule');
+});
+
+test('native cadence remains missing even when a trusted recent full recovery is proven',async()=>{
+ const actor={login:'github-actions[bot]'};
+ const now=Date.now();
+ const s=sandbox('system-monitoring.js',{
+  env:{GITHUB_TOKEN:'test-only'},fetch:async()=>new Response(JSON.stringify({workflow_runs:[{
+   id:50,head_branch:'main',event:'workflow_dispatch',display_title:'Kings Driver Register Onboarding Check (scheduled recovery)',actor,triggering_actor:actor,run_attempt:1,status:'completed',conclusion:'success',created_at:new Date(now-60000).toISOString(),updated_at:new Date(now-1000).toISOString()
+  }]}),{status:200})
+ });
+ const out=await s.run(`(()=>{const issues=[];return checkWorkflow({
+  file:'driver-register-onboarding.yml',label:'Driver Registration Onboarding',maxAgeMinutes:240,severity:'warning',dailyUtcSchedule:{hour:1,minute:17,graceMinutes:30,intervalHours:2}
+ },issues).then(result=>({result,issues}));})()`);
+ assert.equal(out.result.ok,false);
+ assert.equal(out.result.scheduleCadence.status,'missing');
+ assert.equal(out.result.scheduleCadence.fullRegistration.status,'recent-full-success');
+ assert.equal(out.result.scheduleCadence.fullRegistration.lastFullSuccess.runId,50);
+ const warning=out.issues.find(i=>i.id==='workflow-schedule-missing:driver-register-onboarding.yml');
+ assert.ok(warning);
+ assert.match(warning.message,/trusted scheduler recovery.*Native timing remains unverified/);
+ assert.equal(out.issues.some(i=>i.id==='workflow-overdue:driver-register-onboarding.yml'),false);
+});
