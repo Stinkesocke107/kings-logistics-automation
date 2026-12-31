@@ -21,7 +21,7 @@ function targets(mode,fetch){
   });
 }
 function runSync(mode,s,storedId=id){
-  if(mode==='tracker')return s.run('updateDiscordMessage([])');
+  if(mode==='tracker')return s.run('updateDiscordMessage([], new Date().toISOString())');
   if(mode==='statistics')return s.run('syncDiscord('+JSON.stringify({messageId:storedId})+', {title:"Statistics"})');
   return s.run('publishOverview('+JSON.stringify({messageId:storedId,recreateMessage:false})+', {title:"Central"})');
 }
@@ -84,3 +84,11 @@ for(const mode of ['tracker','statistics','central']){
     assert.ok(s.calls.every(call=>call.options.method==='PATCH'), 'No create/delete fallback on HTTP 503');
   });
 }
+
+test('Tracker rejects missing, stale or future source generations before any Discord request',async()=>{
+  for(const time of ['undefined','new Date(Date.now()-180001).toISOString()','new Date(Date.now()+3600000).toISOString()']){
+    const s=targets('tracker',async()=>{throw Error('No Discord request permitted');});
+    await assert.rejects(s.run('updateDiscordMessage([], '+time+')'),/observation expired before publication/);
+    assert.equal(s.calls.length,0);
+  }
+});
