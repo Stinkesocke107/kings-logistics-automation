@@ -98,31 +98,6 @@
         "partner": 0,
         "external": 0
       },
-      "observedAt": "2026-12-31T00:27:45.610Z",
-      "closed": false,
-      "registration": {
-        "total": 23,
-        "kings": 0,
-        "partner": 0,
-        "external": 0,
-        "unclassified": 23,
-        "completed": 0,
-        "cancelled": 0,
-        "confirmedSlots": 21
-      }
-    }
-  ],
-  "pending": [
-    {
-      "key": "2026-12",
-      "total": 23,
-      "kings": 0,
-      "external": 0,
-      "other": 23,
-      "categorySplit": {
-        "partner": 0,
-        "external": 0
-      },
       "observedAt": "2027-01-01T00:25:06.409Z",
       "closed": true,
       "registration": {
@@ -161,5 +136,6 @@
         "confirmedSlots": 20
       }
     }
-  ]
+  ],
+  "pending": null
 }
