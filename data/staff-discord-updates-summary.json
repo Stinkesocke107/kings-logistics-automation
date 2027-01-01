@@ -1,7 +1,7 @@
 {
   "version": 1,
   "mode": "live",
-  "updatedAt": "2026-12-31T23:29:17.801Z",
+  "updatedAt": "2027-01-01T00:12:50.570Z",
   "currentStaff": 12,
   "staffWithConcretePosition": 9,
   "staffWithKnownDepartment": 9,
@@ -26,14 +26,14 @@
     "version": 1,
     "source": "discord-staff-role-observations",
     "startedAt": "2026-12-20T04:29:56.083Z",
-    "lastObservedAt": "2026-12-31T23:29:17.800Z",
+    "lastObservedAt": "2027-01-01T00:12:50.569Z",
     "currentStaff": 12,
     "periods": {
       "today": {
-        "start": "2026-12-31T00:00:00.000Z",
-        "endExclusive": "2027-01-01T00:00:00.000Z",
+        "start": "2027-01-01T00:00:00.000Z",
+        "endExclusive": "2027-01-02T00:00:00.000Z",
         "observedDays": 1,
-        "status": "partial-observations",
+        "status": "observed-window",
         "counts": {
           "joined": 0,
           "left": 0,
@@ -43,8 +43,8 @@
         },
         "startStaff": 12,
         "endStaff": 12,
-        "firstObservedAt": "2026-12-31T00:21:07.070Z",
-        "lastObservedAt": "2026-12-31T23:29:17.800Z"
+        "firstObservedAt": "2027-01-01T00:12:50.569Z",
+        "lastObservedAt": "2027-01-01T00:12:50.569Z"
       },
       "week": {
         "start": "2026-12-21T00:00:00.000Z",
@@ -64,15 +64,21 @@
         "lastObservedAt": "2026-12-27T23:53:44.810Z"
       },
       "month": {
-        "start": "2026-11-01T00:00:00.000Z",
-        "endExclusive": "2026-12-01T00:00:00.000Z",
-        "observedDays": 0,
-        "status": "unavailable",
-        "counts": null,
-        "startStaff": null,
-        "endStaff": null,
-        "firstObservedAt": null,
-        "lastObservedAt": null
+        "start": "2026-12-01T00:00:00.000Z",
+        "endExclusive": "2027-01-01T00:00:00.000Z",
+        "observedDays": 12,
+        "status": "partial-observations",
+        "counts": {
+          "joined": 0,
+          "left": 0,
+          "promotions": 0,
+          "positionChanges": 0,
+          "reviewRequired": 2
+        },
+        "startStaff": 12,
+        "endStaff": 12,
+        "firstObservedAt": "2026-12-20T04:29:56.083Z",
+        "lastObservedAt": "2026-12-31T23:29:17.800Z"
       }
     }
   },
