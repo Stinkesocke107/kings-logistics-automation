@@ -128,5 +128,13 @@
       "firstAlertedAt": "2027-01-01T08:11:41.186Z"
     }
   },
-  "pending": {}
+  "pending": {
+    "workflow-schedule-missing:driver-register-onboarding.yml": {
+      "count": 1,
+      "firstSeenAt": "2027-01-01T15:28:32.007Z",
+      "lastSeenAt": "2027-01-01T15:28:32.007Z",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding did not deliver the expected scheduled run within the grace period. Last successful full registration workflow: 2027-01-01T11:22:23.000Z (native schedule); recovery time threshold elapsed. Native timing remains unverified."
+    }
+  }
 }
