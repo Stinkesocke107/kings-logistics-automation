@@ -2,12 +2,12 @@
   "version": 1,
   "source": "truckersmp-official-v2",
   "sourceMode": "map-independent",
-  "updatedAt": "2027-01-01T18:53:51.584Z",
+  "updatedAt": "2027-01-01T19:19:00.255Z",
   "vtcMemberCount": 110,
   "kingsOnline": null,
-  "allTruckersMpPlayers": 3387,
-  "ets2AllPlayers": 3302,
-  "atsAllPlayers": 85,
+  "allTruckersMpPlayers": 3422,
+  "ets2AllPlayers": 3344,
+  "atsAllPlayers": 78,
   "activeTruckersMpServers": 12,
   "membershipObservations": {
     "version": 1,
@@ -94,20 +94,20 @@
         "date": "2027-01-01",
         "firstAt": "2027-01-01T00:12:49.009Z",
         "firstCount": 110,
-        "lastAt": "2027-01-01T18:53:51.584Z",
+        "lastAt": "2027-01-01T19:19:00.255Z",
         "lastCount": 110
       }
     ]
   },
   "statisticsMilestoneObservation": {
     "version": 1,
-    "sourceAt": "2027-01-01T18:53:51.584Z",
+    "sourceAt": "2027-01-01T19:19:00.255Z",
     "progress": {
       "community": 632,
       "drivers": 72,
       "trials": 0,
       "bots": 18,
-      "at": "2027-01-01T18:20:54.044Z",
+      "at": "2027-01-01T18:53:35.440Z",
       "nextCommunity": 700,
       "nextDrivers": 100
     }
