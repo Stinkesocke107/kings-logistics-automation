@@ -6,16 +6,6 @@
     "live-tracker": {
       "attempts": [
         {
-          "at": "2026-12-31T07:59:29.242Z",
-          "outcome": "pending-timeout",
-          "action": "wait-scheduler",
-          "runId": null,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json"
-          ]
-        },
-        {
           "at": "2026-12-31T08:34:15.414Z",
           "outcome": "pending-timeout",
           "action": "wait-scheduler",
