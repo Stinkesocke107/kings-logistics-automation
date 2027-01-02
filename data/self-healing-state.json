@@ -1,21 +1,10 @@
 {
   "version": 1,
   "mode": "technical-safe-self-healing",
-  "updatedAt": "2027-01-01T23:49:30.603Z",
+  "updatedAt": "2027-01-02T10:58:46.900Z",
   "repairs": {
     "live-tracker": {
       "attempts": [
-        {
-          "at": "2027-01-01T10:20:09.548Z",
-          "outcome": "pending-timeout",
-          "action": "wait-scheduler",
-          "runId": null,
-          "issueIds": [
-            "stale-data:data/live-tracker-snapshot.json",
-            "stale-data:data/statistics.json",
-            "workflow-overdue:live-tracker.yml"
-          ]
-        },
         {
           "at": "2027-01-01T18:18:56.357Z",
           "outcome": "pending-timeout",
@@ -37,23 +26,25 @@
             "stale-data:data/statistics.json",
             "workflow-overdue:live-tracker.yml"
           ]
+        },
+        {
+          "at": "2027-01-02T10:56:12.934Z",
+          "outcome": "pending-timeout",
+          "action": "wait-scheduler",
+          "runId": null,
+          "issueIds": [
+            "stale-data:data/live-tracker-snapshot.json",
+            "stale-data:data/statistics.json",
+            "workflow-overdue:live-tracker.yml"
+          ]
         }
       ],
-      "lastAttemptAt": "2027-01-01T23:46:58.571Z",
+      "lastAttemptAt": "2027-01-02T10:56:12.934Z",
       "lastSuccessAt": "2026-12-27T11:19:24.693Z",
-      "lastFailureAt": "2027-01-01T23:46:58.571Z"
+      "lastFailureAt": "2027-01-02T10:56:12.934Z"
     },
     "driver-updates": {
       "attempts": [
-        {
-          "at": "2027-01-01T10:22:15.056Z",
-          "outcome": "recovered",
-          "action": "wait-scheduler",
-          "runId": 53124966789,
-          "issueIds": [
-            "workflow-overdue:driver-updates.yml"
-          ]
-        },
         {
           "at": "2027-01-01T18:21:30.785Z",
           "outcome": "pending-timeout",
@@ -71,11 +62,20 @@
           "issueIds": [
             "workflow-overdue:driver-updates.yml"
           ]
+        },
+        {
+          "at": "2027-01-02T10:58:46.900Z",
+          "outcome": "pending-timeout",
+          "action": "wait-scheduler",
+          "runId": null,
+          "issueIds": [
+            "workflow-overdue:driver-updates.yml"
+          ]
         }
       ],
-      "lastAttemptAt": "2027-01-01T23:49:30.603Z",
+      "lastAttemptAt": "2027-01-02T10:58:46.900Z",
       "lastSuccessAt": "2027-01-01T10:22:15.056Z",
-      "lastFailureAt": "2027-01-01T23:49:30.603Z"
+      "lastFailureAt": "2027-01-02T10:58:46.900Z"
     },
     "core-backup": {
       "attempts": [],
