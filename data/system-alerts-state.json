@@ -353,7 +353,8 @@
           },
           "timestamp": "2027-01-02T02:44:03.900Z"
         },
-        "status": "attempted"
+        "status": "verified",
+        "receiptHash": "cd7eafa65c8da9d5506f4d3a2c87b6a8bb54025a9f6a22129a7a10c039e9b0ea"
       }
     ],
     "id": "e8db72d978f853b236286a31ca2ccf164af184a885ded1b1eac5dc9ea32fe242"
