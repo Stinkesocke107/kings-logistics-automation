@@ -2,7 +2,7 @@
   "version": 3,
   "source": "discord-community-and-registered-drivers",
   "initializedAt": "2026-12-28T09:07:37.751Z",
-  "updatedAt": "2027-01-02T09:37:39.309Z",
+  "updatedAt": "2027-01-02T11:24:40.208Z",
   "legacyTruckersMP": {
     "version": 2,
     "initializedAt": "2026-08-30T09:21:12.242Z",
@@ -12,7 +12,7 @@
     "reachedMilestones": []
   },
   "snapshot": {
-    "at": "2027-01-02T09:37:39.309Z",
+    "at": "2027-01-02T11:24:40.208Z",
     "registerAt": "2027-01-02T09:02:53.735Z",
     "community": 632,
     "drivers": 72,
@@ -21,15 +21,6 @@
     "boosterMembers": 5
   },
   "recent": [
-    {
-      "at": "2027-01-01T22:42:21.638Z",
-      "registerAt": "2027-01-01T22:08:52.987Z",
-      "community": 632,
-      "drivers": 72,
-      "trials": 0,
-      "bots": 18,
-      "boosterMembers": 5
-    },
     {
       "at": "2027-01-01T23:53:49.026Z",
       "registerAt": "2027-01-01T22:08:52.987Z",
@@ -122,6 +113,15 @@
     },
     {
       "at": "2027-01-02T09:03:32.685Z",
+      "registerAt": "2027-01-02T09:02:53.735Z",
+      "community": 632,
+      "drivers": 72,
+      "trials": 0,
+      "bots": 18,
+      "boosterMembers": 5
+    },
+    {
+      "at": "2027-01-02T09:37:39.309Z",
       "registerAt": "2027-01-02T09:02:53.735Z",
       "community": 632,
       "drivers": 72,
