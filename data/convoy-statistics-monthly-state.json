@@ -115,56 +115,6 @@
     },
     {
       "key": "2027-01",
-      "total": 0,
-      "kings": 0,
-      "external": 0,
-      "other": 0,
-      "categorySplit": {
-        "partner": 0,
-        "external": 0
-      },
-      "observedAt": "2027-01-01T00:25:06.409Z",
-      "closed": false,
-      "registration": {
-        "total": 20,
-        "kings": 0,
-        "partner": 0,
-        "external": 0,
-        "unclassified": 20,
-        "completed": 0,
-        "cancelled": 0,
-        "confirmedSlots": 20
-      }
-    }
-  ],
-  "pending": [
-    {
-      "key": "2026-12",
-      "total": 23,
-      "kings": 0,
-      "external": 0,
-      "other": 23,
-      "categorySplit": {
-        "partner": 0,
-        "external": 0
-      },
-      "observedAt": "2027-01-01T00:25:06.409Z",
-      "closed": true,
-      "registration": {
-        "total": 23,
-        "kings": 0,
-        "partner": 0,
-        "external": 0,
-        "unclassified": 23,
-        "completed": 0,
-        "cancelled": 0,
-        "confirmedSlots": 21
-      },
-      "membershipDigest": "9dab0d6a1525344bfad19c362837eb6710c3cd2e4475c7b0e1929b3ab6b679f9",
-      "registrationDigest": "7517a0485ae1389e35710d90d8cab1f9612b9292b55e3282ef4fe2602d465196"
-    },
-    {
-      "key": "2027-01",
       "total": 1,
       "kings": 0,
       "external": 0,
@@ -186,5 +136,6 @@
         "confirmedSlots": 20
       }
     }
-  ]
+  ],
+  "pending": null
 }
