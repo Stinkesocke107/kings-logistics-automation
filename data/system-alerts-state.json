@@ -327,7 +327,8 @@
           },
           "timestamp": "2027-01-02T09:40:13.800Z"
         },
-        "status": "attempted"
+        "status": "verified",
+        "receiptHash": "8d3a2a81e604d54d21a1b635d48b6086730f0140080f2b00169248dc4e6c9b07"
       }
     ],
     "id": "e670fb5fcfaf11191d96a22cedea695503e28c7e06cf44d85c0a92b7fcefa1fb"
