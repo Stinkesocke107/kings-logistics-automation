@@ -117,246 +117,45 @@
       },
       "firstAlertedAt": "2026-12-31T00:41:02.811Z"
     },
-    "convoy-completeness-stale": {
-      "severity": "critical",
-      "system": "Convoy Completeness",
-      "message": "No healthy convoy source generation in the last 15 minutes.",
+    "workflow-schedule-late:driver-register-onboarding.yml": {
+      "severity": "warning",
+      "system": "Driver Registration Onboarding",
+      "message": "Driver Registration Onboarding scheduled run started 44 minutes after its UTC slot. Last successful full registration workflow: 2027-01-02T02:01:51.000Z (native schedule); within the recovery window. Native timing remains unverified.",
       "details": {
-        "ageMinutes": 18.228366666666666,
-        "latestCount": 42
+        "status": "late",
+        "expectedAt": "2027-01-02T01:17:00.000Z",
+        "actualAt": "2027-01-02T02:01:19.000Z",
+        "delayMinutes": 44,
+        "graceMinutes": 30,
+        "runId": 53233023355,
+        "fullRegistration": {
+          "status": "recent-full-success",
+          "recoveryThresholdMinutes": 150,
+          "lastFullSuccess": {
+            "runId": 53233023355,
+            "source": "native-schedule",
+            "completedAt": "2027-01-02T02:01:51.000Z"
+          },
+          "recoveryWindowAt": "2027-01-02T04:31:51.000Z"
+        }
       },
-      "firstAlertedAt": "2027-01-02T02:17:04.092Z"
+      "firstAlertedAt": "2027-01-02T02:44:03.900Z"
     }
   },
   "pending": {
-    "workflow-schedule-late:driver-register-onboarding.yml": {
+    "workflow-failed:self-healing.yml": {
       "count": 1,
-      "firstSeenAt": "2027-01-02T02:17:04.092Z",
-      "lastSeenAt": "2027-01-02T02:17:04.092Z",
-      "system": "Driver Registration Onboarding",
-      "message": "Driver Registration Onboarding scheduled run started 44 minutes after its UTC slot. Last successful full registration workflow: 2027-01-02T02:01:51.000Z (native schedule); within the recovery window. Native timing remains unverified."
-    }
-  },
-  "outbox": {
-    "version": 1,
-    "observedAt": "2027-01-02T02:44:03.900Z",
-    "next": {
-      "version": 1,
-      "mode": "technical-alerts-only",
-      "active": {
-        "workflow-failed:monthly-report.yml": {
-          "severity": "warning",
-          "system": "Monthly Report",
-          "message": "Monthly Report latest completed run ended with failure.",
-          "details": {
-            "runId": 46832068379,
-            "completedAt": "2026-12-02T07:22:57Z"
-          },
-          "firstAlertedAt": "2026-12-02T07:52:15.624Z"
-        },
-        "workflow-failed:monthly-report-verification.yml": {
-          "severity": "warning",
-          "system": "Monthly Report Verification",
-          "message": "Monthly Report Verification latest completed run ended with failure.",
-          "details": {
-            "runId": 46842134754,
-            "completedAt": "2026-12-02T08:32:07Z"
-          },
-          "firstAlertedAt": "2026-12-02T08:39:49.681Z"
-        },
-        "workflow-overdue:monthly-report.yml": {
-          "severity": "warning",
-          "system": "Monthly Report",
-          "message": "Monthly Report has not run within the expected time window.",
-          "details": {
-            "latestActivityAt": "2026-11-01T16:30:08Z",
-            "ageMinutes": 50421,
-            "maxAgeMinutes": 50400
-          },
-          "firstAlertedAt": "2026-12-06T16:52:00.181Z"
-        },
-        "workflow-overdue:monthly-report-verification.yml": {
-          "severity": "warning",
-          "system": "Monthly Report Verification",
-          "message": "Monthly Report Verification has not run within the expected time window.",
-          "details": {
-            "latestActivityAt": "2026-11-01T17:01:09Z",
-            "ageMinutes": 55360,
-            "maxAgeMinutes": 55000
-          },
-          "firstAlertedAt": "2026-12-10T03:42:08.877Z"
-        },
-        "integrity-statistics-history-gaps": {
-          "severity": "warning",
-          "system": "Statistics",
-          "message": "Verified daily Statistics observations are missing within retained history; missing days are not zero and must not be reconstructed from membership totals.",
-          "details": {
-            "missingDays": 30,
-            "gapCount": 1
-          },
-          "firstAlertedAt": "2026-12-19T14:32:48.464Z"
-        },
-        "stale-data:data/live-tracker-snapshot.json": {
-          "severity": "critical",
-          "system": "Live Tracker data",
-          "message": "Live Tracker data is stale or has no valid updatedAt timestamp.",
-          "details": {
-            "updatedAt": "2026-12-30T07:22:02.893Z",
-            "ageMinutes": 31,
-            "maxAgeMinutes": 25
-          },
-          "firstAlertedAt": "2026-12-30T07:53:45.342Z"
-        },
-        "stale-data:data/statistics.json": {
-          "severity": "critical",
-          "system": "Statistics data",
-          "message": "Statistics data is stale or has no valid updatedAt timestamp.",
-          "details": {
-            "updatedAt": "2026-12-30T07:22:03.338Z",
-            "ageMinutes": 143,
-            "maxAgeMinutes": 35
-          },
-          "firstAlertedAt": "2026-12-30T09:45:38.010Z"
-        },
-        "live-map-coverage-unverified": {
-          "severity": "critical",
-          "system": "Live Tracker coverage",
-          "message": "Full player-map coverage is unverified (population-mismatch; 7/11 server checks). Official fallback does not establish Kings online counts.",
-          "details": {
-            "version": 1,
-            "reason": "population-mismatch",
-            "checkedAt": "2026-12-30T14:45:56.645Z",
-            "serversChecked": 7,
-            "serversExpected": 11,
-            "population": {
-              "officialBefore": 13,
-              "mapCount": 12,
-              "officialAfter": 13
-            }
-          },
-          "firstAlertedAt": "2026-12-30T14:48:14.454Z"
-        },
-        "workflow-failed:final-freeze-verification.yml": {
-          "severity": "warning",
-          "system": "Final Freeze Verification",
-          "message": "Final Freeze Verification latest completed run ended with failure.",
-          "details": {
-            "runId": 52871828842,
-            "completedAt": "2026-12-31T00:39:40Z"
-          },
-          "firstAlertedAt": "2026-12-31T00:41:02.811Z"
-        },
-        "workflow-overdue:final-freeze-verification.yml": {
-          "severity": "warning",
-          "system": "Final Freeze Verification",
-          "message": "Final Freeze Verification has no verified successful run within the expected time window.",
-          "details": {
-            "latestActivityAt": null,
-            "ageMinutes": null,
-            "maxAgeMinutes": 540,
-            "latestCompletedAt": "2026-12-31T00:39:40Z",
-            "latestCompletedConclusion": "failure"
-          },
-          "firstAlertedAt": "2026-12-31T00:41:02.811Z"
-        },
-        "workflow-schedule-late:driver-register-onboarding.yml": {
-          "severity": "warning",
-          "system": "Driver Registration Onboarding",
-          "message": "Driver Registration Onboarding scheduled run started 44 minutes after its UTC slot. Last successful full registration workflow: 2027-01-02T02:01:51.000Z (native schedule); within the recovery window. Native timing remains unverified.",
-          "details": {
-            "status": "late",
-            "expectedAt": "2027-01-02T01:17:00.000Z",
-            "actualAt": "2027-01-02T02:01:19.000Z",
-            "delayMinutes": 44,
-            "graceMinutes": 30,
-            "runId": 53233023355,
-            "fullRegistration": {
-              "status": "recent-full-success",
-              "recoveryThresholdMinutes": 150,
-              "lastFullSuccess": {
-                "runId": 53233023355,
-                "source": "native-schedule",
-                "completedAt": "2027-01-02T02:01:51.000Z"
-              },
-              "recoveryWindowAt": "2027-01-02T04:31:51.000Z"
-            }
-          },
-          "firstAlertedAt": "2027-01-02T02:44:03.900Z"
-        }
-      },
-      "pending": {
-        "workflow-failed:self-healing.yml": {
-          "count": 1,
-          "firstSeenAt": "2027-01-02T02:44:03.900Z",
-          "lastSeenAt": "2027-01-02T02:44:03.900Z",
-          "system": "Safe Self-Healing",
-          "message": "Safe Self-Healing latest completed run ended with failure."
-        },
-        "workflow-overdue:self-healing.yml": {
-          "count": 1,
-          "firstSeenAt": "2027-01-02T02:44:03.900Z",
-          "lastSeenAt": "2027-01-02T02:44:03.900Z",
-          "system": "Safe Self-Healing",
-          "message": "Safe Self-Healing has no verified successful run within the expected time window."
-        }
-      }
+      "firstSeenAt": "2027-01-02T02:44:03.900Z",
+      "lastSeenAt": "2027-01-02T02:44:03.900Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing latest completed run ended with failure."
     },
-    "batches": [
-      {
-        "kind": "alert",
-        "items": [
-          {
-            "id": "workflow-schedule-late:driver-register-onboarding.yml",
-            "severity": "warning"
-          }
-        ],
-        "embed": {
-          "title": "⚠️ Kings System Alert — Warning",
-          "description": "⚠️ **Driver Registration Onboarding** — Driver Registration Onboarding scheduled run started 44 minutes after its UTC slot. Last successful full registration workflow: 2027-01-02T02:01:51.000Z (native schedule); within the recovery window. Native timing remains unverified.\n↳ status: late • expectedAt: 2027-01-02T01:17:00.000Z • actualAt: 2027-01-02T02:01:19.000Z • delayMinutes: 44 • graceMinutes: 30",
-          "color": 16705372,
-          "fields": [
-            {
-              "name": "Action",
-              "value": "Technical review is required. Kings Systems will keep monitoring and will post once the issue is resolved.",
-              "inline": false
-            }
-          ],
-          "footer": {
-            "text": "Kings Logistics • System Monitoring • Technical only"
-          },
-          "timestamp": "2027-01-02T02:44:03.900Z"
-        },
-        "status": "verified",
-        "receiptHash": "66aac3f057d31ae14dda372b660bc289b8ba1471860d120eb77fea834e33dc86"
-      },
-      {
-        "kind": "resolved",
-        "items": [
-          {
-            "id": "convoy-completeness-stale",
-            "severity": "critical"
-          }
-        ],
-        "embed": {
-          "title": "✅ Kings System Alert — Resolved",
-          "description": "✅ **Convoy Completeness** — No healthy convoy source generation in the last 15 minutes.",
-          "color": 5763719,
-          "fields": [
-            {
-              "name": "Monitoring Status at Observation",
-              "value": "**UNHEALTHY** • Critical: **3** • Warnings: **10**",
-              "inline": false
-            }
-          ],
-          "footer": {
-            "text": "Kings Logistics • System Monitoring • Resolved automatically"
-          },
-          "timestamp": "2027-01-02T02:44:03.900Z"
-        },
-        "status": "verified",
-        "receiptHash": "cd7eafa65c8da9d5506f4d3a2c87b6a8bb54025a9f6a22129a7a10c039e9b0ea"
-      }
-    ],
-    "id": "e8db72d978f853b236286a31ca2ccf164af184a885ded1b1eac5dc9ea32fe242"
+    "workflow-overdue:self-healing.yml": {
+      "count": 1,
+      "firstSeenAt": "2027-01-02T02:44:03.900Z",
+      "lastSeenAt": "2027-01-02T02:44:03.900Z",
+      "system": "Safe Self-Healing",
+      "message": "Safe Self-Healing has no verified successful run within the expected time window."
+    }
   }
 }
